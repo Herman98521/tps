@@ -338,7 +338,7 @@ body.listview .card{display:flex}body.listview .card .thumb{width:320px;flex:non
 </style><script>try{var _t=localStorage.getItem('tps_theme')||'orange',_m=localStorage.getItem('tps_mode')||'auto';
 var _h=new Date().getHours();document.documentElement.dataset.theme=_t;
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
-<header><div id="garland"></div><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.28-2345</div></div>
+<header><div id="garland"></div><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.28-2349</div></div>
 <nav class="tabs" id="tabs"></nav>
 <button class="ghost" id="filterbtn" onclick="toggleFilter()">Filters</button>
 <span style="flex:1"></span>
@@ -1439,18 +1439,25 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <input id="dirpathid" placeholder="115 文件夹 id"><input id="dirpathname" placeholder="路径名（备注）">
   <button onclick="addDir()">添加</button></div></div></div>`;
  else if(setTab==='rules')body=`<div class="setcard"><h2>目录规则</h2>
-  <p><small>按列表顺序从上到下，命中即用该目录。拖动 ⠿ 手柄可排序，松开自动保存。例：site 包含 Brazzers → 欧美目录；resolution 等于 4K → 4K目录；subtitle 包含 中字 → 中字目录。</small></p>
+  <p><small>按列表顺序从上到下，命中即用该目录。拖动 ⠿ 手柄可排序，松开自动保存。例：site 包含 Brazzers → 欧美目录；resolution 等于 4K → 4K目录；subtitle 包含 中字 → 中字目录；name 正则匹配 \\b(4k|2160p?)\\b.*中字 → 4K中字目录（正则大小写不敏感）。</small></p>
   <div id="rulelist">${rules.map(r=>`<div class="setrow rulerow" draggable="true" data-id="${r.id}" ondragstart="ruleDragStart(event)" ondragover="ruleDragOver(event)" ondrop="ruleDrop(event)" ondragend="ruleDragEnd(event)"><span class="draghandle" title="拖动排序">⠿</span><div class="lab"><b>${esc(r.name)}</b>
-  <small>${esc(r.field)} ${r.operator==='contains'?'包含':'等于'} “${esc(r.value)}” → ${esc((dirs.find(d=>d.id===r.dir_id)||{}).name||r.dir_id)}</small></div>
+  <small>${esc(r.field)} ${{contains:'包含',equals:'等于',regex:'正则匹配'}[r.operator]||esc(r.operator)} “${esc(r.value)}” → ${esc((dirs.find(d=>d.id===r.dir_id)||{}).name||r.dir_id)}</small></div>
   <div class="ctl"><button class="ghost" onclick="delRule(${r.id})">删除</button></div></div>`).join('')
   ||'<p><small>暂无规则</small></p>'}</div>
   <div class="setrow"><div class="lab"><b>添加规则</b><small>字段 / 条件 / 值 / 目标目录</small></div>
   <div class="ctl"><input id="rulename" placeholder="规则名"><select id="rulefield">
   <option value="site">片商 site</option><option value="title">标题</option><option value="code">番号</option>
   <option value="tag">标签</option><option value="performer">演员</option><option value="resolution">分辨率(4K/1080p/720p)</option>
-  <option value="subtitle">中字</option></select>
-  <select id="ruleop"><option value="contains">包含</option><option value="equals">等于</option></select>
-  <input id="rulevalue" placeholder="值"><select id="ruledir">${dirs.map(d=>`<option value="${d.id}">${esc(d.name)}</option>`).join('')}</select><button onclick="addRule()">添加规则</button></div></div></div>`;
+  <option value="subtitle">中字</option><option value="name">资源名</option></select>
+  <select id="ruleop"><option value="contains">包含</option><option value="equals">等于</option><option value="regex">正则匹配</option></select>
+  <input id="rulevalue" placeholder="值（正则如 \\b4k\\b.*中字）"><select id="ruledir">${dirs.map(d=>`<option value="${d.id}">${esc(d.name)}</option>`).join('')}</select><button onclick="addRule()">添加规则</button></div></div>
+  <div class="setrow"><div class="lab"><b>规则测试</b><small>填字段或粘贴资源名，看会下载到哪个目录（分辨率/中字留空时从资源名自动识别）</small></div>
+  <div class="ctl"><input id="testname" placeholder="资源名（粘贴文件名）" style="flex-basis:100%">
+  <input id="testsite" placeholder="片商 site"><input id="testtitle" placeholder="片名"><input id="testcode" placeholder="番号">
+  <input id="testperformer" placeholder="演员"><input id="testtag" placeholder="标签">
+  <select id="testresolution"><option value="">分辨率（自动）</option><option>4K</option><option>1080p</option><option>720p</option><option>SD</option></select>
+  <select id="testsubtitle"><option value="">字幕（自动）</option><option value="中字">中字</option></select>
+  <button onclick="testRules()">测试</button><span id="testresult" style="flex-basis:100%"></span></div></div></div>`;
  else if(setTab==='plugins')body=`<div class="setcard"><h2>资源站插件<span class="qtip" data-tip="插件 JSON 里 use_bypass=true 时，该站被 Cloudflare 拦会自动经 trawl/FlareSolverr 过墙重试。&#10;不写或 false 则只直连/走代理。">?</span></h2>
   <p><small>声明式 JSON 插件（不执行代码）：上传后启用的插件会与启用的内置源一起并发搜索。装了 AvGood/JavDB/SkrBT 同名插件时，可到设置 → 数据源 → 资源站关掉对应内置源，避免同一站重复搜索。格式见仓库 PLUGIN.md。文件上限 256KB，同名插件上传会覆盖更新。</small></p>
   ${(window._plugins||[]).map(p=>`<div class="setrow"><div class="lab"><b>${esc(p.name)} <small>v${esc(p.version)}</small></b>
@@ -1558,9 +1565,19 @@ async function addDirPreset(n,id,p){await api('/api/dirs',{method:'POST',headers
 async function addDir(){await addDirPreset($('dirname').value,$('dirpathid').value,$('dirpathname').value)}
 async function delDir(id){await api('/api/dirs?id='+id,{method:'DELETE'});settingsPage('download','dirs')}
 async function setDefault(id){await api('/api/dirs/default',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});settingsPage('download','dirs')}
-async function addRule(){await api('/api/rules',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+async function addRule(){try{await api('/api/rules',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
  name:$('rulename').value,field:$('rulefield').value,operator:$('ruleop').value,value:$('rulevalue').value,
- dir_id:+$('ruledir').value})});settingsPage('rules','rules')}
+ dir_id:+$('ruledir').value})});settingsPage('rules','rules')}catch(e){toast(e.message)}}
+async function testRules(){const box=$('testresult');box.innerHTML='<small>测试中…</small>';
+ try{const d=await api('/api/rules/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+  name:$('testname').value,site:$('testsite').value,title:$('testtitle').value,code:$('testcode').value,
+  performer:$('testperformer').value,tag:$('testtag').value,resolution:$('testresolution').value,subtitle:$('testsubtitle').value})});
+  const f=d.fields||{};
+  box.innerHTML=`<div style="margin:6px 0"><b>${d.matched?'命中规则「'+esc(d.rule)+'」→ 下载到「'+esc(d.dir)+'」':'未命中任何规则 → 下载到默认目录「'+esc(d.dir)+'」'}</b></div>`
+  +`<small>实际匹配字段：site=“${esc(f.site||'')}” title=“${esc(f.title||'')}” code=“${esc(f.code||'')}” performer=“${esc(f.performer||'')}” tag=“${esc(f.tag||'')}” resolution=“${esc(f.resolution||'')}” subtitle=“${esc(f.subtitle||'')}” name=“${esc(f.name||'')}”</small>`
+  +(d.rows||[]).map(r=>`<div style="margin:4px 0;${r.chosen?'font-weight:700':''}"><small>${r.chosen?'✅ 采用':r.hit?'✔ 命中（排在后面，不采用）':'✘ 未命中'} 「${esc(r.name)}」 ${esc(r.field)} ${{contains:'包含',equals:'等于',regex:'正则匹配'}[r.operator]||esc(r.operator)} “${esc(r.value)}” → ${esc(r.dir_name)}<br>${esc(r.reason)}</small></div>`).join('')
+  +((d.rows||[]).length?'':'<div><small>暂无规则</small></div>');
+ }catch(e){box.innerHTML='';toast(e.message)}}
 async function delRule(id){await api('/api/rules?id='+id,{method:'DELETE'});settingsPage('rules','rules')}
 let _dragRuleEl=null,_ruleOrderBefore='';
 function ruleDragStart(e){_dragRuleEl=e.currentTarget;_ruleOrderBefore=[...document.querySelectorAll('#rulelist .rulerow')].map(el=>el.dataset.id).join(',');
