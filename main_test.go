@@ -2996,9 +2996,17 @@ func TestPreviewModeOrchestration(t *testing.T) {
 		"setTab==='network'&&setSub==='qb'",
 		"openDirPicker", "选择下载目录", "文件名过滤", "当前选择: ",
 		"ruleDragStart", "ruleDragOver", "ruleDragEnd", "/api/rules/reorder", "draghandle", "拖动排序",
-		"toggleDirNode", "confirmDirPicker", "loadDirChildren"} {
+		"clickDirNode", "confirmDirPicker", "loadDirChildren",
+		"settingsPage(setTab,setSub)", "path.split('/')[3]",
+		"history.replaceState(null,'','/settings/'+setTab+'/'+setSub)",
+		"history.pushState(null,'','/settings/${setTab}/${k}')"} {
 		if !strings.Contains(indexHTML, want) {
 			t.Fatalf("frontend missing %q", want)
+		}
+	}
+	for _, unwanted := range []string{"📁 ${esc(n.name)}", "selectDirNode", "toggleDirNode", "ruleprio", "[${r.priority}]", "目标目录 / 优先级", "settingsPage(setTab)}"} {
+		if strings.Contains(indexHTML, unwanted) {
+			t.Fatalf("frontend still contains %q", unwanted)
 		}
 	}
 }
