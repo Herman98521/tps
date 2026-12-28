@@ -28,7 +28,7 @@ import (
 //go:embed assets/logo.png
 var logoPNG []byte
 
-const version = "2026.12.28-1809"
+const version = "2026.12.28-1853"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -272,7 +272,7 @@ func bodyJSON(r *http.Request, v any) error {
 const loginHTML = `<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><title>TPS 登录</title>
 <link rel="icon" href="/logo.png">
 <body style="background:#14161a;color:#eee;font-family:sans-serif;display:grid;place-items:center;height:100vh">
-<form method="post" action="/login"><img src="/logo.png" style="width:72px;border-radius:16px"><h2 style="margin-bottom:2px">TPS</h2><div style="color:#9ca3af;font-size:12px;margin-bottom:12px">2026.12.28-1809</div>
+<form method="post" action="/login"><img src="/logo.png" style="width:72px;border-radius:16px"><h2 style="margin-bottom:2px">TPS</h2><div style="color:#9ca3af;font-size:12px;margin-bottom:12px">2026.12.28-1853</div>
 <input type="password" name="password" placeholder="访问密码" style="padding:10px;border-radius:8px">
 <button style="padding:10px 18px;border-radius:8px">登录</button></form></body></html>`
 
@@ -364,24 +364,43 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		sendJSON(w, 200, fetchResources(sc, q.Get("force") == "1"))
 	case path == "/api/settings" && r.Method == "GET":
 		ck := cookie115()
+		builtin := loadBuiltinSources()
 		sendJSON(w, 200, map[string]any{
 			"tpdb_key_set":  getSetting("tpdb_key", "TPDB_API_KEY") != "",
 			"cookie115_set": ck != "", "uid115": uid115(ck),
 			"version": version, "app_password_set": appPassword != "",
-			"javdb_base":       settingOr("javdb_base", "JAVDB_BASE", "https://javdb.com"),
-			"avgood_base":      settingOr("avgood_base", "AVGOOD_BASE", "https://avgood.com"),
-			"skrbt_base":       settingOr("skrbt_base", "SKRBT_BASE", "https://skrbtso.cc"),
-			"proxy_url":        redactProxy(loadNetConfig().ProxyURL),
-			"proxy_user":       loadNetConfig().ProxyUser,
-			"proxy_pass_set":   loadNetConfig().ProxyPass != "",
-			"flaresolverr_url": loadNetConfig().FlareURL,
-			"trawl_url":        loadNetConfig().TrawlURL,
+			"javdb_base":  settingOr("javdb_base", "JAVDB_BASE", "https://javdb.com"),
+			"avgood_base": settingOr("avgood_base", "AVGOOD_BASE", "https://avgood.com"),
+			"skrbt_base":  settingOr("skrbt_base", "SKRBT_BASE", "https://skrbtso.cc"),
+			// built-in source switches, default enabled (old settings
+			// without these keys report true, matching search behavior)
+			"builtin_avgood_enabled": builtin.AvGood,
+			"builtin_javdb_enabled":  builtin.JavDB,
+			"builtin_skrbt_enabled":  builtin.SkrBT,
+			"proxy_url":              redactProxy(loadNetConfig().ProxyURL),
+			"proxy_user":             loadNetConfig().ProxyUser,
+			"proxy_pass_set":         loadNetConfig().ProxyPass != "",
+			"flaresolverr_url":       loadNetConfig().FlareURL,
+			"trawl_url":              loadNetConfig().TrawlURL,
 		})
 	case path == "/api/settings" && r.Method == "POST":
 		var d map[string]string
 		if err := bodyJSON(r, &d); err != nil {
 			sendErr(w, err)
 			return
+		}
+		// built-in source switches: only touched when present, so
+		// saving from another settings tab never flips them; the
+		// stored value is canonical "1"/"0".
+		for _, k := range []string{"builtin_avgood_enabled", "builtin_javdb_enabled", "builtin_skrbt_enabled"} {
+			if v, ok := d[k]; ok {
+				n, valid := normalizeBuiltinSetting(v)
+				if !valid {
+					sendErr(w, fmt.Errorf("%s 只能是 1/0（开/关）", k))
+					return
+				}
+				setSetting(k, n)
+			}
 		}
 		for _, k := range []string{"tpdb_key", "cookie115"} {
 			if strings.TrimSpace(d[k]) != "" {

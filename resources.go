@@ -587,16 +587,120 @@ func searchSkrBT(base string, terms []string, sc Scene, codes []string, fetch pa
 	return hit
 }
 
+// builtinSources is the on/off state of the three built-in resource
+// sources. They default to enabled: settings written before these
+// switches existed have no such keys, and those users must keep
+// searching all three sources exactly as before. Turning a built-in
+// source off is for users who installed the same-named plugin
+// (plugins/avgood.json etc.) and don't want the site searched twice.
+type builtinSources struct {
+	AvGood bool
+	JavDB  bool
+	SkrBT  bool
+}
+
+// normalizeBuiltinSetting canonicalizes a switch value from the
+// settings API to "1"/"0"; ok=false for anything unrecognized.
+func normalizeBuiltinSetting(v string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "true", "on", "yes":
+		return "1", true
+	case "0", "false", "off", "no":
+		return "0", true
+	}
+	return "", false
+}
+
+// parseBuiltinEnabled: only an explicit off value disables a source;
+// a missing/empty/unknown value (old settings) means enabled.
+func parseBuiltinEnabled(v string) bool {
+	n, ok := normalizeBuiltinSetting(v)
+	return !ok || n == "1"
+}
+
+func builtinSourcesFrom(values map[string]string) builtinSources {
+	return builtinSources{
+		AvGood: parseBuiltinEnabled(values["builtin_avgood_enabled"]),
+		JavDB:  parseBuiltinEnabled(values["builtin_javdb_enabled"]),
+		SkrBT:  parseBuiltinEnabled(values["builtin_skrbt_enabled"]),
+	}
+}
+
+func loadBuiltinSources() builtinSources {
+	return builtinSourcesFrom(map[string]string{
+		"builtin_avgood_enabled": getSetting("builtin_avgood_enabled", ""),
+		"builtin_javdb_enabled":  getSetting("builtin_javdb_enabled", ""),
+		"builtin_skrbt_enabled":  getSetting("builtin_skrbt_enabled", ""),
+	})
+}
+
+func (b builtinSources) any() bool { return b.AvGood || b.JavDB || b.SkrBT }
+
+// fingerprint identifies the switch combination for the resource
+// cache key, like pluginFingerprint does for plugins: flipping a
+// switch must not serve results searched with a different source
+// set. All-enabled (the default) contributes nothing, so existing
+// caches stay valid for users who never touch the switches; every
+// other combination gets its own distinct suffix.
+func (b builtinSources) fingerprint() string {
+	if b.AvGood && b.JavDB && b.SkrBT {
+		return ""
+	}
+	bit := func(on bool) byte {
+		if on {
+			return '1'
+		}
+		return '0'
+	}
+	return ":builtin-" + string([]byte{bit(b.AvGood), bit(b.JavDB), bit(b.SkrBT)})
+}
+
+// resourceCacheKey: v6 normalized matching + per-source terms +
+// plugin sources + built-in source switches. Both fingerprints are
+// in the key, so adding/enabling a plugin or flipping a built-in
+// switch re-searches instead of serving a stale source mix.
+func resourceCacheKey(sc Scene, codes []string, plugins []Plugin, builtin builtinSources) string {
+	key := normKey(sc.Title)
+	if len(codes) > 0 {
+		key = normKey(codes[0])
+	}
+	return "v6" + pluginFingerprint(plugins) + builtin.fingerprint() + ":" + key
+}
+
+// sourceJob is one resource source to search (built-in or plugin).
+type sourceJob struct {
+	name string
+	run  func() sourceHit
+}
+
+// builtinSourceJobs returns jobs for the enabled built-in sources
+// only, in the historical JavDB/AvGood/SkrBT order. A disabled
+// source produces no job, so it is never searched and never shows
+// up in the search record.
+func builtinSourceJobs(b builtinSources, avgood, javdb, skrbt func() sourceHit) []sourceJob {
+	jobs := []sourceJob{}
+	if b.JavDB {
+		jobs = append(jobs, sourceJob{"JavDB", javdb})
+	}
+	if b.AvGood {
+		jobs = append(jobs, sourceJob{"AvGood", avgood})
+	}
+	if b.SkrBT {
+		jobs = append(jobs, sourceJob{"SkrBT", skrbt})
+	}
+	return jobs
+}
+
+// noSourceNote is shown (not an error) when every built-in source is
+// off and no plugin is enabled: there is simply nothing to search.
+const noSourceNote = "未启用任何资源源：内置 AvGood / JavDB / SkrBT 已全部停用，且没有启用的插件。请在设置 → 数据源 → 资源站打开内置源，或在设置 → 插件启用插件后，点「重新搜索资源」。"
+
 func fetchResources(sc Scene, force bool) resourceResult {
 	codes := deriveCodes(sc)
 	notice := futureNotice(sc, time.Now())
 	plugins := listPlugins(true)
-	// v6: normalized matching + per-source terms + plugin sources.
-	// Fingerprint in the key: adding/enabling a plugin re-searches.
-	cacheKey := "v6" + pluginFingerprint(plugins) + ":" + normKey(sc.Title)
-	if len(codes) > 0 {
-		cacheKey = "v6" + pluginFingerprint(plugins) + ":" + normKey(codes[0])
-	}
+	builtin := loadBuiltinSources()
+	cacheKey := resourceCacheKey(sc, codes, plugins, builtin)
 	if !force && cacheKey != "" {
 		var b []byte
 		var created int64
@@ -630,38 +734,41 @@ func fetchResources(sc Scene, force bool) resourceResult {
 	// CF bypass: on challenge/403 retry via trawl -> FlareSolverr.
 	// SkrBT is a known-CF site: with a bypass configured it goes
 	// through the bypass first and skips the initial 403.
-	jobs := []func() sourceHit{
-		func() sourceHit {
-			return searchJavDB(javdb, javdbCookie, javTerms, sc, codes, cfBypassFetcher("JavDB", false, nil))
-		},
+	// Only enabled built-in sources + enabled plugins are searched.
+	jobs := builtinSourceJobs(builtin,
 		func() sourceHit {
 			return searchAvGood(avgood, avTerms, sc, codes, cfBypassFetcher("AvGood", false, nil))
 		},
 		func() sourceHit {
-			return searchSkrBT(skrbt, skrTerms, sc, codes, cfBypassFetcher("SkrBT", true, nil))
+			return searchJavDB(javdb, javdbCookie, javTerms, sc, codes, cfBypassFetcher("JavDB", false, nil))
 		},
-	}
+		func() sourceHit {
+			return searchSkrBT(skrbt, skrTerms, sc, codes, cfBypassFetcher("SkrBT", true, nil))
+		})
 	for _, p := range plugins {
 		p := p
-		jobs = append(jobs, func() sourceHit {
+		jobs = append(jobs, sourceJob{p.Name, func() sourceHit {
 			return searchPlugin(p, sc, codes, nil)
-		})
+		}})
 	}
 	hits := make([]sourceHit, len(jobs))
 	for i, job := range jobs {
 		wg.Add(1)
-		go func(i int, job func() sourceHit) {
+		go func(i int, job sourceJob) {
 			defer wg.Done()
-			hits[i] = job()
+			hits[i] = job.run()
 		}(i, job)
 	}
 	wg.Wait()
 	// JavDB no-result is expected for western codes: one short note.
-	if len(hits[0].items) == 0 && len(hits[0].errs) == 0 {
-		if isWesternScene(sc, codes) {
-			hits[0].notes = []string{"JavDB: 无结果（欧美番号通常不在 JavDB）"}
-		} else {
-			hits[0].notes = []string{"JavDB: 无结果"}
+	// (JavDB may be switched off, so find its hit by name, not index.)
+	for i, job := range jobs {
+		if job.name == "JavDB" && len(hits[i].items) == 0 && len(hits[i].errs) == 0 {
+			if isWesternScene(sc, codes) {
+				hits[i].notes = []string{"JavDB: 无结果（欧美番号通常不在 JavDB）"}
+			} else {
+				hits[i].notes = []string{"JavDB: 无结果"}
+			}
 		}
 	}
 	found := map[string]Resource{}
@@ -717,6 +824,11 @@ func fetchResources(sc Scene, force bool) resourceResult {
 	sort.SliceStable(attempts, func(i, j int) bool {
 		return order[attempts[i].Source] < order[attempts[j].Source]
 	})
+	if len(jobs) == 0 {
+		// All built-ins off and no enabled plugin: a clear empty
+		// result with guidance, not an error and no search record.
+		notes = append(notes, noSourceNote)
+	}
 	errors = dedupeErrors(errors)
 	notes = dedupeErrors(notes)
 	items := []Resource{}

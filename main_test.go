@@ -1032,3 +1032,114 @@ func TestTestNetworkFlareHTTPStatus(t *testing.T) {
 		t.Fatalf("flare ok=%v msg=%q", ok, msg)
 	}
 }
+
+func TestBuiltinSourcesDefaultEnabled(t *testing.T) {
+	// Old settings have no builtin_*_enabled keys: all three on.
+	for _, values := range []map[string]string{
+		{},
+		{"builtin_avgood_enabled": "", "builtin_javdb_enabled": "", "builtin_skrbt_enabled": ""},
+		{"builtin_avgood_enabled": "1", "builtin_javdb_enabled": "true", "builtin_skrbt_enabled": "on"},
+	} {
+		b := builtinSourcesFrom(values)
+		if !b.AvGood || !b.JavDB || !b.SkrBT || !b.any() {
+			t.Fatalf("values=%v builtin=%+v want all enabled", values, b)
+		}
+	}
+	b := builtinSourcesFrom(map[string]string{
+		"builtin_avgood_enabled": "0", "builtin_javdb_enabled": "false", "builtin_skrbt_enabled": "off"})
+	if b.AvGood || b.JavDB || b.SkrBT || b.any() {
+		t.Fatalf("all-off builtin=%+v", b)
+	}
+	// Settings API canonicalization: only known on/off values accepted.
+	for in, want := range map[string]string{"1": "1", " TRUE ": "1", "0": "0", "off": "0"} {
+		if got, ok := normalizeBuiltinSetting(in); !ok || got != want {
+			t.Fatalf("normalizeBuiltinSetting(%q)=%q,%v want %q,true", in, got, ok, want)
+		}
+	}
+	if _, ok := normalizeBuiltinSetting("maybe"); ok {
+		t.Fatal("normalizeBuiltinSetting(maybe) should be invalid")
+	}
+}
+
+func TestBuiltinSourceJobsRespectSwitches(t *testing.T) {
+	ran := map[string]int{}
+	mk := func(name string) func() sourceHit {
+		return func() sourceHit {
+			ran[name]++
+			return sourceHit{attempts: []searchAttempt{{Source: name, Keyword: "k", Status: "miss"}}}
+		}
+	}
+	// AvGood off (e.g. same-named plugin installed): no AvGood job,
+	// so it is never searched and never in the search record.
+	jobs := builtinSourceJobs(builtinSources{AvGood: false, JavDB: true, SkrBT: true},
+		mk("AvGood"), mk("JavDB"), mk("SkrBT"))
+	names := []string{}
+	for _, j := range jobs {
+		names = append(names, j.name)
+		hit := j.run()
+		for _, a := range hit.attempts {
+			if a.Source == "AvGood" {
+				t.Fatalf("disabled AvGood in attempts: %+v", hit.attempts)
+			}
+		}
+	}
+	if strings.Join(names, ",") != "JavDB,SkrBT" || ran["AvGood"] != 0 || ran["JavDB"] != 1 || ran["SkrBT"] != 1 {
+		t.Fatalf("jobs=%v ran=%v", names, ran)
+	}
+	// All built-ins off: no jobs at all (fetchResources then returns
+	// the clear noSourceNote empty result instead of searching).
+	if jobs := builtinSourceJobs(builtinSources{}, mk("AvGood"), mk("JavDB"), mk("SkrBT")); len(jobs) != 0 {
+		t.Fatalf("all-off jobs=%v want none", jobs)
+	}
+	if !strings.Contains(noSourceNote, "未启用任何资源源") {
+		t.Fatalf("noSourceNote=%q", noSourceNote)
+	}
+}
+
+func TestBuiltinFingerprintAndCacheKey(t *testing.T) {
+	// Every switch combination has a distinct fingerprint, so flipping
+	// any switch misses the old cache instead of reusing its source mix.
+	seen := map[string]builtinSources{}
+	for mask := 0; mask < 8; mask++ {
+		b := builtinSources{AvGood: mask&1 != 0, JavDB: mask&2 != 0, SkrBT: mask&4 != 0}
+		fp := b.fingerprint()
+		if prev, dup := seen[fp]; dup {
+			t.Fatalf("fingerprint %q shared by %+v and %+v", fp, prev, b)
+		}
+		seen[fp] = b
+	}
+	all := builtinSources{AvGood: true, JavDB: true, SkrBT: true}
+	sc := Scene{Title: "Some Title"}
+	codes := []string{"vixen.26.09.29"}
+	// Default all-on keeps the legacy cache key (existing caches valid).
+	if got, want := resourceCacheKey(sc, codes, nil, all), "v6:"+normKey(codes[0]); got != want {
+		t.Fatalf("all-on cache key=%q want legacy %q", got, want)
+	}
+	off := all
+	off.AvGood = false
+	if resourceCacheKey(sc, codes, nil, off) == resourceCacheKey(sc, codes, nil, all) {
+		t.Fatal("disabling AvGood must change the cache key")
+	}
+	// Built-in switches and plugin fingerprint combine.
+	plugins := []Plugin{{Name: "AvGood", Version: "1.0.0", SearchURL: "https://avgood.com/c/s/?q={keyword}"}}
+	if resourceCacheKey(sc, codes, plugins, off) == resourceCacheKey(sc, codes, nil, off) ||
+		resourceCacheKey(sc, codes, plugins, off) == resourceCacheKey(sc, codes, plugins, all) {
+		t.Fatal("plugin + builtin fingerprints must both affect the cache key")
+	}
+}
+
+func TestBuiltinSwitchesInFrontend(t *testing.T) {
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`id="builtin_avgood_enabled"`, `id="builtin_javdb_enabled"`, `id="builtin_skrbt_enabled"`,
+		"builtin_avgood_enabled:sw('builtin_avgood_enabled')",
+		"关掉对应内置源", "未启用任何资源源",
+	} {
+		if !strings.Contains(string(html), want) {
+			t.Fatalf("web/index.html missing %q", want)
+		}
+	}
+}
