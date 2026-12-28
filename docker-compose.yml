@@ -1,0 +1,26 @@
+services:
+  avdb-west:
+    # 方式一（推荐，仓库公开后）：直接用 GHCR 镜像
+    # image: ghcr.io/herman98521/avdb-west:latest
+    # 方式二：本地构建（把本仓库 clone 到 NAS 后，在仓库目录执行 compose）
+    build: .
+    image: avdb-west:latest
+    container_name: avdb-west
+    restart: unless-stopped
+    ports:
+      - "18080:8080"
+    volumes:
+      # 威联通数据目录：设置、115 Cookie、目录/规则、缓存都在这里，备份这个目录即可
+      - /share/Container/avdb-west/data:/data
+    environment:
+      TZ: Asia/Shanghai
+      # 访问密码（强烈建议改掉；留空则无密码，仅限局域网）
+      APP_PASSWORD: "改成你的密码"
+      # 也可以不在这里填，启动后在网页「设置」里填（存在 /data）
+      TPDB_API_KEY: ""
+      STASHDB_API_KEY: ""
+      # NAS 访问 TPDB/StashDB/JavDB/AvGood 需要走代理时取消下面三行注释，
+      # 改成你自己的代理地址（李总局域网代理示例）
+      # HTTP_PROXY: "http://10.10.10.1:7890"
+      # HTTPS_PROXY: "http://10.10.10.1:7890"
+      # NO_PROXY: "localhost,127.0.0.1,10.10.10.10,115.com,webapi.115.com,qrcodeapi.115.com,passportapi.115.com"
