@@ -163,6 +163,8 @@ func deriveCodes(sc Scene) []string {
 	return codes
 }
 
+func str(v any) string { s, _ := v.(string); return s }
+
 func firstNonEmpty(a, b string) string {
 	if a != "" {
 		return a
@@ -467,15 +469,19 @@ func normTPDB(s map[string]any) Scene {
 	site, _ := s["site"].(map[string]any)
 	// TPDB cards use the landscape background image; "poster" is a portrait
 	// 800x1200 thumb, so it is only the last fallback.
+	// Prefer TPDB CDN images (cdn/thumb.theporndb.net) over the original
+	// site's image URLs; /img then caches them locally permanently.
 	poster := ""
 	if bg, ok := s["background"].(map[string]any); ok {
-		poster, _ = bg["large"].(string)
-		if poster == "" {
-			poster, _ = bg["medium"].(string)
+		poster = firstNonEmpty(str(bg["large"]), firstNonEmpty(str(bg["medium"]), str(bg["small"])))
+	}
+	if poster == "" {
+		if ps, ok := s["posters"].(map[string]any); ok {
+			poster = firstNonEmpty(str(ps["large"]), firstNonEmpty(str(ps["medium"]), str(ps["full"])))
 		}
 	}
-	poster = firstNonEmpty(poster, firstNonEmpty(get("image"),
-		firstNonEmpty(get("back_image"), firstNonEmpty(get("poster_image"), get("poster")))))
+	poster = firstNonEmpty(poster, firstNonEmpty(get("poster"),
+		firstNonEmpty(get("image"), firstNonEmpty(get("back_image"), get("poster_image")))))
 	sc := Scene{Source: "tpdb", Slug: get("slug"), Title: get("title"), Date: get("date"), Poster: poster,
 		Code: get("sku"), Description: get("description"), URL: get("url"), Director: get("director")}
 	sc.ID = fmt.Sprint(s["id"])
