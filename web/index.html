@@ -23,12 +23,23 @@ body.filter-collapsed .fpanel{display:none}
 .fhead{display:flex;justify-content:space-between;align-items:center;padding:12px 2px;cursor:pointer;font-size:14px}
 .fhead .plus{color:#9ca3af;font-size:18px}
 .fbody{display:none;padding:0 2px 14px}.fitem.open .fbody{display:block}
-.fbody input,.fbody select{width:100%;margin:4px 0}
+.fbody input,.fbody select{width:100%;margin:4px 0;border-radius:6px;padding:9px 12px;font-size:14px}
+.fbody input:focus,.fbody select:focus{border-color:#22c55e;outline:2px solid rgba(34,197,94,.35)}
 #clearFilters{width:100%;margin-top:10px;background:#4b5563;color:#fff}
 .collapsebtn{background:#f3f4f6;color:#374151;padding:4px 10px;font-size:13px}
-.showing{background:#fff;border-radius:8px;box-shadow:0 1px 2px rgba(0,0,0,.06);padding:10px 14px;margin:0 0 14px;color:#4b5563;font-size:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
-.pager{display:flex;gap:8px;align-items:center}
-.pager button{background:#fff;color:#374151;border:1px solid #d1d5db;padding:5px 12px}
+.showing{background:#fff;border-radius:8px;box-shadow:0 1px 2px rgba(0,0,0,.06);padding:12px 16px;margin:0 0 14px;color:#374151;font-size:15px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.pager{display:inline-flex;gap:2px;align-items:center;flex-wrap:wrap}
+.pager .pgnav{background:#fff;color:#374151;border:1px solid #e5e7eb;border-radius:6px;width:34px;height:34px;padding:0;font-size:18px;line-height:1;display:inline-flex;align-items:center;justify-content:center}
+.pager .pgnav:disabled{color:#d1d5db;cursor:default}
+.pager .pgnum{background:transparent;color:#374151;border:1px solid transparent;border-radius:6px;min-width:34px;height:34px;padding:0 7px;font-size:15px}
+.pager .pgnum:hover{background:#f3f4f6}
+.pager .pgnum.cur{background:#fff;color:#16a34a;border-color:#22c55e;font-weight:600}
+.pager .pgellipsis{color:#6b7280;padding:0 5px;font-size:15px}
+.pager .perpage{margin-left:10px;border:1px solid #e5e7eb;border-radius:6px;padding:7px 8px;font-size:14px;color:#374151;background:#fff}
+.pager .jumpwrap{display:inline-flex;gap:5px;align-items:center;margin-left:10px}
+.pager .jumpwrap input{width:58px;height:34px;padding:5px 8px;text-align:center;border:1px solid #e5e7eb;border-radius:6px;font-size:14px}
+.pager .jumpwrap input:focus{border-color:#22c55e;outline:2px solid rgba(34,197,94,.35)}
+.pager .jumpgo{background:#374151;color:#fff;border-radius:6px;height:34px;padding:0 13px;font-size:14px}
 .bar{display:flex;gap:10px;align-items:center;margin:0 0 14px;flex-wrap:wrap}
 #batchbar{display:none;gap:10px;align-items:center;flex-wrap:wrap}
 body.multi #batchbar{display:flex}
@@ -154,14 +165,31 @@ label{font-size:13px;color:#4b5563}
 .chip{display:inline-flex;align-items:center;gap:6px;background:#e5e7eb;color:#374151;border-radius:6px;padding:4px 6px 4px 10px;font-size:13px}
 .chip button{background:transparent;color:#6b7280;padding:0 4px;font-size:15px;line-height:1}
 .suggest input:focus{border-color:#22c55e;outline:2px solid rgba(34,197,94,.35)}
+.datewrap{position:relative}
+.datewrap input{padding-right:38px}
+.datewrap.has input{border-color:#22c55e}
+.dateclear{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:20px;height:20px;padding:0;border-radius:50%;background:#9ca3af;color:#fff;font-size:13px;line-height:1;display:none;align-items:center;justify-content:center;z-index:2}
+.datewrap.has .dateclear{display:inline-flex}
+.dateclear:hover{background:#6b7280}
+.cal{position:absolute;left:0;top:calc(100% + 6px);width:100%;min-width:252px;background:#fff;border:1px solid #e5e7eb;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.18);z-index:46;padding:12px;display:none}
+.cal.open{display:block}
+.cal .calhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.cal .calhead b{font-size:15px;color:#111827}
+.cal .calnav{background:#f3f4f6;color:#374151;width:30px;height:30px;padding:0;border-radius:6px;font-size:16px;line-height:1}
+.cal .calnav:hover{background:#e5e7eb}
+.cal .calgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
+.cal .caldow{font-size:12px;color:#9ca3af;padding:4px 0;font-weight:600}
+.cal .calday{background:transparent;color:#374151;border-radius:6px;height:34px;padding:0;font-size:14px}
+.cal .calday:hover{background:#f3f4f6}
+.cal .calday.today{font-weight:700;box-shadow:inset 0 0 0 1px #22c55e;color:#16a34a}
+.cal .calday.sel{background:#22c55e;color:#fff;font-weight:700;box-shadow:none}
 .ffoot{display:flex;justify-content:space-between;align-items:center;margin-top:12px}
 .andwrap{display:flex;align-items:center;gap:8px;font-size:13px;color:#374151}
 .switch{position:relative;width:42px;height:24px;background:#d1d5db;border-radius:12px;cursor:pointer;flex:none;transition:.15s}
 .switch:after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;background:#fff;border-radius:50%;transition:.15s}
 .switch.on{background:#22c55e}.switch.on:after{left:21px}
-.applybtn{background:#374151;color:#fff;border-radius:8px;padding:8px 20px}
-.pager button.cur{background:#fff;color:#16a34a;border-color:#16a34a;font-weight:700}
-.pager input{width:58px;padding:5px 8px;text-align:center}
+.applybtn{background:#374151;color:#fff;border-radius:6px;padding:9px 20px;font-size:14px;white-space:nowrap}
+.applybtn:hover{background:#1f2937}
 .sortwrap{position:relative;display:flex;align-items:center;gap:10px}
 .cardtoggle{display:flex;align-items:center;gap:7px;background:#22c55e;color:#fff;border-radius:14px;padding:4px 6px 4px 12px;font-size:13px;cursor:pointer;user-select:none}
 .cardtoggle .knob{width:20px;height:20px;background:#fff;border-radius:50%}
@@ -176,7 +204,7 @@ body.listview .card{display:flex}body.listview .card .thumb{width:320px;flex:non
 .gchecks label{display:flex;gap:8px;align-items:center;padding:5px 2px;font-size:14px;color:#374151;cursor:pointer}
 .savebtn{background:#e6f4ea;color:#1e7d46;border:1px solid #b7dfc2;border-radius:12px;padding:12px 28px;font-size:15px}
 </style></head><body>
-<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-1700</div></div>
+<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-1704</div></div>
 <nav class="tabs" id="tabs"></nav>
 <button class="ghost" id="filterbtn" onclick="toggleFilter()">Filters</button>
 <span style="flex:1"></span>
@@ -287,10 +315,14 @@ function filterPanelHTML(){const genders=['Female','Male','Transgender Female','
  ${fitem('Performers',entityBody('performer'))}
  ${fitem('Performer Genders','<div class="gchecks">'+genders.map(g=>
   `<label><input type="checkbox" class="gcheck" value="${g}" style="width:auto"> ${g}</label>`).join('')+'</div>')}
- ${fitem('Date',`<input type="date" id="f_date">
- <div style="display:flex;gap:8px"><select id="f_date_operation" style="flex:1">
- <option value="=">=</option><option value=">=">&gt;=</option><option value="<=">&lt;=</option>
- <option value=">">&gt;</option><option value="<">&lt;</option></select>
+ ${fitem('Date',`<div class="datewrap" id="datewrap">
+ <input type="text" id="f_date" placeholder="Select Date" autocomplete="off" inputmode="numeric" spellcheck="false">
+ <button type="button" class="dateclear" id="f_date_clear" title="清除日期" onclick="clearDate(event)">×</button>
+ <div class="cal" id="f_date_cal"></div></div>
+ <div style="display:flex;gap:8px;align-items:center"><select id="f_date_operation" style="flex:1">
+ <option value="">Please Select</option>
+ <option value="=">=</option><option value=">">&gt;</option><option value=">=">&gt;=</option>
+ <option value="<">&lt;</option><option value="<=">&lt;=</option></select>
  <button class="applybtn" onclick="applyFilters()">Apply</button></div>`)}
  ${fitem('Site',entityBody('site'))}
  ${fitem('Directors',entityBody('director'))}
@@ -303,18 +335,77 @@ function filterPanelHTML(){const genders=['Female','Male','Transgender Female','
  ${fitem('Collected','<select id="f_collected"><option value="">All</option><option value="1">Collected only</option><option value="0">Not collected</option></select><small>本地标记，过滤当前页</small>')}
  <button onclick="applyFilters()" style="width:100%;margin-top:14px">Apply Filters</button>
  <button id="clearFilters" onclick="clearFilters()">Clear Filters</button></aside>`}
-function pagerHTML(fn,cur,last){let nums=[];
- const win=[1,2,3,cur-1,cur,cur+1,last-1,last].filter((v,i,a)=>v>=1&&v<=last&&a.indexOf(v)===i).sort((a,b)=>a-b);
- let prev=0;for(const n of win){if(n-prev>1)nums.push('<span>…</span>');
-  nums.push(`<button class="${n===cur?'cur':''}" onclick="${fn}(${n})">${n}</button>`);prev=n}
- return `<span class="pager"><button onclick="${fn}(${cur-1})">‹</button>${nums.join('')}
- <button onclick="${fn}(${cur+1})">›</button>
- <input id="jump_${fn}" type="number" min="1" max="${last}" placeholder="页码"
+// TPDB pagination window: first page 1..7 … last, middle
+// 1 … cur-3..cur+3 … last, last page 1 … last-6..last.
+function pageWindow(cur,last){cur=Math.min(Math.max(1,cur),Math.max(1,last));
+ if(last<=9)return Array.from({length:last},(_,i)=>i+1);
+ const set=new Set([1,last]);
+ for(let n=cur-3;n<=cur+3;n++)if(n>=1&&n<=last)set.add(n);
+ if(cur<=4)for(let n=1;n<=7;n++)set.add(n);
+ if(cur>=last-3)for(let n=last-6;n<=last;n++)set.add(n);
+ const out=[];let prev=0;
+ for(const n of [...set].sort((a,b)=>a-b)){if(n-prev>1)out.push('…');out.push(n);prev=n}
+ return out}
+function pagerHTML(fn,cur,last,uid){const nums=pageWindow(cur,last).map(n=>
+  n==='…'?'<span class="pgellipsis">…</span>':
+  `<button class="pgnum${n===cur?' cur':''}" onclick="${fn}(${n})">${n}</button>`).join('');
+ const jid='jump_'+fn+(uid||'');
+ return `<span class="pager"><button class="pgnav" ${cur<=1?'disabled':''} onclick="${fn}(${cur-1})">‹</button>${nums}
+ <button class="pgnav" ${cur>=last?'disabled':''} onclick="${fn}(${cur+1})">›</button>
+ <select class="perpage" title="每页数量"><option selected>20 / page</option></select>
+ <span class="jumpwrap"><input id="${jid}" type="number" min="1" max="${last}" placeholder="页码" title="手动输入页数跳转"
   onkeydown="if(event.key==='Enter')jumpPage('${fn}',this.value,${last})">
- <button onclick="jumpPage('${fn}',document.getElementById('jump_${fn}').value,${last})">Go</button></span>`}
+ <button class="jumpgo" onclick="jumpPage('${fn}',document.getElementById('${jid}').value,${last})">Go</button></span></span>`}
 function jumpPage(fn,v,last){const n=parseInt(v,10);
  if(!n||n<1||n>last)return toast('页码范围 1 - '+last);
  window[fn](n)}
+// ---- TPDB-style date picker (text input + ⊗ clear + calendar) ----
+function validDateStr(s){const m=String(s||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+ if(!m)return false;const y=+m[1],mo=+m[2],d=+m[3];
+ if(mo<1||mo>12||d<1||d>31)return false;
+ const dt=new Date(Date.UTC(y,mo-1,d));
+ return dt.getUTCFullYear()===y&&dt.getUTCMonth()===mo-1&&dt.getUTCDate()===d}
+let calY=0,calM=0;
+function syncDateUI(){const inp=$('f_date'),wrap=$('datewrap');if(!inp||!wrap)return;
+ wrap.classList.toggle('has',!!inp.value.trim())}
+function clearDate(e){if(e)e.stopPropagation();const inp=$('f_date');if(!inp)return;
+ inp.value='';syncDateUI();closeCal();inp.focus()}
+function closeCal(){const c=$('f_date_cal');if(c)c.classList.remove('open')}
+function renderCal(){const cal=$('f_date_cal');if(!cal)return;
+ const months=['January','February','March','April','May','June','July',
+  'August','September','October','November','December'];
+ const first=new Date(calY,calM,1),startDow=first.getDay();
+ const days=new Date(calY,calM+1,0).getDate();
+ const now=new Date(),sel=$('f_date').value.trim();
+ const pad=n=>String(n).padStart(2,'0');
+ let cells=['Su','Mo','Tu','We','Th','Fr','Sa'].map(d=>`<span class="caldow">${d}</span>`).join('');
+ for(let i=0;i<startDow;i++)cells+='<span></span>';
+ for(let d=1;d<=days;d++){const v=`${calY}-${pad(calM+1)}-${pad(d)}`;
+  const today=now.getFullYear()===calY&&now.getMonth()===calM&&now.getDate()===d;
+  cells+=`<button type="button" class="calday${today?' today':''}${v===sel?' sel':''}" onclick="pickDate('${v}')">${d}</button>`}
+ cal.innerHTML=`<div class="calhead"><button type="button" class="calnav" onclick="moveCal(-1)">‹</button>
+ <b>${months[calM]} ${calY}</b>
+ <button type="button" class="calnav" onclick="moveCal(1)">›</button></div>
+ <div class="calgrid">${cells}</div>`}
+function moveCal(delta){calM+=delta;
+ if(calM<0){calM=11;calY--}if(calM>11){calM=0;calY++}renderCal()}
+function pickDate(v){$('f_date').value=v;syncDateUI();closeCal()}
+function openCal(){const inp=$('f_date'),cal=$('f_date_cal');if(!inp||!cal)return;
+ const v=inp.value.trim();
+ if(validDateStr(v)){calY=+v.slice(0,4);calM=+v.slice(5,7)-1}
+ else{const now=new Date();calY=now.getFullYear();calM=now.getMonth()}
+ renderCal();cal.classList.add('open')}
+function bindDatePicker(){const inp=$('f_date');if(!inp)return;
+ inp.addEventListener('click',openCal);
+ inp.addEventListener('focus',openCal);
+ inp.addEventListener('input',()=>{syncDateUI();
+  if(validDateStr(inp.value.trim())){calY=+inp.value.slice(0,4);calM=+inp.value.slice(5,7)-1;renderCal()}});
+ inp.addEventListener('keydown',e=>{if(e.key==='Enter'){closeCal();applyFilters()}
+  if(e.key==='Escape')closeCal()});
+ if(!window._calOutsideBound){window._calOutsideBound=true;
+  document.addEventListener('click',e=>{const w=$('datewrap');
+   if(w&&!w.contains(e.target))closeCal()})}
+ syncDateUI()}
 function sortHTML(){return `<span class="sortwrap">
  <span class="cardtoggle ${cardView?'':'off'}" title="Card / List" onclick="toggleCardView()">Card <span class="knob"></span></span>
  <button class="sortbtn" onclick="document.getElementById('sortmenu').classList.toggle('open')">Sort ⌄</button>
@@ -337,7 +428,7 @@ function scenesPage(){renderTabs('scenes');document.title='Scenes - TPS';$('filt
  <button onclick="batchDownload()">批量下载</button></span>
  <span style="flex:1"></span><span id="fetched"><small></small></span>
  <button class="ghost" onclick="load(page)">↻ 刷新</button></div>
- <div class="showing"><span id="showing">Showing …</span><span id="pager1"></span><span>20 / page</span></div>
+ <div class="showing"><span id="showing">Showing …</span><span id="pager1"></span></div>
  <div class="err" id="err"></div><div class="grid" id="grid"></div>
  <div class="showing" style="margin-top:14px"><span id="showing2"></span><span id="pager2"></span></div>
  </div></div>`;
@@ -388,7 +479,9 @@ function scenesPage(){renderTabs('scenes');document.title='Scenes - TPS';$('filt
  openIf('Site',!!selected.site);openIf('Directors',selected.director.length);
  openIf('Duration',!!q.get('duration'));openIf('Favourite',!!q.get('favourite'));
  openIf('Collected',!!q.get('collected'));
- $('f_q').addEventListener('keydown',e=>{if(e.key==='Enter')applyFilters()});
+ bindDatePicker();
+ for(const id of ['f_q','f_exclude','f_hash','f_duration'])
+  $(id).addEventListener('keydown',e=>{if(e.key==='Enter')applyFilters()});
  loadDirs().then(()=>{const bd=$('batchdir');if(bd)bd.innerHTML='<option value="">目录：默认</option>'+
   dirs.map(d=>`<option value="${d.id}">${esc(d.name)}${d.is_default?'（默认）':''}</option>`).join('')}).catch(()=>{});
  load(Math.max(1,+q.get('page')||1),true)}
@@ -398,6 +491,8 @@ function filterParams(){const p=new URLSearchParams();
  // performer_genders[]=Female&site_id=3372&site=Vixen&orderBy=..
  for(const k of filterIds){const v=$('f_'+k).value.trim();
   if(v&&!(k.endsWith('_operation')&&!$('f_'+k.replace('_operation','')).value.trim()))p.set(k,v)}
+ // TPDB Date: operator left on "Please Select" means =
+ if(p.get('date')&&!p.get('date_operation'))p.set('date_operation','=')
  if(sortVal&&sortVal!=='most_relevant')p.set('orderBy',sortVal);
  document.querySelectorAll('.gcheck:checked').forEach(c=>p.append('performer_genders[]',c.value));
  for(const t of selected.tag)p.set(`tags[${t.id}]`,t.name);
@@ -412,8 +507,12 @@ function filterParams(){const p=new URLSearchParams();
 function tpdbQuery(p){return p.toString().replace(/%5B/g,'[').replace(/%5D/g,']')}
 function syncScenesURL(){const p=filterParams();if(page>1)p.set('page',page);
  history.replaceState(null,'','/scenes'+(p.toString()?'?'+tpdbQuery(p):''))}
-function applyFilters(){page=1;syncScenesURL();load(1)}
+function applyFilters(){const dv=$('f_date')?$('f_date').value.trim():'';
+ if(dv&&!validDateStr(dv)){toast('日期格式不对，请用 yyyy-mm-dd，如 2026-12-28');
+  $('f_date').focus();return}
+ closeCal();page=1;syncScenesURL();load(1)}
 function clearFilters(){for(const k of filterIds)$('f_'+k).value='';
+ syncDateUI();closeCal();
  document.querySelectorAll('.gcheck').forEach(c=>c.checked=false);
  selected={tag:[],performer:[],site:null,director:[]};
  andFlags={tag:false,performer:false,director:false};
@@ -455,10 +554,10 @@ async function load(p,keepURL){if(p<1||(p>lastPage&&p>1))return;page=p;
   scenes=d.items||[];lastPage=d.last_page||1;
   $('err').style.color='#b91c1c';$('err').textContent=(d.errors||[]).join('；');
   const from=scenes.length?(page-1)*20+1:0,to=(page-1)*20+scenes.length;
-  const txt=`Showing ${fmtNum(from)} to ${fmtNum(to)} of ${fmtNum(d.total||to)} results · 共 ${fmtNum(lastPage)} 页`;
+  const txt=`Showing ${fmtNum(from)} to ${fmtNum(to)} of ${fmtNum(d.total||to)} results`;
   $('showing').textContent=txt;$('showing2').textContent=txt;
-  $('pager1').innerHTML=pagerHTML('load',page,lastPage);
-  $('pager2').innerHTML=pagerHTML('load',page,lastPage);
+  $('pager1').innerHTML=pagerHTML('load',page,lastPage,'1');
+  $('pager2').innerHTML=pagerHTML('load',page,lastPage,'2');
   if($('fetched'))$('fetched').innerHTML='<small>拉取于 '+(d.fetched_at||'')+'</small>';
   document.querySelectorAll('.sortmenu div').forEach((el,i)=>el.classList.toggle('on',SORTS[i][0]===(d.sort||sortVal)));
   if(!keepURL)syncScenesURL();
@@ -501,7 +600,7 @@ function browsePage(tab){curTab=tab;renderTabs(tab);document.title=tabTitles[tab
  $('app').innerHTML=`<h1 class="pagetitle">${tabTitles[tab]}</h1><div class="layout">${panel}
  <div class="content"><div class="bar"><span style="flex:1"></span><span id="bfetched"></span>
  <button class="ghost" onclick="loadBrowse(bpage)">↻ 刷新</button></div>
- <div class="showing"><span id="bshowing">Showing …</span><span id="bpager1"></span><span>20 / page</span></div>
+ <div class="showing"><span id="bshowing">Showing …</span><span id="bpager1"></span></div>
  <div class="err" id="berr"></div><div class="grid" id="bgrid"></div>
  <div class="showing" style="margin-top:14px"><span id="bshowing2"></span><span id="bpager2"></span></div></div></div>`;
  $('b_q').addEventListener('keydown',e=>{if(e.key==='Enter'){bq=e.target.value.trim();loadBrowse(1)}});
@@ -514,10 +613,10 @@ async function loadBrowse(p,keepURL){if(p<1||(p>blast&&p>1))return;bpage=p;
   blast=d.last_page||1;bitems=d.items||[];
   $('berr').textContent='';
   const from=bitems.length?(bpage-1)*20+1:0,to=(bpage-1)*20+bitems.length;
-  const txt=`Showing ${fmtNum(from)} to ${fmtNum(to)} of ${fmtNum(d.total||to)} results · 共 ${fmtNum(blast)} 页`;
+  const txt=`Showing ${fmtNum(from)} to ${fmtNum(to)} of ${fmtNum(d.total||to)} results`;
   $('bshowing').textContent=txt;$('bshowing2').textContent=txt;
-  $('bpager1').innerHTML=pagerHTML('loadBrowse',bpage,blast);
-  $('bpager2').innerHTML=pagerHTML('loadBrowse',bpage,blast);
+  $('bpager1').innerHTML=pagerHTML('loadBrowse',bpage,blast,'1');
+  $('bpager2').innerHTML=pagerHTML('loadBrowse',bpage,blast,'2');
   if($('bfetched'))$('bfetched').innerHTML='<small>拉取于 '+(d.fetched_at||'')+'</small>';
   if(!keepURL){const u=new URLSearchParams();
    if(bq)u.set('q',bq);if(bgender)u.set('gender',bgender);if(bletter)u.set('letter',bletter);if(bsort)u.set('sort',bsort);
@@ -592,7 +691,7 @@ function renderPerformer(){const x=perf,ex=x.extras||{};
  <button onclick="batchDownload()">批量下载</button></span>
  <span style="flex:1"></span><span id="pfetched"></span>
  <button class="ghost" onclick="loadPerfScenes(ppage)">↻ 刷新</button></div>
- <div class="showing"><span id="pshowing">Showing …</span><span id="ppager1"></span><span>20 / page</span></div>
+ <div class="showing"><span id="pshowing">Showing …</span><span id="ppager1"></span></div>
  <div class="err" id="perr"></div><div class="grid" id="pgrid"></div>
  <div class="showing" style="margin-top:14px"><span id="pshowing2"></span><span id="ppager2"></span></div>
  </div></div>`}
@@ -606,10 +705,10 @@ async function loadPerfScenes(p,keepURL){if(p<1||(p>plast&&p>1))return;ppage=p;
   scenes=d.items||[];plast=d.last_page||1;
   $('perr').style.color='#b91c1c';$('perr').textContent=(d.errors||[]).join('；');
   const from=scenes.length?(ppage-1)*20+1:0,to=(ppage-1)*20+scenes.length;
-  const txt=`Showing ${fmtNum(from)} to ${fmtNum(to)} of ${fmtNum(d.total||to)} results · 共 ${fmtNum(plast)} 页`;
+  const txt=`Showing ${fmtNum(from)} to ${fmtNum(to)} of ${fmtNum(d.total||to)} results`;
   $('pshowing').textContent=txt;$('pshowing2').textContent=txt;
-  $('ppager1').innerHTML=pagerHTML('loadPerfScenes',ppage,plast);
-  $('ppager2').innerHTML=pagerHTML('loadPerfScenes',ppage,plast);
+  $('ppager1').innerHTML=pagerHTML('loadPerfScenes',ppage,plast,'1');
+  $('ppager2').innerHTML=pagerHTML('loadPerfScenes',ppage,plast,'2');
   if($('pfetched'))$('pfetched').innerHTML='<small>拉取于 '+(d.fetched_at||'')+'</small>';
   document.querySelectorAll('#psortmenu div').forEach((el,i)=>el.classList.toggle('on',SORTS[i][0]===psort));
   const menu=$('psortmenu');if(menu)menu.classList.remove('open');
