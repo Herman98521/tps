@@ -3,7 +3,7 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f3f4f6;color:#1f2937;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
 header{position:sticky;top:0;background:#fff;border-bottom:1px solid #e5e7eb;padding:10px 16px;display:flex;gap:10px;align-items:center;z-index:30;flex-wrap:wrap}
-.logo{font-weight:800;font-size:20px;color:#e11d48}
+.brand{display:flex;flex-direction:column;line-height:1.05}.logo{font-weight:800;font-size:20px;color:#e11d48}.version{font-size:11px;color:#9ca3af;margin-top:2px}
 input,select,textarea{background:#fff;border:1px solid #d1d5db;color:#1f2937;border-radius:8px;padding:8px 10px}
 button{background:#e11d48;color:#fff;border:0;border-radius:8px;padding:8px 14px;cursor:pointer}
 button.ghost{background:#e5e7eb;color:#374151}
@@ -63,7 +63,7 @@ label{font-size:13px;color:#4b5563}textarea{width:100%}h2{margin:18px 0 8px}
 .chips button{background:#f3f4f6;color:#374151;padding:3px 9px;font-size:12px;border-radius:14px}
 #clearFilters{width:100%;margin-top:14px;background:#e5e7eb;color:#374151}
 </style></head><body>
-<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="logo">TPS</div>
+<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-1533</div></div>
 <button class="ghost" onclick="toggleDrawer()">筛选</button>
 <select id="source"><option value="all">TPDB + Stash</option><option value="tpdb">ThePornDB</option><option value="stash">StashDB</option></select>
 <span style="flex:1"></span>
