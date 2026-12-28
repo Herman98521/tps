@@ -268,7 +268,12 @@ func TestParseFiltersTPDBFormat(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := parseFilters(q)
-	if len(f.Tags) != 2 || f.Tags[0].ID != 222 || f.Tags[0].Name != "Rimming" || !f.TagAnd {
+	// url.Values is a map, so multi-tag order is not query order.
+	tagNames := map[int64]string{}
+	for _, tg := range f.Tags {
+		tagNames[tg.ID] = tg.Name
+	}
+	if len(f.Tags) != 2 || tagNames[222] != "Rimming" || tagNames[29] != "Blowjob" || !f.TagAnd {
 		t.Fatalf("tags wrong: %+v", f.Tags)
 	}
 	if len(f.Performers) != 1 || f.Performers[0].ID != 84060 || f.Performers[0].Name != "Mia Malkova" {
@@ -418,6 +423,38 @@ console.log('ok');`
 	for _, want := range []string{`id="f_date_clear"`, "Please Select", "20 / page", "pgnum", "calday"} {
 		if !strings.Contains(string(html), want) {
 			t.Fatalf("web/index.html missing %q", want)
+		}
+	}
+}
+
+// TestFilterAccordionIconSync guards the filter accordion: the +/− icon
+// must be CSS-generated from the .open class (never static text), so
+// toggling, default-open and URL auto-expand can never show − with no
+// body or + with an open body.
+func TestFilterAccordionIconSync(t *testing.T) {
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(html)
+	for _, want := range []string{
+		".fhead .plus::before{content:'+'}",
+		".fitem.open .fhead .plus::before{content:'−'}",
+		".fitem.open .fbody{display:block}",
+		`onclick="toggleFitem(this)"`,
+		"function toggleFitem(head)",
+	} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("web/index.html missing %q", want)
+		}
+	}
+	for _, bad := range []string{
+		"classList.toggle('open')\"><span>", // old inline toggle, icon not synced
+		"pl.textContent='−'",                // old auto-expand icon write
+		"${open?'−':'+'}",                   // old static icon text
+	} {
+		if strings.Contains(s, bad) {
+			t.Fatalf("web/index.html still contains desync pattern %q", bad)
 		}
 	}
 }
