@@ -1,6 +1,6 @@
-# AVDB West
+# TPS (ThePornStash)
 
-类似 AVDB、但主打欧美资源的自托管 Docker（基础版）。
+欧美影片聚合自托管 Docker（基础版）：ThePornDB + StashDB 数据源，磁力资源聚合与 115 离线下载。
 
 ## 功能
 
@@ -18,8 +18,8 @@
 ## 安装（威联通 / 任意 Docker）
 
 ```bash
-git clone https://github.com/Herman98521/avdb-west.git
-cd avdb-west
+git clone https://github.com/Herman98521/tps.git
+cd tps
 # 改 docker-compose.yml 里的 APP_PASSWORD、数据目录、代理（需要时）
 docker compose up -d --build
 ```
@@ -28,7 +28,7 @@ docker compose up -d --build
 扫码或粘贴 Cookie 登录 115，添加下载目录和规则，即可使用。
 
 仓库公开后也可直接用镜像（compose 里已注释好）：
-`ghcr.io/herman98521/avdb-west:latest`
+`ghcr.io/herman98521/tps:latest`
 
 ## 配置
 
@@ -39,7 +39,7 @@ docker compose up -d --build
 | `JAVDB_BASE` / `AVGOOD_BASE` | 镜像站地址（站点换域名时改） |
 | `HTTP_PROXY` / `HTTPS_PROXY` | NAS 出网代理；115 域名建议放进 `NO_PROXY` 直连 |
 
-所有状态（设置、115 Cookie、目录、规则、缓存、任务记录）在 `/data/avdb-west.db`，
+所有状态（设置、115 Cookie、目录、规则、缓存、任务记录）在 `/data/tps.db`，
 备份/迁移拷这个目录即可。**不要把 /data 或 Cookie 发给任何人。**
 
 ## 已知限制（基础版）

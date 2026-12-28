@@ -1,17 +1,17 @@
 services:
-  avdb-west:
+  tps:
     # 方式一（推荐，仓库公开后）：直接用 GHCR 镜像
-    # image: ghcr.io/herman98521/avdb-west:latest
+    # image: ghcr.io/herman98521/tps:latest
     # 方式二：本地构建（把本仓库 clone 到 NAS 后，在仓库目录执行 compose）
     build: .
-    image: avdb-west:latest
-    container_name: avdb-west
+    image: tps:latest
+    container_name: tps
     restart: unless-stopped
     ports:
       - "18080:8080"
     volumes:
       # 威联通数据目录：设置、115 Cookie、目录/规则、缓存都在这里，备份这个目录即可
-      - /share/Container/avdb-west/data:/data
+      - /share/Container/tps/data:/data
     environment:
       TZ: Asia/Shanghai
       # 访问密码（强烈建议改掉；留空则无密码，仅限局域网）

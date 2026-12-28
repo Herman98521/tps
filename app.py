@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""AVDB West - basic self-hosted western scene browser + 115 offline downloader.
+"""TPS (ThePornStash) - self-hosted western scene browser + 115 offline downloader.
 
 Stdlib only. Data: ThePornDB REST + StashDB GraphQL.
 Resources: AvGood / JavDB magnet search by derived code.
@@ -14,7 +14,7 @@ DATA_DIR = os.environ.get("DATA_DIR", "/data")
 PORT = int(os.environ.get("PORT", "8080"))
 APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 os.makedirs(DATA_DIR, exist_ok=True)
-DB = os.path.join(DATA_DIR, "avdb-west.db")
+DB = os.path.join(DATA_DIR, "tps.db")
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
 def db():
@@ -398,7 +398,7 @@ def do_download(sc, magnet, dir_id=None, resource=None):
 
 # ---------- frontend ----------
 HTML = r"""<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>AVDB West</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>TPS</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#14161a;color:#e8eaf0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
 header{position:sticky;top:0;background:#1c1f26;border-bottom:1px solid #2c3038;padding:10px 16px;display:flex;gap:10px;align-items:center;z-index:5;flex-wrap:wrap}
@@ -424,7 +424,7 @@ small{color:#9aa3b2}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;
 label{font-size:13px;color:#c6ccd8}textarea{width:100%}h2{margin:18px 0 8px}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#262a33;border:1px solid #3a3f4b;padding:10px 18px;border-radius:10px;display:none;z-index:20;max-width:90vw}
 </style></head><body>
-<header><div class="logo">AVDB <span>West</span></div>
+<header><div class="logo">TPS</div>
 <select id="source"><option value="tpdb">ThePornDB</option><option value="stash">StashDB</option><option value="all">合并</option></select>
 <input id="q" placeholder="搜索标题 / 演员 / 片商 / 番号…">
 <button onclick="load(1)">搜索</button><button class="ghost" onclick="openSettings()">设置 / 115 / 目录规则</button></header>
@@ -546,15 +546,15 @@ async function delRule(id){await api('/api/rules?id='+id,{method:'DELETE'});open
 loadDirs().then(()=>load(1));
 </script></body></html>"""
 
-LOGIN = """<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><title>AVDB West 登录</title>
+LOGIN = """<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><title>TPS 登录</title>
 <body style="background:#14161a;color:#eee;font-family:sans-serif;display:grid;place-items:center;height:100vh">
-<form method="post" action="/login"><h2>AVDB West</h2>
+<form method="post" action="/login"><h2>TPS</h2>
 <input type="password" name="password" placeholder="访问密码" style="padding:10px;border-radius:8px">
 <button style="padding:10px 18px;border-radius:8px">登录</button></form></body></html>"""
 
 # ---------- server ----------
 def session_token():
-    return hmac.new(APP_PASSWORD.encode(), b"avdb-west", hashlib.sha256).hexdigest()
+    return hmac.new(APP_PASSWORD.encode(), b"tps", hashlib.sha256).hexdigest()
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -688,5 +688,5 @@ class Handler(BaseHTTPRequestHandler):
         return self.send_json({"ok": True})
 
 if __name__ == "__main__":
-    print(f"AVDB West listening on :{PORT}, data={DATA_DIR}", flush=True)
+    print(f"TPS listening on :{PORT}, data={DATA_DIR}", flush=True)
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
