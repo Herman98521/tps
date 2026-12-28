@@ -221,7 +221,7 @@ body.listview .card{display:flex}body.listview .card .thumb{width:320px;flex:non
 .gchecks label{display:flex;gap:8px;align-items:center;padding:5px 2px;font-size:14px;color:#374151;cursor:pointer}
 .savebtn{background:#e6f4ea;color:#1e7d46;border:1px solid #b7dfc2;border-radius:12px;padding:12px 28px;font-size:15px}
 </style></head><body>
-<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-1930</div></div>
+<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-1942</div></div>
 <nav class="tabs" id="tabs"></nav>
 <button class="ghost" id="filterbtn" onclick="toggleFilter()">Filters</button>
 <span style="flex:1"></span>
@@ -245,7 +245,8 @@ function imgErr(el){el.onerror=null;el.src=placeholder}
 function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',5000)}
 async function api(url,opt){if((!opt||!opt.method)&&url.startsWith('/api/'))url+=(url.includes('?')?'&':'?')+'_='+Date.now();const r=await fetch(url,opt);const d=await r.json().catch(()=>({}));
  if(r.status===401){location.reload();throw new Error('未登录，请刷新重新登录')}
- if(!r.ok)throw new Error(d.error||r.status);return d}
+ if(!r.ok){const msg=d.error||(r.status===504?'请求超时（反代等待过久），请稍后重试或查看日志':r.status===502||r.status===503?'服务暂时不可用，请稍后重试':'请求失败（HTTP '+r.status+'）');
+ const e=new Error(msg);e.status=r.status;throw e}return d}
 function fmtDate(s){const m=String(s||'').match(/(\d{4})-(\d{2})-(\d{2})/);return m?`${m[1]}.${m[2]}.${m[3]}`:(s||'')}
 function fmtDateLong(s){const m=String(s||'').match(/(\d{4})-(\d{2})-(\d{2})/);if(!m)return s||'';
  const mon=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m[2]-1];
@@ -1041,11 +1042,34 @@ async function togglePlugin(id,enabled){try{await api('/api/plugins/toggle',{met
 async function delPlugin(id){if(!confirm('删除这个插件？'))return;
  try{await api('/api/plugins?id='+id,{method:'DELETE'});settingsPage('plugins')}catch(e){toast(e.message)}}
 async function testPlugin(id){const box=$('plugtest-'+id);const kw=($('plugkw-'+id)||{}).value||'';
- if(box)box.textContent='测试中…';
- try{const d=await api('/api/plugins/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,keyword:kw})});
- if(box){box.style.color=d.ok?'#16a34a':'#b91c1c';
- box.textContent=d.message+((d.samples||[]).length?' 样例：'+d.samples.map(x=>x.name).join('；'):'')}}
- catch(e){if(box){box.textContent=e.message;box.style.color='#b91c1c'}}}
+ window._plugTesting=window._plugTesting||{};
+ if(window._plugTesting[id])return;
+ window._plugTesting[id]=true;
+ const t0=Date.now();
+ const waited=()=>Math.floor((Date.now()-t0)/1000);
+ const showWait=note=>{if(box){box.style.color='#6b7280';
+  box.textContent='测试中… 已等 '+waited()+'s（过墙较慢，最长约 75 秒）'+(note?' '+note:'')}};
+ showWait();
+ try{
+  // Async job + polling: a bypass test can outlive the reverse
+  // proxy timeout, so no single request stays open for it.
+  let job=await api('/api/plugins/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,keyword:kw})});
+  while(job.status!=='done'){
+   if(waited()>180)throw new Error('测试等待超过 180 秒仍未完成，请查看日志后重试');
+   await new Promise(r=>setTimeout(r,1000));
+   showWait();
+   try{job=await api('/api/plugins/test?job_id='+encodeURIComponent(job.job_id))}
+   catch(e){
+    if(e.status===404||e.status===401)throw e;
+    showWait('（轮询暂时失败，自动重试中）');
+   }
+  }
+  const d=job.result||{};
+  if(box){box.style.color=d.ok?'#16a34a':'#b91c1c';
+  box.textContent=(d.message||'测试无结果')+'（耗时 '+Math.max(1,Math.round((d.elapsed_ms||job.elapsed_ms||0)/1000))+'s）'
+   +((d.samples||[]).length?' 样例：'+d.samples.map(x=>x.name).join('；'):'')}
+ }catch(e){if(box){box.textContent=e.message;box.style.color='#b91c1c'}}
+ finally{delete window._plugTesting[id]}}
 // ---- logs ----
 let logTimer=null;
 async function loadLogs(){try{const d=await api('/api/logs');
