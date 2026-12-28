@@ -46,6 +46,10 @@ type previewResult struct {
 	Truncated bool          `json:"truncated,omitempty"`
 	Cached    bool          `json:"cached,omitempty"`
 	CachedAt  int64         `json:"cached_at,omitempty"`
+	// Match verification vs the target scene, recomputed per
+	// request from file names (not stored in preview_cache).
+	MatchStatus     string   `json:"match_status,omitempty"`
+	MismatchReasons []string `json:"mismatch_reasons,omitempty"`
 }
 
 type previewError struct {
@@ -1023,6 +1027,40 @@ func startPreviewJob(pm *parsedMagnet) *previewJob {
 
 // handlePreview serves GET /api/preview?magnet=... (202 + job_id on a
 // cache miss) and GET /api/preview?job_id=... for polling.
+
+// applyPreviewVerify re-verifies by unpacked file names when the
+// frontend passes the target scene (v_* params). Returns a copy so
+// the cached result is never mutated.
+func applyPreviewVerify(res *previewResult, q map[string][]string) *previewResult {
+	get := func(k string) string {
+		if v := q[k]; len(v) > 0 {
+			return v[0]
+		}
+		return ""
+	}
+	if res == nil || get("v_title") == "" && get("v_date") == "" {
+		return res
+	}
+	sc := Scene{Title: get("v_title"), Site: get("v_site"), SiteShort: get("v_site"), Date: get("v_date")}
+	if p := get("v_perf"); p != "" {
+		sc.Performers = strings.Split(p, "|")
+	}
+	codes := []string{}
+	if c := get("v_codes"); c != "" {
+		codes = strings.Split(c, "|")
+	}
+	names := []string{}
+	if n := get("v_name"); n != "" {
+		names = append(names, n)
+	}
+	for _, f := range res.Files {
+		names = append(names, f.Path)
+	}
+	cp := *res
+	cp.MatchStatus, cp.MismatchReasons = verifyMatch(sc, codes, names)
+	return &cp
+}
+
 func handlePreview(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	if jobID := q.Get("job_id"); jobID != "" {
@@ -1043,7 +1081,7 @@ func handlePreview(w http.ResponseWriter, r *http.Request) {
 				sendJSON(w, 200, map[string]any{"status": "error", "error": job.err.Error(), "code": code})
 				return
 			}
-			sendJSON(w, 200, map[string]any{"status": "done", "result": job.result})
+			sendJSON(w, 200, map[string]any{"status": "done", "result": applyPreviewVerify(job.result, q)})
 		default:
 			sendJSON(w, 200, map[string]any{"status": "running", "job_id": job.id})
 		}
@@ -1059,7 +1097,7 @@ func handlePreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if res, ok := previewCacheGet(pm.Hex); ok {
-		sendJSON(w, 200, map[string]any{"status": "done", "result": res})
+		sendJSON(w, 200, map[string]any{"status": "done", "result": applyPreviewVerify(res, q)})
 		return
 	}
 	job := startPreviewJob(pm)

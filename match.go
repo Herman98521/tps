@@ -723,3 +723,182 @@ func exactDetailMatch(sc Scene, codes []string, name string) bool {
 	}
 	return false
 }
+
+// ---------- post-fetch verification ----------
+// verifyResource re-checks a fetched resource against the target
+// scene by NAME (and, after preview, by unpacked file names):
+// ok / mismatch / unknown + human reasons. Detail-page tables list
+// other scenes of the same site/performer; those stay downloadable
+// but are marked red with why they do not match.
+var (
+	imagePackRe = regexp.MustCompile(`(?i)imageset|image\s*set|photo\s*set|写真|图片包|图包`)
+	// explicit separated date in a name, any order
+	nameDateRe = regexp.MustCompile(`(\d{2,4})[.\\-_ /](\d{2})[.\\-_ /](\d{2,4})`)
+)
+
+// explicitNameDates returns ISO dates a name explicitly carries,
+// interpreting YY.MM.DD / YYYY.MM.DD / MM.DD.YY(YY) / DD.MM.YYYY
+// (AvGood display names use DD.MM.YYYY, e.g. 16.05.2020).
+func explicitNameDates(name string) []string {
+	out := []string{}
+	seen := map[string]bool{}
+	add := func(y, mo, d string) {
+		if len(y) == 2 {
+			y = "20" + y
+		}
+		mi, di := atoi2(mo), atoi2(d)
+		if mi < 1 || mi > 12 || di < 1 || di > 31 {
+			return
+		}
+		iso := y + "-" + mo + "-" + d
+		if !seen[iso] {
+			seen[iso] = true
+			out = append(out, iso)
+		}
+	}
+	for _, m := range nameDateRe.FindAllStringSubmatch(name, -1) {
+		a, b, c := m[1], m[2], m[3]
+		switch {
+		case len(a) == 4: // YYYY.MM.DD
+			add(a, b, c)
+		case len(c) == 4:
+			// DD.MM.YYYY (16.05.2020) or MM.DD.YYYY (05.16.2020):
+			// pick the reading with a valid month; both if ambiguous
+			// only when one equals nothing else—prefer DD.MM.
+			if atoi2(b) >= 1 && atoi2(b) <= 12 && atoi2(a) > 12 {
+				add(c, b, a)
+			} else if atoi2(a) >= 1 && atoi2(a) <= 12 && atoi2(b) > 12 {
+				add(c, a, b)
+			} else {
+				add(c, b, a) // DD.MM.YYYY default
+			}
+		default: // YY.MM.DD code order
+			add(a, b, c)
+		}
+	}
+	return out
+}
+
+func atoi2(s string) int {
+	n := 0
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return -1
+		}
+		n = n*10 + int(s[i]-'0')
+	}
+	return n
+}
+
+func titleCoverage(title, hay string) float64 {
+	toks := titleTokens(title)
+	if len(toks) == 0 {
+		return -1
+	}
+	hit := 0
+	for _, t := range toks {
+		if strings.Contains(hay, t) {
+			hit++
+		}
+	}
+	return float64(hit) / float64(len(toks))
+}
+
+// verifyMatch: names is resource name plus (after preview) file
+// names. Any name matching exactly makes it ok; otherwise explicit
+// conflicts make it mismatch with reasons.
+func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
+	joined := strings.Join(names, " ")
+	hay := normKey(joined)
+	if hay == "" || strings.HasPrefix(joined, "未命名资源") {
+		return "unknown", nil
+	}
+	reasons := []string{}
+	addReason := func(r string) {
+		for _, x := range reasons {
+			if x == r {
+				return
+			}
+		}
+		reasons = append(reasons, r)
+	}
+	if collectionRe.MatchString(joined) {
+		addReason("合集/打包")
+	}
+	if imagePackRe.MatchString(joined) {
+		addReason("图片包")
+	}
+	// explicit date(s) in names vs scene date
+	dateOK, dateBad := false, false
+	if m := isoDateRe.FindStringSubmatch(sc.Date); m != nil {
+		target := m[1] + "-" + m[2] + "-" + m[3]
+		for _, n := range names {
+			for _, d := range explicitNameDates(n) {
+				if d == target {
+					dateOK = true
+				} else {
+					dateBad = true
+				}
+			}
+			if dateOrderConflict(sc, n) {
+				dateBad = true
+			}
+		}
+	}
+	codeOK := false
+	for _, n := range names {
+		if exactDetailMatch(sc, codes, n) {
+			codeOK = true
+		}
+	}
+	cov := titleCoverage(sc.Title, hay)
+	perf := performerScore(sc.Performers, hay)
+	if codeOK && len(reasons) == 0 {
+		return "ok", nil
+	}
+	if dateBad && !dateOK {
+		addReason("日期不一致")
+	}
+	if cov >= 0 && cov < 0.4 && !codeOK {
+		addReason("片名不一致")
+	}
+	if len(sc.Performers) > 0 && perf == 0 && cov >= 0 && cov < 0.4 && !codeOK {
+		addReason("演员不一致")
+	}
+	// different JP-style code in name
+	if jp := jpCodes(codes); len(jp) > 0 && !codeOK {
+		for _, m := range otherCodeRe.FindAllStringSubmatch(joined, -1) {
+			k := strings.ToUpper(m[1]) + "-" + m[2]
+			own := false
+			for _, c := range jp {
+				if strings.EqualFold(c, k) {
+					own = true
+				}
+			}
+			if !own && len(m[2]) >= 3 {
+				addReason("番号不一致")
+				break
+			}
+		}
+	}
+	if len(reasons) > 0 {
+		// order: 番号/日期/片名/演员/合集/图片包
+		order := map[string]int{"番号不一致": 0, "日期不一致": 1, "片名不一致": 2, "演员不一致": 3, "合集/打包": 4, "图片包": 5}
+		for i := 0; i < len(reasons); i++ {
+			for j := i + 1; j < len(reasons); j++ {
+				if order[reasons[j]] < order[reasons[i]] {
+					reasons[i], reasons[j] = reasons[j], reasons[i]
+				}
+			}
+		}
+		return "mismatch", reasons
+	}
+	if codeOK || cov >= 0.6 || (cov >= 0.4 && perf > 0) {
+		return "ok", nil
+	}
+	return "unknown", nil
+}
+
+func verifyResource(sc Scene, codes []string, r *Resource) {
+	r.MatchStatus, r.MismatchReasons = verifyMatch(sc, codes, []string{r.Name})
+}

@@ -1226,8 +1226,8 @@ func TestBuiltinFingerprintAndCacheKey(t *testing.T) {
 	all := builtinSources{AvGood: true, JavDB: true, SkrBT: true}
 	sc := Scene{Title: "Some Title"}
 	codes := []string{"vixen.26.09.29"}
-	// v10: AvGood magnet-item class size parse + detail-table all-kept; old caches re-search.
-	if got, want := resourceCacheKey(sc, codes, nil, all), "v10:"+normKey(codes[0]); got != want {
+	// v11: AvGood magnet-item class size parse + detail-table all-kept; old caches re-search.
+	if got, want := resourceCacheKey(sc, codes, nil, all), "v11:"+normKey(codes[0]); got != want {
 		t.Fatalf("all-on cache key=%q want %q", got, want)
 	}
 	off := all
@@ -2281,5 +2281,76 @@ func TestPreviewFrontend(t *testing.T) {
 	// preview button sits before 原站 in the button row
 	if strings.Index(s, ">预览</button>") > strings.Index(s, ">原站</a>") {
 		t.Fatal("preview button must be left of 原站")
+	}
+}
+
+func TestVerifyMatchEightRows(t *testing.T) {
+	sc := Scene{Title: "Jumping for Jizz", Date: "2020-05-16", Site: "Brazzers Exxtra",
+		Performers: []string{"Valentina Nappi"}}
+	codes := deriveCodes(sc)
+	names := []string{
+		"BrazzersExxtra - Valentina Nappi - Jumping For Jizz 16.05.2020 mp4",
+		"BrazzersExxtra.20.05.16.Valentina.Nappi.Jumping.For.Jizz.XXX.SD.MP4-KLEENEX",
+		"BrazzersExxtra.20.05.16.Valentina.Nappi.Jumping.For.Jizz.XXX.1080p.MP4-KTR",
+		"BrazzersExxtra - Katana Kombat - Tap Her Tactically 16.05.2019 mp4",
+		"BrazzersExxtra - Karissa Shannon - X Marks The Spot 16.05.2019 mp4",
+		"BrazzersExxtra - Julie Kay - Penetrate My Pantyhose 16.05.2019 mp4",
+		"BrazzersExxtra.com_16.05.20.Storm.Of.Kings.BTS.XXX.iMAGESET-YAPG",
+		"BrazzersExxtra.16.05.20.Storm.Of.Kings.BTS.XXX.1080p.MP4-KTR",
+	}
+	items := []Resource{}
+	for _, n := range names {
+		r := Resource{Name: n}
+		verifyResource(sc, codes, &r)
+		items = append(items, r)
+	}
+	for i := 0; i < 3; i++ {
+		if items[i].MatchStatus != "ok" {
+			t.Fatalf("row %d want ok got %s %v (%s)", i, items[i].MatchStatus, items[i].MismatchReasons, names[i])
+		}
+	}
+	for i := 3; i < 8; i++ {
+		if items[i].MatchStatus != "mismatch" || len(items[i].MismatchReasons) == 0 {
+			t.Fatalf("row %d want mismatch+reasons got %s %v (%s)", i, items[i].MatchStatus, items[i].MismatchReasons, names[i])
+		}
+	}
+	karissa := strings.Join(items[4].MismatchReasons, "、")
+	if !strings.Contains(karissa, "片名不一致") || !strings.Contains(karissa, "日期不一致") {
+		t.Fatalf("Karissa reasons %q want 片名不一致+日期不一致", karissa)
+	}
+	if !strings.Contains(strings.Join(items[6].MismatchReasons, "、"), "图片包") {
+		t.Fatalf("imageset reasons %v", items[6].MismatchReasons)
+	}
+	// mismatch sinks below ok even when larger / higher resolution
+	sortResources(items)
+	for i := 0; i < 3; i++ {
+		if items[i].MatchStatus == "mismatch" {
+			t.Fatalf("mismatch not sunk: %+v", items)
+		}
+	}
+	if items[0].Resolution != "1080p" {
+		t.Fatalf("ok 1080p should lead ok group: %+v", items[:3])
+	}
+	// preview file names re-verify: generic resource name, wrong files
+	st, reasons := verifyMatch(sc, codes, []string{"some release",
+		"BrazzersExxtra - Karissa Shannon - X Marks The Spot 16.05.2019.mp4"})
+	if st != "mismatch" || !strings.Contains(strings.Join(reasons, "、"), "片名不一致") {
+		t.Fatalf("preview verify %s %v", st, reasons)
+	}
+	st, _ = verifyMatch(sc, codes, []string{"some release",
+		"BrazzersExxtra.20.05.16.Valentina.Nappi.Jumping.For.Jizz.XXX.1080p.MP4-KTR.mkv"})
+	if st != "ok" {
+		t.Fatalf("preview ok verify %s", st)
+	}
+	// frontend red marking
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{".res.mismatch{border-color:#dc2626", "badge mismatch",
+		"与本片不一致", "applyMatchMark", "v_title="} {
+		if !strings.Contains(string(html), want) {
+			t.Fatalf("frontend missing %q", want)
+		}
 	}
 }

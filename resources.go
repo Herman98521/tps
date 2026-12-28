@@ -30,6 +30,11 @@ type Resource struct {
 	Rank       int      `json:"rank"`
 	Score      int      `json:"score,omitempty"`  // match score vs scene
 	Detail     bool     `json:"detail,omitempty"` // from an entered exact-match detail page: always kept
+	// MatchStatus: ok | mismatch | unknown, verified by name (and
+	// again by preview file names). Mismatch rows stay downloadable,
+	// shown red with MismatchReasons, and sink to the bottom.
+	MatchStatus     string   `json:"match_status,omitempty"`
+	MismatchReasons []string `json:"mismatch_reasons,omitempty"`
 }
 
 var sizeRe = regexp.MustCompile(`(?i)(\d+(?:\.\d+)?)\s*(TB|GB|MB|KB|G|M)\b`)
@@ -107,6 +112,10 @@ func sortResources(items []Resource) {
 		rankResource(&items[i])
 	}
 	sort.SliceStable(items, func(i, j int) bool {
+		mi, mj := items[i].MatchStatus == "mismatch", items[j].MatchStatus == "mismatch"
+		if mi != mj {
+			return mj // mismatch sinks to the bottom
+		}
 		if items[i].Rank != items[j].Rank {
 			return items[i].Rank < items[j].Rank
 		}
@@ -1031,7 +1040,7 @@ func (b builtinSources) fingerprint() string {
 	return ":builtin-" + string([]byte{bit(b.AvGood), bit(b.JavDB), bit(b.SkrBT)})
 }
 
-// resourceCacheKey: v10 AvGood magnet-item class parse for size
+// resourceCacheKey: v11 match verification status/reasons; v10 AvGood magnet-item class parse for size
 // (v9 rows had names but no size); v9 AvGood row name/size + detail-table all-kept
 // (v8 cached 3-of-8 rows with generic names); v8 strict date-order
 // permuted-date wrong scene, must re-search); v7 real resource
@@ -1044,7 +1053,7 @@ func resourceCacheKey(sc Scene, codes []string, plugins []Plugin, builtin builti
 	if len(codes) > 0 {
 		key = normKey(codes[0])
 	}
-	return "v10" + pluginFingerprint(plugins) + builtin.fingerprint() + ":" + key
+	return "v11" + pluginFingerprint(plugins) + builtin.fingerprint() + ":" + key
 }
 
 // sourceJob is one resource source to search (built-in or plugin).
@@ -1227,6 +1236,7 @@ func fetchResources(sc Scene, force bool) resourceResult {
 	notes = dedupeErrors(notes)
 	items := []Resource{}
 	for _, r := range found {
+		verifyResource(sc, codes, &r)
 		if len(r.Context) > 300 {
 			r.Context = ""
 		}
