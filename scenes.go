@@ -51,7 +51,9 @@ type TagRef struct {
 
 type Performer struct {
 	ID       int64  `json:"id"`
+	Slug     string `json:"slug"`
 	Name     string `json:"name"`
+	ParentName string `json:"parent_name,omitempty"`
 	Gender   string `json:"gender"`
 	Image    string `json:"image"`
 	Birthday string `json:"birthday"`
@@ -156,6 +158,7 @@ type Filters struct {
 	Tags       []TagRef
 	Performers []TagRef
 	Directors  []string
+	DirectorRefs []TagRef
 	Genders    []string
 	TagAnd     bool
 	PerformerAnd bool
@@ -271,6 +274,11 @@ func buildTPDBParams(f Filters, page int) url.Values {
 		v.Set("performer_and", strconv.FormatBool(f.PerformerAnd))
 	}
 	dirs := f.Directors
+	for _, d := range f.DirectorRefs {
+		if d.Name != "" {
+			dirs = append(dirs, d.Name)
+		}
+	}
 	if f.Director != "" {
 		dirs = append([]string{f.Director}, dirs...)
 	}
@@ -313,12 +321,14 @@ func buildTPDBParams(f Filters, page int) url.Values {
 	return v
 }
 
+func truthy(v string) bool { return v == "1" || strings.EqualFold(v, "true") }
+
 func parseFilters(q url.Values) Filters {
 	atoi := func(k string) int { n, _ := strconv.Atoi(q.Get(k)); return n }
 	atoi64 := func(k string) int64 { n, _ := strconv.ParseInt(q.Get(k), 10, 64); return n }
 	f := Filters{
 		Q: q.Get("q"), SearchType: q.Get("search_type"), Exclude: q.Get("exclude"),
-		Hash: q.Get("hash"), Sort: q.Get("sort"),
+		Hash: q.Get("hash"), Sort: firstNonEmpty(q.Get("orderBy"), q.Get("sort")),
 		Tag: q.Get("tag"), Performer: q.Get("performer"),
 		Gender: q.Get("gender"), Director: q.Get("director"),
 		Site: q.Get("site"), SiteID: atoi64("site_id"),
@@ -326,7 +336,7 @@ func parseFilters(q url.Values) Filters {
 		DirectorID:  atoi64("director_id"),
 		Date:        q.Get("date"), DateOp: q.Get("date_operation"),
 		DurationMin: atoi("duration"), DurationOp: q.Get("duration_operation"),
-		TagAnd: q.Get("tag_and") == "1", PerformerAnd: q.Get("performer_and") == "1", DirectorAnd: q.Get("director_and") == "1",
+		TagAnd: truthy(q.Get("tag_and")), PerformerAnd: truthy(q.Get("performer_and")), DirectorAnd: truthy(q.Get("director_and")),
 		DurMin: atoi("dur_min"), DurMax: atoi("dur_max"),
 		Favourite: q.Get("favourite"), Collected: q.Get("collected"),
 	}
@@ -360,6 +370,73 @@ func parseFilters(q url.Values) Filters {
 			f.Genders = append(f.Genders, g)
 		}
 	}
+	// TPDB URL format (copied from theporndb.net filter URLs):
+	//   tags[222]=Rimming&performers[84060]=Mia+Malkova
+	//   directors[]=Bob / directors[12]=Bob
+	//   performer_genders[]=Female / performer_genders[Female]=Female
+	//   site_id=3372&site=Vixen&date=..&date_operation==&orderBy=..
+	// Parsed alongside (and deduped against) the legacy formats above.
+	refKey := regexp.MustCompile(`^(tags|performers|directors)\[(\d+)\]$`)
+	seenTag := map[int64]bool{}
+	for _, t := range f.Tags {
+		seenTag[t.ID] = true
+	}
+	seenPerf := map[int64]bool{}
+	for _, t := range f.Performers {
+		seenPerf[t.ID] = true
+	}
+	for key, vals := range q {
+		if m := refKey.FindStringSubmatch(key); m != nil {
+			id, _ := strconv.ParseInt(m[2], 10, 64)
+			name := ""
+			if len(vals) > 0 {
+				name = vals[0]
+			}
+			switch m[1] {
+			case "tags":
+				if id != 0 && !seenTag[id] {
+					seenTag[id] = true
+					f.Tags = append(f.Tags, TagRef{ID: id, Name: name})
+				}
+			case "performers":
+				if id != 0 && !seenPerf[id] {
+					seenPerf[id] = true
+					f.Performers = append(f.Performers, TagRef{ID: id, Name: name})
+				}
+			case "directors":
+				f.DirectorRefs = append(f.DirectorRefs, TagRef{ID: id, Name: name})
+			}
+			continue
+		}
+		if key == "directors[]" {
+			for _, d := range vals {
+				if d = strings.TrimSpace(d); d != "" {
+					f.Directors = append(f.Directors, d)
+				}
+			}
+		}
+		if key == "performer_genders[]" || strings.HasPrefix(key, "performer_genders[") {
+			for _, g := range vals {
+				if g = strings.TrimSpace(g); g != "" {
+					f.Genders = append(f.Genders, g)
+				}
+			}
+		}
+	}
+	// dedupe genders/directors (legacy + TPDB formats may overlap)
+	dedupe := func(in []string) []string {
+		seen := map[string]bool{}
+		out := []string{}
+		for _, v := range in {
+			if k := strings.ToLower(v); !seen[k] {
+				seen[k] = true
+				out = append(out, v)
+			}
+		}
+		return out
+	}
+	f.Genders = dedupe(f.Genders)
+	f.Directors = dedupe(f.Directors)
 	// legacy date_from/date_to (old URLs): convert to single date+operator.
 	// Same-day From/To was the "0 results" bug: it must become date = day.
 	if f.Date == "" {
@@ -578,6 +655,8 @@ func normTPDB(s map[string]any) Scene {
 		}
 		parent, _ := pm["parent"].(map[string]any)
 		pid := numVal(pm["_id"])
+		slug, _ := pm["slug"].(string)
+		parentName := ""
 		if parent != nil {
 			if v := numVal(parent["_id"]); v != 0 {
 				pid = v // canonical performer id for performer_id filter
@@ -593,6 +672,11 @@ func normTPDB(s map[string]any) Scene {
 				}
 			}
 			image = firstNonEmpty(str(parent["image"]), str(parent["face"]))
+			// canonical performer page slug lives on the parent
+			if v, _ := parent["slug"].(string); v != "" {
+				slug = v
+			}
+			parentName, _ = parent["name"].(string)
 		}
 		if image == "" {
 			image = firstNonEmpty(str(pm["image"]), firstNonEmpty(str(pm["face"]), str(pm["thumbnail"])))
@@ -600,7 +684,7 @@ func normTPDB(s map[string]any) Scene {
 		g = strings.ToUpper(strings.ReplaceAll(g, " ", "_"))
 		sc.Performers = append(sc.Performers, n)
 		sc.PerformerList = append(sc.PerformerList, Performer{
-			ID: pid, Name: n, Gender: g, Image: image, Birthday: birthday,
+			ID: pid, Slug: slug, Name: n, ParentName: parentName, Gender: g, Image: image, Birthday: birthday,
 			Age: ageAt(birthday, sc.Date)})
 		if g != "" {
 			sc.Genders = append(sc.Genders, g)

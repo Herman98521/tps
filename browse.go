@@ -16,6 +16,8 @@ import (
 // (performers and performer-sites use their internal _id).
 type IndexItem struct {
 	ID       int64  `json:"id"`
+	Slug     string `json:"slug,omitempty"`
+	ParentSlug string `json:"parent_slug,omitempty"`
 	Name     string `json:"name"`
 	Image    string `json:"image,omitempty"`
 	Sub      string `json:"sub,omitempty"`
@@ -96,7 +98,7 @@ func genderOf(m map[string]any) string {
 // normIndexItem maps one TPDB row of the given kind onto IndexItem.
 // kind: site|performer|tag|director|performer-site
 func normIndexItem(kind string, m map[string]any) IndexItem {
-	it := IndexItem{Name: strField(m, "name")}
+	it := IndexItem{Name: strField(m, "name"), Slug: strField(m, "slug")}
 	switch kind {
 	case "performer":
 		it.ID = numID(m["_id"])
@@ -115,6 +117,7 @@ func normIndexItem(kind string, m map[string]any) IndexItem {
 		it.Gender = genderOf(m)
 		if parent, ok := m["parent"].(map[string]any); ok {
 			it.ParentID = numID(parent["_id"])
+			it.ParentSlug, _ = parent["slug"].(string)
 			it.Sub, _ = parent["name"].(string)
 		}
 		if it.Sub == "" {
@@ -254,4 +257,94 @@ func fetchBrowse(kind string, page int, q, gender, letter, sort string) (browseR
 // browsePage pulls one browse page straight from TPDB (no cache).
 func browsePage(kind string, page int, q, gender, letter, sort string) (browseResult, error) {
 	return fetchBrowse(kind, page, q, gender, letter, sort)
+}
+
+// ---------- performer detail page (/performers/<slug>) ----------
+type SitePerformerRef struct {
+	Name   string `json:"name"`
+	Slug   string `json:"slug,omitempty"`
+	SiteID int64  `json:"site_id,omitempty"`
+	Image  string `json:"image,omitempty"`
+}
+
+type PerformerDetail struct {
+	ID             int64             `json:"id"` // internal _id, for performer_id scene filter
+	UUID           string            `json:"uuid,omitempty"`
+	Slug           string            `json:"slug"`
+	Name           string            `json:"name"`
+	FullName       string            `json:"full_name,omitempty"`
+	Disambiguation string            `json:"disambiguation,omitempty"`
+	Bio            string            `json:"bio,omitempty"`
+	Rating         float64           `json:"rating,omitempty"`
+	Image          string            `json:"image,omitempty"`
+	Face           string            `json:"face,omitempty"`
+	Aliases        []string          `json:"aliases"`
+	Extras         map[string]any    `json:"extras"`
+	SitePerformers []SitePerformerRef `json:"site_performers"`
+}
+
+// performerDetail pulls GET /performers/<slug> straight from TPDB
+// (falls back to treating the value as an id, same endpoint).
+func performerDetail(slug string) (PerformerDetail, error) {
+	key := getSetting("tpdb_key", "TPDB_API_KEY")
+	if key == "" {
+		return PerformerDetail{}, fmt.Errorf("未设置 ThePornDB API Key（设置页或 TPDB_API_KEY）")
+	}
+	var d struct {
+		Data map[string]any `json:"data"`
+	}
+	err := httpJSONTimeout("GET", "https://api.theporndb.net/performers/"+url.PathEscape(slug), nil,
+		map[string]string{"Authorization": "Bearer " + key}, &d, 15*time.Second)
+	if err != nil {
+		return PerformerDetail{}, fmt.Errorf("ThePornDB 演员请求失败: %w", err)
+	}
+	if d.Data == nil {
+		return PerformerDetail{}, fmt.Errorf("找不到该演员")
+	}
+	return normPerformerDetail(d.Data), nil
+}
+
+func normPerformerDetail(m map[string]any) PerformerDetail {
+	pd := PerformerDetail{
+		ID: numID(m["_id"]), Slug: strField(m, "slug"), Name: strField(m, "name"),
+		FullName: strField(m, "full_name"), Disambiguation: strField(m, "disambiguation"),
+		Bio: strField(m, "bio"), Image: strField(m, "image", "thumbnail"),
+		Face: strField(m, "face"), Aliases: []string{}, Extras: map[string]any{},
+		SitePerformers: []SitePerformerRef{},
+	}
+	if u, ok := m["id"].(string); ok {
+		pd.UUID = u
+	}
+	if pd.ID == 0 {
+		pd.ID = numID(m["id"])
+	}
+	if r, ok := m["rating"].(float64); ok {
+		pd.Rating = r
+	}
+	for _, a := range anyList(m["aliases"]) {
+		if v, ok := a.(string); ok && v != "" {
+			pd.Aliases = append(pd.Aliases, v)
+		}
+	}
+	for _, k := range []string{"extras", "extra"} {
+		if ex, ok := m[k].(map[string]any); ok {
+			for ek, ev := range ex {
+				if ev != nil && ev != "" {
+					pd.Extras[ek] = ev
+				}
+			}
+		}
+	}
+	for _, sp := range anyList(m["site_performers"]) {
+		sm, ok := sp.(map[string]any)
+		if !ok {
+			continue
+		}
+		ref := SitePerformerRef{Name: strField(sm, "name"), Slug: strField(sm, "slug"),
+			SiteID: numID(sm["site_id"]), Image: strField(sm, "image", "thumbnail", "face")}
+		if ref.Name != "" {
+			pd.SitePerformers = append(pd.SitePerformers, ref)
+		}
+	}
+	return pd
 }

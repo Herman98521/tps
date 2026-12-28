@@ -250,3 +250,92 @@ func TestNormTPDBDetailFields(t *testing.T) {
 		t.Fatal("ageAt wrong")
 	}
 }
+
+func TestParseFiltersTPDBFormat(t *testing.T) {
+	// copied from TPDB detail-page tag click: /scenes?tags[222]=Rimming
+	q, err := url.ParseQuery("tags%5B222%5D=Rimming&tags[29]=Blowjob&tag_and=true" +
+		"&performers[84060]=Mia+Malkova&directors[]=Bob&directors[12]=Ann" +
+		"&performer_genders[]=Female&performer_genders[Male]=Male" +
+		"&site_id=3372&site=Vixen&date=2020-05-16&date_operation=%3D" +
+		"&duration=30&duration_operation=%3E%3D&orderBy=recently_released&page=3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := parseFilters(q)
+	if len(f.Tags) != 2 || f.Tags[0].ID != 222 || f.Tags[0].Name != "Rimming" || !f.TagAnd {
+		t.Fatalf("tags wrong: %+v", f.Tags)
+	}
+	if len(f.Performers) != 1 || f.Performers[0].ID != 84060 || f.Performers[0].Name != "Mia Malkova" {
+		t.Fatalf("performers wrong: %+v", f.Performers)
+	}
+	if len(f.Directors) != 1 || f.Directors[0] != "Bob" ||
+		len(f.DirectorRefs) != 1 || f.DirectorRefs[0].Name != "Ann" {
+		t.Fatalf("directors wrong: %v %+v", f.Directors, f.DirectorRefs)
+	}
+	if len(f.Genders) != 2 || f.SiteID != 3372 || f.Site != "Vixen" ||
+		f.Date != "2020-05-16" || f.DateOp != "=" || f.DurationMin != 30 ||
+		f.sortOrder() != "recently_released" {
+		t.Fatalf("filters wrong: %+v", f)
+	}
+	v := buildTPDBParams(f, 3)
+	for k, w := range map[string]string{
+		"tags[222]": "Rimming", "performers[84060]": "Mia Malkova",
+		"performer_genders[Female]": "Female", "performer_genders[Male]": "Male",
+		"site_id": "3372", "orderBy": "recently_released", "tag_and": "true",
+	} {
+		if v.Get(k) != w {
+			t.Fatalf("param %s=%q want %q (all %v)", k, v.Get(k), w, v)
+		}
+	}
+	if got := v["directors[]"]; len(got) != 2 {
+		t.Fatalf("directors[]=%v", got)
+	}
+	// legacy format still works and dedupes against TPDB format
+	f2 := parseFilters(url.Values{
+		"tag_ids": {"222"}, "tags": {"Rimming"}, "tags[222]": {"Rimming"},
+		"performer_id": {"84060"}, "performer": {"Mia Malkova"},
+	})
+	if len(f2.Tags) != 1 || f2.PerformerID != 84060 {
+		t.Fatalf("legacy dedupe wrong: %+v", f2)
+	}
+}
+
+func TestPerformerSlugRouteAndNorm(t *testing.T) {
+	if !isSPAPath("/performers/nicole-black-brunette-b1993-kazakhstan") {
+		t.Fatal("performer detail must be an SPA route")
+	}
+	if isSPAPath("/api/performer") {
+		t.Fatal("/api/performer must not be an SPA route")
+	}
+	sc := normTPDB(map[string]any{
+		"id": "x", "title": "T",
+		"performers": []any{map[string]any{
+			"name": "Nicole", "slug": "nicole-site-slug", "_id": float64(111),
+			"parent": map[string]any{"name": "Nicole Black", "_id": float64(222),
+				"slug": "nicole-black-brunette-b1993-kazakhstan"},
+		}},
+	})
+	if len(sc.PerformerList) != 1 || sc.PerformerList[0].Slug != "nicole-black-brunette-b1993-kazakhstan" ||
+		sc.PerformerList[0].ID != 222 || sc.PerformerList[0].ParentName != "Nicole Black" {
+		t.Fatalf("performer slug wrong: %+v", sc.PerformerList)
+	}
+	pd := normPerformerDetail(map[string]any{
+		"id": "uuid-1", "_id": float64(222), "slug": "nicole-black", "name": "Nicole Black",
+		"full_name": "Nicole Black (Brunette, b1993, Kazakhstan)", "bio": "bio",
+		"aliases": []any{"Nicole B"},
+		"extras":  map[string]any{"gender": "Female", "birthday": "1993-01-01", "height": "170cm"},
+		"site_performers": []any{map[string]any{"name": "Nicole", "site_id": float64(3372)}},
+	})
+	if pd.ID != 222 || pd.Slug != "nicole-black" || len(pd.Aliases) != 1 ||
+		pd.Extras["gender"] != "Female" || len(pd.SitePerformers) != 1 ||
+		pd.SitePerformers[0].SiteID != 3372 {
+		t.Fatalf("performer detail wrong: %+v", pd)
+	}
+	it := normIndexItem("performer-site", map[string]any{
+		"name": "Nicole", "_id": float64(333), "slug": "123-nicole",
+		"parent": map[string]any{"name": "Nicole Black", "_id": float64(222), "slug": "nicole-black"},
+	})
+	if it.ParentSlug != "nicole-black" || it.ParentID != 222 || it.Slug != "123-nicole" {
+		t.Fatalf("performer-site slug wrong: %+v", it)
+	}
+}
