@@ -144,6 +144,10 @@ label{font-size:13px;color:#4b5563}
 .res .resbtns a,.res .resbtns button{white-space:nowrap;padding:5px 10px;font-size:13px;border-radius:6px}
 .res .resbtns a,.res .resbtns button{transition:transform .15s,filter .15s,box-shadow .15s}
 .res .resbtns a:hover,.res .resbtns button:hover{transform:scale(1.05);filter:brightness(1.08);box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.res.mismatch{border-color:#dc2626;background:#fef2f2}
+.res.mismatch:hover,.res.mismatch:focus-within{border-color:#dc2626;box-shadow:0 1px 6px rgba(220,38,38,.18)}
+.res.mismatch .resname,.res.mismatch:hover .resname,.res.mismatch:focus-within .resname{color:#b91c1c}
+.badge.mismatch{background:#dc2626;border-color:#dc2626;color:#fff}
 .preview{border:1px solid #fed7aa;background:#fffaf5;border-radius:8px;padding:8px 12px;margin:-2px 0 8px 6px;font-size:13px}
 .preview .pvhead{color:#374151;margin-bottom:6px}
 .preview .pvlist{max-height:320px;overflow:auto;border-top:1px solid #f3e2cf}
@@ -234,7 +238,7 @@ body.listview .card{display:flex}body.listview .card .thumb{width:320px;flex:non
 .gchecks label{display:flex;gap:8px;align-items:center;padding:5px 2px;font-size:14px;color:#374151;cursor:pointer}
 .savebtn{background:#e6f4ea;color:#1e7d46;border:1px solid #b7dfc2;border-radius:12px;padding:12px 28px;font-size:15px}
 </style></head><body>
-<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-2100</div></div>
+<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-2110</div></div>
 <nav class="tabs" id="tabs"></nav>
 <button class="ghost" id="filterbtn" onclick="toggleFilter()">Filters</button>
 <span style="flex:1"></span>
@@ -770,7 +774,7 @@ async function loadPerfScenes(p,keepURL,force){if(p<1||(p>plast&&p>1))return;ppa
   $('pgrid').innerHTML=''}}
 
 // ---- detail page (TPDB layout) ----
-let cur=null,curRes=[];
+let cur=null,curRes=[],curCodes=[];
 async function detailPage(slug){renderTabs('scenes');$('filterbtn').style.display='none';
  $('app').innerHTML='<div class="detail">加载中…</div>';
  try{await loadDirs().catch(()=>{});
@@ -860,18 +864,19 @@ function attemptsHTML(d){
 function fmtSize(b){if(!b)return '大小未知';if(b>=1073741824)return (b/1073741824).toFixed(2)+' GB';if(b>=1048576)return (b/1048576).toFixed(1)+' MB';return Math.max(1,Math.round(b/1024))+' KB'}
 async function loadRes(force){const box=$('res');if(!box)return;box.textContent='搜索中…';
  try{const d=await api(`/api/resources?id=${encodeURIComponent(cur.slug||cur.id)}&force=${force?1:0}`);
- curRes=d.items||[];
+ curRes=d.items||[];curCodes=d.codes||[];
  const cacheNote=d.cached?`（来自缓存${d.cached_at?'，缓存于 '+new Date(d.cached_at*1000).toLocaleString():'，'}点「重新搜索资源」刷新）`:'';
  box.innerHTML=`<small>搜索番号：${esc((d.codes||[]).join(' / '))}${cacheNote}</small>`+
  (d.notice?`<div style="color:#b45309"><small>${esc(d.notice)}</small></div>`:'')+
  (curRes.length?`<div><small>共 ${curRes.length} 条资源，按 4K中字＞4K＞1080p中字＞1080p＞720p、同级大小降序</small></div>`:'')+
  ((!d.attempts||!d.attempts.length)&&(d.notes||[]).length?`<p>${esc(d.notes.join('；'))}</p>`:'')+
- (curRes.map((r,i)=>`<div class="res"><span class="magicon" title="磁力链接">🧲</span>
+ (curRes.map((r,i)=>`<div class="res${r.match_status==='mismatch'?' mismatch':''}" id="resrow${i}"><span class="magicon" title="磁力链接">🧲</span>
   <div class="resmain"><div class="resname" title="${esc(r.name)}">${esc(r.name)}</div>
   <div class="restags">${r.size_bytes?`<span class="badge size">${fmtSize(r.size_bytes)}</span>`:''}
   ${r.subtitle?'<span class="badge sub">中字</span>':''}
   ${r.resolution&&r.resolution!=='未知'?`<span class="badge res1080">${esc(r.resolution)}</span>`:''}
-  ${(r.sources&&r.sources.length?r.sources:[r.source]).map(x=>`<span class="badge src">${esc(SRC_LABEL[x]||x)}</span>`).join('')}</div></div>
+  ${(r.sources&&r.sources.length?r.sources:[r.source]).map(x=>`<span class="badge src">${esc(SRC_LABEL[x]||x)}</span>`).join('')}
+  ${r.match_status==='mismatch'?`<span class="badge mismatch" id="mmbadge${i}">⚠ 与本片不一致：${esc((r.mismatch_reasons||[]).join('、'))}</span>`:''}</div></div>
   <div class="resbtns"><button class="ghost" id="pvbtn${i}" onclick="togglePreview(${i})">预览</button>${(r.page_url||r.page)?`<a class="ghost" style="text-decoration:none;padding:8px 14px;border-radius:8px;background:#f3f4f6;color:#111827;font-size:14px" href="${esc(r.page_url||r.page)}" target="_blank" rel="noopener">原站</a>`:''}
   <button class="ghost" onclick="navigator.clipboard.writeText(curRes[${i}].magnet);toast('磁链已复制')">复制磁链</button>
   <button onclick="downloadOne(${i})">下载到 115</button></div></div><div class="preview" id="pv${i}" hidden></div>`).join('')||((d.attempts&&d.attempts.length)?'<p>没找到资源，失败原因见下方搜索记录，可稍后重新搜索。</p>':''))+
@@ -881,20 +886,30 @@ const pvCache={};
 function pvRender(i,d){const box=$('pv'+i);if(!box)return;const r=d.result||d;
  box.innerHTML=`<div class="pvhead">共 ${r.file_count} 个文件 · 总大小 ${fmtSize(r.total_size)}${r.cached?'（来自缓存）':''}${r.truncated?' · 文件太多，只显示前 '+r.files.length+' 个':''}</div>`+
  `<div class="pvlist">${(r.files||[]).map(f=>`<div class="pvrow"><span class="pvname" title="${esc(f.path)}">${esc(f.path)}</span><span class="pvsize">${fmtSize(f.size)}</span></div>`).join('')}</div>`}
+function applyMatchMark(i,d){const r=(d&&d.result)||d;if(!r||!r.match_status)return;
+ curRes[i].match_status=r.match_status;curRes[i].mismatch_reasons=r.mismatch_reasons||[];
+ const row=$('resrow'+i);if(!row)return;
+ row.classList.toggle('mismatch',r.match_status==='mismatch');
+ let b=$('mmbadge'+i);
+ if(r.match_status==='mismatch'){if(!b){b=document.createElement('span');b.className='badge mismatch';b.id='mmbadge'+i;
+   row.querySelector('.restags').appendChild(b)}
+  b.textContent='⚠ 与本片不一致：'+(r.mismatch_reasons||[]).join('、')}
+ else if(b)b.remove()}
 async function togglePreview(i){const box=$('pv'+i),btn=$('pvbtn'+i);if(!box)return;
  if(!box.hidden){box.hidden=true;if(btn)btn.textContent='预览';return}
  box.hidden=false;if(btn)btn.textContent='收起';
  const magnet=curRes[i].magnet;
- if(pvCache[magnet]){pvRender(i,pvCache[magnet]);return}
+ const vq='&v_title='+encodeURIComponent(cur.title||'')+'&v_site='+encodeURIComponent(cur.site_short||cur.site||'')+'&v_date='+encodeURIComponent(cur.date||'')+'&v_perf='+encodeURIComponent((cur.performers||[]).join('|'))+'&v_codes='+encodeURIComponent((window.curCodes||[]).join('|'))+'&v_name='+encodeURIComponent(curRes[i].name||'');
+ if(pvCache[magnet]){pvRender(i,pvCache[magnet]);applyMatchMark(i,pvCache[magnet]);return}
  const t0=Date.now();
  box.innerHTML='<div class="pvhead">正在找 peer 拉文件清单… 已等 0s（最长约 55 秒）</div>';
  const timer=setInterval(()=>{if(!box.hidden&&!pvCache[magnet])box.innerHTML=`<div class="pvhead">正在找 peer 拉文件清单… 已等 ${Math.round((Date.now()-t0)/1000)}s（最长约 55 秒）</div>`},1000);
- try{let d=await api('/api/preview?magnet='+encodeURIComponent(magnet));
+ try{let d=await api('/api/preview?magnet='+encodeURIComponent(magnet)+vq);
   while(d.status==='running'){await new Promise(r=>setTimeout(r,1500));
-   d=await api('/api/preview?job_id='+encodeURIComponent(d.job_id))}
+   d=await api('/api/preview?job_id='+encodeURIComponent(d.job_id)+vq)}
   clearInterval(timer);
   if(d.status==='error')throw new Error(d.error||'预览失败');
-  pvCache[magnet]=d;pvRender(i,d);
+  pvCache[magnet]=d;pvRender(i,d);applyMatchMark(i,d);
  }catch(e){clearInterval(timer);
   box.innerHTML=`<div class="pverr">预览失败：${esc(e.message)}</div> <button class="ghost" onclick="togglePreview(${i});togglePreview(${i})">重试</button>`}}
 async function downloadOne(i){toast('正在添加 115 离线任务…');
