@@ -15,14 +15,14 @@ import (
 // IndexItem is one suggest/browse entry. ID is the TPDB numeric id
 // (performers and performer-sites use their internal _id).
 type IndexItem struct {
-	ID       int64  `json:"id"`
-	Slug     string `json:"slug,omitempty"`
+	ID         int64  `json:"id"`
+	Slug       string `json:"slug,omitempty"`
 	ParentSlug string `json:"parent_slug,omitempty"`
-	Name     string `json:"name"`
-	Image    string `json:"image,omitempty"`
-	Sub      string `json:"sub,omitempty"`
-	Gender   string `json:"gender,omitempty"`
-	ParentID int64  `json:"parent_id,omitempty"`
+	Name       string `json:"name"`
+	Image      string `json:"image,omitempty"`
+	Sub        string `json:"sub,omitempty"`
+	Gender     string `json:"gender,omitempty"`
+	ParentID   int64  `json:"parent_id,omitempty"`
 }
 
 var suggestPaths = map[string]string{
@@ -52,8 +52,11 @@ func tpdbGET(path string, params url.Values, timeout time.Duration) ([]map[strin
 			Total    int `json:"total"`
 		} `json:"meta"`
 	}
-	err := httpJSONTimeout("GET", "https://api.theporndb.net/"+path+"?"+params.Encode(), nil,
-		map[string]string{"Authorization": "Bearer " + key}, &d, timeout)
+	hdr, err := httpJSONTimeoutH("GET", "https://api.theporndb.net/"+path+"?"+cacheBust(params).Encode(), nil,
+		tpdbHeaders(key), &d, timeout)
+	if err == nil {
+		logInfo("TPDB %s 成功 条数=%d %s", path, len(d.Data), upstreamCacheNote(hdr))
+	}
 	if err != nil {
 		return nil, 1, 0, err
 	}
@@ -131,6 +134,15 @@ func normIndexItem(kind string, m map[string]any) IndexItem {
 			it.ID = numID(m["_id"])
 		}
 		it.Image = strField(m, "poster", "logo", "image", "icon", "favicon")
+		if it.Image == "" {
+			for _, k := range []string{"parent", "network"} {
+				if pm, ok := m[k].(map[string]any); ok {
+					if it.Image = strField(pm, "logo", "favicon", "poster"); it.Image != "" {
+						break
+					}
+				}
+			}
+		}
 		it.Sub = strField(m, "short_name", "url")
 	default: // tag, director
 		it.ID = numID(m["id"])
@@ -195,11 +207,17 @@ func resolveEntityNames(f *Filters) {
 	if f.Q != "" {
 		switch f.SearchType {
 		case "performer":
-			if f.Performer == "" { f.Performer = f.Q }
+			if f.Performer == "" {
+				f.Performer = f.Q
+			}
 		case "site":
-			if f.Site == "" { f.Site = f.Q }
+			if f.Site == "" {
+				f.Site = f.Q
+			}
 		case "tag":
-			if f.Tag == "" { f.Tag = f.Q }
+			if f.Tag == "" {
+				f.Tag = f.Q
+			}
 		}
 	}
 	resolve("site", f.Site, &f.SiteID)
@@ -268,18 +286,18 @@ type SitePerformerRef struct {
 }
 
 type PerformerDetail struct {
-	ID             int64             `json:"id"` // internal _id, for performer_id scene filter
-	UUID           string            `json:"uuid,omitempty"`
-	Slug           string            `json:"slug"`
-	Name           string            `json:"name"`
-	FullName       string            `json:"full_name,omitempty"`
-	Disambiguation string            `json:"disambiguation,omitempty"`
-	Bio            string            `json:"bio,omitempty"`
-	Rating         float64           `json:"rating,omitempty"`
-	Image          string            `json:"image,omitempty"`
-	Face           string            `json:"face,omitempty"`
-	Aliases        []string          `json:"aliases"`
-	Extras         map[string]any    `json:"extras"`
+	ID             int64              `json:"id"` // internal _id, for performer_id scene filter
+	UUID           string             `json:"uuid,omitempty"`
+	Slug           string             `json:"slug"`
+	Name           string             `json:"name"`
+	FullName       string             `json:"full_name,omitempty"`
+	Disambiguation string             `json:"disambiguation,omitempty"`
+	Bio            string             `json:"bio,omitempty"`
+	Rating         float64            `json:"rating,omitempty"`
+	Image          string             `json:"image,omitempty"`
+	Face           string             `json:"face,omitempty"`
+	Aliases        []string           `json:"aliases"`
+	Extras         map[string]any     `json:"extras"`
 	SitePerformers []SitePerformerRef `json:"site_performers"`
 }
 
@@ -293,8 +311,8 @@ func performerDetail(slug string) (PerformerDetail, error) {
 	var d struct {
 		Data map[string]any `json:"data"`
 	}
-	err := httpJSONTimeout("GET", "https://api.theporndb.net/performers/"+url.PathEscape(slug), nil,
-		map[string]string{"Authorization": "Bearer " + key}, &d, 15*time.Second)
+	err := httpJSONTimeout("GET", "https://api.theporndb.net/performers/"+url.PathEscape(slug)+"?"+cacheBust(url.Values{}).Encode(), nil,
+		tpdbHeaders(key), &d, 15*time.Second)
 	if err != nil {
 		return PerformerDetail{}, fmt.Errorf("ThePornDB 演员请求失败: %w", err)
 	}

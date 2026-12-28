@@ -50,14 +50,14 @@ type TagRef struct {
 }
 
 type Performer struct {
-	ID       int64  `json:"id"`
-	Slug     string `json:"slug"`
-	Name     string `json:"name"`
+	ID         int64  `json:"id"`
+	Slug       string `json:"slug"`
+	Name       string `json:"name"`
 	ParentName string `json:"parent_name,omitempty"`
-	Gender   string `json:"gender"`
-	Image    string `json:"image"`
-	Birthday string `json:"birthday"`
-	Age      int    `json:"age"` // age at scene date, 0 unknown
+	Gender     string `json:"gender"`
+	Image      string `json:"image"`
+	Birthday   string `json:"birthday"`
+	Age        int    `json:"age"` // age at scene date, 0 unknown
 }
 
 // formatDate renders yyyy.mm.dd from an ISO-ish date string.
@@ -155,12 +155,12 @@ type Filters struct {
 	Sort                         string // TPDB orderBy, default most_relevant
 	// Multi-select entity filters (TPDB: tags[id]=name, performers[id]=name,
 	// directors[], performer_genders[Gender]=Gender).
-	Tags       []TagRef
-	Performers []TagRef
-	Directors  []string
+	Tags         []TagRef
+	Performers   []TagRef
+	Directors    []string
 	DirectorRefs []TagRef
-	Genders    []string
-	TagAnd     bool
+	Genders      []string
+	TagAnd       bool
 	PerformerAnd bool
 	DirectorAnd  bool
 	// Single-date filter like TPDB: date + date_operation.
@@ -168,8 +168,8 @@ type Filters struct {
 	// Duration filter: minutes + duration_operation (sent as seconds).
 	DurationMin int
 	DurationOp  string
-	Site     string
-	SiteID   int64
+	Site        string
+	SiteID      int64
 	// Legacy single-value fields (old URLs / similar scenes / name resolve).
 	Tag, Performer, Gender, Director string
 	PerformerID, TagID, DirectorID   int64
@@ -333,8 +333,8 @@ func parseFilters(q url.Values) Filters {
 		Gender: q.Get("gender"), Director: q.Get("director"),
 		Site: q.Get("site"), SiteID: atoi64("site_id"),
 		PerformerID: atoi64("performer_id"), TagID: atoi64("tag_id"),
-		DirectorID:  atoi64("director_id"),
-		Date:        q.Get("date"), DateOp: q.Get("date_operation"),
+		DirectorID: atoi64("director_id"),
+		Date:       q.Get("date"), DateOp: q.Get("date_operation"),
 		DurationMin: atoi("duration"), DurationOp: q.Get("duration_operation"),
 		TagAnd: truthy(q.Get("tag_and")), PerformerAnd: truthy(q.Get("performer_and")), DirectorAnd: truthy(q.Get("director_and")),
 		DurMin: atoi("dur_min"), DurMax: atoi("dur_max"),
@@ -621,15 +621,32 @@ func normTPDB(s map[string]any) Scene {
 		if sc.SiteID == 0 {
 			sc.SiteID = numVal(s["site_id"])
 		}
-		for _, k := range []string{"logo", "logo_url", "image", "icon"} {
-			if v, _ := site[k].(string); v != "" {
-				sc.SiteLogo = v
-				break
+		// Card/detail small icon prefers the square favicon (site logo is
+		// often a wide banner squeezed into a white block). Manyvids
+		// sub-sites have logo=null but favicon set, and parent/network
+		// carry both: fall back to them.
+		parent, _ := site["parent"].(map[string]any)
+		network, _ := site["network"].(map[string]any)
+		pick := func(keys ...string) string {
+			for _, m := range []map[string]any{site, parent, network} {
+				if m == nil {
+					continue
+				}
+				for _, k := range keys {
+					if v, _ := m[k].(string); v != "" {
+						return v
+					}
+				}
 			}
+			return ""
 		}
-		sc.SiteFavicon, _ = site["favicon"].(string)
+		sc.SiteFavicon = pick("favicon")
+		sc.SiteLogo = pick("logo", "logo_url", "image", "icon")
 		if sc.SiteLogo == "" {
 			sc.SiteLogo = sc.SiteFavicon
+		}
+		if sc.SiteFavicon == "" {
+			sc.SiteFavicon = sc.SiteLogo
 		}
 	}
 	for _, p := range anyList(s["performers"]) {
@@ -776,7 +793,7 @@ func ensureSlices(sc *Scene) {
 // tpdbScenes pulls one /scenes page with all filters applied upstream.
 // Degradation: read-only tokens 401 on q/filter params, so retry with
 // progressively simpler params. Returns warning when degraded.
-func tpdbScenes(f Filters, page int) (items []Scene, lastPage, total int, warning string, err error) {
+func tpdbScenes(f Filters, page int, force bool) (items []Scene, lastPage, total int, warning string, err error) {
 	key := getSetting("tpdb_key", "TPDB_API_KEY")
 	if key == "" {
 		return nil, 1, 0, "", fmt.Errorf("未设置 ThePornDB API Key（设置页或 TPDB_API_KEY）")
@@ -799,8 +816,10 @@ func tpdbScenes(f Filters, page int) (items []Scene, lastPage, total int, warnin
 				Total    int `json:"total"`
 			} `json:"meta"`
 		}
-		err = httpJSONTimeout("GET", "https://api.theporndb.net/scenes?"+params.Encode(), nil,
-			map[string]string{"Authorization": "Bearer " + key}, &d, 15*time.Second)
+		// Always cache-bust: TPDB CDN caches by exact URL (see cacheBust).
+		hdr, herr := httpJSONTimeoutH("GET", "https://api.theporndb.net/scenes?"+cacheBust(params).Encode(), nil,
+			tpdbHeaders(key), &d, 15*time.Second)
+		err = herr
 		if err == nil {
 			for _, s := range d.Data {
 				sc := normTPDB(s)
@@ -810,7 +829,12 @@ func tpdbScenes(f Filters, page int) (items []Scene, lastPage, total int, warnin
 			if lastPage == 0 {
 				lastPage = page
 			}
-			logInfo("TPDB 列表成功 page=%d 条数=%d 尝试=%d", page, len(items), i+1)
+			first := ""
+			if len(items) > 0 {
+				first = fmt.Sprintf(" 首条 created=%s title=%s", items[0].Created, truncate(items[0].Title, 60))
+			}
+			logInfo("TPDB 列表成功 page=%d 条数=%d 尝试=%d force=%v %s%s",
+				page, len(items), i+1, force, upstreamCacheNote(hdr), first)
 			if i == 1 {
 				warning = "ThePornDB 只读 Token 不支持 orderBy 排序参数，已按默认排序"
 			} else if i > 1 {
@@ -839,8 +863,8 @@ func sceneDetail(slug string) (Scene, error) {
 	var d struct {
 		Data map[string]any `json:"data"`
 	}
-	err := httpJSONTimeout("GET", "https://api.theporndb.net/scenes/"+url.PathEscape(slug), nil,
-		map[string]string{"Authorization": "Bearer " + key}, &d, 15*time.Second)
+	err := httpJSONTimeout("GET", "https://api.theporndb.net/scenes/"+url.PathEscape(slug)+"?"+cacheBust(url.Values{}).Encode(), nil,
+		tpdbHeaders(key), &d, 15*time.Second)
 	if err != nil {
 		return Scene{}, fmt.Errorf("ThePornDB 详情请求失败: %w", err)
 	}
@@ -862,7 +886,7 @@ func similarScenes(sc Scene) []Scene {
 	} else {
 		return []Scene{}
 	}
-	items, _, _, _, err := tpdbScenes(f, 1)
+	items, _, _, _, err := tpdbScenes(f, 1, false)
 	if err != nil {
 		logWarn("Similar Scenes 拉取失败: %v", err)
 		return []Scene{}
@@ -881,11 +905,22 @@ func similarScenes(sc Scene) []Scene {
 	return out
 }
 
+// formatCreated renders a TPDB created timestamp in local time so the
+// user can tell how fresh the first row is.
+func formatCreated(s string) string {
+	for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02 15:04:05"} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t.Local().Format("2006-01-02 15:04")
+		}
+	}
+	return s
+}
+
 // listScenes pulls the page straight from TPDB every time (no list cache),
 // in TPDB's default /scenes order. Local-only criteria (duration,
 // favourite/collected, date-range end) filter the returned page.
-func listScenes(page int, f Filters) map[string]any {
-	items, lastPage, total, warning, err := tpdbScenes(f, page)
+func listScenes(page int, f Filters, force bool) map[string]any {
+	items, lastPage, total, warning, err := tpdbScenes(f, page, force)
 	errors := []string{}
 	if err != nil {
 		errors = append(errors, err.Error())
@@ -898,9 +933,14 @@ func listScenes(page int, f Filters) map[string]any {
 	}
 	applyMarks(items)
 	filtered := applyFilters(items, f)
+	firstCreated := ""
+	if len(items) > 0 {
+		firstCreated = formatCreated(items[0].Created)
+	}
 	return map[string]any{
 		"items": filtered, "last_page": lastPage, "total": total,
 		"errors": errors, "page": page, "unfiltered": len(items),
 		"sort": f.sortOrder(), "fetched_at": time.Now().Format("15:04:05"),
+		"first_created": firstCreated,
 	}
 }

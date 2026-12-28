@@ -3,6 +3,20 @@
 版本号为日期+时间（无 v 前缀），更新只需拉 `latest` 镜像重建 tps 容器，
 compose 不用改。每一版的更新点记录在此，同步发到 GitHub Release。
 
+## 2026.12.28-1737
+
+- 修首页不刷新最新：根因是 TPDB API 前面的 CDN 按完整 URL 缓存，
+  `page=1&per_page=20&orderBy=most_relevant` 这个 URL 被缓存了近两小时
+  （实测同 URL 一直返回 15:46 的第一条，加任意参数立刻返回最新）。
+  后端所有 TPDB 请求自动加唯一 `_cb` 参数绕过 CDN 缓存，
+  并带 `Cache-Control: no-cache, no-store` / `Pragma: no-cache` 头；
+  刷新按钮带 force 参数。日志记录上游 Age/CF-Cache-Status 与首条
+  created/title，页面拉取时间旁显示首条创建时间，可判断数据新旧。
+- 修片商 logo 白块：卡片/详情页小图标改优先方形 favicon
+  （Vixen 的 logo 是宽幅图，挤进小方块成白块），无 favicon 用 logo，
+  都无只显示片商名；图标透明底、加载失败自动隐藏。
+  Manyvids 子站 logo 为空时回退 parent/network 的 logo/favicon。
+
 ## 2026.12.28-1723
 
 - 资源搜索结果全部列出：三源每个关键词都搜（每源最多 4 个，不再命中即停），

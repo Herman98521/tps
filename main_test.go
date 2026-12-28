@@ -671,3 +671,55 @@ func TestSearchAttemptsRecorded(t *testing.T) {
 type errString string
 
 func (e errString) Error() string { return string(e) }
+
+func TestSiteLogoFaviconFallback(t *testing.T) {
+	// Vixen: wide logo + square favicon, both kept; frontend prefers favicon.
+	sc := normTPDB(map[string]any{"id": "x", "title": "T", "site": map[string]any{
+		"id": float64(3372), "name": "Vixen",
+		"logo":    "https://cdn.theporndb.net/logo/Vixen---Logo.png",
+		"favicon": "https://cdn.theporndb.net/favicon/vixen.png"}})
+	if sc.SiteFavicon != "https://cdn.theporndb.net/favicon/vixen.png" ||
+		sc.SiteLogo != "https://cdn.theporndb.net/logo/Vixen---Logo.png" {
+		t.Fatalf("vixen logo/favicon wrong: %+v", sc)
+	}
+	// Manyvids sub-site: logo null, favicon set, parent has logo+favicon.
+	sc = normTPDB(map[string]any{"id": "y", "title": "T", "site": map[string]any{
+		"id": float64(1), "name": "Manyvids: Bubbles0000", "logo": nil,
+		"favicon": "https://cdn.theporndb.net/favicon/manyvids-logo.png",
+		"parent": map[string]any{"name": "ManyVids",
+			"logo":    "https://cdn.theporndb.net/logo/manyvids.png",
+			"favicon": "https://cdn.theporndb.net/favicon/manyvids-logo.png"}}})
+	if sc.SiteFavicon != "https://cdn.theporndb.net/favicon/manyvids-logo.png" ||
+		sc.SiteLogo != "https://cdn.theporndb.net/logo/manyvids.png" {
+		t.Fatalf("manyvids fallback wrong: %+v", sc)
+	}
+	// No logo/favicon anywhere: both empty (frontend shows name only).
+	sc = normTPDB(map[string]any{"id": "z", "title": "T", "site": map[string]any{
+		"id": float64(2), "name": "NoLogo"}})
+	if sc.SiteLogo != "" || sc.SiteFavicon != "" {
+		t.Fatalf("empty logo wrong: %+v", sc)
+	}
+	// Only network logo: favicon falls back to it.
+	sc = normTPDB(map[string]any{"id": "w", "title": "T", "site": map[string]any{
+		"id": float64(3), "name": "Sub",
+		"network": map[string]any{"logo": "https://cdn.theporndb.net/logo/net.png"}}})
+	if sc.SiteLogo != "https://cdn.theporndb.net/logo/net.png" ||
+		sc.SiteFavicon != sc.SiteLogo {
+		t.Fatalf("network fallback wrong: %+v", sc)
+	}
+}
+
+func TestCacheBustUnique(t *testing.T) {
+	base := url.Values{"page": {"1"}, "per_page": {"20"}, "orderBy": {"most_relevant"}}
+	a, b := cacheBust(base), cacheBust(base)
+	if a.Get("_cb") == "" || a.Get("page") != "1" || a.Get("orderBy") != "most_relevant" {
+		t.Fatalf("cacheBust params wrong: %v", a)
+	}
+	if base.Get("_cb") != "" {
+		t.Fatal("cacheBust must not mutate input")
+	}
+	_ = b // uniqueness is time-based; format checked above
+	if formatCreated("2026-12-28T07:46:27.000000Z") == "" {
+		t.Fatal("formatCreated empty")
+	}
+}

@@ -28,7 +28,7 @@ import (
 //go:embed assets/logo.png
 var logoPNG []byte
 
-const version = "2026.12.28-1723"
+const version = "2026.12.28-1737"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -125,6 +125,13 @@ func doHTTP(method, rawurl string, body io.Reader, headers map[string]string) ([
 }
 
 func doHTTPTimeout(method, rawurl string, body io.Reader, headers map[string]string, timeout time.Duration) ([]byte, int, error) {
+	b, status, _, err := doHTTPTimeoutH(method, rawurl, body, headers, timeout)
+	return b, status, err
+}
+
+// doHTTPTimeoutH also returns response headers (Age / CF-Cache-Status
+// logging for upstream cache diagnosis).
+func doHTTPTimeoutH(method, rawurl string, body io.Reader, headers map[string]string, timeout time.Duration) ([]byte, int, http.Header, error) {
 	ctx := context.Background()
 	if timeout > 0 {
 		var cancel context.CancelFunc
@@ -133,7 +140,7 @@ func doHTTPTimeout(method, rawurl string, body io.Reader, headers map[string]str
 	}
 	req, err := http.NewRequestWithContext(ctx, method, rawurl, body)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, nil, err
 	}
 	req.Header.Set("User-Agent", userAgent)
 	req.Header.Set("Accept", "application/json,text/html,*/*")
@@ -142,11 +149,11 @@ func doHTTPTimeout(method, rawurl string, body io.Reader, headers map[string]str
 	}
 	resp, err := outboundClient(rawurl).Do(req)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, nil, err
 	}
 	defer resp.Body.Close()
 	b, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
-	return b, resp.StatusCode, err
+	return b, resp.StatusCode, resp.Header, err
 }
 
 func httpJSON(method, rawurl string, body io.Reader, headers map[string]string, out any) error {
@@ -154,19 +161,65 @@ func httpJSON(method, rawurl string, body io.Reader, headers map[string]string, 
 }
 
 func httpJSONTimeout(method, rawurl string, body io.Reader, headers map[string]string, out any, timeout time.Duration) error {
-	b, status, err := doHTTPTimeout(method, rawurl, body, headers, timeout)
+	_, err := httpJSONTimeoutH(method, rawurl, body, headers, out, timeout)
+	return err
+}
+
+func httpJSONTimeoutH(method, rawurl string, body io.Reader, headers map[string]string, out any, timeout time.Duration) (http.Header, error) {
+	b, status, hdr, err := doHTTPTimeoutH(method, rawurl, body, headers, timeout)
 	if err != nil {
-		return err
+		return hdr, err
 	}
 	if status < 200 || status >= 300 {
-		return &httpError{Status: status, Body: string(b), URL: rawurl}
+		return hdr, &httpError{Status: status, Body: string(b), URL: rawurl}
 	}
 	if out != nil {
 		if err := json.Unmarshal(b, out); err != nil {
-			return fmt.Errorf("解析响应失败 (%s): %w", rawurl, err)
+			return hdr, fmt.Errorf("解析响应失败 (%s): %w", rawurl, err)
 		}
 	}
-	return nil
+	return hdr, nil
+}
+
+// tpdbHeaders: no-cache request headers so no proxy/CDN layer serves a
+// stale TPDB API response.
+func tpdbHeaders(key string) map[string]string {
+	return map[string]string{
+		"Authorization": "Bearer " + key,
+		"Cache-Control": "no-cache, no-store",
+		"Pragma":        "no-cache",
+	}
+}
+
+// cacheBust adds a unique _cb param. TPDB's API is fronted by a CDN that
+// caches by exact URL: page=1&per_page=20&orderBy=most_relevant was
+// served stale for ~2h (verified 2026-12-28), while the same URL with
+// any extra param returned the newest scenes immediately. TPDB accepts
+// the unknown param.
+func cacheBust(v url.Values) url.Values {
+	out := url.Values{}
+	for k, vs := range v {
+		out[k] = append([]string{}, vs...)
+	}
+	out.Set("_cb", strconv.FormatInt(time.Now().UnixNano(), 36))
+	return out
+}
+
+func upstreamCacheNote(hdr http.Header) string {
+	if hdr == nil {
+		return ""
+	}
+	parts := []string{}
+	if v := hdr.Get("Age"); v != "" {
+		parts = append(parts, "Age="+v)
+	}
+	if v := hdr.Get("CF-Cache-Status"); v != "" {
+		parts = append(parts, "CF-Cache-Status="+v)
+	}
+	if v := hdr.Get("Cache-Control"); v != "" {
+		parts = append(parts, "Cache-Control="+v)
+	}
+	return strings.Join(parts, " ")
 }
 
 func httpText(rawurl string, headers map[string]string) (string, error) {
@@ -218,7 +271,7 @@ func bodyJSON(r *http.Request, v any) error {
 const loginHTML = `<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><title>TPS 登录</title>
 <link rel="icon" href="/logo.png">
 <body style="background:#14161a;color:#eee;font-family:sans-serif;display:grid;place-items:center;height:100vh">
-<form method="post" action="/login"><img src="/logo.png" style="width:72px;border-radius:16px"><h2 style="margin-bottom:2px">TPS</h2><div style="color:#9ca3af;font-size:12px;margin-bottom:12px">2026.12.28-1723</div>
+<form method="post" action="/login"><img src="/logo.png" style="width:72px;border-radius:16px"><h2 style="margin-bottom:2px">TPS</h2><div style="color:#9ca3af;font-size:12px;margin-bottom:12px">2026.12.28-1737</div>
 <input type="password" name="password" placeholder="访问密码" style="padding:10px;border-radius:8px">
 <button style="padding:10px 18px;border-radius:8px">登录</button></form></body></html>`
 
@@ -300,7 +353,7 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		if page < 1 {
 			page = 1
 		}
-		sendJSON(w, 200, listScenes(page, parseFilters(q)))
+		sendJSON(w, 200, listScenes(page, parseFilters(q), q.Get("force") == "1"))
 	case path == "/api/resources":
 		sc, err := sceneDetail(q.Get("id"))
 		if err != nil {
