@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -660,12 +661,11 @@ func sceneDetail(source, sid string) (Scene, error) {
 	return Scene{}, fmt.Errorf("找不到该影片（缓存已失效，请从首页重新进入）")
 }
 
-// listScenes: TPDB primary + Stash supplement (default), or single source.
-// Partial failures are reported in errors, never silently blank.
-func listScenes(source string, page int, f Filters) map[string]any {
-	errors := []string{}
-	var items []Scene
-	lastPage, total := 1, 0
+// fetchList pulls one page from upstream: TPDB primary + Stash supplement
+// (default), or single source. Partial failures go in errors, never blank.
+func fetchList(source string, page int, f Filters) (items []Scene, lastPage, total int, errors []string) {
+	errors = []string{}
+	lastPage, total = 1, 0
 	switch source {
 	case "tpdb":
 		it, lp, tot, warn, err := tpdbScenes(f.Q, page)
@@ -717,27 +717,72 @@ func listScenes(source string, page int, f Filters) map[string]any {
 			lastPage = slp
 		}
 	}
+	return items, lastPage, total, errors
+}
+
+var (
+	refreshMu  sync.Mutex
+	refreshing = map[string]bool{}
+)
+
+// refreshListAsync re-pulls a page in the background and updates the DB
+// cache, so the homepage can answer from cache instantly (stale-while-
+// revalidate). One in-flight refresh per cache key.
+func refreshListAsync(key, source string, page int, f Filters) {
+	refreshMu.Lock()
+	if refreshing[key] {
+		refreshMu.Unlock()
+		return
+	}
+	refreshing[key] = true
+	refreshMu.Unlock()
+	go func() {
+		defer func() {
+			refreshMu.Lock()
+			delete(refreshing, key)
+			refreshMu.Unlock()
+		}()
+		items, lastPage, total, _ := fetchList(source, page, f)
+		if len(items) > 0 {
+			saveListCache(key, items, lastPage, total)
+			logInfo("列表缓存已后台更新 key=%s 条数=%d", key, len(items))
+		}
+	}()
+}
+
+// listScenes answers from the Postgres list cache first (instant homepage),
+// refreshing in the background when the cache is over a minute old. Only a
+// cold cache (first visit / new search) waits for the upstream APIs.
+func listScenes(source string, page int, f Filters) map[string]any {
 	cacheKey := source + "|" + strconv.Itoa(page) + "|" + f.Q
+	if cached, clp, ctot, age, ok := loadListCache(cacheKey); ok {
+		if age > 60 {
+			refreshListAsync(cacheKey, source, page, f)
+			return buildListResult(cached, clp, ctot, []string{}, page, f, true)
+		}
+		return buildListResult(cached, clp, ctot, []string{}, page, f, false)
+	}
+	items, lastPage, total, errors := fetchList(source, page, f)
 	if len(items) > 0 {
 		saveListCache(cacheKey, items, lastPage, total)
-	} else if cached, clp, ctot, ok := loadListCache(cacheKey); ok {
-		items, lastPage, total = cached, clp, ctot
-		errors = append(errors, "上游暂时拉不到，已显示本地缓存")
-		logWarn("列表上游失败，改用本地缓存 key=%s 条数=%d", cacheKey, len(items))
 	}
+	return buildListResult(items, lastPage, total, errors, page, f, false)
+}
+
+func buildListResult(items []Scene, lastPage, total int, errors []string, page int, f Filters, cached bool) map[string]any {
 	if items == nil {
 		items = []Scene{}
+	}
+	if errors == nil {
+		errors = []string{}
 	}
 	applyMarks(items)
 	fac := facets(items)
 	filtered := applyFilters(items, f)
-	// present dates as yyyy.mm.dd in a copy for display fields kept ISO for sorting;
-	// frontend formats, but also stamp formatted date for detail use
-	_ = time.Now
 	return map[string]any{
 		"items": filtered, "last_page": lastPage, "total": total,
 		"errors": errors, "facets": fac, "page": page,
-		"unfiltered": len(items),
+		"unfiltered": len(items), "cached": cached,
 	}
 }
 
@@ -760,16 +805,17 @@ func saveListCache(k string, items []Scene, lastPage, total int) {
 		k, b, time.Now().Unix())
 }
 
-func loadListCache(k string) ([]Scene, int, int, bool) {
+func loadListCache(k string) ([]Scene, int, int, int64, bool) {
 	var b []byte
+	var created int64
 	err := pool.QueryRow(context.Background(),
-		`SELECT data FROM list_cache WHERE k=$1`, k).Scan(&b)
+		`SELECT data, created FROM list_cache WHERE k=$1`, k).Scan(&b, &created)
 	if err != nil {
-		return nil, 1, 0, false
+		return nil, 1, 0, 0, false
 	}
 	var d listCacheData
 	if json.Unmarshal(b, &d) != nil || len(d.Items) == 0 {
-		return nil, 1, 0, false
+		return nil, 1, 0, 0, false
 	}
-	return d.Items, d.LastPage, d.Total, true
+	return d.Items, d.LastPage, d.Total, time.Now().Unix() - created, true
 }
