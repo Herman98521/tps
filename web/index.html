@@ -213,7 +213,7 @@ body.listview .card{display:flex}body.listview .card .thumb{width:320px;flex:non
 .gchecks label{display:flex;gap:8px;align-items:center;padding:5px 2px;font-size:14px;color:#374151;cursor:pointer}
 .savebtn{background:#e6f4ea;color:#1e7d46;border:1px solid #b7dfc2;border-radius:12px;padding:12px 28px;font-size:15px}
 </style></head><body>
-<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-1809</div></div>
+<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-1853</div></div>
 <nav class="tabs" id="tabs"></nav>
 <button class="ghost" id="filterbtn" onclick="toggleFilter()">Filters</button>
 <span style="flex:1"></span>
@@ -794,7 +794,7 @@ function renderDetail(){const s=cur;
  <div class="endpoint"><span class="eplabel">Endpoint</span><span class="epurl">${esc(endpoint)}</span>
  <a href="${esc(endpoint)}" target="_blank" rel="noopener">Run Query</a></div>
  <div class="rescard"><h3>资源链接</h3>
- <small>AvGood / JavDB / SkrBT 磁力聚合，按 4K中字＞4K＞1080p中字＞1080p＞720p 排序；磁力结果永久缓存</small>
+ <small>内置 AvGood / JavDB / SkrBT 与启用的插件磁力聚合（内置源可在设置 → 数据源 → 资源站开关），按 4K中字＞4K＞1080p中字＞1080p＞720p 排序；磁力结果永久缓存</small>
  <div class="row"><select id="dldir"><option value="">目录：默认</option>
  ${dirs.map(d=>`<option value="${d.id}">${esc(d.name)}</option>`).join('')}</select>
  <button class="ghost" onclick="loadRes(true)">重新搜索资源</button></div>
@@ -815,7 +815,7 @@ const SRC_LABEL={avgood:'AvGood',javdb:'JavDB',skrbt:'SkrBT'};
 const VIA_LABEL={direct:'直连',proxy:'经代理',trawl:'经 trawl',flaresolverr:'经 FlareSolverr'};
 function attemptsHTML(d){
  const at=d.attempts||[];
- if(!at.length)return d.cached?'<div class="attempts"><small>旧缓存无搜索记录，点「重新搜索资源」查看每站搜索情况。</small></div>':'';
+ if(!at.length)return (d.cached&&!(d.notes||[]).length)?'<div class="attempts"><small>旧缓存无搜索记录，点「重新搜索资源」查看每站搜索情况。</small></div>':'';
  const rows=at.map(a=>`<tr><td style="white-space:nowrap">${esc(a.source)}</td>
  <td>${esc(a.keyword)}</td>
  <td class="st-${esc(a.status)}">${esc(a.reason)}${a.via&&a.via!=='direct'?` <span class="via">（${esc(VIA_LABEL[a.via]||a.via)}${a.elapsed_ms?`，耗时 ${a.elapsed_ms>=1000?(a.elapsed_ms/1000).toFixed(1)+'s':a.elapsed_ms+'ms'}`:''}）</span>`:''}</td></tr>`).join('');
@@ -830,11 +830,12 @@ async function loadRes(force){const box=$('res');if(!box)return;box.textContent=
  box.innerHTML=`<small>搜索番号：${esc((d.codes||[]).join(' / '))}${cacheNote}</small>`+
  (d.notice?`<div style="color:#b45309"><small>${esc(d.notice)}</small></div>`:'')+
  (curRes.length?`<div><small>共 ${curRes.length} 条资源，按 4K中字＞4K＞1080p中字＞1080p＞720p、同级大小降序</small></div>`:'')+
+ ((!d.attempts||!d.attempts.length)&&(d.notes||[]).length?`<p>${esc(d.notes.join('；'))}</p>`:'')+
  (curRes.map((r,i)=>`<div class="res"><span class="badge">${esc(r.resolution)}</span>${r.subtitle?'<span class="badge sub">中字</span>':''}
   ${(r.sources&&r.sources.length?r.sources:[r.source]).map(x=>`<span class="badge src">${esc(SRC_LABEL[x]||x)}</span>`).join('')}
   <span style="flex:1;min-width:200px">${esc(r.name)}<br><small>${r.size_bytes?(r.size_bytes/1073741824).toFixed(2)+' GB':'大小未知'}</small></span>
   <button class="ghost" onclick="navigator.clipboard.writeText(curRes[${i}].magnet);toast('磁力已复制')">复制磁力</button>
-  <button onclick="downloadOne(${i})">离线到 115</button></div>`).join('')||'<p>没找到资源，失败原因见下方搜索记录，可稍后重新搜索。</p>')+
+  <button onclick="downloadOne(${i})">离线到 115</button></div>`).join('')||((d.attempts&&d.attempts.length)?'<p>没找到资源，失败原因见下方搜索记录，可稍后重新搜索。</p>':''))+
  attemptsHTML(d);
  }catch(e){box.innerHTML='<span style="color:#b91c1c">'+esc(e.message)+'</span> <button class="ghost" onclick="loadRes(true)">重试</button>'}}
 async function downloadOne(i){toast('正在添加 115 离线任务…');
@@ -873,12 +874,16 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <div class="ctl"><input id="tpdb_key" placeholder="留空不改"></div></div></div>
   <div class="savebar"><button class="savebtn" onclick="saveSettings()">保存修改</button></div>`;
  else if(setTab==='source')body=`<div class="setcard"><h2>资源站</h2>
-  <div class="setrow"><div class="lab"><b>JavDB 镜像地址</b><small>站点换域名时改这里</small></div>
-  <div class="ctl"><input id="javdb_base" value="${esc(s.javdb_base)}"></div></div>
-  <div class="setrow"><div class="lab"><b>AvGood 地址</b><small>欧美分类 c/513 磁力来源</small></div>
-  <div class="ctl"><input id="avgood_base" value="${esc(s.avgood_base)}"></div></div>
-  <div class="setrow"><div class="lab"><b>SkrBT 地址</b><small>磁力搜索 skrbtso.cc，换域名时改这里</small></div>
-  <div class="ctl"><input id="skrbt_base" value="${esc(s.skrbt_base||'https://skrbtso.cc')}"></div></div></div>
+  <p><small>内置源开关默认全开。装了同名插件（如 AvGood/JavDB/SkrBT 插件）时，可关掉对应内置源，避免同一站重复搜索；关掉的源不会出现在搜索记录里，改开关后磁力缓存自动按新源组合重搜。三个内置源全关且无启用插件时，详情页会提示未启用任何资源源。</small></p>
+  <div class="setrow"><div class="lab"><b>内置 AvGood</b><small>欧美分类 c/513 磁力来源；地址站点换域名时改</small></div>
+  <div class="ctl"><span class="switch ${s.builtin_avgood_enabled===false?'':'on'}" id="builtin_avgood_enabled" title="启用/停用内置 AvGood" onclick="this.classList.toggle('on')"></span>
+  <input id="avgood_base" value="${esc(s.avgood_base)}"></div></div>
+  <div class="setrow"><div class="lab"><b>内置 JavDB</b><small>镜像地址，站点换域名时改这里</small></div>
+  <div class="ctl"><span class="switch ${s.builtin_javdb_enabled===false?'':'on'}" id="builtin_javdb_enabled" title="启用/停用内置 JavDB" onclick="this.classList.toggle('on')"></span>
+  <input id="javdb_base" value="${esc(s.javdb_base)}"></div></div>
+  <div class="setrow"><div class="lab"><b>内置 SkrBT</b><small>磁力搜索 skrbtso.cc，换域名时改这里</small></div>
+  <div class="ctl"><span class="switch ${s.builtin_skrbt_enabled===false?'':'on'}" id="builtin_skrbt_enabled" title="启用/停用内置 SkrBT" onclick="this.classList.toggle('on')"></span>
+  <input id="skrbt_base" value="${esc(s.skrbt_base||'https://skrbtso.cc')}"></div></div></div>
   <div class="savebar"><button class="savebtn" onclick="saveSettings()">保存修改</button></div>`;
  else if(setTab==='network'&&setSub==='proxy')body=`<div class="setcard"><h2>代理</h2>
   <p><small>资源搜索三源与 TPDB API 走代理；图片 CDN 由浏览器直连不受影响。compose 的 HTTP_PROXY 作默认，这里填了优先。局域网地址与 NO_PROXY 不走代理。</small></p>
@@ -941,7 +946,7 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <input id="rulevalue" placeholder="值"><select id="ruledir">${dirs.map(d=>`<option value="${d.id}">${esc(d.name)}</option>`).join('')}</select>
   <input id="ruleprio" type="number" value="100" style="max-width:90px"><button onclick="addRule()">添加规则</button></div></div></div>`;
  else if(setTab==='plugins')body=`<div class="setcard"><h2>资源站插件</h2>
-  <p><small>声明式 JSON 插件（不执行代码）：上传后启用的插件会与 AvGood/JavDB/SkrBT 一起并发搜索。格式见仓库 PLUGIN.md。文件上限 256KB，同名插件上传会覆盖更新。</small></p>
+  <p><small>声明式 JSON 插件（不执行代码）：上传后启用的插件会与启用的内置源一起并发搜索。装了 AvGood/JavDB/SkrBT 同名插件时，可到设置 → 数据源 → 资源站关掉对应内置源，避免同一站重复搜索。格式见仓库 PLUGIN.md。文件上限 256KB，同名插件上传会覆盖更新。</small></p>
   ${(window._plugins||[]).map(p=>`<div class="setrow"><div class="lab"><b>${esc(p.name)} <small>v${esc(p.version)}</small></b>
   <small>${esc(p.description||'')} · ${esc(p.search_url)}</small></div>
   <div class="ctl"><span class="switch ${p.enabled?'on':''}" title="启用/停用" onclick="togglePlugin(${p.id},${p.enabled?'false':'true'})"></span>
@@ -971,8 +976,10 @@ function renderSettings(){const s=window._set,rules=window._rules;
  $('app').innerHTML=`<div class="settingswrap">
  <div class="settabs"><div class="row1">${row1}</div><div class="row2">${row2}</div></div>${body}</div>`}
 async function saveSettings(){const v=id=>$(id)?$(id).value:'';
+ const sw=id=>$(id)?($(id).classList.contains('on')?'1':'0'):(window._set[id]===false?'0':'1');
  try{await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
  tpdb_key:v('tpdb_key'),cookie115:v('cookie115'),
+ builtin_avgood_enabled:sw('builtin_avgood_enabled'),builtin_javdb_enabled:sw('builtin_javdb_enabled'),builtin_skrbt_enabled:sw('builtin_skrbt_enabled'),
  javdb_base:v('javdb_base')||window._set.javdb_base,avgood_base:v('avgood_base')||window._set.avgood_base,skrbt_base:v('skrbt_base')||window._set.skrbt_base,
  proxy_url:$('proxy_url')?v('proxy_url'):window._set.proxy_url,proxy_user:$('proxy_user')?v('proxy_user'):window._set.proxy_user,proxy_pass:v('proxy_pass'),
  flaresolverr_url:$('flaresolverr_url')?v('flaresolverr_url'):window._set.flaresolverr_url,trawl_url:$('trawl_url')?v('trawl_url'):window._set.trawl_url})});
