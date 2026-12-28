@@ -3,6 +3,17 @@
 版本号为日期+时间（无 v 前缀），更新只需拉 `latest` 镜像重建 tps 容器，
 compose 不用改。每一版的更新点记录在此，同步发到 GitHub Release。
 
+## 2026.12.28-1920
+
+- 修 Cloudflare 拦截误判：FlareSolverr 已返回真实页面
+  （Challenge not detected、200 OK）时，TPS 仍因正常页内嵌的
+  challenges.cloudflare.com 脚本、cf_clearance 等弱标记误报
+  「被 Cloudflare 拦截」。拦截判定收紧为：HTTP 403/503 且带
+  挑战特征、标题为 Just a moment / Attention Required、或正文
+  为挑战文案且无实际内容；页面含磁力链接或搜索结果/详情链接
+  时直接接受，过墙返回页同此判定。弱标记不再单独触发拦截，
+  裸 403 不再报 CF 拦截。
+
 ## 2026.12.28-1916
 
 - 过墙失败原因逐项展示：插件测试、搜索记录和日志不再只有

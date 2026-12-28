@@ -1210,3 +1210,47 @@ func TestBypassFailureDetailPerChannel(t *testing.T) {
 		t.Fatalf("trawl-only err=%v", err)
 	}
 }
+
+func TestIsBlockedTightened(t *testing.T) {
+	magnet := "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"
+	// Normal page embedding CF scripts/cookie names + magnets: the
+	// FlareSolverr "Challenge not detected" case, must be accepted.
+	normal := `<html><head><title>Search - JavDB</title>` +
+		`<script src="https://challenges.cloudflare.com/turnstile/v0/api.js"></script></head>` +
+		`<body>cf_clearance <a href="/v/abc123">detail</a> <a href="` + magnet + `">magnet</a></body></html>`
+	if isBlocked(nil, normal) {
+		t.Fatal("normal page with CF scripts + magnet misjudged as blocked")
+	}
+	// Weak markers alone never block.
+	if isBlocked(nil, `<html><body>challenges.cloudflare.com cf_clearance</body></html>`) {
+		t.Fatal("weak CF markers alone must not block")
+	}
+	// Result/detail links count as actual content even with strong markers.
+	links := `<html><body>challenge-platform <a href="/v/x1">a</a><a href="/c/123.html">b</a></body></html>`
+	if isBlocked(nil, links) {
+		t.Fatal("page with detail links must be accepted")
+	}
+	// Real interstitials still block: title, strong body, 403+challenge.
+	for _, page := range []string{
+		`<html><head><title>Just a moment...</title></head><body>challenge-platform</body></html>`,
+		`<html><head><title>Attention Required! | Cloudflare</title></head><body></body></html>`,
+		`<html><body>Verifying you are human cf-chl</body></html>`,
+	} {
+		if !isBlocked(nil, page) {
+			t.Fatalf("challenge page not blocked: %q", page)
+		}
+	}
+	if !isBlocked(&httpError{Status: 403, Body: "<title>Just a moment...</title>"}, "") {
+		t.Fatal("403 + challenge body must block")
+	}
+	if !isBlocked(&httpError{Status: 503, Body: "challenge-platform"}, "") {
+		t.Fatal("503 + challenge body must block")
+	}
+	// Bare 403 / 403 with content is not a CF block.
+	if isBlocked(&httpError{Status: 403, Body: "Forbidden"}, "") {
+		t.Fatal("bare 403 must not be reported as CF block")
+	}
+	if isBlocked(&httpError{Status: 403, Body: normal}, "") {
+		t.Fatal("403 carrying actual content must be accepted")
+	}
+}

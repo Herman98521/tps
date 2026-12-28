@@ -272,11 +272,17 @@ func orFetcher(f pageFetcher) pageFetcher {
 	return defaultFetcher
 }
 
-var cfMarkers = []string{"Just a moment", "cf-chl", "challenge-platform", "Attention Required",
-	"challenge-persisted", "cf_clearance", "challenges.cloudflare.com", "Verifying you are human"}
+// Strong challenge markers only. Weak markers that normal pages also
+// carry (cf_clearance cookie name, challenges.cloudflare.com script
+// host) must never trigger a block on their own — FlareSolverr
+// returned real JavDB/SkrBT pages (Challenge not detected, 200) that
+// still contained those strings and TPS misreported CF 拦截.
+var cfStrongMarkers = []string{"Just a moment", "Attention Required", "cf-chl", "challenge-platform",
+	"challenge-persisted", "Verifying you are human",
+	"Checking your browser before accessing", "Enable JavaScript and cookies to continue"}
 
 func hasCFMarker(s string) bool {
-	for _, m := range cfMarkers {
+	for _, m := range cfStrongMarkers {
 		if strings.Contains(s, m) {
 			return true
 		}
@@ -284,22 +290,71 @@ func hasCFMarker(s string) bool {
 	return false
 }
 
-// isBlocked: Cloudflare challenge or any 403. A blocked source stops
-// immediately instead of retrying every search term.
+var titleRe = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
+
+// hasChallengeTitle: interstitial titles only (Just a moment /
+// Attention Required as the page title, not a stray mention).
+func hasChallengeTitle(page string) bool {
+	m := titleRe.FindStringSubmatch(page)
+	if m == nil {
+		return false
+	}
+	t := strings.TrimSpace(tagRe.ReplaceAllString(m[1], " "))
+	return strings.HasPrefix(t, "Just a moment") ||
+		strings.HasPrefix(t, "Attention Required")
+}
+
+var detailLinkRe = regexp.MustCompile(`(?i)href=["'][^"']*(?:/v/[^"']+|/c/\d+\.html|/detail/|/torrent/|/search[/?])`)
+
+// hasActualContent: magnet links, result/detail links, or a page full
+// of ordinary links — a real page, whatever CF scripts it embeds.
+func hasActualContent(page string) bool {
+	if magnetRe.MatchString(page) || detailLinkRe.MatchString(page) {
+		return true
+	}
+	links := 0
+	for _, m := range anchorRe.FindAllStringSubmatch(page, -1) {
+		if !strings.Contains(m[1], "cloudflare.com") {
+			links++
+			if links >= 5 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// isChallengePage: challenge title / strong markers and no actual
+// content. A page with magnets or result links is accepted even if
+// it embeds CF scripts or a cf_clearance reference.
+func isChallengePage(page string) bool {
+	if page == "" || hasActualContent(page) {
+		return false
+	}
+	return hasChallengeTitle(page) || hasCFMarker(page)
+}
+
+// isBlocked: a real Cloudflare interstitial — HTTP 403/503 with
+// challenge features, a challenge title, or a body that is challenge
+// text with no actual content. Bare 403s and weak CF markers on a
+// content page are not blocks. A blocked source stops immediately
+// instead of retrying every search term.
 func isBlocked(err error, page string) bool {
 	var be *bypassError
 	if errors.As(err, &be) {
 		return true
 	}
-	if hasCFMarker(page) {
+	if isChallengePage(page) {
 		return true
 	}
 	var he *httpError
 	if errors.As(err, &he) {
-		if he.Status == 403 {
+		if (he.Status == 403 || he.Status == 503) && isChallengePage(he.Body) {
 			return true
 		}
-		if he.Status == 503 && hasCFMarker(he.Body) {
+		// trawl-style failure text in the body with no content page
+		if (he.Status == 403 || he.Status == 503) && he.Body != "" &&
+			!hasActualContent(he.Body) && hasCFMarker(he.Body) {
 			return true
 		}
 	}

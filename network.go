@@ -327,7 +327,7 @@ func bypassFailDetail(name string, err error, elapsed time.Duration) string {
 	reason := ""
 	var he *httpError
 	switch {
-	case errors.As(err, &he) && hasCFMarker(he.Body):
+	case errors.As(err, &he) && isChallengePage(he.Body):
 		reason = fmt.Sprintf("仍是 CF 挑战页（HTTP %d）", he.Status)
 	case errors.As(err, &he):
 		reason = fmt.Sprintf("HTTP %d", he.Status)
@@ -378,10 +378,12 @@ func fetchViaFlareSolverr(cfg netConfig, target string) (string, error) {
 	if err := json.Unmarshal(b, &d); err != nil {
 		return "", fmt.Errorf("FlareSolverr 响应无法解析")
 	}
-	if d.Solution.Status >= 400 && d.Solution.Response != "" {
+	if d.Solution.Status >= 400 && d.Solution.Response != "" && isChallengePage(d.Solution.Response) {
 		// e.g. FlareSolverr solved nothing and the target answered
 		// 403 with a challenge page: surface status + body so the
-		// caller can report 仍是 CF 挑战页（HTTP 403）.
+		// caller can report 仍是 CF 挑战页（HTTP 403）. A >=400
+		// response carrying actual content (magnets/result links)
+		// is accepted below instead of misreported as blocked.
 		return "", &httpError{Status: d.Solution.Status, Body: d.Solution.Response, URL: target}
 	}
 	if d.Status != "ok" || d.Solution.Response == "" {
@@ -416,6 +418,12 @@ func fetchWithClient(c *http.Client, target string, headers map[string]string, t
 		return "", err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		// 403/503 carrying actual content is a usable page, not a
+		// CF interstitial (normal pages embed CF scripts).
+		if (resp.StatusCode == 403 || resp.StatusCode == 503) &&
+			hasActualContent(string(b)) && !isChallengePage(string(b)) {
+			return string(b), nil
+		}
 		return "", &httpError{Status: resp.StatusCode, Body: string(b), URL: target}
 	}
 	return string(b), nil
