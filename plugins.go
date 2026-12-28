@@ -508,7 +508,11 @@ func searchPlugin(p Plugin, sc Scene, codes []string, fetch pageFetcher) sourceH
 		page, via, err := fetch(u, headers)
 		if err != nil || isBlocked(err, page) {
 			if isBlocked(err, page) {
-				recordAttempt(&hit, p.Name, term, "blocked", "", 0, 0, err, via, time.Since(termStart))
+				note := ""
+				if !p.UseBypass {
+					note = "插件未开 use_bypass（未走 trawl/FlareSolverr）"
+				}
+				recordAttempt(&hit, p.Name, term, "blocked", note, 0, 0, err, via, time.Since(termStart))
 				hit.errs = []string{shortSourceError(p.Name, err)}
 				return hit
 			}
@@ -528,7 +532,11 @@ func searchPlugin(p Plugin, sc Scene, codes []string, fetch pageFetcher) sourceH
 			detailNote = fmt.Sprintf("（进详情页 %d 个）", pr.detailCount)
 		}
 		if pr.blockedErr != nil || isBlocked(pr.blockedErr, "") {
-			recordAttempt(&hit, p.Name, term, "blocked", "", 0, 0, pr.blockedErr, via, time.Since(termStart))
+			note := ""
+			if !p.UseBypass {
+				note = "插件未开 use_bypass（未走 trawl/FlareSolverr）"
+			}
+			recordAttempt(&hit, p.Name, term, "blocked", note, 0, 0, pr.blockedErr, via, time.Since(termStart))
 			if detailNote != "" && len(hit.attempts) > 0 {
 				hit.attempts[len(hit.attempts)-1].Reason += detailNote
 			}
@@ -584,11 +592,13 @@ func testPluginSearch(p Plugin, keyword string, fetch pageFetcher) map[string]an
 	}
 	page, via, err := fetch(u, headers)
 	if err != nil || isBlocked(err, page) {
+		// shortSourceError keeps the per-channel bypass detail
+		// (trawl result + FlareSolverr result) when present.
 		msg := shortSourceError(p.Name, err)
-		if isBlocked(err, page) {
-			msg = p.Name + ": 被 Cloudflare 拦截" +
-				map[bool]string{true: "（已尝试 trawl/FlareSolverr 过墙）", false: "（插件未开 use_bypass）"}[p.UseBypass]
+		if isBlocked(err, page) && !p.UseBypass {
+			msg += "（插件未开 use_bypass，未走 trawl/FlareSolverr）"
 		}
+		logWarn("插件 %s 测试搜索失败: %s", p.Name, msg)
 		return map[string]any{"ok": false, "message": msg, "via": via, "url": u}
 	}
 	pr := pluginPageItems(p, Scene{}, nil, page, u, headers, fetch)
@@ -597,8 +607,12 @@ func testPluginSearch(p Plugin, keyword string, fetch pageFetcher) map[string]an
 		via = pr.via
 	}
 	if pr.blockedErr != nil {
-		msg := p.Name + ": 详情页被 Cloudflare 拦截" +
-			map[bool]string{true: "（已尝试 trawl/FlareSolverr 过墙）", false: "（插件未开 use_bypass）"}[p.UseBypass]
+		msg := shortSourceError(p.Name, pr.blockedErr)
+		msg = strings.Replace(msg, ": 被 Cloudflare 拦截", ": 详情页被 Cloudflare 拦截", 1)
+		if !p.UseBypass {
+			msg += "（插件未开 use_bypass，未走 trawl/FlareSolverr）"
+		}
+		logWarn("插件 %s 测试搜索失败: %s", p.Name, msg)
 		return map[string]any{"ok": false, "message": msg, "via": via, "url": u,
 			"detail_pages": pr.detailCount}
 	}

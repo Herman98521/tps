@@ -3,6 +3,17 @@
 版本号为日期+时间（无 v 前缀），更新只需拉 `latest` 镜像重建 tps 容器，
 compose 不用改。每一版的更新点记录在此，同步发到 GitHub Release。
 
+## 2026.12.28-1916
+
+- 过墙失败原因逐项展示：插件测试、搜索记录和日志不再只有
+  「被 Cloudflare 拦截（已尝试 trawl/FlareSolverr 过墙）」笼统句，
+  改为逐项写清 trawl 结果与 FlareSolverr 结果，如
+  「trawl 过墙失败：仍是 CF 挑战页（HTTP 403，耗时 23.0s）；
+  FlareSolverr 过墙失败：连接被拒绝（耗时 12ms）」；未配置的
+  通道明确写「未配置」，插件未开 use_bypass 也注明。过墙返回
+  挑战页（含 FlareSolverr solution 状态 403）识别为失败并继续
+  下一通道。
+
 ## 2026.12.28-1853
 
 - 内置资源源开关：设置 → 数据源 → 资源站可分别启用/停用内置

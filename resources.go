@@ -216,7 +216,11 @@ func attemptReason(status string, kept, raw int, missReason string, err error, v
 		return missReason
 	case "blocked":
 		if err != nil && strings.Contains(err.Error(), "过墙失败") {
+			// per-channel detail: trawl result + FlareSolverr result
 			return "Cloudflare 拦截，" + err.Error()
+		}
+		if missReason != "" {
+			return "Cloudflare 拦截，" + missReason
 		}
 		return "Cloudflare 拦截"
 	default: // error
@@ -268,7 +272,8 @@ func orFetcher(f pageFetcher) pageFetcher {
 	return defaultFetcher
 }
 
-var cfMarkers = []string{"Just a moment", "cf-chl", "challenge-platform", "Attention Required"}
+var cfMarkers = []string{"Just a moment", "cf-chl", "challenge-platform", "Attention Required",
+	"challenge-persisted", "cf_clearance", "challenges.cloudflare.com", "Verifying you are human"}
 
 func hasCFMarker(s string) bool {
 	for _, m := range cfMarkers {
@@ -282,6 +287,10 @@ func hasCFMarker(s string) bool {
 // isBlocked: Cloudflare challenge or any 403. A blocked source stops
 // immediately instead of retrying every search term.
 func isBlocked(err error, page string) bool {
+	var be *bypassError
+	if errors.As(err, &be) {
+		return true
+	}
 	if hasCFMarker(page) {
 		return true
 	}
@@ -302,6 +311,14 @@ var urlInTextRe = regexp.MustCompile(`https?://\S+`)
 
 // shortSourceError renders one short line per failure: no HTML, no URL.
 func shortSourceError(source string, err error) string {
+	var be *bypassError
+	if errors.As(err, &be) {
+		// keep the per-channel detail instead of a generic line
+		return source + ": 被 Cloudflare 拦截，" + be.detail
+	}
+	if err != nil && strings.Contains(err.Error(), "过墙失败") {
+		return source + ": 被 Cloudflare 拦截，" + err.Error()
+	}
 	if err == nil || isBlocked(err, "") {
 		return source + ": 被 Cloudflare 拦截"
 	}

@@ -313,6 +313,32 @@ var directClient = &http.Client{Transport: &http.Transport{Proxy: nil}, Timeout:
 
 // ---------- Cloudflare bypass: trawl first, then FlareSolverr ----------
 
+// bypassError carries the per-channel bypass outcome (trawl result +
+// FlareSolverr result, each with reason and elapsed) so plugin tests,
+// 搜索记录 and logs can show exactly why each channel failed instead
+// of a generic "已尝试过墙".
+type bypassError struct{ detail string }
+
+func (e *bypassError) Error() string { return e.detail }
+
+// bypassFailDetail renders one channel's failure: HTTP status /
+// timeout / connection refused / still-a-challenge-page, with elapsed.
+func bypassFailDetail(name string, err error, elapsed time.Duration) string {
+	reason := ""
+	var he *httpError
+	switch {
+	case errors.As(err, &he) && hasCFMarker(he.Body):
+		reason = fmt.Sprintf("仍是 CF 挑战页（HTTP %d）", he.Status)
+	case errors.As(err, &he):
+		reason = fmt.Sprintf("HTTP %d", he.Status)
+	case err != nil && strings.Contains(err.Error(), "仍是 CF 挑战页"):
+		reason = "仍是 CF 挑战页"
+	default:
+		reason = strings.TrimPrefix(shortSourceError(name, err), name+": ")
+	}
+	return fmt.Sprintf("%s 过墙失败：%s（耗时 %s）", name, reason, fmtElapsed(elapsed))
+}
+
 func fetchViaTrawl(cfg netConfig, target string, headers map[string]string) (string, error) {
 	c, err := clientForProxy(cfg.TrawlURL, "", "", true)
 	if err != nil {
@@ -352,6 +378,12 @@ func fetchViaFlareSolverr(cfg netConfig, target string) (string, error) {
 	if err := json.Unmarshal(b, &d); err != nil {
 		return "", fmt.Errorf("FlareSolverr 响应无法解析")
 	}
+	if d.Solution.Status >= 400 && d.Solution.Response != "" {
+		// e.g. FlareSolverr solved nothing and the target answered
+		// 403 with a challenge page: surface status + body so the
+		// caller can report 仍是 CF 挑战页（HTTP 403）.
+		return "", &httpError{Status: d.Solution.Status, Body: d.Solution.Response, URL: target}
+	}
 	if d.Status != "ok" || d.Solution.Response == "" {
 		msg := d.Message
 		if msg == "" {
@@ -390,11 +422,14 @@ func fetchWithClient(c *http.Client, target string, headers map[string]string, t
 }
 
 // bypassFetch tries trawl, then FlareSolverr, for the same URL.
-// Returns the channel that worked; on failure the error lists each
-// bypass failure short (for the 搜索记录 reason cell).
+// Returns the channel that worked; on failure a *bypassError lists
+// BOTH channels item by item (result + elapsed, or 未配置), for the
+// plugin test message, 搜索记录 reason cell and logs.
 func bypassFetch(cfg netConfig, label, target string, headers map[string]string) (string, string, error) {
 	fails := []string{}
-	if cfg.TrawlURL != "" {
+	if cfg.TrawlURL == "" {
+		fails = append(fails, "trawl 过墙失败：未配置")
+	} else {
 		logInfo("%s 尝试 trawl 过墙（最长 %s）", label, bypassTimeout)
 		start := time.Now()
 		page, err := fetchViaTrawl(cfg, target, headers)
@@ -405,11 +440,13 @@ func bypassFetch(cfg netConfig, label, target string, headers map[string]string)
 		if err == nil {
 			err = fmt.Errorf("返回的仍是 CF 挑战页")
 		}
-		fails = append(fails, "trawl 过墙失败："+strings.TrimPrefix(shortSourceError("trawl", err), "trawl: ")+
-			"（耗时 "+fmtElapsed(time.Since(start))+"）")
-		logWarn("%s trawl 过墙失败（耗时 %s）: %s", label, fmtElapsed(time.Since(start)), shortSourceError("trawl", err))
+		detail := bypassFailDetail("trawl", err, time.Since(start))
+		fails = append(fails, detail)
+		logWarn("%s %s", label, detail)
 	}
-	if cfg.FlareURL != "" {
+	if cfg.FlareURL == "" {
+		fails = append(fails, "FlareSolverr 过墙失败：未配置")
+	} else {
 		logInfo("%s 尝试 FlareSolverr 过墙（最长 %s）", label, bypassTimeout)
 		start := time.Now()
 		page, err := fetchViaFlareSolverr(cfg, target)
@@ -420,14 +457,11 @@ func bypassFetch(cfg netConfig, label, target string, headers map[string]string)
 		if err == nil {
 			err = fmt.Errorf("返回的仍是 CF 挑战页")
 		}
-		fails = append(fails, "FlareSolverr 过墙失败："+strings.TrimPrefix(shortSourceError("FlareSolverr", err), "FlareSolverr: ")+
-			"（耗时 "+fmtElapsed(time.Since(start))+"）")
-		logWarn("%s FlareSolverr 过墙失败（耗时 %s）: %s", label, fmtElapsed(time.Since(start)), shortSourceError("FlareSolverr", err))
+		detail := bypassFailDetail("FlareSolverr", err, time.Since(start))
+		fails = append(fails, detail)
+		logWarn("%s %s", label, detail)
 	}
-	if len(fails) == 0 {
-		return "", "", fmt.Errorf("未配置 trawl/FlareSolverr 过墙")
-	}
-	return "", "", fmt.Errorf("%s", strings.Join(fails, "；"))
+	return "", "", &bypassError{detail: strings.Join(fails, "；")}
 }
 
 // cfBypassFetcher wraps a pageFetcher: on a Cloudflare challenge/403 it
@@ -448,6 +482,11 @@ func cfBypassFetcher(label string, preferBypass bool, base pageFetcher) pageFetc
 			// fall through to a normal fetch as last resort
 		}
 		page, via, err := base(target, headers)
+		if isBlocked(err, page) && !cfg.hasBypass() {
+			detail := "trawl 过墙失败：未配置；FlareSolverr 过墙失败：未配置"
+			logWarn("%s 被 Cloudflare 拦截，%s", label, detail)
+			return "", via, &bypassError{detail: detail}
+		}
 		if isBlocked(err, page) && cfg.hasBypass() {
 			if bypassErr == nil {
 				logWarn("%s 被 Cloudflare 拦截，改走过墙通道", label)
@@ -458,6 +497,7 @@ func cfBypassFetcher(label string, preferBypass bool, base pageFetcher) pageFetc
 				}
 			}
 			// both bypasses failed: surface why, for 搜索记录
+			logWarn("%s 过墙全部失败：%s", label, bypassErr)
 			return "", via, bypassErr
 		}
 		return page, via, err

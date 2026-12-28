@@ -1143,3 +1143,70 @@ func TestBuiltinSwitchesInFrontend(t *testing.T) {
 		}
 	}
 }
+
+func TestBypassFailureDetailPerChannel(t *testing.T) {
+	// trawl returns a CF challenge page (403), FlareSolverr port closed:
+	// the error must itemize both channels with reason + elapsed.
+	trawl := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(403)
+		_, _ = w.Write([]byte("<html>Just a moment... challenge-platform</html>"))
+	}))
+	defer trawl.Close()
+	t.Setenv("TRAWL_URL", trawl.URL)
+	t.Setenv("FLARESOLVERR_URL", "http://127.0.0.1:1")
+	invalidateNetConfig()
+	defer invalidateNetConfig()
+	blocked := func(u string, h map[string]string) (string, string, error) {
+		return "", "direct", &httpError{Status: 403, URL: u, Body: "Just a moment..."}
+	}
+	_, _, err := cfBypassFetcher("SkrBT", false, blocked)("http://skrbtso.cc/search?keyword=x", nil)
+	if err == nil {
+		t.Fatal("expected bypass failure")
+	}
+	for _, want := range []string{
+		"trawl 过墙失败：仍是 CF 挑战页（HTTP 403）（耗时 ",
+		"FlareSolverr 过墙失败：连接被拒绝",
+		"耗时 ",
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("err=%q missing %q", err, want)
+		}
+	}
+	// shortSourceError / attemptReason keep the detail, not a generic line
+	if got := shortSourceError("SkrBT", err); !strings.Contains(got, "trawl 过墙失败") ||
+		!strings.Contains(got, "FlareSolverr 过墙失败") {
+		t.Fatalf("short=%q", got)
+	}
+	if got := attemptReason("blocked", 0, 0, "", err, "direct"); !strings.Contains(got, "Cloudflare 拦截，trawl 过墙失败") ||
+		!strings.Contains(got, "FlareSolverr 过墙失败") {
+		t.Fatalf("reason=%q", got)
+	}
+	// plugin test message shows the same detail
+	p := Plugin{Name: "SkrBT", SearchURL: "https://skrbtso.cc/search?keyword={keyword}",
+		KeywordTemplates: []string{"{code}"}, UseBypass: true}
+	res := testPluginSearch(p, "vixen", func(u string, h map[string]string) (string, string, error) {
+		return "", "direct", err
+	})
+	msg, _ := res["message"].(string)
+	if !strings.Contains(msg, "trawl 过墙失败") || !strings.Contains(msg, "FlareSolverr 过墙失败") ||
+		strings.Contains(msg, "已尝试 trawl/FlareSolverr 过墙") {
+		t.Fatalf("plugin test msg=%q", msg)
+	}
+	// neither channel configured: both itemized as 未配置
+	t.Setenv("TRAWL_URL", "")
+	t.Setenv("FLARESOLVERR_URL", "")
+	invalidateNetConfig()
+	_, _, err = cfBypassFetcher("JavDB", false, blocked)("https://javdb.com/search?q=x", nil)
+	if err == nil || !strings.Contains(err.Error(), "trawl 过墙失败：未配置") ||
+		!strings.Contains(err.Error(), "FlareSolverr 过墙失败：未配置") {
+		t.Fatalf("unconfigured err=%v", err)
+	}
+	// only trawl configured: FlareSolverr still itemized as 未配置
+	t.Setenv("TRAWL_URL", trawl.URL)
+	invalidateNetConfig()
+	_, _, err = cfBypassFetcher("JavDB", false, blocked)("http://javdb.com/search?q=x", nil)
+	if err == nil || !strings.Contains(err.Error(), "仍是 CF 挑战页") ||
+		!strings.Contains(err.Error(), "FlareSolverr 过墙失败：未配置") {
+		t.Fatalf("trawl-only err=%v", err)
+	}
+}
