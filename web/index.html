@@ -161,6 +161,19 @@ small{color:var(--muted)}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:ce
 label{font-size:13px;color:var(--text2)}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--heading);color:var(--bg);padding:10px 18px;border-radius:10px;display:none;z-index:60;max-width:90vw;white-space:pre-wrap}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;z-index:50;overflow:auto}
+.dirpick{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:90;display:flex;align-items:center;justify-content:center;padding:16px}
+.dirpick .box{background:var(--card);color:var(--text);width:560px;max-width:100%;max-height:86vh;display:flex;flex-direction:column;border:1px solid var(--border);border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.35);padding:20px}
+.dirpick h3{margin:0 0 14px;font-size:19px;color:var(--heading)}
+.dirpick .filter{width:100%;border-radius:10px;padding:10px 12px}
+.dirpick .tree{overflow:auto;margin:14px 0;padding:4px 2px;min-height:180px}
+.dirpick .node{margin-left:18px}.dirpick .node.root{margin-left:0}
+.dirpick .nrow{display:flex;align-items:center;gap:6px;padding:7px 10px;border-radius:8px;cursor:pointer;color:var(--text);white-space:nowrap}
+.dirpick .nrow:hover{background:var(--muted-bg)}.dirpick .nrow.sel{background:var(--accent-soft);color:var(--accent-dark);font-weight:600}
+.dirpick .tog{width:18px;flex:none;text-align:center;color:var(--muted);font-size:12px}
+.dirpick .cur{color:var(--muted);font-size:14px;border-top:1px solid var(--border);padding-top:12px;word-break:break-all}
+.dirpick .acts{display:flex;justify-content:flex-end;gap:10px;margin-top:14px}
+.dirpick .acts button:disabled{opacity:.45;cursor:not-allowed}
+.folderbtn{display:inline-flex;align-items:center;gap:8px}
 .modal.open{display:block}.sheet{background:var(--card);color:var(--text);max-width:900px;margin:30px auto;border-radius:12px;padding:20px}
 /* ---- TPDB detail page ---- */
 .detail{max-width:1140px;margin:0 auto}
@@ -265,6 +278,9 @@ html[data-mode="night"] .sortmenu div.on{background:var(--muted-bg)}
 .setrow .lab small{color:var(--faint);font-size:13px}
 .setrow .ctl{flex:1;min-width:260px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .setrow .ctl input,.setrow .ctl select,.setrow .ctl textarea{flex:1;min-width:180px;border-radius:10px;padding:11px 14px}
+.rulerow .draghandle{cursor:grab;color:var(--faint);font-size:18px;padding:4px 2px;user-select:none;flex:none}
+.rulerow .draghandle:active{cursor:grabbing}
+.rulerow.dragging{opacity:.45;background:var(--muted-bg);border-radius:12px}
 .savebar{display:flex;justify-content:flex-end;margin:6px 0 24px}
 .selabel{font-style:italic;color:var(--muted);font-size:13px;margin:2px 0 8px}
 .addlabel{font-weight:700;color:var(--heading);font-size:14px;margin:8px 0 6px}
@@ -320,7 +336,7 @@ body.listview .card{display:flex}body.listview .card .thumb{width:320px;flex:non
 </style><script>try{var _t=localStorage.getItem('tps_theme')||'orange',_m=localStorage.getItem('tps_mode')||'auto';
 var _h=new Date().getHours();document.documentElement.dataset.theme=_t;
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
-<header><div id="garland"></div><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.28-2243</div></div>
+<header><div id="garland"></div><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.28-2252</div></div>
 <nav class="tabs" id="tabs"></nav>
 <button class="ghost" id="filterbtn" onclick="toggleFilter()">Filters</button>
 <span style="flex:1"></span>
@@ -1395,7 +1411,7 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <div class="setrow"><div class="lab"><b>测试 UDP 中继</b><small>经代理中继 ping DHT 节点，验证 UDP 转发通不通</small></div>
   <div class="ctl"><button class="ghost" onclick="testNet('udp_relay')">测试 UDP 中继</button><span id="test-udp_relay"></span></div></div></div>
   <div class="savebar"><button class="savebtn" onclick="saveSettings()">保存修改</button></div>`;
- else if(setTab==='network')body=`<div class="setcard"><h2>过 CF（Cloudflare）</h2>
+ else if(setTab==='network'&&setSub==='bypass')body=`<div class="setcard"><h2>过 CF（Cloudflare）</h2>
   <p><small>资源搜索遇 CF 拦截时自动过墙：先 trawl 后 FlareSolverr。SkrBT 这类已知 CF 站配了过墙通道直接首抓，省一次 403。</small></p>
   <div class="setrow"><div class="lab"><b>trawl 地址<span class="qtip" data-tip="过 Cloudflare 拦截的通道：资源站被 CF 拦时，先经 trawl 重试同一网址。&#10;填你 NAS 上 trawl 的代理地址，如 http://10.10.10.10:8192，不用加路径。">?</span></b><small>作代理重试同一网址，如 http://10.10.10.10:8192</small></div>
   <div class="ctl"><input id="trawl_url" value="${esc(s.trawl_url||'')}" placeholder="http://10.10.10.10:8192"></div></div>
@@ -1439,19 +1455,18 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <div class="ctl"><button class="ghost" onclick="setDefault(${d.id})">设默认</button>
   <button class="ghost" onclick="delDir(${d.id})">删除</button></div></div>`).join('')
   ||'<p><small>暂无目录，默认下到 115 根目录。先登录 115 再浏览添加。</small></p>'}
-  <div class="setrow"><div class="lab"><b>浏览 115 文件夹</b><small>点选文件夹添加为下载目录</small></div>
-  <div class="ctl"><button class="ghost" onclick="browse115('0','/')">浏览 115 文件夹添加目录</button>
-  <span id="folders" style="flex-basis:100%"></span></div></div>
+  <div class="setrow"><div class="lab"><b>添加下载目录</b><small>点文件夹图标，树形选择 115 文件夹</small></div>
+  <div class="ctl"><button class="ghost folderbtn" onclick="openDirPicker()" title="选择下载目录">📁 选择下载目录</button></div></div>
   <div class="setrow"><div class="lab"><b>手动添加</b><small>目录名 + 115 文件夹 id（wp_path_id）</small></div>
   <div class="ctl"><input id="dirname" placeholder="目录名（如 欧美4K）">
   <input id="dirpathid" placeholder="115 文件夹 id"><input id="dirpathname" placeholder="路径名（备注）">
   <button onclick="addDir()">添加</button></div></div></div>`;
  else if(setTab==='rules')body=`<div class="setcard"><h2>目录规则</h2>
-  <p><small>按优先级从小到大，命中即用该目录。例：site 包含 Brazzers → 欧美目录；resolution 等于 4K → 4K目录；subtitle 包含 中字 → 中字目录。</small></p>
-  ${rules.map(r=>`<div class="setrow"><div class="lab"><b>[${r.priority}] ${esc(r.name)}</b>
+  <p><small>按优先级从小到大，命中即用该目录。拖动 ⠿ 手柄可排序，松开自动保存新优先级（10/20/30…）。例：site 包含 Brazzers → 欧美目录；resolution 等于 4K → 4K目录；subtitle 包含 中字 → 中字目录。</small></p>
+  <div id="rulelist">${rules.map(r=>`<div class="setrow rulerow" draggable="true" data-id="${r.id}" ondragstart="ruleDragStart(event)" ondragover="ruleDragOver(event)" ondrop="ruleDrop(event)" ondragend="ruleDragEnd(event)"><span class="draghandle" title="拖动排序">⠿</span><div class="lab"><b>[${r.priority}] ${esc(r.name)}</b>
   <small>${esc(r.field)} ${r.operator==='contains'?'包含':'等于'} “${esc(r.value)}” → ${esc((dirs.find(d=>d.id===r.dir_id)||{}).name||r.dir_id)}</small></div>
   <div class="ctl"><button class="ghost" onclick="delRule(${r.id})">删除</button></div></div>`).join('')
-  ||'<p><small>暂无规则</small></p>'}
+  ||'<p><small>暂无规则</small></p>'}</div>
   <div class="setrow"><div class="lab"><b>添加规则</b><small>字段 / 条件 / 值 / 目标目录 / 优先级</small></div>
   <div class="ctl"><input id="rulename" placeholder="规则名"><select id="rulefield">
   <option value="site">片商 site</option><option value="title">标题</option><option value="code">番号</option>
@@ -1523,11 +1538,45 @@ async function qrLogin(){try{const app=$('qrapp').value;
  toast('115 登录成功 '+(f.user_name||f.uid));settingsPage('download','dirs')}
  else if(s.status===-2){clearInterval(timer);toast('二维码已取消/失效，请重试')}}catch(e){}},2500);
  }catch(e){toast(e.message)}}
-async function browse115(cid,path){try{const fs=await api('/api/115/folders?cid='+cid);
- $('folders').innerHTML=`<div><small>当前 ${esc(path)}</small></div>`+fs.map(f=>`<div class="row"><span style="flex:1">📁 ${esc(f.name)}</span>
- <button class="ghost" onclick="browse115('${f.id}','${esc(path+f.name+'/')}')">进入</button>
- <button onclick="addDirPreset('${esc(f.name)}','${f.id}','${esc(path+f.name)}')">添加为下载目录</button></div>`).join('')||'<small>无子文件夹</small>'}
- catch(e){toast(e.message)}}
+let _dirNodes={},_dirSel=null,_dirFilter='';
+async function loadDirChildren(node){if(node.children)return node.children;
+ const fs=await api('/api/115/folders?cid='+node.id);
+ node.children=fs.map(f=>{const n={id:String(f.id),name:f.name,path:node.path==='/'?'/'+f.name:node.path+'/'+f.name,children:null,open:false};_dirNodes[n.id]=n;return n});
+ return node.children}
+function dirNodeVisible(n){if(!_dirFilter)return true;
+ if(n.name.toLowerCase().includes(_dirFilter))return true;
+ return (n.children||[]).some(dirNodeVisible)}
+function renderDirTree(nodes,root){const vis=nodes.filter(dirNodeVisible);
+ if(!vis.length)return '<small>无匹配文件夹</small>';
+ return vis.map(n=>`<div class="node ${root?'root':''}"><div class="nrow ${_dirSel&&_dirSel.id===n.id?'sel':''}" onclick="selectDirNode('${n.id}')">
+ <span class="tog" onclick="event.stopPropagation();toggleDirNode('${n.id}')">${n.children&&!n.children.length?'':(n.open?'▾':'▸')}</span>
+ <span>📁 ${esc(n.name)}</span></div>
+ ${n.open&&n.children?renderDirTree(n.children,false):''}</div>`).join('')}
+function refreshDirPicker(){const t=$('dirtree');if(!t)return;
+ const root=_dirNodes['0'];t.innerHTML=root&&root.children?renderDirTree(root.children,true):'<small>加载中…</small>';
+ $('dircur').textContent='当前选择: '+(_dirSel?_dirSel.path:'未选择');
+ $('dirconfirm').disabled=!_dirSel}
+async function toggleDirNode(id){const n=_dirNodes[id];if(!n)return;
+ n.open=!n.open;refreshDirPicker();
+ if(n.open&&!n.children){try{await loadDirChildren(n)}catch(e){n.open=false;toast(e.message)}refreshDirPicker()}}
+function selectDirNode(id){_dirSel=_dirNodes[id]||null;refreshDirPicker()}
+function closeDirPicker(){const m=$('dirpicker');if(m)m.remove();document.removeEventListener('keydown',dirPickEsc)}
+function dirPickEsc(e){if(e.key==='Escape')closeDirPicker()}
+async function confirmDirPicker(){if(!_dirSel)return;const n=_dirSel;closeDirPicker();
+ await addDirPreset(n.name,n.id,n.path)}
+async function openDirPicker(){closeDirPicker();_dirNodes={};_dirSel=null;_dirFilter='';
+ const root={id:'0',name:'',path:'/',children:null,open:true};_dirNodes['0']=root;
+ const m=document.createElement('div');m.id='dirpicker';m.className='dirpick';
+ m.innerHTML=`<div class="box"><h3>选择下载目录</h3>
+ <input class="filter" id="dirfilter" placeholder="文件名过滤" oninput="_dirFilter=this.value.trim().toLowerCase();refreshDirPicker()">
+ <div class="tree" id="dirtree"><small>加载中…</small></div>
+ <div class="cur" id="dircur">当前选择: 未选择</div>
+ <div class="acts"><button class="ghost" onclick="closeDirPicker()">取消</button>
+ <button id="dirconfirm" disabled onclick="confirmDirPicker()">确认</button></div></div>`;
+ m.onclick=e=>{if(e.target===m)closeDirPicker()};
+ document.body.appendChild(m);document.addEventListener('keydown',dirPickEsc);
+ try{await loadDirChildren(root)}catch(e){toast(e.message);closeDirPicker();return}
+ refreshDirPicker()}
 async function addDirPreset(n,id,p){await api('/api/dirs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:n,path_id:id,path_name:p})});toast('目录已添加');settingsPage('download','dirs')}
 async function addDir(){await addDirPreset($('dirname').value,$('dirpathid').value,$('dirpathname').value)}
 async function delDir(id){await api('/api/dirs?id='+id,{method:'DELETE'});settingsPage('download','dirs')}
@@ -1536,6 +1585,22 @@ async function addRule(){await api('/api/rules',{method:'POST',headers:{'Content
  name:$('rulename').value,field:$('rulefield').value,operator:$('ruleop').value,value:$('rulevalue').value,
  dir_id:+$('ruledir').value,priority:+$('ruleprio').value})});settingsPage('rules')}
 async function delRule(id){await api('/api/rules?id='+id,{method:'DELETE'});settingsPage('rules')}
+let _dragRuleEl=null,_ruleOrderBefore='';
+function ruleDragStart(e){_dragRuleEl=e.currentTarget;_ruleOrderBefore=[...document.querySelectorAll('#rulelist .rulerow')].map(el=>el.dataset.id).join(',');
+ e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',_dragRuleEl.dataset.id)}catch(_){}
+ requestAnimationFrame(()=>_dragRuleEl&&_dragRuleEl.classList.add('dragging'))}
+function ruleDragOver(e){if(!_dragRuleEl)return;e.preventDefault();e.dataTransfer.dropEffect='move';
+ const row=e.currentTarget;if(row===_dragRuleEl)return;
+ const rect=row.getBoundingClientRect();
+ const after=e.clientY>rect.top+rect.height/2;
+ row.parentNode.insertBefore(_dragRuleEl,after?row.nextSibling:row)}
+function ruleDrop(e){e.preventDefault()}
+async function ruleDragEnd(e){const el=_dragRuleEl;_dragRuleEl=null;
+ if(el)el.classList.remove('dragging');
+ const ids=[...document.querySelectorAll('#rulelist .rulerow')].map(r=>+r.dataset.id);
+ if(!ids.length||ids.join(',')===_ruleOrderBefore)return;
+ try{await api('/api/rules/reorder',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids})});
+ toast('规则顺序已保存');settingsPage('rules')}catch(err){toast(err.message);settingsPage('rules')}}
 async function savePluginJSON(text){const msg=$('plugmsg');
  try{const p=await api('/api/plugins',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({content:text})});
  toast('插件已保存：'+p.name+' v'+p.version);settingsPage('plugins')}
