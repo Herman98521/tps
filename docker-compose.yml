@@ -3,12 +3,19 @@ services:
     image: ghcr.io/herman98521/tps:latest
     container_name: tps
     restart: unless-stopped
+    # 用 root 运行以保证能写 NAS 上的 cache 卷目录（威联通新建目录默认 root 所有）
+    user: "0:0"
     depends_on:
       - postgres
     ports:
       - "19090:8080"
+    volumes:
+      # 海报图片本地缓存（首次下载后直接读本地，不再重复加载）
+      - /share/Container/tps/cache:/cache
     environment:
       TZ: Asia/Shanghai
+      # 图片缓存目录（对应上面的 cache 卷）
+      CACHE_DIR: "/cache"
       # 数据库连接（密码要和下面 postgres 的 POSTGRES_PASSWORD 一致）
       DATABASE_URL: "postgres://tps:改成你的数据库密码@postgres:5432/tps?sslmode=disable"
       # 访问密码，改成你自己的

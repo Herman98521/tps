@@ -80,3 +80,53 @@ func TestSanitizeLog(t *testing.T) {
 		t.Fatalf("not sanitized: %s", s)
 	}
 }
+
+func TestImageCacheGuards(t *testing.T) {
+	for _, bad := range []string{
+		"file:///etc/passwd", "ftp://example.com/a.jpg",
+		"http://127.0.0.1/a.jpg", "http://10.10.10.10/a.jpg",
+		"http://192.168.1.1/a.jpg", "http://[::1]/a.jpg", "",
+	} {
+		if _, err := validateImageURL(bad); err == nil {
+			t.Fatalf("should reject %q", bad)
+		}
+	}
+	if _, err := validateImageURL("https://8.8.8.8/a.jpg"); err != nil {
+		t.Fatalf("public IP rejected: %v", err)
+	}
+	a := imageCacheName("https://cdn.example.com/x.jpg", "image/jpeg")
+	b := imageCacheName("https://cdn.example.com/x.jpg", "image/jpeg")
+	if a != b || len(a) < 10 {
+		t.Fatalf("cache name not deterministic: %s %s", a, b)
+	}
+}
+
+func TestResourceCacheTTL(t *testing.T) {
+	now := int64(10_000_000)
+	if !resourceCacheFresh(3, now-6*24*3600, now) {
+		t.Fatal("results should be fresh within 7 days")
+	}
+	if resourceCacheFresh(3, now-8*24*3600, now) {
+		t.Fatal("results should expire after 7 days")
+	}
+	if resourceCacheFresh(0, now-7*3600, now) {
+		t.Fatal("empty results should expire after 6 hours")
+	}
+}
+
+func TestNormTPDBPerformerGenderAndLogo(t *testing.T) {
+	sc := normTPDB(map[string]any{
+		"id": "1", "title": "T", "date": "2027-01-27",
+		"site": map[string]any{"name": "Evil Angel", "short_name": "EvilAngel", "logo": "https://x/logo.png"},
+		"performers": []any{
+			map[string]any{"name": "Kelly", "gender": "FEMALE"},
+			map[string]any{"name": "Rocco", "gender": "MALE"},
+			map[string]any{"name": "NoGender"},
+		},
+	})
+	if sc.SiteLogo != "https://x/logo.png" || len(sc.PerformerList) != 3 ||
+		sc.PerformerList[0].Gender != "FEMALE" || sc.PerformerList[1].Gender != "MALE" ||
+		sc.PerformerList[2].Gender != "" {
+		t.Fatalf("norm wrong: %+v", sc)
+	}
+}

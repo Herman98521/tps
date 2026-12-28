@@ -7,7 +7,7 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /tps .
 
 FROM alpine:3.20
 RUN apk add --no-cache ca-certificates wget tzdata \
- && adduser -D -u 1000 app
+ && adduser -D -u 1000 app && mkdir -p /cache && chown app:app /cache
 WORKDIR /app
 COPY --from=build /tps /app/tps
 COPY assets/logo.png assets/logo.png

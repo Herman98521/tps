@@ -156,6 +156,16 @@ type resourceResult struct {
 	Cached bool       `json:"cached"`
 }
 
+// resourceCacheFresh: hits with results are kept 7 days; empty results only
+// 6 hours so a later retry can find newly released resources.
+func resourceCacheFresh(itemCount int, created, now int64) bool {
+	ttl := int64(6 * 3600)
+	if itemCount > 0 {
+		ttl = 7 * 24 * 3600
+	}
+	return now-created < ttl
+}
+
 func fetchResources(sc Scene, force bool) resourceResult {
 	codes := deriveCodes(sc)
 	cacheKey := normKey(sc.Title)
@@ -167,10 +177,11 @@ func fetchResources(sc Scene, force bool) resourceResult {
 		var created int64
 		err := pool.QueryRow(context.Background(),
 			`SELECT data,created FROM resource_cache WHERE code=$1`, cacheKey).Scan(&b, &created)
-		if err == nil && time.Now().Unix()-created < 6*3600 {
+		if err == nil {
 			var d resourceResult
-			if json.Unmarshal(b, &d) == nil {
+			if json.Unmarshal(b, &d) == nil && resourceCacheFresh(len(d.Items), created, time.Now().Unix()) {
 				d.Cached = true
+				logInfo("磁力资源命中缓存 code=%s 条数=%d", cacheKey, len(d.Items))
 				return d
 			}
 		}

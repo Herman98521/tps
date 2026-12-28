@@ -14,24 +14,31 @@ import (
 )
 
 type Scene struct {
-	Source      string   `json:"source"`
-	ID          string   `json:"id"`
-	Title       string   `json:"title"`
-	Date        string   `json:"date"`
-	Duration    int      `json:"duration"` // seconds, 0 = unknown
-	Poster      string   `json:"poster"`
-	Site        string   `json:"site"`
-	SiteShort   string   `json:"site_short"`
-	Code        string   `json:"code"`
-	Description string   `json:"description"`
-	URL         string   `json:"url"`
-	Director    string   `json:"director"`
-	Hash        string   `json:"hash"`
-	Performers  []string `json:"performers"`
-	Genders     []string `json:"genders"`
-	Tags        []string `json:"tags"`
-	Favourite   bool     `json:"favourite"`
-	Collected   bool     `json:"collected"`
+	Source        string      `json:"source"`
+	ID            string      `json:"id"`
+	Title         string      `json:"title"`
+	Date          string      `json:"date"`
+	Duration      int         `json:"duration"` // seconds, 0 = unknown
+	Poster        string      `json:"poster"`
+	Site          string      `json:"site"`
+	SiteShort     string      `json:"site_short"`
+	Code          string      `json:"code"`
+	Description   string      `json:"description"`
+	URL           string      `json:"url"`
+	Director      string      `json:"director"`
+	Hash          string      `json:"hash"`
+	Performers    []string    `json:"performers"`
+	Genders       []string    `json:"genders"`
+	PerformerList []Performer `json:"performer_list"`
+	SiteLogo      string      `json:"site_logo"`
+	Tags          []string    `json:"tags"`
+	Favourite     bool        `json:"favourite"`
+	Collected     bool        `json:"collected"`
+}
+
+type Performer struct {
+	Name   string `json:"name"`
+	Gender string `json:"gender"` // FEMALE / MALE / ... , "" = unknown
 }
 
 // formatDate renders yyyy.mm.dd from an ISO-ish date string.
@@ -384,13 +391,22 @@ func normTPDB(s map[string]any) Scene {
 	if site != nil {
 		sc.Site, _ = site["name"].(string)
 		sc.SiteShort, _ = site["short_name"].(string)
+		for _, k := range []string{"logo", "logo_url", "image", "icon", "favicon"} {
+			if v, _ := site[k].(string); v != "" {
+				sc.SiteLogo = v
+				break
+			}
+		}
 	}
 	for _, p := range anyList(s["performers"]) {
 		if pm, ok := p.(map[string]any); ok {
-			if n, _ := pm["name"].(string); n != "" {
+			n, _ := pm["name"].(string)
+			g, _ := pm["gender"].(string)
+			if n != "" {
 				sc.Performers = append(sc.Performers, n)
+				sc.PerformerList = append(sc.PerformerList, Performer{Name: n, Gender: g})
 			}
-			if g, _ := pm["gender"].(string); g != "" {
+			if g != "" {
 				sc.Genders = append(sc.Genders, g)
 			}
 		}
@@ -420,6 +436,16 @@ func ensureSlices(sc *Scene) {
 	}
 	if sc.Tags == nil {
 		sc.Tags = []string{}
+	}
+	if sc.PerformerList == nil {
+		sc.PerformerList = []Performer{}
+		for i, n := range sc.Performers {
+			g := ""
+			if i < len(sc.Genders) {
+				g = sc.Genders[i]
+			}
+			sc.PerformerList = append(sc.PerformerList, Performer{Name: n, Gender: g})
+		}
 	}
 }
 
@@ -530,10 +556,13 @@ func normStash(s map[string]any) Scene {
 		if perf == nil {
 			continue
 		}
-		if n, _ := perf["name"].(string); n != "" {
+		n, _ := perf["name"].(string)
+		g, _ := perf["gender"].(string)
+		if n != "" {
 			sc.Performers = append(sc.Performers, n)
+			sc.PerformerList = append(sc.PerformerList, Performer{Name: n, Gender: g})
 		}
-		if g, _ := perf["gender"].(string); g != "" {
+		if g != "" {
 			sc.Genders = append(sc.Genders, g)
 		}
 	}
@@ -587,6 +616,11 @@ func stashScenes(q string, page int) (items []Scene, lastPage, total int, err er
 }
 
 func sceneDetail(source, sid string) (Scene, error) {
+	// DB cache first: list pages already cached every scene, so opening a
+	// detail / searching resources does not re-hit the upstream API.
+	if sc, ok := cachedScene(source, sid); ok && sc.Title != "" {
+		return sc, nil
+	}
 	if source == "tpdb" {
 		if key := getSetting("tpdb_key", "TPDB_API_KEY"); key != "" {
 			var d struct {
