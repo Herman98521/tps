@@ -763,6 +763,45 @@ func TestMatchNormalizationEquivalence(t *testing.T) {
 	}
 }
 
+func TestMatchDateOrderPermutation(t *testing.T) {
+	// Real AvGood case: 2020-05-16 scene code is 20.05.16; the
+	// 16.05.20 result is a different scene (2016-05-20), even though
+	// it contains the same three numbers.
+	sc := Scene{Title: "Jumping for Jizz", Date: "2020-05-16",
+		Site: "Brazzers Exxtra", SiteShort: "BrazzersExxtra",
+		Performers: []string{"Valentina Nappi"}}
+	codes := deriveCodes(sc)
+	wrong := Resource{Name: "BrazzersExxtra.16.05.20 Storm of Kings XXX Parody Behind the Scenes"}
+	if s := scoreResource(sc, codes, wrong); keepResource(s) {
+		t.Fatalf("permuted-date wrong scene kept, score=%d", s)
+	}
+	// Compact and title-adjacent permuted dates are conflicts too,
+	// and token overlap must not rescue them.
+	for _, name := range []string{
+		"BrazzersExxtra160520 Valentina Nappi Jumping for Jizz 1080p",
+		"Brazzers Exxtra Valentina Nappi Jumping for Jizz 16.05.20 1080p",
+		"BrazzersExxtra.16.20.05 Valentina Nappi Jumping for Jizz",
+	} {
+		if s := scoreResource(sc, codes, Resource{Name: name}); keepResource(s) {
+			t.Fatalf("permuted date %q kept, score=%d", name, s)
+		}
+	}
+	correct := Resource{Name: "BrazzersExxtra.20.05.16.Valentina.Nappi.Jumping.For.Jizz.XXX.1080p"}
+	if s := scoreResource(sc, codes, correct); s < 160 || !keepResource(s) {
+		t.Fatalf("correct scene score=%d, want high code/title/date/site hit", s)
+	}
+	// AvGood detail-link picking uses the same scoring: the wrong
+	// 16.05.20 detail page must not be entered.
+	page := `<a href="/c/19213.html">BrazzersExxtra.16.05.20 Storm of Kings XXX Parody</a>
+	<a href="/c/200516.html">BrazzersExxtra.20.05.16 Valentina Nappi Jumping for Jizz</a>`
+	links := pickDetailLinks(sc, codes, page, "https://avgood.com", func(x string) bool {
+		return strings.HasPrefix(x, "https://avgood.com") && avgoodDetailRe.MatchString(x)
+	}, 30, 3)
+	if len(links) != 1 || links[0] != "https://avgood.com/c/200516.html" {
+		t.Fatalf("AvGood links=%v, want only correct-date detail", links)
+	}
+}
+
 func TestMatchPerformerAndTitleTiers(t *testing.T) {
 	sc := Scene{Title: "The Quick Brown Fox Jumps", Date: "2021-02-01",
 		Site: "Brazzers Network", SiteShort: "brazzers",
@@ -960,6 +999,72 @@ func TestPluginDetailPages(t *testing.T) {
 	}
 }
 
+func TestPluginTestAsyncJob(t *testing.T) {
+	p := Plugin{ID: 99, Name: "SkrBT", SearchURL: "https://skrbtso.cc/search?keyword={keyword}",
+		KeywordTemplates: []string{"{code}"}, UseBypass: true}
+	release := make(chan struct{})
+	started := make(chan struct{}, 1)
+	fetch := func(u string, h map[string]string) (string, string, error) {
+		started <- struct{}{}
+		<-release
+		return "", "direct", fmt.Errorf("被 Cloudflare 拦截，trawl 过墙失败：仍是 CF 挑战页（HTTP 403）（耗时 32.0s）；FlareSolverr 过墙失败：仍是 CF 挑战页（耗时 3.0s）")
+	}
+	t0 := time.Now()
+	job := startPluginTest(p, "BrazzersExxtra.20.05.16", fetch)
+	if time.Since(t0) > time.Second {
+		t.Fatalf("startPluginTest blocked for %s", time.Since(t0))
+	}
+	jobID, _ := job["job_id"].(string)
+	if jobID == "" || job["status"] != "running" {
+		t.Fatalf("job=%v", job)
+	}
+	<-started
+	// Same plugin + keyword while running returns the same job.
+	if again := startPluginTest(p, "BrazzersExxtra.20.05.16", fetch); again["job_id"] != jobID {
+		t.Fatalf("duplicate job=%v want %s", again, jobID)
+	}
+	if status, ok := pluginTestJobStatus(jobID); !ok || status["status"] != "running" {
+		t.Fatalf("running status=%v ok=%v", status, ok)
+	}
+	close(release)
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		status, ok := pluginTestJobStatus(jobID)
+		if ok && status["status"] == "done" {
+			result, _ := status["result"].(map[string]any)
+			msg, _ := result["message"].(string)
+			if result["ok"] != false ||
+				!strings.Contains(msg, "trawl 过墙失败") ||
+				!strings.Contains(msg, "FlareSolverr 过墙失败") ||
+				strings.TrimSpace(msg) == "504" {
+				t.Fatalf("done result=%v", result)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("job never finished: %v ok=%v", status, ok)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if _, ok := pluginTestJobStatus("pt-missing"); ok {
+		t.Fatal("missing job reported found")
+	}
+	// Frontend polls the job and shows waited seconds instead of
+	// holding one request open past the reverse-proxy timeout.
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"/api/plugins/test?job_id=", "测试中… 已等 ", "轮询暂时失败，自动重试中",
+		"请求超时（反代等待过久）",
+	} {
+		if !strings.Contains(string(html), want) {
+			t.Fatalf("frontend missing %q", want)
+		}
+	}
+}
+
 func TestBundledPluginsParse(t *testing.T) {
 	for _, name := range []string{"avgood", "javdb", "skrbt"} {
 		raw, err := os.ReadFile("plugins/" + name + ".json")
@@ -1111,8 +1216,8 @@ func TestBuiltinFingerprintAndCacheKey(t *testing.T) {
 	all := builtinSources{AvGood: true, JavDB: true, SkrBT: true}
 	sc := Scene{Title: "Some Title"}
 	codes := []string{"vixen.26.09.29"}
-	// v7: name/size/page_url extraction changed, old caches re-search.
-	if got, want := resourceCacheKey(sc, codes, nil, all), "v7:"+normKey(codes[0]); got != want {
+	// v8: strict date-order matching, old caches may hold wrong scenes.
+	if got, want := resourceCacheKey(sc, codes, nil, all), "v8:"+normKey(codes[0]); got != want {
 		t.Fatalf("all-on cache key=%q want %q", got, want)
 	}
 	off := all

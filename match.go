@@ -59,8 +59,11 @@ func titleKeywords(title string, n int) string {
 	return strings.Join(toks, " ")
 }
 
-// dateVariants returns compact digit forms of the scene date as sites
-// write them: YYMMDD, YYYYMMDD, MMDDYY, MMDDYYYY, DDMMYY.
+// dateVariants returns compact digit forms of the scene date in the
+// orders resource sites actually use for scene codes: YYMMDD,
+// YYYYMMDD, MMDDYY and MMDDYYYY. Other permutations of the same
+// three numbers are NOT equivalent: e.g. for 2020-05-16 the code is
+// 20.05.16, while 16.05.20 is the YY.MM.DD code of 2016-05-20.
 func dateVariants(date string) []string {
 	m := isoDateRe.FindStringSubmatch(date)
 	if m == nil {
@@ -69,13 +72,142 @@ func dateVariants(date string) []string {
 	y, yy, mo, d := m[1], m[1][2:], m[2], m[3]
 	seen := map[string]bool{}
 	out := []string{}
-	for _, v := range []string{yy + mo + d, y + mo + d, mo + d + yy, mo + d + y, d + mo + yy} {
+	for _, v := range []string{yy + mo + d, y + mo + d, mo + d + yy, mo + d + y} {
 		if !seen[v] {
 			seen[v] = true
 			out = append(out, v)
 		}
 	}
 	return out
+}
+
+var separatedDateRe = regexp.MustCompile(`(\d{2,4})[.\-_ /](\d{2})[.\-_ /](\d{2,4})`)
+
+func allDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// dateOrderConflict reports whether name contains an explicit date
+// made from the scene date's year/month/day numbers in an order that
+// is not one of the accepted code orders. Such a string is a
+// different scene's date code (20.05.16 vs 16.05.20), so it must not
+// earn code/date points merely because the same three numbers occur.
+func dateOrderConflict(sc Scene, name string) bool {
+	m := isoDateRe.FindStringSubmatch(sc.Date)
+	if m == nil || name == "" {
+		return false
+	}
+	y, yy, mo, d := m[1], m[1][2:], m[2], m[3]
+	accepted := map[[3]string]bool{
+		{yy, mo, d}: true, // YY.MM.DD, the western scene-code order
+		{y, mo, d}:  true, // YYYY.MM.DD
+		{mo, d, yy}: true, // MM.DD.YY
+		{mo, d, y}:  true, // MM.DD.YYYY
+	}
+	conflict := func(parts [3]string) bool {
+		if accepted[parts] {
+			return false
+		}
+		counts := map[string]int{yy: 0, mo: 0, d: 0}
+		for _, want := range []string{yy, mo, d} {
+			counts[want]++
+		}
+		for _, part := range parts {
+			if part == y {
+				part = yy
+			}
+			if counts[part] == 0 {
+				return false
+			}
+			counts[part]--
+		}
+		return true
+	}
+
+	// Separated dates anywhere in the name, e.g. Site.16.05.20 or
+	// "Storm of Kings 16.05.20". Neighbouring digits mean the match
+	// is only part of a longer number, not a three-part date.
+	for _, loc := range separatedDateRe.FindAllStringSubmatchIndex(name, -1) {
+		if loc[0] > 0 && name[loc[0]-1] >= '0' && name[loc[0]-1] <= '9' {
+			continue
+		}
+		if loc[1] < len(name) && name[loc[1]] >= '0' && name[loc[1]] <= '9' {
+			continue
+		}
+		parts := [3]string{
+			name[loc[2]:loc[3]],
+			name[loc[4]:loc[5]],
+			name[loc[6]:loc[7]],
+		}
+		shapeOK := (len(parts[0]) == 2 && len(parts[2]) == 2) ||
+			(len(parts[0]) == 4 && len(parts[2]) == 2) ||
+			(len(parts[0]) == 2 && len(parts[2]) == 4)
+		if shapeOK && conflict(parts) {
+			return true
+		}
+	}
+
+	// Compact dates: a bare 160520 token, or glued to a word/site as
+	// in BrazzersExxtra160520. A hex-hash-like token is not treated
+	// as a word prefix, so hash names do not trigger this by chance.
+	aliases := map[string]bool{}
+	for _, a := range siteAliases(sc) {
+		aliases[a] = true
+	}
+	for _, tok := range normTokens(name) {
+		for _, n := range []int{6, 8} {
+			if len(tok) < n {
+				continue
+			}
+			cand := tok[len(tok)-n:]
+			if !allDigits(cand) {
+				continue
+			}
+			if prefix := tok[:len(tok)-n]; prefix != "" {
+				wordLike := aliases[prefix]
+				for i := 0; i < len(prefix) && !wordLike; i++ {
+					// Letters beyond hex a-f make it a word, not a hash.
+					wordLike = prefix[i] >= 'g' && prefix[i] <= 'z'
+				}
+				if !wordLike || !allDigits(cand) {
+					continue
+				}
+				// The prefix itself must be letters (a site/word),
+				// not the tail of a longer number or hash.
+				letters := true
+				for i := 0; i < len(prefix); i++ {
+					if prefix[i] < 'a' || prefix[i] > 'z' {
+						letters = false
+						break
+					}
+				}
+				if !letters && !aliases[prefix] {
+					continue
+				}
+			}
+			var parts [3]string
+			if n == 6 {
+				parts = [3]string{cand[0:2], cand[2:4], cand[4:6]}
+			} else if conflict([3]string{cand[0:4], cand[4:6], cand[6:8]}) ||
+				conflict([3]string{cand[0:2], cand[2:4], cand[4:8]}) {
+				return true
+			} else {
+				continue
+			}
+			if conflict(parts) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // siteAliases: compact site name forms (short name, full name, parent
@@ -150,9 +282,10 @@ func scoreMatch(sc Scene, codes []string, name, context string) int {
 	return score
 }
 
-// codeHit: any derived code in compact form, or site-alias + any date
-// variant (covers vixen.26.09.29 = Vixen 26 09 29 = vixen-26-09-29 =
-// vixen 09.29.26 style naming even when that variant was not derived).
+// codeHit: any derived code in compact form, or site-alias + an
+// accepted-order date variant (covers vixen.26.09.29 = Vixen 26 09 29
+// = vixen-26-09-29 = vixen 09.29.26, but not a permuted date such
+// as 29.09.26 for that scene).
 func codeHit(sc Scene, codes []string, hay string) bool {
 	for _, c := range codes {
 		if k := normKey(c); len(k) >= 6 && strings.Contains(hay, k) {
@@ -264,8 +397,17 @@ var (
 // matchPenalty looks at the resource NAME only (context may contain
 // neighbouring items): collection/multi-scene packs and names carrying
 // a different code or a different site-date are clearly not this scene.
+// A permuted date (16.05.20 for a 2020-05-16 scene) is another
+// scene's code, so it is penalized heavily enough that site/title/
+// performer token overlap cannot keep it; anchorScore shares this
+// path, so AvGood detail-link picking rejects it too.
 func matchPenalty(sc Scene, codes []string, name string) int {
 	penalty := 0
+	if dateOrderConflict(sc, name) {
+		// Above the maximum positive score (code+title+performer+
+		// date+site), so token overlap can never rescue it.
+		penalty += 240
+	}
 	if collectionRe.MatchString(name) {
 		penalty += 60
 	}

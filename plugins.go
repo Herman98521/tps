@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -641,4 +642,128 @@ func testPluginSearch(p Plugin, keyword string, fetch pageFetcher) map[string]an
 	return map[string]any{"ok": true, "count": len(items), "samples": samples,
 		"via": via, "url": u, "detail_pages": pr.detailCount,
 		"message": msg}
+}
+
+// ---------- async plugin-test jobs ----------
+// A bypass test can legitimately take over a minute (trawl challenge
+// ~32s, then FlareSolverr), which outlives reverse-proxy timeouts and
+// used to surface as a bare 504. The test therefore runs as a
+// background job: POST returns a job id immediately and the settings
+// page polls for the result, so no single HTTP request stays open.
+
+type pluginTestJob struct {
+	id       string
+	key      string
+	started  time.Time
+	finished time.Time
+	done     bool
+	result   map[string]any
+}
+
+var pluginTestJobs = struct {
+	sync.Mutex
+	seq  int64
+	jobs map[string]*pluginTestJob
+}{jobs: map[string]*pluginTestJob{}}
+
+func (j *pluginTestJob) status(now time.Time) map[string]any {
+	end := now
+	if j.done {
+		end = j.finished
+	}
+	out := map[string]any{
+		"job_id":     j.id,
+		"status":     "running",
+		"elapsed_ms": end.Sub(j.started).Milliseconds(),
+	}
+	if j.done {
+		out["status"] = "done"
+		out["result"] = j.result
+	}
+	return out
+}
+
+// cleanupPluginTestJobsLocked drops finished jobs older than ten
+// minutes (and bounds the map); caller holds the lock.
+func cleanupPluginTestJobsLocked(now time.Time) {
+	for id, j := range pluginTestJobs.jobs {
+		if j.done && now.Sub(j.finished) > 10*time.Minute {
+			delete(pluginTestJobs.jobs, id)
+		}
+	}
+	for len(pluginTestJobs.jobs) > 100 {
+		oldestID := ""
+		var oldest time.Time
+		for id, j := range pluginTestJobs.jobs {
+			if j.done && (oldestID == "" || j.finished.Before(oldest)) {
+				oldestID, oldest = id, j.finished
+			}
+		}
+		if oldestID == "" {
+			break
+		}
+		delete(pluginTestJobs.jobs, oldestID)
+	}
+}
+
+// startPluginTest launches testPluginSearch in the background and
+// returns its running status at once. Re-clicking the same plugin +
+// keyword while a test is still running returns the same job.
+func startPluginTest(p Plugin, keyword string, fetch pageFetcher) map[string]any {
+	now := time.Now()
+	key := fmt.Sprintf("%d|%s|%s", p.ID, p.Name, strings.TrimSpace(keyword))
+	pluginTestJobs.Lock()
+	cleanupPluginTestJobsLocked(now)
+	for _, j := range pluginTestJobs.jobs {
+		if j.key == key && !j.done {
+			out := j.status(now)
+			pluginTestJobs.Unlock()
+			return out
+		}
+	}
+	pluginTestJobs.seq++
+	job := &pluginTestJob{
+		id:      fmt.Sprintf("pt-%d-%d", now.UnixNano(), pluginTestJobs.seq),
+		key:     key,
+		started: now,
+	}
+	pluginTestJobs.jobs[job.id] = job
+	out := job.status(now)
+	pluginTestJobs.Unlock()
+
+	go func() {
+		var result map[string]any
+		defer func() {
+			if r := recover(); r != nil {
+				result = map[string]any{"ok": false,
+					"message": fmt.Sprintf("%s: 测试内部错误：%v", p.Name, r)}
+				logWarn("插件 %s 测试搜索 panic: %v", p.Name, r)
+			}
+			finished := time.Now()
+			if result == nil {
+				result = map[string]any{"ok": false,
+					"message": p.Name + ": 测试无结果"}
+			}
+			result["elapsed_ms"] = finished.Sub(job.started).Milliseconds()
+			pluginTestJobs.Lock()
+			job.result = result
+			job.finished = finished
+			job.done = true
+			pluginTestJobs.Unlock()
+		}()
+		result = testPluginSearch(p, keyword, fetch)
+	}()
+	return out
+}
+
+func pluginTestJobStatus(id string) (map[string]any, bool) {
+	now := time.Now()
+	pluginTestJobs.Lock()
+	defer pluginTestJobs.Unlock()
+	cleanupPluginTestJobsLocked(now)
+	job, ok := pluginTestJobs.jobs[id]
+	if !ok {
+		return nil, false
+	}
+	return job.status(now), true
 }

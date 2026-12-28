@@ -857,8 +857,9 @@ func (b builtinSources) fingerprint() string {
 	return ":builtin-" + string([]byte{bit(b.AvGood), bit(b.JavDB), bit(b.SkrBT)})
 }
 
-// resourceCacheKey: v7 real resource names/sizes/page_url (v6 cached
-// hash-as-name rows, must re-search); normalized matching + per-source terms +
+// resourceCacheKey: v8 strict date-order matching (v7 could cache a
+// permuted-date wrong scene, must re-search); v7 real resource
+// names/sizes/page_url; normalized matching + per-source terms +
 // plugin sources + built-in source switches. Both fingerprints are
 // in the key, so adding/enabling a plugin or flipping a built-in
 // switch re-searches instead of serving a stale source mix.
@@ -867,7 +868,7 @@ func resourceCacheKey(sc Scene, codes []string, plugins []Plugin, builtin builti
 	if len(codes) > 0 {
 		key = normKey(codes[0])
 	}
-	return "v7" + pluginFingerprint(plugins) + builtin.fingerprint() + ":" + key
+	return "v8" + pluginFingerprint(plugins) + builtin.fingerprint() + ":" + key
 }
 
 // sourceJob is one resource source to search (built-in or plugin).
