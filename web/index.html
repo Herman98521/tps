@@ -145,9 +145,35 @@ label{font-size:13px;color:#4b5563}
 .setrow .ctl{flex:1;min-width:260px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .setrow .ctl input,.setrow .ctl select,.setrow .ctl textarea{flex:1;min-width:180px;border-radius:10px;padding:11px 14px}
 .savebar{display:flex;justify-content:flex-end;margin:6px 0 24px}
+.selabel{font-style:italic;color:#6b7280;font-size:13px;margin:2px 0 8px}
+.addlabel{font-weight:700;color:#111827;font-size:14px;margin:8px 0 6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;background:#e5e7eb;color:#374151;border-radius:6px;padding:4px 6px 4px 10px;font-size:13px}
+.chip button{background:transparent;color:#6b7280;padding:0 4px;font-size:15px;line-height:1}
+.suggest input:focus{border-color:#22c55e;outline:2px solid rgba(34,197,94,.35)}
+.ffoot{display:flex;justify-content:space-between;align-items:center;margin-top:12px}
+.andwrap{display:flex;align-items:center;gap:8px;font-size:13px;color:#374151}
+.switch{position:relative;width:42px;height:24px;background:#d1d5db;border-radius:12px;cursor:pointer;flex:none;transition:.15s}
+.switch:after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;background:#fff;border-radius:50%;transition:.15s}
+.switch.on{background:#22c55e}.switch.on:after{left:21px}
+.applybtn{background:#374151;color:#fff;border-radius:8px;padding:8px 20px}
+.pager button.cur{background:#fff;color:#16a34a;border-color:#16a34a;font-weight:700}
+.pager input{width:58px;padding:5px 8px;text-align:center}
+.sortwrap{position:relative;display:flex;align-items:center;gap:10px}
+.cardtoggle{display:flex;align-items:center;gap:7px;background:#22c55e;color:#fff;border-radius:14px;padding:4px 6px 4px 12px;font-size:13px;cursor:pointer;user-select:none}
+.cardtoggle .knob{width:20px;height:20px;background:#fff;border-radius:50%}
+.cardtoggle.off{background:#9ca3af}
+.sortbtn{background:transparent;color:#374151;font-size:15px;padding:6px 4px}
+.sortmenu{position:absolute;right:0;top:calc(100% + 6px);background:#fff;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.18);z-index:46;min-width:220px;padding:6px 0;display:none}
+.sortmenu.open{display:block}
+.sortmenu div{padding:10px 18px;cursor:pointer;font-size:15px;color:#1f2937}
+.sortmenu div:hover{background:#f3f4f6}.sortmenu div.on{font-weight:700;background:#f9fafb}
+body.listview .grid{grid-template-columns:1fr}
+body.listview .card{display:flex}body.listview .card .thumb{width:320px;flex:none}
+.gchecks label{display:flex;gap:8px;align-items:center;padding:5px 2px;font-size:14px;color:#374151;cursor:pointer}
 .savebtn{background:#e6f4ea;color:#1e7d46;border:1px solid #b7dfc2;border-radius:12px;padding:12px 28px;font-size:15px}
 </style></head><body>
-<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-1630</div></div>
+<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-1653</div></div>
 <nav class="tabs" id="tabs"></nav>
 <button class="ghost" id="filterbtn" onclick="toggleFilter()">Filters</button>
 <span style="flex:1"></span>
@@ -169,13 +195,14 @@ const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 const placeholder='data:image/svg+xml;utf8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="100%" height="100%" fill="#d1d5db"/><text x="50%" y="52%" font-size="28" fill="#6b7280" text-anchor="middle" font-family="sans-serif">No Image</text></svg>');
 function imgErr(el){el.onerror=null;el.src=placeholder}
 function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',5000)}
-async function api(url,opt){const r=await fetch(url,opt);const d=await r.json().catch(()=>({}));
+async function api(url,opt){if((!opt||!opt.method)&&url.startsWith('/api/'))url+=(url.includes('?')?'&':'?')+'_='+Date.now();const r=await fetch(url,opt);const d=await r.json().catch(()=>({}));
  if(r.status===401){location.reload();throw new Error('未登录，请刷新重新登录')}
  if(!r.ok)throw new Error(d.error||r.status);return d}
 function fmtDate(s){const m=String(s||'').match(/(\d{4})-(\d{2})-(\d{2})/);return m?`${m[1]}.${m[2]}.${m[3]}`:(s||'')}
 function fmtDateLong(s){const m=String(s||'').match(/(\d{4})-(\d{2})-(\d{2})/);if(!m)return s||'';
  const mon=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m[2]-1];
  return `${mon} ${+m[3]}, ${m[1]}`}
+function fmtNum(n){return Number(n||0).toLocaleString('en-US')}
 function fmtDur(sec){if(!sec)return'';sec=+sec;const h=String(Math.floor(sec/3600)).padStart(2,'0'),
  m=String(Math.floor(sec%3600/60)).padStart(2,'0'),s=String(sec%60).padStart(2,'0');return `${h}:${m}:${s}`}
 function performerPills(s){const list=s.performer_list||[];
@@ -217,81 +244,166 @@ function route(){const path=location.pathname;
   return settingsPage(path.split('/')[2]||'source');
  $('app').innerHTML='<h1 class="pagetitle">Not Found</h1>';renderTabs('')}
 // ---- scenes page ----
-let page=1,lastPage=1,scenes=[];
-const filterIds=['q','exclude','hash','gender','date_from','date_to','dur_min','dur_max','favourite','collected'];
+let page=1,lastPage=1,scenes=[],sortVal='most_relevant',cardView=true;
+const SORTS=[['most_relevant','Most Relevant'],['recently_created','Recently Added'],
+ ['former_created','Oldest Added'],['recently_updated','Recently updated'],
+ ['former_updated','Former updated'],['recently_released','Recently released'],
+ ['former_released','Former released'],['duration_desc','Longest to Shortest'],
+ ['duration_asc','Shortest to Longest']];
+const filterIds=['q','search_type','exclude','hash','date','date_operation','duration','duration_operation','favourite','collected'];
 const entityKinds=['tag','performer','site','director'];
-let selected={tag:null,performer:null,site:null,director:null};
+const entityMeta={tag:['Select a tag','Add Tag','tags'],performer:['Select a performer','Add Performer','performers'],
+ site:['Select a site','Add Site','sites'],director:['Select a director','Add Director','directors']};
+let selected={tag:[],performer:[],site:null,director:[]};
+let andFlags={tag:false,performer:false,director:false};
 function fitem(title,body,open){return `<div class="fitem${open?' open':''}"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>${title}</span><span class="plus">${open?'−':'+'}</span></div><div class="fbody">${body}</div></div>`}
-function entityBody(kind,label){return `<div class="suggest"><input id="f_${kind}" placeholder="Search ${label}…" autocomplete="off">
- <div class="drop" id="drop_${kind}"></div></div><span class="selchip" id="chip_${kind}"></span>`}
-function filterPanelHTML(){return `<aside class="fpanel">
+function entityBody(kind){const [sel,add]=entityMeta[kind];
+ const and=kind==='site'?'':`<span class="andwrap">AND: <span class="switch" id="and_${kind}" onclick="toggleAnd('${kind}')"></span></span>`;
+ return `<div class="selabel">${sel}</div><div class="chips" id="chips_${kind}"></div>
+ <div class="addlabel">${add}</div>
+ <div class="suggest"><input id="f_${kind}" autocomplete="off"><div class="drop" id="drop_${kind}"></div></div>
+ <div class="ffoot">${and}<span style="flex:1"></span><button class="applybtn" onclick="applyFilters()">Apply</button></div>`}
+function toggleAnd(kind){andFlags[kind]=!andFlags[kind];
+ $('and_'+kind).classList.toggle('on',andFlags[kind])}
+function filterPanelHTML(){const genders=['Female','Male','Transgender Female','Transgender Male','Intersex','Non-Binary'];
+ return `<aside class="fpanel">
  <div class="row" style="justify-content:space-between;margin:10px 0 0"><b>Filters</b>
  <button class="collapsebtn" title="收起筛选栏" onclick="setFilterCollapsed(true)">« 收起</button></div>
- ${fitem('Search','<input id="f_q" placeholder="Search…">',true)}
- ${fitem('Exclude','<input id="f_exclude" placeholder="Exclude…">')}
- ${fitem('Hash','<input id="f_hash" placeholder="Hash…">')}
- ${fitem('Tags',entityBody('tag','tags'))}
- ${fitem('Performers',entityBody('performer','performers'))}
- ${fitem('Performer Genders','<select id="f_gender"><option value="">All</option><option>Female</option><option>Male</option><option>Transgender Female</option><option>Transgender Male</option><option>Intersex</option><option>Non-Binary</option></select>')}
- ${fitem('Date','<label>From</label><input type="date" id="f_date_from"><label>To</label><input type="date" id="f_date_to">')}
- ${fitem('Site',entityBody('site','sites'))}
- ${fitem('Directors',entityBody('director','directors'))}
- ${fitem('Duration','<label>Min (minutes)</label><input type="number" id="f_dur_min" min="0"><label>Max (minutes)</label><input type="number" id="f_dur_max" min="0">')}
- ${fitem('Favourite','<select id="f_favourite"><option value="">All</option><option value="1">Favourite only</option><option value="0">Not favourite</option></select>')}
- ${fitem('Collected','<select id="f_collected"><option value="">All</option><option value="1">Collected only</option><option value="0">Not collected</option></select>')}
+ ${fitem('Search',`<input id="f_q" placeholder="Search...">
+ <div style="display:flex;gap:8px"><select id="f_search_type" style="flex:1">
+ <option value="">Please Select</option><option value="title">Title</option>
+ <option value="performer">Performer</option><option value="site">Site</option>
+ <option value="tag">Tag</option><option value="code">Code</option></select>
+ <button class="applybtn" onclick="applyFilters()">Apply</button></div>`,true)}
+ ${fitem('Exclude','<input id="f_exclude" placeholder="Exclude...">')}
+ ${fitem('Hash','<input id="f_hash" placeholder="Hash...">')}
+ ${fitem('Tags',entityBody('tag'))}
+ ${fitem('Performers',entityBody('performer'))}
+ ${fitem('Performer Genders','<div class="gchecks">'+genders.map(g=>
+  `<label><input type="checkbox" class="gcheck" value="${g}" style="width:auto"> ${g}</label>`).join('')+'</div>')}
+ ${fitem('Date',`<input type="date" id="f_date">
+ <div style="display:flex;gap:8px"><select id="f_date_operation" style="flex:1">
+ <option value="=">=</option><option value=">=">&gt;=</option><option value="<=">&lt;=</option>
+ <option value=">">&gt;</option><option value="<">&lt;</option></select>
+ <button class="applybtn" onclick="applyFilters()">Apply</button></div>`)}
+ ${fitem('Site',entityBody('site'))}
+ ${fitem('Directors',entityBody('director'))}
+ ${fitem('Duration',`<label>Minutes</label><input type="number" id="f_duration" min="0">
+ <div style="display:flex;gap:8px"><select id="f_duration_operation" style="flex:1">
+ <option value=">=">&gt;=</option><option value="<=">&lt;=</option><option value="=">=</option>
+ <option value=">">&gt;</option><option value="<">&lt;</option></select>
+ <button class="applybtn" onclick="applyFilters()">Apply</button></div>`)}
+ ${fitem('Favourite','<select id="f_favourite"><option value="">All</option><option value="1">Favourite only</option><option value="0">Not favourite</option></select><small>本地标记，过滤当前页</small>')}
+ ${fitem('Collected','<select id="f_collected"><option value="">All</option><option value="1">Collected only</option><option value="0">Not collected</option></select><small>本地标记，过滤当前页</small>')}
  <button onclick="applyFilters()" style="width:100%;margin-top:14px">Apply Filters</button>
  <button id="clearFilters" onclick="clearFilters()">Clear Filters</button></aside>`}
+function pagerHTML(fn,cur,last){let nums=[];
+ const win=[1,2,3,cur-1,cur,cur+1,last-1,last].filter((v,i,a)=>v>=1&&v<=last&&a.indexOf(v)===i).sort((a,b)=>a-b);
+ let prev=0;for(const n of win){if(n-prev>1)nums.push('<span>…</span>');
+  nums.push(`<button class="${n===cur?'cur':''}" onclick="${fn}(${n})">${n}</button>`);prev=n}
+ return `<span class="pager"><button onclick="${fn}(${cur-1})">‹</button>${nums.join('')}
+ <button onclick="${fn}(${cur+1})">›</button>
+ <input id="jump_${fn}" type="number" min="1" max="${last}" placeholder="页码"
+  onkeydown="if(event.key==='Enter')jumpPage('${fn}',this.value,${last})">
+ <button onclick="jumpPage('${fn}',document.getElementById('jump_${fn}').value,${last})">Go</button></span>`}
+function jumpPage(fn,v,last){const n=parseInt(v,10);
+ if(!n||n<1||n>last)return toast('页码范围 1 - '+last);
+ window[fn](n)}
+function sortHTML(){return `<span class="sortwrap">
+ <span class="cardtoggle ${cardView?'':'off'}" title="Card / List" onclick="toggleCardView()">Card <span class="knob"></span></span>
+ <button class="sortbtn" onclick="document.getElementById('sortmenu').classList.toggle('open')">Sort ⌄</button>
+ <span class="sortmenu" id="sortmenu">${SORTS.map(([v,label])=>
+  `<div class="${sortVal===v?'on':''}" onclick="setSort('${v}')">${label}</div>`).join('')}</span></span>`}
+function toggleCardView(){cardView=!cardView;document.body.classList.toggle('listview',!cardView);
+ document.querySelectorAll('.cardtoggle').forEach(el=>el.classList.toggle('off',!cardView))}
+function setSort(v){sortVal=v;page=1;syncScenesURL();load(1)}
 function scenesPage(){renderTabs('scenes');document.title='Scenes - TPS';$('filterbtn').style.display='';
- $('app').innerHTML=`<h1 class="pagetitle">Scenes</h1><div class="layout">${filterPanelHTML()}
+ const q=new URLSearchParams(location.search);
+ sortVal=SORTS.some(([v])=>v===q.get('sort'))?q.get('sort'):'most_relevant';
+ $('app').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center">
+ <h1 class="pagetitle">Scenes</h1>${sortHTML()}</div>
+ <div class="layout">${filterPanelHTML()}
  <div class="content">
  <div class="bar"><button class="ghost" id="multibtn" onclick="toggleMulti()">多选</button>
  <span id="batchbar"><label><input type="checkbox" id="all" onchange="toggleAll(this)"> 全选</label>
  <span id="selinfo">已选 0</span><select id="batchdir"><option value="">目录：默认</option></select>
  <button onclick="batchDownload()">批量下载</button></span>
- <span style="flex:1"></span><span class="pager"><button onclick="load(page-1)">‹</button>
- <span id="pageinfo"></span><button onclick="load(page+1)">›</button></span></div>
- <div class="showing"><span id="showing">Showing …</span><span>20 / page</span></div>
+ <span style="flex:1"></span><span id="fetched"><small></small></span>
+ <button class="ghost" onclick="load(page)">↻ 刷新</button></div>
+ <div class="showing"><span id="showing">Showing …</span><span id="pager1"></span><span>20 / page</span></div>
  <div class="err" id="err"></div><div class="grid" id="grid"></div>
- <div class="showing" style="margin-top:14px"><span id="showing2"></span>
- <span class="pager"><button onclick="load(page-1)">‹ Prev</button><span id="pageinfo2"></span>
- <button onclick="load(page+1)">Next ›</button></span></div>
+ <div class="showing" style="margin-top:14px"><span id="showing2"></span><span id="pager2"></span></div>
  </div></div>`;
  bindSuggest();
- const q=new URLSearchParams(location.search);
  for(const k of filterIds)if(q.get(k))$('f_'+k).value=q.get(k);
- for(const kind of entityKinds){const id=q.get(kind+'_id'),name=q.get(kind);
-  if(id&&name)setSelected(kind,{id:+id,name});else if(name)$('f_'+kind).value=name}
+ // legacy date_from/date_to -> single date
+ if(!q.get('date')&&(q.get('date_from')||q.get('date_to'))){
+  if(q.get('date_from')&&q.get('date_from')===q.get('date_to')){$('f_date').value=q.get('date_from');$('f_date_operation').value='='}
+  else if(q.get('date_from')){$('f_date').value=q.get('date_from');$('f_date_operation').value='>='}
+  else{$('f_date').value=q.get('date_to');$('f_date_operation').value='<='}}
+ const gsel=(q.get('genders')||q.get('gender')||'').split(',').filter(Boolean);
+ document.querySelectorAll('.gcheck').forEach(c=>c.checked=gsel.includes(c.value));
+ selected={tag:[],performer:[],site:null,director:[]};
+ const parseRefs=(ids,names)=>{const a=(q.get(ids)||'').split(',').filter(Boolean),
+  b=(q.get(names)||'').split(',');return a.map((id,i)=>({id:+id,name:b[i]||id}))};
+ selected.tag=parseRefs('tag_ids','tags');
+ selected.performer=parseRefs('performer_ids','performers');
+ selected.director=(q.get('directors')||'').split(',').filter(Boolean).map(n=>({id:0,name:n}));
+ if(q.get('site_id')&&q.get('site'))selected.site={id:+q.get('site_id'),name:q.get('site')};
+ if(q.get('tag_id')&&q.get('tag')&&!selected.tag.length)selected.tag=[{id:+q.get('tag_id'),name:q.get('tag')}];
+ if(q.get('performer_id')&&q.get('performer')&&!selected.performer.length)
+  selected.performer=[{id:+q.get('performer_id'),name:q.get('performer')}];
+ if(q.get('director')&&!selected.director.length)selected.director=[{id:0,name:q.get('director')}];
+ andFlags={tag:q.get('tag_and')==='1',performer:q.get('performer_and')==='1',director:q.get('director_and')==='1'};
+ for(const kind of entityKinds){renderChips(kind);
+  if(andFlags[kind]&&$('and_'+kind))$('and_'+kind).classList.add('on')}
  $('f_q').addEventListener('keydown',e=>{if(e.key==='Enter')applyFilters()});
  loadDirs().then(()=>{const bd=$('batchdir');if(bd)bd.innerHTML='<option value="">目录：默认</option>'+
   dirs.map(d=>`<option value="${d.id}">${esc(d.name)}${d.is_default?'（默认）':''}</option>`).join('')}).catch(()=>{});
  load(Math.max(1,+q.get('page')||1),true)}
 function filterParams(){const p=new URLSearchParams();
- for(const k of filterIds){const v=$('f_'+k).value.trim();if(v)p.set(k,v)}
- for(const kind of entityKinds){const sel=selected[kind],v=$('f_'+kind).value.trim();
-  if(sel&&sel.id){p.set(kind+'_id',sel.id);p.set(kind,sel.name)}else if(v)p.set(kind,v)}
+ for(const k of filterIds){const v=$('f_'+k).value.trim();
+  if(v&&!(k.endsWith('_operation')&&!$('f_'+k.replace('_operation','')).value.trim()))p.set(k,v)}
+ if(sortVal&&sortVal!=='most_relevant')p.set('sort',sortVal);
+ const gs=[...document.querySelectorAll('.gcheck:checked')].map(c=>c.value);
+ if(gs.length)p.set('genders',gs.join(','));
+ if(selected.tag.length){p.set('tag_ids',selected.tag.map(x=>x.id).join(','));
+  p.set('tags',selected.tag.map(x=>x.name).join(','));if(andFlags.tag)p.set('tag_and','1')}
+ if(selected.performer.length){p.set('performer_ids',selected.performer.map(x=>x.id).join(','));
+  p.set('performers',selected.performer.map(x=>x.name).join(','));if(andFlags.performer)p.set('performer_and','1')}
+ if(selected.director.length){p.set('directors',selected.director.map(x=>x.name).join(','));
+  if(andFlags.director)p.set('director_and','1')}
+ if(selected.site){p.set('site_id',selected.site.id);p.set('site',selected.site.name)}
  return p}
 function syncScenesURL(){const p=filterParams();if(page>1)p.set('page',page);
  history.replaceState(null,'','/scenes'+(p.toString()?'?'+p.toString():''))}
 function applyFilters(){page=1;syncScenesURL();load(1)}
 function clearFilters(){for(const k of filterIds)$('f_'+k).value='';
- for(const kind of entityKinds){$('f_'+kind).value='';setSelected(kind,null)}
- applyFilters()}
-function setSelected(kind,item){selected[kind]=item;const chip=$('chip_'+kind);if(!chip)return;
- if(item){chip.innerHTML=esc(item.name)+'<button title="清除" onclick="clearEntity(\''+kind+'\')">×</button>';
-  chip.classList.add('on');$('f_'+kind).value=item.name}
- else{chip.innerHTML='';chip.classList.remove('on')}}
-function clearEntity(kind){$('f_'+kind).value='';setSelected(kind,null);applyFilters()}
+ document.querySelectorAll('.gcheck').forEach(c=>c.checked=false);
+ selected={tag:[],performer:[],site:null,director:[]};
+ andFlags={tag:false,performer:false,director:false};
+ for(const kind of entityKinds){$('f_'+kind).value='';renderChips(kind);
+  if($('and_'+kind))$('and_'+kind).classList.remove('on')}
+ sortVal='most_relevant';applyFilters()}
+function renderChips(kind){const box=$('chips_'+kind);if(!box)return;
+ const items=kind==='site'?(selected.site?[selected.site]:[]):selected[kind];
+ box.innerHTML=items.map((it,i)=>`<span class="chip">${esc(it.name)}<button title="去掉" onclick="removeChip('${kind}',${i})">×</button></span>`).join('')}
+function removeChip(kind,i){if(kind==='site')selected.site=null;else selected[kind].splice(i,1);
+ renderChips(kind);applyFilters()}
+function addSelected(kind,item){if(kind==='site')selected.site=item;
+ else if(!selected[kind].some(x=>(item.id&&x.id===item.id)||x.name===item.name))selected[kind].push(item);
+ $('f_'+kind).value='';renderChips(kind);applyFilters()}
 function bindSuggest(){for(const kind of entityKinds){const inp=$('f_'+kind),drop=$('drop_'+kind);let timer=null;
- inp.addEventListener('input',()=>{if(selected[kind]&&inp.value.trim()!==selected[kind].name)setSelected(kind,null);
-  clearTimeout(timer);const q=inp.value.trim();
+ inp.addEventListener('input',()=>{clearTimeout(timer);const q=inp.value.trim();
   if(q.length<1){drop.classList.remove('open');return}
   timer=setTimeout(async()=>{try{const items=await api('/api/suggest?type='+kind+'&q='+encodeURIComponent(q));
    if(!items.length){drop.classList.remove('open');return}
    drop.innerHTML=items.map((it,i)=>'<div data-i="'+i+'">'+esc(it.name)+(it.sub?' <small>'+esc(it.sub)+'</small>':'')+'</div>').join('');
    drop.classList.add('open');
-   [...drop.children].forEach((el,i)=>el.onclick=()=>{setSelected(kind,items[i]);drop.classList.remove('open');applyFilters()});
+   [...drop.children].forEach((el,i)=>el.onclick=()=>{drop.classList.remove('open');addSelected(kind,items[i])});
   }catch(e){drop.classList.remove('open')}},300)});
- inp.addEventListener('keydown',e=>{if(e.key==='Enter'){drop.classList.remove('open');applyFilters()}});
+ inp.addEventListener('keydown',e=>{if(e.key==='Enter'){drop.classList.remove('open');
+  const v=inp.value.trim();if(v&&kind==='director')addSelected(kind,{id:0,name:v})}});
  document.addEventListener('click',e=>{if(!inp.contains(e.target)&&!drop.contains(e.target))drop.classList.remove('open')})}}
 function sceneCard(s,i,pick){return `<div class="card" onclick="navTo('/scenes/${encodeURIComponent(s.slug||s.id)}')">
  <div class="thumb">${pick?`<input class="pick" type="checkbox" data-i="${i}" onclick="event.stopPropagation();selInfo()">`:''}
@@ -302,15 +414,18 @@ function sceneCard(s,i,pick){return `<div class="card" onclick="navTo('/scenes/$
  <div class="divider"></div><div class="pills">${performerPills(s)}</div></div></div>`}
 async function load(p,keepURL){if(p<1||(p>lastPage&&p>1))return;page=p;
  $('err').style.color='#6b7280';$('err').textContent='加载中…';
- try{const params=filterParams();params.set('page',page);
+ try{const params=filterParams();params.set('page',page);params.set('sort',sortVal);
   const d=await api('/api/scenes?'+params.toString());
   if(d.errors&&d.errors.length&&!(d.items||[]).length)throw new Error(d.errors.join('；'));
   scenes=d.items||[];lastPage=d.last_page||1;
   $('err').style.color='#b91c1c';$('err').textContent=(d.errors||[]).join('；');
-  $('pageinfo').textContent=page+' / '+lastPage;$('pageinfo2').textContent=page+' / '+lastPage;
   const from=scenes.length?(page-1)*20+1:0,to=(page-1)*20+scenes.length;
-  const txt=`Showing ${from} to ${to} of ${d.total||to} results`;
+  const txt=`Showing ${fmtNum(from)} to ${fmtNum(to)} of ${fmtNum(d.total||to)} results · 共 ${fmtNum(lastPage)} 页`;
   $('showing').textContent=txt;$('showing2').textContent=txt;
+  $('pager1').innerHTML=pagerHTML('load',page,lastPage);
+  $('pager2').innerHTML=pagerHTML('load',page,lastPage);
+  if($('fetched'))$('fetched').innerHTML='<small>拉取于 '+(d.fetched_at||'')+'</small>';
+  document.querySelectorAll('.sortmenu div').forEach((el,i)=>el.classList.toggle('on',SORTS[i][0]===(d.sort||sortVal)));
   if(!keepURL)syncScenesURL();
   $('grid').innerHTML=scenes.map((s,i)=>sceneCard(s,i,true)).join('')||'No results (clear filters or try another page)';
   selInfo();
@@ -328,11 +443,11 @@ async function batchDownload(){const idx=[...document.querySelectorAll('.pick:ch
  body:JSON.stringify({items:idx.map(i=>scenes[i]),dir_id:$('batchdir').value?+$('batchdir').value:null})});
  toast(d.results.map(r=>`${r.status==='ok'?'✓':'✗'} ${r.title} → ${r.dir||''} ${r.status==='ok'?'':r.message}`).join('\n'))}catch(e){toast(e.message)}}
 // ---- browse pages ----
-let curTab='scenes',bpage=1,blast=1,bq='',bgender='',bletter='',bitems=[];
+let curTab='scenes',bpage=1,blast=1,bq='',bgender='',bletter='',bitems=[],bsort='';
 const tabTitles={performers:'Performers','performer-sites':'Performer-Sites',sites:'Sites',tags:'Tags'};
 function browsePage(tab){curTab=tab;renderTabs(tab);document.title=tabTitles[tab]+' - TPS';$('filterbtn').style.display='';
  const q=new URLSearchParams(location.search);
- bq=q.get('q')||'';bgender=q.get('gender')||'';bletter=q.get('letter')||'';
+ bq=q.get('q')||'';bgender=q.get('gender')||'';bletter=q.get('letter')||'';bsort=q.get('sort')||'';
  let panel=`<aside class="fpanel"><div class="row" style="justify-content:space-between;margin:10px 0 0"><b>Filters</b>
  <button class="collapsebtn" title="收起筛选栏" onclick="setFilterCollapsed(true)">« 收起</button></div>
  ${fitem('Search',`<input id="b_q" placeholder="Search…" value="${esc(bq)}">
@@ -341,30 +456,36 @@ function browsePage(tab){curTab=tab;renderTabs(tab);document.title=tabTitles[tab
   panel+=fitem('Gender','<select id="b_gender" onchange="bgender=this.value;loadBrowse(1)"><option value="">All</option>'+
    ['FEMALE','MALE','TRANSGENDER_FEMALE','TRANSGENDER_MALE','INTERSEX','NON_BINARY'].map(g=>
     `<option ${bgender===g?'selected':''}>${g}</option>`).join('')+'</select>',true);
+  panel+=fitem('Sort','<select id="b_sort" onchange="bsort=this.value;loadBrowse(1)">'+
+   [['','Most Relevant'],['ASC_NAME','Name A-Z'],['DESC_NAME','Name Z-A'],
+    ['RECENTLY_CREATED','Recently Added'],['RECENTLY_BIRTHED','Recently Born']]
+   .map(([v,l])=>`<option value="${v}" ${bsort===v?'selected':''}>${l}</option>`).join('')+'</select>',true);
   panel+=fitem('Letter','<div class="letters">'+'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(L=>
    `<button class="${bletter===L?'on':''}" onclick="bletter=bletter==='${L}'?'':'${L}';browsePage(curTab)">${L}</button>`).join('')+'</div>',true)}
  panel+='</aside>';
  $('app').innerHTML=`<h1 class="pagetitle">${tabTitles[tab]}</h1><div class="layout">${panel}
- <div class="content"><div class="showing"><span id="bshowing">Showing …</span><span>20 / page</span></div>
+ <div class="content"><div class="bar"><span style="flex:1"></span><span id="bfetched"></span>
+ <button class="ghost" onclick="loadBrowse(bpage)">↻ 刷新</button></div>
+ <div class="showing"><span id="bshowing">Showing …</span><span id="bpager1"></span><span>20 / page</span></div>
  <div class="err" id="berr"></div><div class="grid" id="bgrid"></div>
- <div class="showing" style="margin-top:14px"><span id="bshowing2"></span>
- <span class="pager"><button onclick="loadBrowse(bpage-1)">‹ Prev</button><span id="bpageinfo"></span>
- <button onclick="loadBrowse(bpage+1)">Next ›</button></span></div></div></div>`;
+ <div class="showing" style="margin-top:14px"><span id="bshowing2"></span><span id="bpager2"></span></div></div></div>`;
  $('b_q').addEventListener('keydown',e=>{if(e.key==='Enter'){bq=e.target.value.trim();loadBrowse(1)}});
  loadBrowse(Math.max(1,+q.get('page')||1),true)}
 async function loadBrowse(p,keepURL){if(p<1||(p>blast&&p>1))return;bpage=p;
  $('berr').style.color='#6b7280';$('berr').textContent='加载中…';
  try{const params=new URLSearchParams({type:curTab,page:bpage});
-  if(bq)params.set('q',bq);if(bgender)params.set('gender',bgender);if(bletter)params.set('letter',bletter);
+  if(bq)params.set('q',bq);if(bgender)params.set('gender',bgender);if(bletter)params.set('letter',bletter);if(bsort)params.set('sort',bsort);
   const d=await api('/api/browse?'+params.toString());
   blast=d.last_page||1;bitems=d.items||[];
   $('berr').textContent='';
   const from=bitems.length?(bpage-1)*20+1:0,to=(bpage-1)*20+bitems.length;
-  const txt=`Showing ${from} to ${to} of ${d.total||to} results`;
+  const txt=`Showing ${fmtNum(from)} to ${fmtNum(to)} of ${fmtNum(d.total||to)} results · 共 ${fmtNum(blast)} 页`;
   $('bshowing').textContent=txt;$('bshowing2').textContent=txt;
-  $('bpageinfo').textContent=bpage+' / '+blast;
+  $('bpager1').innerHTML=pagerHTML('loadBrowse',bpage,blast);
+  $('bpager2').innerHTML=pagerHTML('loadBrowse',bpage,blast);
+  if($('bfetched'))$('bfetched').innerHTML='<small>拉取于 '+(d.fetched_at||'')+'</small>';
   if(!keepURL){const u=new URLSearchParams();
-   if(bq)u.set('q',bq);if(bgender)u.set('gender',bgender);if(bletter)u.set('letter',bletter);
+   if(bq)u.set('q',bq);if(bgender)u.set('gender',bgender);if(bletter)u.set('letter',bletter);if(bsort)u.set('sort',bsort);
    if(bpage>1)u.set('page',bpage);
    history.replaceState(null,'','/'+curTab+(u.toString()?'?'+u.toString():''))}
   $('bgrid').innerHTML=bitems.map((it,i)=>{
@@ -442,7 +563,7 @@ function renderDetail(){const s=cur;
  <div class="endpoint"><span class="eplabel">Endpoint</span><span class="epurl">${esc(endpoint)}</span>
  <a href="${esc(endpoint)}" target="_blank" rel="noopener">Run Query</a></div>
  <div class="rescard"><h3>资源链接</h3>
- <small>AvGood / JavDB 磁力聚合，按 4K中字＞4K＞1080p中字＞1080p＞720p 排序；磁力结果永久缓存</small>
+ <small>AvGood / JavDB / SkrBT 磁力聚合，按 4K中字＞4K＞1080p中字＞1080p＞720p 排序；磁力结果永久缓存</small>
  <div class="row"><select id="dldir"><option value="">目录：默认</option>
  ${dirs.map(d=>`<option value="${d.id}">${esc(d.name)}</option>`).join('')}</select>
  <button class="ghost" onclick="loadRes(true)">重新搜索资源</button></div>
@@ -465,7 +586,7 @@ async function loadRes(force){const box=$('res');if(!box)return;box.textContent=
  box.innerHTML=`<small>搜索番号：${esc((d.codes||[]).join(' / '))}${d.cached?'（缓存）':''}</small>`+
  ((d.errors&&d.errors.length)?`<div style="color:#b91c1c"><small>${esc(d.errors.join('；'))}</small></div>`:'')+
  (curRes.map((r,i)=>`<div class="res"><span class="badge">${esc(r.resolution)}</span>${r.subtitle?'<span class="badge sub">中字</span>':''}
-  <span class="badge src">${esc(r.source)}</span><span style="flex:1;min-width:200px">${esc(r.name)}<br><small>${r.size_bytes?(r.size_bytes/1073741824).toFixed(2)+' GB':''}</small></span>
+  <span class="badge src">${esc({avgood:'AvGood',javdb:'JavDB',skrbt:'SkrBT'}[r.source]||r.source)}</span><span style="flex:1;min-width:200px">${esc(r.name)}<br><small>${r.size_bytes?(r.size_bytes/1073741824).toFixed(2)+' GB':''}</small></span>
   <button class="ghost" onclick="navigator.clipboard.writeText(curRes[${i}].magnet);toast('磁力已复制')">复制磁力</button>
   <button onclick="downloadOne(${i})">离线到 115</button></div>`).join('')||'<p>没找到资源，可稍后重试。</p>');
  }catch(e){box.innerHTML='<span style="color:#b91c1c">'+esc(e.message)+'</span> <button class="ghost" onclick="loadRes(true)">重试</button>'}}
@@ -506,7 +627,9 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <div class="setrow"><div class="lab"><b>JavDB 镜像地址</b><small>站点换域名时改这里</small></div>
   <div class="ctl"><input id="javdb_base" value="${esc(s.javdb_base)}"></div></div>
   <div class="setrow"><div class="lab"><b>AvGood 地址</b><small>欧美分类 c/513 磁力来源</small></div>
-  <div class="ctl"><input id="avgood_base" value="${esc(s.avgood_base)}"></div></div></div>
+  <div class="ctl"><input id="avgood_base" value="${esc(s.avgood_base)}"></div></div>
+  <div class="setrow"><div class="lab"><b>SkrBT 地址</b><small>磁力搜索 skrbtso.cc，换域名时改这里</small></div>
+  <div class="ctl"><input id="skrbt_base" value="${esc(s.skrbt_base||'https://skrbtso.cc')}"></div></div></div>
   <div class="savebar"><button class="savebtn" onclick="saveSettings()">保存修改</button></div>`;
  else if(setTab==='download'&&setSub==='login')body=`<div class="setcard"><h2>115 登录</h2>
   <div class="setrow"><div class="lab"><b>当前状态</b><small>Cookie 只存在 Postgres 数据库里</small></div>
@@ -562,7 +685,7 @@ function renderSettings(){const s=window._set,rules=window._rules;
 async function saveSettings(){const v=id=>$(id)?$(id).value:'';
  try{await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
  tpdb_key:v('tpdb_key'),cookie115:v('cookie115'),
- javdb_base:v('javdb_base')||window._set.javdb_base,avgood_base:v('avgood_base')||window._set.avgood_base})});
+ javdb_base:v('javdb_base')||window._set.javdb_base,avgood_base:v('avgood_base')||window._set.avgood_base,skrbt_base:v('skrbt_base')||window._set.skrbt_base})});
  toast('已保存');settingsPage(setTab)}catch(e){toast(e.message)}}
 async function qrLogin(){try{const app=$('qrapp').value;
  const d=await api('/api/115/qr/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({app})});
