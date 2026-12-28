@@ -2,6 +2,9 @@ package main
 
 import (
 	"net/url"
+	"os"
+	"os/exec"
+	"strings"
 	"testing"
 )
 
@@ -120,7 +123,7 @@ func TestBuildTPDBParams(t *testing.T) {
 		"page": "2", "per_page": "20", "q": "rocco", "exclude": "vr", "hash": "abc",
 		"orderBy": "most_relevant", // explicit default = TPDB homepage order
 		"site_id": "3372", "tags[70]": "Anal", "tags[29]": "Blowjob", "tag_and": "true",
-		"performers[95967]": "Rocco Siffredi",
+		"performers[95967]":         "Rocco Siffredi",
 		"performer_genders[Female]": "Female", "performer_genders[Male]": "Male",
 		"date": "2020-05-16", "date_operation": "=",
 		"duration": "1800", "duration_operation": ">=", "director_and": "true",
@@ -322,8 +325,8 @@ func TestPerformerSlugRouteAndNorm(t *testing.T) {
 	pd := normPerformerDetail(map[string]any{
 		"id": "uuid-1", "_id": float64(222), "slug": "nicole-black", "name": "Nicole Black",
 		"full_name": "Nicole Black (Brunette, b1993, Kazakhstan)", "bio": "bio",
-		"aliases": []any{"Nicole B"},
-		"extras":  map[string]any{"gender": "Female", "birthday": "1993-01-01", "height": "170cm"},
+		"aliases":         []any{"Nicole B"},
+		"extras":          map[string]any{"gender": "Female", "birthday": "1993-01-01", "height": "170cm"},
 		"site_performers": []any{map[string]any{"name": "Nicole", "site_id": float64(3372)}},
 	})
 	if pd.ID != 222 || pd.Slug != "nicole-black" || len(pd.Aliases) != 1 ||
@@ -337,5 +340,81 @@ func TestPerformerSlugRouteAndNorm(t *testing.T) {
 	})
 	if it.ParentSlug != "nicole-black" || it.ParentID != 222 || it.Slug != "123-nicole" {
 		t.Fatalf("performer-site slug wrong: %+v", it)
+	}
+}
+
+// TestPageWindowAndDatePickerJS runs the frontend pageWindow/validDateStr
+// functions (extracted from web/index.html) under node, covering the TPDB
+// pagination window: first page 1..7 … 500, middle 1 … cur±3 … 500,
+// last page 1 … 494..500.
+func TestPageWindowAndDatePickerJS(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not available")
+	}
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	extract := func(name string) string {
+		s := string(html)
+		i := strings.Index(s, "function "+name+"(")
+		if i < 0 {
+			t.Fatalf("%s not found in web/index.html", name)
+		}
+		depth := 0
+		for j := i; j < len(s); j++ {
+			switch s[j] {
+			case '{':
+				depth++
+			case '}':
+				depth--
+				if depth == 0 {
+					return s[i : j+1]
+				}
+			}
+		}
+		t.Fatalf("%s not terminated", name)
+		return ""
+	}
+	script := extract("pageWindow") + "\n" + extract("validDateStr") + `
+const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const cases=[
+ [[1,500],[1,2,3,4,5,6,7,'…',500]],
+ [[2,500],[1,2,3,4,5,6,7,'…',500]],
+ [[4,500],[1,2,3,4,5,6,7,'…',500]],
+ [[250,500],[1,'…',247,248,249,250,251,252,253,'…',500]],
+ [[497,500],[1,'…',494,495,496,497,498,499,500]],
+ [[500,500],[1,'…',494,495,496,497,498,499,500]],
+ [[1,1],[1]],
+ [[3,5],[1,2,3,4,5]],
+ [[9,9],[1,2,3,4,5,6,7,8,9]],
+ [[5,10],[1,2,3,4,5,6,7,8,'…',10]],
+];
+for(const [[cur,last],want] of cases){
+ const got=pageWindow(cur,last);
+ if(!eq(got,want))throw new Error('pageWindow('+cur+','+last+')='+JSON.stringify(got)+' want '+JSON.stringify(want));
+}
+for(const [s,want] of [['2026-12-28',true],['2020-05-16',true],['2024-02-29',true],
+ ['2026-02-29',false],['2026-02-30',false],['2026-13-01',false],
+ ['2026/12/28',false],['28-12-2026',false],['',false],['2026-12-8',false]]){
+ if(validDateStr(s)!==want)throw new Error('validDateStr('+s+') want '+want);
+}
+console.log('ok');`
+	out, err := exec.Command(node, "-e", script).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, out)
+	}
+	if !strings.Contains(string(out), "ok") {
+		t.Fatalf("unexpected node output: %s", out)
+	}
+	// Date filter must not use the native date input (TPDB-style picker).
+	if strings.Contains(string(html), `type="date"`) {
+		t.Fatal("native date input still present")
+	}
+	for _, want := range []string{`id="f_date_clear"`, "Please Select", "20 / page", "pgnum", "calday"} {
+		if !strings.Contains(string(html), want) {
+			t.Fatalf("web/index.html missing %q", want)
+		}
 	}
 }
