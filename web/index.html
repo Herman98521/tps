@@ -141,7 +141,7 @@ label{font-size:13px;color:#4b5563}
 /* ---- Yori-style settings ---- */
 .settingswrap{max-width:1180px;margin:0 auto}
 .settabs{background:#fff;border-radius:18px;box-shadow:0 2px 10px rgba(0,0,0,.06);padding:14px;margin-bottom:18px}
-.settabs .row1{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.settabs .row1{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
 .settabs .row1 button{background:transparent;color:#1f2937;border-radius:12px;padding:14px 8px;font-size:16px}
 .settabs .row1 button.on{background:#2f5fd0;color:#fff}
 .settabs .row2{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;border-top:1px solid #eef0f3;margin-top:12px;padding-top:12px}
@@ -204,7 +204,7 @@ body.listview .card{display:flex}body.listview .card .thumb{width:320px;flex:non
 .gchecks label{display:flex;gap:8px;align-items:center;padding:5px 2px;font-size:14px;color:#374151;cursor:pointer}
 .savebtn{background:#e6f4ea;color:#1e7d46;border:1px solid #b7dfc2;border-radius:12px;padding:12px 28px;font-size:15px}
 </style></head><body>
-<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-1704</div></div>
+<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-1711</div></div>
 <nav class="tabs" id="tabs"></nav>
 <button class="ghost" id="filterbtn" onclick="toggleFilter()">Filters</button>
 <span style="flex:1"></span>
@@ -802,7 +802,9 @@ async function loadRes(force){const box=$('res');if(!box)return;box.textContent=
  try{const d=await api(`/api/resources?id=${encodeURIComponent(cur.slug||cur.id)}&force=${force?1:0}`);
  curRes=d.items||[];
  box.innerHTML=`<small>搜索番号：${esc((d.codes||[]).join(' / '))}${d.cached?'（缓存）':''}</small>`+
+ (d.notice?`<div style="color:#b45309"><small>${esc(d.notice)}</small></div>`:'')+
  ((d.errors&&d.errors.length)?`<div style="color:#b91c1c"><small>${esc(d.errors.join('；'))}</small></div>`:'')+
+ ((d.notes&&d.notes.length)?`<div style="color:#6b7280"><small>${esc(d.notes.join('；'))}</small></div>`:'')+
  (curRes.map((r,i)=>`<div class="res"><span class="badge">${esc(r.resolution)}</span>${r.subtitle?'<span class="badge sub">中字</span>':''}
   <span class="badge src">${esc({avgood:'AvGood',javdb:'JavDB',skrbt:'SkrBT'}[r.source]||r.source)}</span><span style="flex:1;min-width:200px">${esc(r.name)}<br><small>${r.size_bytes?(r.size_bytes/1073741824).toFixed(2)+' GB':''}</small></span>
   <button class="ghost" onclick="navigator.clipboard.writeText(curRes[${i}].magnet);toast('磁力已复制')">复制磁力</button>
@@ -814,8 +816,9 @@ async function downloadOne(i){toast('正在添加 115 离线任务…');
  toast(d.status==='ok'?`已添加 → ${d.dir}${d.rule?'（规则：'+d.rule+'）':''}`:'失败：'+d.message)}catch(e){toast(e.message)}}
 // ---- settings page (Yori style) ----
 let setTab='source';
-const SET_TABS=[['source','🗄 数据源'],['download','⬇ 115下载'],['rules','📁 目录规则'],['system','⚙ 系统']];
+const SET_TABS=[['source','🗄 数据源'],['network','🌐 网络'],['download','⬇ 115下载'],['rules','📁 目录规则'],['system','⚙ 系统']];
 const SET_SUB={source:[['source','数据源'],['resource','资源站']],
+ network:[['proxy','代理'],['bypass','过 CF']],
  download:[['login','115 登录'],['dirs','下载目录']],
  rules:[['rules','规则']],
  system:[['system','系统'],['logs','日志']]};
@@ -848,6 +851,28 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <div class="ctl"><input id="avgood_base" value="${esc(s.avgood_base)}"></div></div>
   <div class="setrow"><div class="lab"><b>SkrBT 地址</b><small>磁力搜索 skrbtso.cc，换域名时改这里</small></div>
   <div class="ctl"><input id="skrbt_base" value="${esc(s.skrbt_base||'https://skrbtso.cc')}"></div></div></div>
+  <div class="savebar"><button class="savebtn" onclick="saveSettings()">保存修改</button></div>`;
+ else if(setTab==='network'&&setSub==='proxy')body=`<div class="setcard"><h2>代理</h2>
+  <p><small>资源搜索三源与 TPDB API 走代理；图片 CDN 由浏览器直连不受影响。compose 的 HTTP_PROXY 作默认，这里填了优先。局域网地址与 NO_PROXY 不走代理。</small></p>
+  <div class="setrow"><div class="lab"><b>代理地址</b><small>如 http://10.10.10.1:7890 或 socks5://10.10.10.1:1080，清空保存即不用代理</small></div>
+  <div class="ctl"><input id="proxy_url" value="${esc(s.proxy_url||'')}" placeholder="http://10.10.10.1:7890"></div></div>
+  <div class="setrow"><div class="lab"><b>代理用户名</b><small>无认证留空</small></div>
+  <div class="ctl"><input id="proxy_user" value="${esc(s.proxy_user||'')}"></div></div>
+  <div class="setrow"><div class="lab"><b>代理密码</b><small>${s.proxy_pass_set?'已设置，留空不改，保存后不回显':'留空不改，保存后不回显'}</small></div>
+  <div class="ctl"><input id="proxy_pass" type="password" placeholder="留空不改" autocomplete="new-password"></div></div>
+  <div class="setrow"><div class="lab"><b>测试代理</b><small>用当前填写（未保存也可测）连 TPDB API</small></div>
+  <div class="ctl"><button class="ghost" onclick="testNet('proxy')">测试代理</button><span id="test-proxy"></span></div></div></div>
+  <div class="savebar"><button class="savebtn" onclick="saveSettings()">保存修改</button></div>`;
+ else if(setTab==='network')body=`<div class="setcard"><h2>过 CF（Cloudflare）</h2>
+  <p><small>资源搜索遇 CF 拦截时自动过墙：先 trawl 后 FlareSolverr。SkrBT 这类已知 CF 站配了过墙通道直接首抓，省一次 403。</small></p>
+  <div class="setrow"><div class="lab"><b>trawl 地址</b><small>作代理重试同一网址，如 http://10.10.10.10:8192</small></div>
+  <div class="ctl"><input id="trawl_url" value="${esc(s.trawl_url||'')}" placeholder="http://10.10.10.10:8192"></div></div>
+  <div class="setrow"><div class="lab"><b>测试 trawl</b><small>经 trawl 连 TPDB API</small></div>
+  <div class="ctl"><button class="ghost" onclick="testNet('trawl')">测试 trawl</button><span id="test-trawl"></span></div></div>
+  <div class="setrow"><div class="lab"><b>FlareSolverr 地址</b><small>request.get 取过墙后 HTML，如 http://10.10.10.10:8191</small></div>
+  <div class="ctl"><input id="flaresolverr_url" value="${esc(s.flaresolverr_url||'')}" placeholder="http://10.10.10.10:8191"></div></div>
+  <div class="setrow"><div class="lab"><b>测试 FlareSolverr</b><small>调用 sessions.list</small></div>
+  <div class="ctl"><button class="ghost" onclick="testNet('flaresolverr')">测试 FlareSolverr</button><span id="test-flaresolverr"></span></div></div></div>
   <div class="savebar"><button class="savebtn" onclick="saveSettings()">保存修改</button></div>`;
  else if(setTab==='download'&&setSub==='login')body=`<div class="setcard"><h2>115 登录</h2>
   <div class="setrow"><div class="lab"><b>当前状态</b><small>Cookie 只存在 Postgres 数据库里</small></div>
@@ -903,8 +928,16 @@ function renderSettings(){const s=window._set,rules=window._rules;
 async function saveSettings(){const v=id=>$(id)?$(id).value:'';
  try{await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
  tpdb_key:v('tpdb_key'),cookie115:v('cookie115'),
- javdb_base:v('javdb_base')||window._set.javdb_base,avgood_base:v('avgood_base')||window._set.avgood_base,skrbt_base:v('skrbt_base')||window._set.skrbt_base})});
+ javdb_base:v('javdb_base')||window._set.javdb_base,avgood_base:v('avgood_base')||window._set.avgood_base,skrbt_base:v('skrbt_base')||window._set.skrbt_base,
+ proxy_url:$('proxy_url')?v('proxy_url'):window._set.proxy_url,proxy_user:$('proxy_user')?v('proxy_user'):window._set.proxy_user,proxy_pass:v('proxy_pass'),
+ flaresolverr_url:$('flaresolverr_url')?v('flaresolverr_url'):window._set.flaresolverr_url,trawl_url:$('trawl_url')?v('trawl_url'):window._set.trawl_url})});
  toast('已保存');settingsPage(setTab)}catch(e){toast(e.message)}}
+async function testNet(kind){const v=id=>$(id)?$(id).value:'';const box=$('test-'+kind);
+ if(box)box.textContent='测试中…';
+ try{const d=await api('/api/settings/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,
+ proxy_url:v('proxy_url'),proxy_user:v('proxy_user'),proxy_pass:v('proxy_pass'),
+ flaresolverr_url:v('flaresolverr_url'),trawl_url:v('trawl_url')})});
+ if(box){box.textContent=d.message;box.style.color=d.ok?'#16a34a':'#b91c1c'}}catch(e){if(box){box.textContent=e.message;box.style.color='#b91c1c'}}}
 async function qrLogin(){try{const app=$('qrapp').value;
  const d=await api('/api/115/qr/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({app})});
  $('qrbox').innerHTML=`<img src="${d.image}" style="width:180px;background:#fff;padding:6px;border-radius:8px"><br><small>用 115 App 扫码确认（${app} 端）…</small>`;
