@@ -532,15 +532,16 @@ func TestSearchTermsOrderAndAvGood(t *testing.T) {
 	codes := deriveCodes(sc)
 	terms := buildSearchTerms(sc, codes)
 	want := []string{"vixen.26.09.29", "vixen Horny Babe Needs Cum",
-		"Haley Spades vixen", "vixen 26 09 29"}
+		"Horny Babe Needs Cum", "Haley Spades vixen", "vixen 26 09 29"}
 	for i, w := range want {
 		if i >= len(terms) || terms[i] != w {
 			t.Fatalf("terms=%v want prefix %v", terms, want)
 		}
 	}
 	av := avgoodTerms(sc, codes, terms)
-	if len(av) != 4 || av[0] != "vixen.26.09.29" || av[1] != "vixen 26 09 29" ||
-		av[2] != "vixen horny babe needs" || av[3] != "Haley Spades horny babe" {
+	if len(av) != 5 || av[0] != "vixen.26.09.29" || av[1] != "vixen 26 09 29" ||
+		av[2] != "vixen horny babe needs" || av[3] != "Horny Babe Needs Cum" ||
+		av[4] != "Haley Spades horny babe" {
 		t.Fatalf("avgood terms=%v", av)
 	}
 	if !isWesternScene(sc, codes) {
@@ -851,7 +852,8 @@ func TestPerSourceTerms(t *testing.T) {
 		Performers: []string{"Aoi Sora"}}
 	jpCodes := []string{"ABC-123"}
 	jt := javdbTerms(jp, jpCodes, buildSearchTerms(jp, jpCodes))
-	if len(jt) != 4 || jt[0] != "ABC-123" || jt[1] != "ABC123" {
+	if len(jt) != 5 || jt[0] != "ABC-123" || jt[1] != "ABC123" ||
+		jt[4] != "Some Title Here" {
 		t.Fatalf("javdb terms=%v", jt)
 	}
 	sc := Scene{Title: "Horny Babe Needs Cum", Date: "2026-09-29", Site: "Vixen",
@@ -859,14 +861,60 @@ func TestPerSourceTerms(t *testing.T) {
 	codes := deriveCodes(sc)
 	st := skrbtTerms(sc, codes, buildSearchTerms(sc, codes))
 	want := []string{"vixen Haley Spades", "vixen horny babe needs cum",
-		"vixen.26.09.29", "Haley Spades horny babe needs"}
-	if len(st) != 4 {
+		"Horny Babe Needs Cum", "vixen.26.09.29", "Haley Spades horny babe needs"}
+	if len(st) != 5 {
 		t.Fatalf("skrbt terms=%v", st)
 	}
 	for i, w := range want {
 		if st[i] != w {
 			t.Fatalf("skrbt terms=%v want %v", st, want)
 		}
+	}
+}
+
+// Pure-title term: a scene indexed only under its bare title must be
+// searched that way by every source, right after site+title, with
+// performer+title kept.
+func TestPureTitleSearchTerm(t *testing.T) {
+	sc := Scene{Title: "Beautiful Brunette Fucks Her Butler", Date: "2026-08-30",
+		Site: "Vixen", SiteShort: "vixen", Performers: []string{"Anna Bella"}}
+	codes := deriveCodes(sc)
+	terms := buildSearchTerms(sc, codes)
+	// generic: dot code, site+title, pure title, ...
+	if len(terms) < 3 || terms[1] != "vixen Beautiful Brunette Fucks Her Butler" ||
+		terms[2] != "Beautiful Brunette Fucks Her Butler" {
+		t.Fatalf("terms=%v", terms)
+	}
+	av := avgoodTerms(sc, codes, terms)
+	if len(av) != 5 || av[3] != "Beautiful Brunette Fucks Her Butler" ||
+		!strings.HasPrefix(av[4], "Anna Bella ") {
+		t.Fatalf("avgood terms=%v", av)
+	}
+	st := skrbtTerms(sc, codes, terms)
+	if len(st) != 5 || st[2] != "Beautiful Brunette Fucks Her Butler" ||
+		!strings.HasPrefix(st[4], "Anna Bella ") {
+		t.Fatalf("skrbt terms=%v", st)
+	}
+	jt := javdbTerms(sc, codes, terms)
+	found := false
+	for _, x := range jt {
+		if x == "Beautiful Brunette Fucks Her Butler" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("javdb terms=%v", jt)
+	}
+	// plugin templates: {title} as 4th of 5 must survive the cap
+	p, err := parsePlugin([]byte(`{"name":"AvGood","version":"1.3.0",
+	 "search_url":"https://avgood.com/c/s/?q={keyword}",
+	 "keyword_templates":["{code}","{code_space}","{site} {title_keywords}","{title}","{performer} {title_keywords}"]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	kws := pluginKeywords(p, sc, codes)
+	if len(kws) != 5 || kws[3] != "Beautiful Brunette Fucks Her Butler" {
+		t.Fatalf("plugin keywords=%v", kws)
 	}
 }
 
@@ -2692,6 +2740,13 @@ func TestThemesAndFestivalFrontend(t *testing.T) {
 		"tps_theme", "tps_mode", "tps_festival",
 		`id="themebtn"`, `id="themepanel"`, "toggleThemePanel(event)", "renderThemePanel()", "明亮", "暗黑", "#themebtn{width:40px", "tb.title='主题 · '",
 		"setTheme('${k}')", "setMode(this.value)", "setFestival(!festPref())",
+		// nav position: default top, side sidebar + collapse, remembered
+		"tps_navpos", "tps_nav_collapsed", "data-navpos", "data-navcollapsed",
+		"导航位置", "setNavPos(this.value)", "navPref()", "applyNav()",
+		`html[data-navpos="side"] header{position:fixed`, "width:234px",
+		"toggleNavCollapse()", `id="navcollapse"`, "折叠侧栏", "展开侧栏",
+		`html[data-navpos="side"][data-navcollapsed="1"] header{width:66px`,
+		"navicon", "navlabel", "NAVICONS", "scrollbar-width:thin", "::-webkit-scrollbar{width:6px",
 		// multi-place original decorations
 		`id="logodeco"`, `id="garland"`, `id="festbanner"`, `id="festfoot"`,
 		"garlandSVG", "sceneSVG", "ornament", "applyFestival",

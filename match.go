@@ -527,8 +527,10 @@ func firstPerformer(sc Scene) string {
 	return ""
 }
 
-// buildSearchTerms (generic): code -> site+title -> performer+site ->
-// other variants.
+// buildSearchTerms (generic): code -> site+title -> pure title ->
+// performer+site -> other variants. The pure-title term sits right
+// after site+title so it survives each source's term cap: some
+// scenes are only indexed under their bare title (no site prefix).
 func buildSearchTerms(sc Scene, codes []string) []string {
 	site, perf := siteDisplay(sc), firstPerformer(sc)
 	var b termBuilder
@@ -537,6 +539,7 @@ func buildSearchTerms(sc Scene, codes []string) []string {
 	if site != "" && sc.Title != "" {
 		b.add(site + " " + sc.Title)
 	}
+	b.add(sc.Title)
 	if perf != "" && site != "" {
 		b.add(perf + " " + site)
 	}
@@ -549,12 +552,12 @@ func buildSearchTerms(sc Scene, codes []string) []string {
 	for _, c := range codes {
 		b.add(c)
 	}
-	b.add(sc.Title)
 	return b.terms
 }
 
 // avgoodTerms: AvGood titles are code-style and its search ANDs words:
-// dot/space code variants + short site/performer title keywords.
+// dot/space code variants + short site/performer title keywords, with
+// the pure title right after site+title keywords.
 // JP scenes: hyphen + compact code instead.
 func avgoodTerms(sc Scene, codes, terms []string) []string {
 	site, perf := siteDisplay(sc), firstPerformer(sc)
@@ -571,6 +574,7 @@ func avgoodTerms(sc Scene, codes, terms []string) []string {
 			b.add(site + " " + kw)
 		}
 	}
+	b.add(sc.Title)
 	if perf != "" {
 		if kw := titleKeywords(sc.Title, 2); kw != "" {
 			b.add(perf + " " + kw)
@@ -579,11 +583,12 @@ func avgoodTerms(sc Scene, codes, terms []string) []string {
 	for _, t := range terms {
 		b.add(t)
 	}
-	return b.cap(4)
+	return b.cap(5)
 }
 
-// javdbTerms: JavDB indexes by JP code, hyphen and compact forms first;
-// western scenes fall back to the generic terms (record still shown).
+// javdbTerms: JavDB indexes by JP code, hyphen and compact forms first,
+// pure title as the last JP fallback; western scenes fall back to the
+// generic terms (which carry the pure title after site+title).
 func javdbTerms(sc Scene, codes, terms []string) []string {
 	var b termBuilder
 	for _, jp := range jpCodes(codes) {
@@ -592,16 +597,19 @@ func javdbTerms(sc Scene, codes, terms []string) []string {
 		b.add(strings.Replace(jp, "-", "_", 1))
 		b.add(strings.Replace(jp, "-", " ", 1))
 	}
-	if len(b.terms) == 0 {
+	if len(b.terms) > 0 {
+		b.add(sc.Title)
+	} else {
 		for _, t := range terms {
 			b.add(t)
 		}
 	}
-	return b.cap(4)
+	return b.cap(5)
 }
 
 // skrbtTerms: SkrBT is a DHT title search, names are free-form:
-// site+performer, site+title keywords, code variants, performer+title.
+// site+performer, site+title keywords, pure title, code variants,
+// performer+title.
 func skrbtTerms(sc Scene, codes, terms []string) []string {
 	site, perf := siteDisplay(sc), firstPerformer(sc)
 	var b termBuilder
@@ -614,6 +622,7 @@ func skrbtTerms(sc Scene, codes, terms []string) []string {
 		if site != "" {
 			b.add(site + " " + titleKeywords(sc.Title, 3))
 		}
+		b.add(sc.Title)
 	} else {
 		if site != "" && perf != "" {
 			b.add(site + " " + perf)
@@ -623,6 +632,7 @@ func skrbtTerms(sc Scene, codes, terms []string) []string {
 				b.add(site + " " + kw)
 			}
 		}
+		b.add(sc.Title)
 		b.add(findCode(codes, dotCodeRe))
 		if perf != "" {
 			if kw := titleKeywords(sc.Title, 3); kw != "" {
@@ -634,7 +644,7 @@ func skrbtTerms(sc Scene, codes, terms []string) []string {
 	for _, t := range terms {
 		b.add(t)
 	}
-	return b.cap(4)
+	return b.cap(5)
 }
 
 func isWesternScene(sc Scene, codes []string) bool {

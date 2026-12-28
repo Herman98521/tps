@@ -261,7 +261,7 @@ func pluginKeywords(p Plugin, sc Scene, codes []string) []string {
 	for _, t := range p.KeywordTemplates {
 		b.add(renderKeyword(t, vars))
 	}
-	return b.cap(4)
+	return b.cap(5)
 }
 
 func pluginSearchURL(p Plugin, keyword string) string {

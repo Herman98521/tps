@@ -61,7 +61,7 @@ TPS 支持**声明式资源站插件**：一个 JSON 文件描述「怎么搜一
 | `description` | 否 | 一句话说明 |
 | `type` | 否 | 只能是 `"resource"`（资源站插件），可省略 |
 | `search_url` | 是 | 搜索网址模板，必须含 `{keyword}` 占位符；关键词会 URL 编码后替换；必须是 http/https |
-| `keyword_templates` | 是 | 搜索词模板数组，1–8 个，实际搜索取前 4 个逐个尝试；可用下表变量组合 |
+| `keyword_templates` | 是 | 搜索词模板数组，1–8 个，实际搜索取前 5 个逐个尝试；可用下表变量组合 |
 | `magnet_regex` | 否 | 从结果页提取磁力的正则；捕获组 1（或整个匹配）可以是完整 magnet 链接或裸 btih hash（40 位十六进制 / 32 位 base32） |
 | `result_regex` | 否 | 同 `magnet_regex`，二者填一个即可；都填时用 `magnet_regex` |
 | `title_regex` | 否 | 在每条磁力附近文本里提取资源名（捕获组 1）；不填则用 magnet 的 `dn` 参数 |
@@ -98,7 +98,8 @@ TPS 支持**声明式资源站插件**：一个 JSON 文件描述「怎么搜一
 
 组合示例：`"{site} {performer}"`、`"{code_dash} {title_keywords}"`、
 `"{site_compact} {date_compact}"`。变量为空时该词会被跳过/合并空格，
-重复的搜索词只搜一次，每插件最多搜 4 个词。
+重复的搜索词只搜一次，每插件最多搜 5 个词。内置 AvGood / SkrBT 插件的
+模板在片商+片名之后带了纯片名 `{title}`，只按片名收录的资源也能搜到。
 
 ## 详情页抓取
 
