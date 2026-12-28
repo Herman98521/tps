@@ -1,6 +1,7 @@
 FROM python:3.12-alpine
 WORKDIR /app
 COPY app.py .
+COPY assets/logo.png assets/logo.png
 RUN adduser -D -u 1000 app && mkdir -p /data && chown app:app /data
 USER app
 ENV PORT=8080 DATA_DIR=/data PYTHONUNBUFFERED=1

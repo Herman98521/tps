@@ -1,5 +1,7 @@
 # TPS (ThePornStash)
 
+<p align="center"><img src="assets/logo.png" width="160" alt="TPS logo"></p>
+
 欧美影片聚合自托管 Docker（基础版）：ThePornDB + StashDB 数据源，磁力资源聚合与 115 离线下载。
 
 ## 功能

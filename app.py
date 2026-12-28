@@ -398,7 +398,7 @@ def do_download(sc, magnet, dir_id=None, resource=None):
 
 # ---------- frontend ----------
 HTML = r"""<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>TPS</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>TPS</title><link rel="icon" href="/logo.png">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#14161a;color:#e8eaf0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
 header{position:sticky;top:0;background:#1c1f26;border-bottom:1px solid #2c3038;padding:10px 16px;display:flex;gap:10px;align-items:center;z-index:5;flex-wrap:wrap}
@@ -424,7 +424,7 @@ small{color:#9aa3b2}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;
 label{font-size:13px;color:#c6ccd8}textarea{width:100%}h2{margin:18px 0 8px}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#262a33;border:1px solid #3a3f4b;padding:10px 18px;border-radius:10px;display:none;z-index:20;max-width:90vw}
 </style></head><body>
-<header><div class="logo">TPS</div>
+<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="logo">TPS</div>
 <select id="source"><option value="tpdb">ThePornDB</option><option value="stash">StashDB</option><option value="all">合并</option></select>
 <input id="q" placeholder="搜索标题 / 演员 / 片商 / 番号…">
 <button onclick="load(1)">搜索</button><button class="ghost" onclick="openSettings()">设置 / 115 / 目录规则</button></header>
@@ -574,6 +574,11 @@ class Handler(BaseHTTPRequestHandler):
         g = lambda k, d="": (q.get(k) or [d])[0]
         try:
             if u.path == "/healthz": return self.send_json({"ok": True})
+            if u.path in ("/logo.png", "/favicon.ico"):
+                p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "logo.png")
+                b = open(p, "rb").read()
+                self.send_response(200); self.send_header("Content-Type", "image/png")
+                self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
             if not self.authed():
                 if u.path.startswith("/api/"): return self.send_json({"error": "未登录"}, 401)
                 b = LOGIN.encode(); self.send_response(200)
