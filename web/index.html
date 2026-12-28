@@ -22,6 +22,7 @@ body.filter-collapsed .fpanel{display:none}
 .fitem{border-top:1px solid #e5e7eb}.fitem:first-child{border-top:0}
 .fhead{display:flex;justify-content:space-between;align-items:center;padding:12px 2px;cursor:pointer;font-size:14px}
 .fhead .plus{color:#9ca3af;font-size:18px}
+.fhead .plus::before{content:'+'}.fitem.open .fhead .plus::before{content:'−'}
 .fbody{display:none;padding:0 2px 14px}.fitem.open .fbody{display:block}
 .fbody input,.fbody select{width:100%;margin:4px 0;border-radius:6px;padding:9px 12px;font-size:14px}
 .fbody input:focus,.fbody select:focus{border-color:#22c55e;outline:2px solid rgba(34,197,94,.35)}
@@ -204,7 +205,7 @@ body.listview .card{display:flex}body.listview .card .thumb{width:320px;flex:non
 .gchecks label{display:flex;gap:8px;align-items:center;padding:5px 2px;font-size:14px;color:#374151;cursor:pointer}
 .savebtn{background:#e6f4ea;color:#1e7d46;border:1px solid #b7dfc2;border-radius:12px;padding:12px 28px;font-size:15px}
 </style></head><body>
-<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-1711</div></div>
+<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-1716</div></div>
 <nav class="tabs" id="tabs"></nav>
 <button class="ghost" id="filterbtn" onclick="toggleFilter()">Filters</button>
 <span style="flex:1"></span>
@@ -290,7 +291,11 @@ const entityMeta={tag:['Select a tag','Add Tag','tags'],performer:['Select a per
  site:['Select a site','Add Site','sites'],director:['Select a director','Add Director','directors']};
 let selected={tag:[],performer:[],site:null,director:[]};
 let andFlags={tag:false,performer:false,director:false};
-function fitem(title,body,open){return `<div class="fitem${open?' open':''}" data-fitem="${title}"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>${title}</span><span class="plus">${open?'−':'+'}</span></div><div class="fbody">${body}</div></div>`}
+// Accordion icon is CSS-generated from the .open class (single source of
+// truth), so icon and body can never disagree.
+function toggleFitem(head){const open=head.parentNode.classList.toggle('open');
+ head.setAttribute('aria-expanded',open)}
+function fitem(title,body,open){return `<div class="fitem${open?' open':''}" data-fitem="${title}"><div class="fhead" role="button" aria-expanded="${!!open}" onclick="toggleFitem(this)"><span>${title}</span><span class="plus" aria-hidden="true"></span></div><div class="fbody">${body}</div></div>`}
 function entityBody(kind){const [sel,add]=entityMeta[kind];
  const and=kind==='site'?'':`<span class="andwrap">AND: <span class="switch" id="and_${kind}" onclick="toggleAnd('${kind}')"></span></span>`;
  return `<div class="selabel">${sel}</div><div class="chips" id="chips_${kind}"></div>
@@ -472,7 +477,7 @@ function scenesPage(){renderTabs('scenes');document.title='Scenes - TPS';$('filt
  const openIf=(title,cond)=>{if(!cond)return;
   const el=document.querySelector(`[data-fitem="${title}"]`);
   if(el){el.classList.add('open');
-   const pl=el.querySelector('.plus');if(pl)pl.textContent='−'}};
+   const hd=el.querySelector('.fhead');if(hd)hd.setAttribute('aria-expanded','true')}};
  openIf('Exclude',!!q.get('exclude'));openIf('Hash',!!q.get('hash'));
  openIf('Tags',selected.tag.length);openIf('Performers',selected.performer.length);
  openIf('Performer Genders',gsel.length);openIf('Date',!!$('f_date').value);
