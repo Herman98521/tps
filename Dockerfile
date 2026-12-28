@@ -1,12 +1,19 @@
-FROM python:3.12-alpine
+FROM golang:1.23-alpine AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /tps .
+
+FROM alpine:3.20
+RUN apk add --no-cache ca-certificates wget tzdata \
+ && adduser -D -u 1000 app
 WORKDIR /app
-COPY app.py .
+COPY --from=build /tps /app/tps
 COPY assets/logo.png assets/logo.png
-RUN adduser -D -u 1000 app && mkdir -p /data && chown app:app /data
 USER app
-ENV PORT=8080 DATA_DIR=/data PYTHONUNBUFFERED=1
+ENV PORT=8080
 EXPOSE 8080
-VOLUME ["/data"]
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
   CMD wget -qO- http://127.0.0.1:8080/healthz || exit 1
-CMD ["python3", "app.py"]
+CMD ["/app/tps"]

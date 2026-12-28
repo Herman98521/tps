@@ -3,13 +3,14 @@ services:
     image: ghcr.io/herman98521/tps:latest
     container_name: tps
     restart: unless-stopped
+    depends_on:
+      - postgres
     ports:
       - "19090:8080"
-    volumes:
-      # 设置、115 Cookie、目录/规则、缓存都在这里，备份这个目录即可
-      - /share/Container/tps/data:/data
     environment:
       TZ: Asia/Shanghai
+      # 数据库连接（密码要和下面 postgres 的 POSTGRES_PASSWORD 一致）
+      DATABASE_URL: "postgres://tps:改成你的数据库密码@postgres:5432/tps?sslmode=disable"
       # 访问密码，改成你自己的
       APP_PASSWORD: "改成你的密码"
       # API Key 也可以启动后在网页「设置」里填
@@ -19,3 +20,16 @@ services:
       # HTTP_PROXY: "http://10.10.10.1:7890"
       # HTTPS_PROXY: "http://10.10.10.1:7890"
       # NO_PROXY: "localhost,127.0.0.1,10.10.10.10,115.com,webapi.115.com,qrcodeapi.115.com,passportapi.115.com"
+  postgres:
+    image: postgres:16-alpine
+    container_name: tps-postgres
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      POSTGRES_DB: tps
+      POSTGRES_USER: tps
+      # 和上面 DATABASE_URL 里的密码保持一致
+      POSTGRES_PASSWORD: "改成你的数据库密码"
+    volumes:
+      # 设置、115 Cookie、目录/规则、缓存、收藏标记都在这里，备份这个目录即可
+      - /share/Container/tps/pgdata:/var/lib/postgresql/data

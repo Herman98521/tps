@@ -1,0 +1,673 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type Scene struct {
+	Source      string   `json:"source"`
+	ID          string   `json:"id"`
+	Title       string   `json:"title"`
+	Date        string   `json:"date"`
+	Duration    int      `json:"duration"` // seconds, 0 = unknown
+	Poster      string   `json:"poster"`
+	Site        string   `json:"site"`
+	SiteShort   string   `json:"site_short"`
+	Code        string   `json:"code"`
+	Description string   `json:"description"`
+	URL         string   `json:"url"`
+	Director    string   `json:"director"`
+	Hash        string   `json:"hash"`
+	Performers  []string `json:"performers"`
+	Genders     []string `json:"genders"`
+	Tags        []string `json:"tags"`
+	Favourite   bool     `json:"favourite"`
+	Collected   bool     `json:"collected"`
+}
+
+// formatDate renders yyyy.mm.dd from an ISO-ish date string.
+func formatDate(s string) string {
+	m := regexp.MustCompile(`(\d{4})-(\d{2})-(\d{2})`).FindStringSubmatch(s)
+	if m == nil {
+		return s
+	}
+	return m[1] + "." + m[2] + "." + m[3]
+}
+
+// formatDuration renders hh:mm:ss.
+func formatDuration(sec int) string {
+	if sec <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("%02d:%02d:%02d", sec/3600, (sec%3600)/60, sec%60)
+}
+
+var nonAlnum = regexp.MustCompile(`[^a-z0-9]+`)
+
+func normKey(s string) string {
+	return nonAlnum.ReplaceAllString(strings.ToLower(s), "")
+}
+
+// dedupeKeys: identity keys for a scene (code-based and title+date).
+func dedupeKeys(sc Scene) []string {
+	keys := []string{}
+	for _, c := range deriveCodes(sc) {
+		if k := normKey(c); k != "" {
+			keys = append(keys, "code:"+k)
+		}
+	}
+	if t := normKey(sc.Title); t != "" {
+		keys = append(keys, "title:"+t+"|"+dateOnly(sc.Date))
+	}
+	return keys
+}
+
+func dateOnly(s string) string {
+	m := regexp.MustCompile(`\d{4}-\d{2}-\d{2}`).FindString(s)
+	return m
+}
+
+func markKey(sc Scene) string {
+	if t := normKey(sc.Title); t != "" {
+		return "title:" + t + "|" + dateOnly(sc.Date)
+	}
+	return sc.Source + ":" + sc.ID
+}
+
+// mergeScenes: TPDB primary, Stash supplements only scenes TPDB doesn't have.
+// Result sorted by date desc (TPDB first on ties).
+func mergeScenes(tpdb, stash []Scene) []Scene {
+	seen := map[string]bool{}
+	out := []Scene{}
+	for _, sc := range tpdb {
+		out = append(out, sc)
+		for _, k := range dedupeKeys(sc) {
+			seen[k] = true
+		}
+	}
+	for _, sc := range stash {
+		dup := false
+		for _, k := range dedupeKeys(sc) {
+			if seen[k] {
+				dup = true
+				break
+			}
+		}
+		if dup {
+			continue
+		}
+		out = append(out, sc)
+		for _, k := range dedupeKeys(sc) {
+			seen[k] = true
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Date != out[j].Date {
+			return out[i].Date > out[j].Date
+		}
+		return out[i].Source == "tpdb" && out[j].Source != "tpdb"
+	})
+	return out
+}
+
+var jpCodeRe = regexp.MustCompile(`(?i)\b([A-Za-z]{2,10})[-_ ]?(\d{2,5})\b`)
+var isoDateRe = regexp.MustCompile(`^(\d{4})-(\d{2})-(\d{2})`)
+
+// deriveCodes builds search codes: existing code, western Site.YY.MM.DD, JP-style codes.
+func deriveCodes(sc Scene) []string {
+	codes := []string{}
+	add := func(x string) {
+		x = strings.TrimSpace(x)
+		if x == "" {
+			return
+		}
+		for _, c := range codes {
+			if strings.EqualFold(c, x) {
+				return
+			}
+		}
+		codes = append(codes, x)
+	}
+	add(sc.Code)
+	site := regexp.MustCompile(`[^A-Za-z0-9]`).ReplaceAllString(firstNonEmpty(sc.SiteShort, sc.Site), "")
+	if m := isoDateRe.FindStringSubmatch(sc.Date); site != "" && m != nil {
+		add(fmt.Sprintf("%s.%s.%s.%s", site, m[1][2:], m[2], m[3]))
+		add(fmt.Sprintf("%s %s %s %s", site, m[1][2:], m[2], m[3]))
+	}
+	for _, text := range []string{sc.Title, sc.Code} {
+		for _, m := range jpCodeRe.FindAllStringSubmatch(text, -1) {
+			if a := strings.ToLower(m[1]); a != "mp4" && a != "xxx" && a != "hd" && a != "4k" {
+				add(strings.ToUpper(m[1]) + "-" + m[2])
+			}
+		}
+	}
+	if site != "" && sc.Title != "" {
+		add(site + " " + sc.Title)
+	}
+	if len(codes) > 6 {
+		codes = codes[:6]
+	}
+	return codes
+}
+
+func firstNonEmpty(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+// ---------- filters ----------
+type Filters struct {
+	Q, SearchType, Exclude, Hash, Tag, Performer, Gender string
+	DateFrom, DateTo, Site, Director                     string
+	DurMin, DurMax                                       int    // minutes, 0 = unset
+	Favourite, Collected                                 string // "", "1", "0"
+}
+
+func parseFilters(q url.Values) Filters {
+	atoi := func(k string) int { n, _ := strconv.Atoi(q.Get(k)); return n }
+	return Filters{
+		Q: q.Get("q"), SearchType: q.Get("search_type"), Exclude: q.Get("exclude"),
+		Hash: q.Get("hash"), Tag: q.Get("tag"), Performer: q.Get("performer"),
+		Gender: q.Get("gender"), DateFrom: q.Get("date_from"), DateTo: q.Get("date_to"),
+		Site: q.Get("site"), Director: q.Get("director"),
+		DurMin: atoi("dur_min"), DurMax: atoi("dur_max"),
+		Favourite: q.Get("favourite"), Collected: q.Get("collected"),
+	}
+}
+
+func containsFold(s, sub string) bool {
+	return strings.Contains(strings.ToLower(s), strings.ToLower(sub))
+}
+
+func anyContains(list []string, sub string) bool {
+	for _, s := range list {
+		if containsFold(s, sub) {
+			return true
+		}
+	}
+	return false
+}
+
+func (f Filters) match(sc Scene) bool {
+	if f.Q != "" {
+		switch f.SearchType {
+		case "title":
+			if !containsFold(sc.Title, f.Q) {
+				return false
+			}
+		case "performer":
+			if !anyContains(sc.Performers, f.Q) {
+				return false
+			}
+		case "site":
+			if !containsFold(sc.Site, f.Q) {
+				return false
+			}
+		case "code":
+			if !anyContains(deriveCodes(sc), f.Q) {
+				return false
+			}
+		default:
+			if !containsFold(sc.Title+" "+sc.Site+" "+strings.Join(sc.Performers, " ")+" "+strings.Join(deriveCodes(sc), " "), f.Q) {
+				return false
+			}
+		}
+	}
+	if f.Exclude != "" && containsFold(sc.Title+" "+sc.Site+" "+strings.Join(sc.Performers, " ")+" "+strings.Join(sc.Tags, " "), f.Exclude) {
+		return false
+	}
+	if f.Hash != "" && !containsFold(sc.Hash, f.Hash) {
+		return false
+	}
+	if f.Tag != "" && !anyContains(sc.Tags, f.Tag) {
+		return false
+	}
+	if f.Performer != "" && !anyContains(sc.Performers, f.Performer) {
+		return false
+	}
+	if f.Gender != "" && !anyContains(sc.Genders, f.Gender) {
+		return false
+	}
+	d := dateOnly(sc.Date)
+	if f.DateFrom != "" && (d == "" || d < f.DateFrom) {
+		return false
+	}
+	if f.DateTo != "" && (d == "" || d > f.DateTo) {
+		return false
+	}
+	if f.Site != "" && !containsFold(sc.Site, f.Site) {
+		return false
+	}
+	if f.Director != "" && !containsFold(sc.Director, f.Director) {
+		return false
+	}
+	if f.DurMin > 0 && sc.Duration < f.DurMin*60 {
+		return false
+	}
+	if f.DurMax > 0 && (sc.Duration == 0 || sc.Duration > f.DurMax*60) {
+		return false
+	}
+	if f.Favourite == "1" && !sc.Favourite {
+		return false
+	}
+	if f.Favourite == "0" && sc.Favourite {
+		return false
+	}
+	if f.Collected == "1" && !sc.Collected {
+		return false
+	}
+	if f.Collected == "0" && sc.Collected {
+		return false
+	}
+	return true
+}
+
+func applyFilters(items []Scene, f Filters) []Scene {
+	out := []Scene{}
+	for _, sc := range items {
+		if f.match(sc) {
+			out = append(out, sc)
+		}
+	}
+	return out
+}
+
+func facets(items []Scene) map[string][]string {
+	collect := func(get func(Scene) []string) []string {
+		count := map[string]int{}
+		for _, sc := range items {
+			for _, v := range get(sc) {
+				if v != "" {
+					count[v]++
+				}
+			}
+		}
+		vals := make([]string, 0, len(count))
+		for v := range count {
+			vals = append(vals, v)
+		}
+		sort.Slice(vals, func(i, j int) bool {
+			if count[vals[i]] != count[vals[j]] {
+				return count[vals[i]] > count[vals[j]]
+			}
+			return vals[i] < vals[j]
+		})
+		if len(vals) > 60 {
+			vals = vals[:60]
+		}
+		return vals
+	}
+	return map[string][]string{
+		"tags":       collect(func(s Scene) []string { return s.Tags }),
+		"performers": collect(func(s Scene) []string { return s.Performers }),
+		"sites":      collect(func(s Scene) []string { return []string{s.Site} }),
+		"directors":  collect(func(s Scene) []string { return []string{s.Director} }),
+		"genders":    collect(func(s Scene) []string { return s.Genders }),
+	}
+}
+
+func applyMarks(items []Scene) {
+	if len(items) == 0 {
+		return
+	}
+	rows, err := pool.Query(context.Background(), `SELECT k,favourite,collected FROM marks`)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	marks := map[string][2]bool{}
+	for rows.Next() {
+		var k string
+		var fav, col bool
+		_ = rows.Scan(&k, &fav, &col)
+		marks[k] = [2]bool{fav, col}
+	}
+	for i := range items {
+		if m, ok := marks[markKey(items[i])]; ok {
+			items[i].Favourite, items[i].Collected = m[0], m[1]
+		}
+	}
+}
+
+// ---------- scene cache ----------
+func cacheScene(sc Scene) {
+	b, _ := json.Marshal(sc)
+	_, _ = pool.Exec(context.Background(),
+		`INSERT INTO scene_cache(source,sid,data) VALUES($1,$2,$3)
+		 ON CONFLICT(source,sid) DO UPDATE SET data=excluded.data`, sc.Source, sc.ID, b)
+}
+
+func cachedScene(source, sid string) (Scene, bool) {
+	var b []byte
+	err := pool.QueryRow(context.Background(),
+		`SELECT data FROM scene_cache WHERE source=$1 AND sid=$2`, source, sid).Scan(&b)
+	if err != nil {
+		return Scene{}, false
+	}
+	var sc Scene
+	if json.Unmarshal(b, &sc) != nil {
+		return Scene{}, false
+	}
+	return sc, true
+}
+
+// ---------- ThePornDB ----------
+func normTPDB(s map[string]any) Scene {
+	get := func(k string) string { v, _ := s[k].(string); return v }
+	site, _ := s["site"].(map[string]any)
+	poster := firstNonEmpty(get("poster"), firstNonEmpty(get("poster_image"), get("image")))
+	if poster == "" {
+		if bg, ok := s["background"].(map[string]any); ok {
+			poster, _ = bg["large"].(string)
+		}
+	}
+	sc := Scene{Source: "tpdb", Title: get("title"), Date: get("date"), Poster: poster,
+		Code: get("sku"), Description: get("description"), URL: get("url"), Director: get("director")}
+	sc.ID = fmt.Sprint(s["id"])
+	if s["id"] == nil {
+		sc.ID = get("slug")
+	}
+	if d, ok := s["duration"].(float64); ok {
+		sc.Duration = int(d)
+	}
+	if site != nil {
+		sc.Site, _ = site["name"].(string)
+		sc.SiteShort, _ = site["short_name"].(string)
+	}
+	for _, p := range anyList(s["performers"]) {
+		if pm, ok := p.(map[string]any); ok {
+			if n, _ := pm["name"].(string); n != "" {
+				sc.Performers = append(sc.Performers, n)
+			}
+			if g, _ := pm["gender"].(string); g != "" {
+				sc.Genders = append(sc.Genders, g)
+			}
+		}
+	}
+	for _, t := range anyList(s["tags"]) {
+		if tm, ok := t.(map[string]any); ok {
+			if n, _ := tm["name"].(string); n != "" {
+				sc.Tags = append(sc.Tags, n)
+			}
+		}
+	}
+	ensureSlices(&sc)
+	return sc
+}
+
+func anyList(v any) []any {
+	l, _ := v.([]any)
+	return l
+}
+
+func ensureSlices(sc *Scene) {
+	if sc.Performers == nil {
+		sc.Performers = []string{}
+	}
+	if sc.Genders == nil {
+		sc.Genders = []string{}
+	}
+	if sc.Tags == nil {
+		sc.Tags = []string{}
+	}
+}
+
+// tpdbScenes with degradation: read-only tokens 401 on q/orderBy/per_page>1/page>3,
+// so retry with progressively simpler params. Returns warning when degraded.
+func tpdbScenes(q string, page int) (items []Scene, lastPage, total int, warning string, err error) {
+	key := getSetting("tpdb_key", "TPDB_API_KEY")
+	if key == "" {
+		return nil, 1, 0, "", fmt.Errorf("未设置 ThePornDB API Key（设置页或 TPDB_API_KEY）")
+	}
+	attempts := []url.Values{}
+	full := url.Values{"page": {strconv.Itoa(page)}, "per_page": {"24"}, "orderBy": {"recently_released"}}
+	if q != "" {
+		full.Set("q", q)
+	}
+	attempts = append(attempts, full,
+		url.Values{"page": {strconv.Itoa(page)}, "per_page": {"24"}},
+		url.Values{"page": {strconv.Itoa(page)}})
+	var lastErr error
+	for i, params := range attempts {
+		var d struct {
+			Data []map[string]any `json:"data"`
+			Meta struct {
+				LastPage int `json:"last_page"`
+				Total    int `json:"total"`
+			} `json:"meta"`
+		}
+		err = httpJSON("GET", "https://api.theporndb.net/scenes?"+params.Encode(), nil,
+			map[string]string{"Authorization": "Bearer " + key}, &d)
+		if err == nil {
+			for _, s := range d.Data {
+				sc := normTPDB(s)
+				items = append(items, sc)
+				cacheScene(sc)
+			}
+			lastPage = d.Meta.LastPage
+			if lastPage == 0 {
+				lastPage = page
+			}
+			logInfo("TPDB 列表成功 page=%d 条数=%d 尝试=%d", page, len(items), i+1)
+			if i > 0 {
+				warning = "ThePornDB 只读 Token 不支持搜索/排序参数，已降级为基础列表（搜索词改为本地过滤）"
+			}
+			return items, lastPage, d.Meta.Total, warning, nil
+		}
+		lastErr = err
+		if he, ok := err.(*httpError); ok && (he.Status == 401 || he.Status == 403) {
+			logWarn("TPDB 请求被拒 HTTP %d（尝试 %d），降级重试更简参数", he.Status, i+1)
+			continue // degrade
+		}
+		logError("TPDB 请求失败: %v", err)
+		break
+	}
+	return nil, 1, 0, "", fmt.Errorf("ThePornDB 请求失败: %w", lastErr)
+}
+
+// ---------- StashDB ----------
+const stashFields = `id title details release_date duration code director urls{url} images{url}
+studio{id name} performers{performer{id name gender}} tags{id name} fingerprints{hash}`
+
+func stashGraphQL(query string, variables map[string]any) (map[string]any, error) {
+	key := getSetting("stashdb_key", "STASHDB_API_KEY")
+	if key == "" {
+		return nil, fmt.Errorf("未设置 StashDB API Key（设置页或 STASHDB_API_KEY）")
+	}
+	payload, _ := json.Marshal(map[string]any{"query": query, "variables": variables})
+	var d struct {
+		Data   map[string]any `json:"data"`
+		Errors []struct {
+			Message string `json:"message"`
+		} `json:"errors"`
+	}
+	err := httpJSON("POST", "https://stashdb.org/graphql", bytes.NewReader(payload),
+		map[string]string{"ApiKey": key, "Content-Type": "application/json"}, &d)
+	if err != nil {
+		return nil, fmt.Errorf("StashDB 请求失败: %w", err)
+	}
+	if len(d.Errors) > 0 {
+		return nil, fmt.Errorf("StashDB: %s", d.Errors[0].Message)
+	}
+	return d.Data, nil
+}
+
+func normStash(s map[string]any) Scene {
+	get := func(k string) string { v, _ := s[k].(string); return v }
+	sc := Scene{Source: "stash", ID: get("id"), Title: get("title"), Date: get("release_date"),
+		Code: get("code"), Description: get("details"), Director: get("director")}
+	if d, ok := s["duration"].(float64); ok {
+		sc.Duration = int(d)
+	}
+	if imgs := anyList(s["images"]); len(imgs) > 0 {
+		if im, ok := imgs[0].(map[string]any); ok {
+			sc.Poster, _ = im["url"].(string)
+		}
+	}
+	if urls := anyList(s["urls"]); len(urls) > 0 {
+		if um, ok := urls[0].(map[string]any); ok {
+			sc.URL, _ = um["url"].(string)
+		}
+	}
+	if studio, ok := s["studio"].(map[string]any); ok {
+		sc.Site, _ = studio["name"].(string)
+		sc.SiteShort = regexp.MustCompile(`[^A-Za-z0-9]`).ReplaceAllString(sc.Site, "")
+	}
+	for _, p := range anyList(s["performers"]) {
+		pm, _ := p.(map[string]any)
+		perf, _ := pm["performer"].(map[string]any)
+		if perf == nil {
+			continue
+		}
+		if n, _ := perf["name"].(string); n != "" {
+			sc.Performers = append(sc.Performers, n)
+		}
+		if g, _ := perf["gender"].(string); g != "" {
+			sc.Genders = append(sc.Genders, g)
+		}
+	}
+	for _, t := range anyList(s["tags"]) {
+		if tm, ok := t.(map[string]any); ok {
+			if n, _ := tm["name"].(string); n != "" {
+				sc.Tags = append(sc.Tags, n)
+			}
+		}
+	}
+	if fps := anyList(s["fingerprints"]); len(fps) > 0 {
+		if fm, ok := fps[0].(map[string]any); ok {
+			sc.Hash, _ = fm["hash"].(string)
+		}
+	}
+	ensureSlices(&sc)
+	return sc
+}
+
+func stashScenes(q string, page int) (items []Scene, lastPage, total int, err error) {
+	inp := map[string]any{"page": page, "per_page": 24, "sort": "DATE", "direction": "DESC"}
+	if q != "" {
+		inp["text"] = q
+	}
+	data, err := stashGraphQL(
+		`query($input:SceneQueryInput!){queryScenes(input:$input){count scenes{`+stashFields+`}}}`,
+		map[string]any{"input": inp})
+	if err != nil {
+		return nil, 1, 0, err
+	}
+	qs, _ := data["queryScenes"].(map[string]any)
+	if qs == nil {
+		return nil, 1, 0, fmt.Errorf("StashDB 返回异常")
+	}
+	if c, ok := qs["count"].(float64); ok {
+		total = int(c)
+	}
+	for _, s := range anyList(qs["scenes"]) {
+		if sm, ok := s.(map[string]any); ok {
+			sc := normStash(sm)
+			items = append(items, sc)
+			cacheScene(sc)
+		}
+	}
+	logInfo("StashDB 列表成功 page=%d 条数=%d 总数=%d", page, len(items), total)
+	lastPage = (total + 23) / 24
+	if lastPage < 1 {
+		lastPage = 1
+	}
+	return items, lastPage, total, nil
+}
+
+func sceneDetail(source, sid string) (Scene, error) {
+	if source == "tpdb" {
+		if key := getSetting("tpdb_key", "TPDB_API_KEY"); key != "" {
+			var d struct {
+				Data map[string]any `json:"data"`
+			}
+			if httpJSON("GET", "https://api.theporndb.net/scenes/"+url.PathEscape(sid), nil,
+				map[string]string{"Authorization": "Bearer " + key}, &d) == nil && d.Data != nil {
+				sc := normTPDB(d.Data)
+				cacheScene(sc)
+				return sc, nil
+			}
+		}
+	} else if source == "stash" {
+		if data, err := stashGraphQL(`query($id:ID!){findScene(id:$id){`+stashFields+`}}`,
+			map[string]any{"id": sid}); err == nil {
+			if sm, ok := data["findScene"].(map[string]any); ok && sm != nil {
+				sc := normStash(sm)
+				cacheScene(sc)
+				return sc, nil
+			}
+		}
+	}
+	if sc, ok := cachedScene(source, sid); ok {
+		return sc, nil
+	}
+	return Scene{}, fmt.Errorf("找不到该影片（缓存已失效，请从首页重新进入）")
+}
+
+// listScenes: TPDB primary + Stash supplement (default), or single source.
+// Partial failures are reported in errors, never silently blank.
+func listScenes(source string, page int, f Filters) map[string]any {
+	errors := []string{}
+	var items []Scene
+	lastPage, total := 1, 0
+	switch source {
+	case "tpdb":
+		it, lp, tot, warn, err := tpdbScenes(f.Q, page)
+		if err != nil {
+			errors = append(errors, err.Error())
+		} else {
+			items, lastPage, total = it, lp, tot
+			if warn != "" {
+				errors = append(errors, warn)
+			}
+		}
+	case "stash":
+		it, lp, tot, err := stashScenes(f.Q, page)
+		if err != nil {
+			errors = append(errors, err.Error())
+		} else {
+			items, lastPage, total = it, lp, tot
+		}
+	default: // merged: TPDB 主 + Stash 补充去重
+		tp, lp, tot, warn, terr := tpdbScenes(f.Q, page)
+		if terr != nil {
+			errors = append(errors, terr.Error())
+		} else if warn != "" {
+			errors = append(errors, warn)
+		}
+		st, slp, _, serr := stashScenes(f.Q, page)
+		if serr != nil {
+			errors = append(errors, serr.Error())
+		}
+		items = mergeScenes(tp, st)
+		lastPage, total = lp, tot
+		if slp > lastPage && terr != nil {
+			lastPage = slp
+		}
+	}
+	if items == nil {
+		items = []Scene{}
+	}
+	applyMarks(items)
+	fac := facets(items)
+	filtered := applyFilters(items, f)
+	// present dates as yyyy.mm.dd in a copy for display fields kept ISO for sorting;
+	// frontend formats, but also stamp formatted date for detail use
+	_ = time.Now
+	return map[string]any{
+		"items": filtered, "last_page": lastPage, "total": total,
+		"errors": errors, "facets": fac, "page": page,
+		"unfiltered": len(items),
+	}
+}

@@ -1,0 +1,493 @@
+// TPS (ThePornStash) - self-hosted western scene browser + 115 offline downloader.
+// Go + Postgres. Data: ThePornDB (primary) + StashDB (supplement, deduped).
+// Resources: AvGood / JavDB magnet search by derived code.
+// Download: 115 offline task API with cookie or QR-code login.
+package main
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	_ "embed"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+//go:embed assets/logo.png
+var logoPNG []byte
+
+const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
+
+var (
+	pool        *pgxpool.Pool
+	appPassword = os.Getenv("APP_PASSWORD")
+	httpClient  = &http.Client{Timeout: 35 * time.Second} // proxy via HTTP(S)_PROXY env
+)
+
+func main() {
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		log.Printf("错误: 未设置 DATABASE_URL，无法连接 Postgres。请在 compose 里设置 DATABASE_URL（例 postgres://tps:密码@postgres:5432/tps?sslmode=disable），程序将持续重试等待……")
+	}
+	// Retry until Postgres is ready (compose starts DB and app together).
+	for {
+		if dsn != "" {
+			p, err := pgxpool.New(context.Background(), dsn)
+			if err == nil {
+				if err = p.Ping(context.Background()); err == nil {
+					if err = initDB(p); err == nil {
+						pool = p
+						logInfo("Postgres 连接成功，表结构已就绪")
+						break
+					}
+				}
+				p.Close()
+			}
+			log.Printf("等待 Postgres 就绪: %v", err)
+		}
+		time.Sleep(3 * time.Second)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", handle)
+	logInfo("TPS 启动，监听 :%s", port)
+	log.Fatal(http.ListenAndServe("0.0.0.0:"+port, mux))
+}
+
+func initDB(p *pgxpool.Pool) error {
+	_, err := p.Exec(context.Background(), `
+CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS dirs(id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL, path_id TEXT NOT NULL, path_name TEXT NOT NULL DEFAULT '', is_default BOOLEAN NOT NULL DEFAULT FALSE);
+CREATE TABLE IF NOT EXISTS rules(id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL DEFAULT '', field TEXT NOT NULL, operator TEXT NOT NULL DEFAULT 'contains', value TEXT NOT NULL DEFAULT '', dir_id BIGINT NOT NULL, priority INT NOT NULL DEFAULT 100, enabled BOOLEAN NOT NULL DEFAULT TRUE);
+CREATE TABLE IF NOT EXISTS tasks(id BIGSERIAL PRIMARY KEY, created BIGINT NOT NULL, title TEXT, magnet TEXT, dir_name TEXT, status TEXT, message TEXT);
+CREATE TABLE IF NOT EXISTS scene_cache(source TEXT NOT NULL, sid TEXT NOT NULL, data JSONB NOT NULL, PRIMARY KEY(source,sid));
+CREATE TABLE IF NOT EXISTS resource_cache(code TEXT PRIMARY KEY, data JSONB NOT NULL, created BIGINT NOT NULL);
+CREATE TABLE IF NOT EXISTS marks(k TEXT PRIMARY KEY, favourite BOOLEAN NOT NULL DEFAULT FALSE, collected BOOLEAN NOT NULL DEFAULT FALSE);`)
+	return err
+}
+
+// ---------- settings ----------
+func getSetting(k, env string) string {
+	if env != "" {
+		if v := os.Getenv(env); v != "" {
+			return v
+		}
+	}
+	var v string
+	err := pool.QueryRow(context.Background(), `SELECT v FROM settings WHERE k=$1`, k).Scan(&v)
+	if err != nil {
+		return ""
+	}
+	return v
+}
+
+func setSetting(k, v string) {
+	_, _ = pool.Exec(context.Background(),
+		`INSERT INTO settings(k,v) VALUES($1,$2) ON CONFLICT(k) DO UPDATE SET v=excluded.v`, k, v)
+}
+
+// ---------- http helpers ----------
+type httpError struct {
+	Status int
+	Body   string
+	URL    string
+}
+
+func (e *httpError) Error() string {
+	return fmt.Sprintf("HTTP %d (%s): %s", e.Status, e.URL, truncate(e.Body, 160))
+}
+
+func truncate(s string, n int) string {
+	if len(s) > n {
+		return s[:n]
+	}
+	return s
+}
+
+func doHTTP(method, rawurl string, body io.Reader, headers map[string]string) ([]byte, int, error) {
+	req, err := http.NewRequest(method, rawurl, body)
+	if err != nil {
+		return nil, 0, err
+	}
+	req.Header.Set("User-Agent", userAgent)
+	req.Header.Set("Accept", "application/json,text/html,*/*")
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer resp.Body.Close()
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	return b, resp.StatusCode, err
+}
+
+func httpJSON(method, rawurl string, body io.Reader, headers map[string]string, out any) error {
+	b, status, err := doHTTP(method, rawurl, body, headers)
+	if err != nil {
+		return err
+	}
+	if status < 200 || status >= 300 {
+		return &httpError{Status: status, Body: string(b), URL: rawurl}
+	}
+	if out != nil {
+		if err := json.Unmarshal(b, out); err != nil {
+			return fmt.Errorf("解析响应失败 (%s): %w", rawurl, err)
+		}
+	}
+	return nil
+}
+
+func httpText(rawurl string, headers map[string]string) (string, error) {
+	b, status, err := doHTTP("GET", rawurl, nil, headers)
+	if err != nil {
+		return "", err
+	}
+	if status < 200 || status >= 300 {
+		return "", &httpError{Status: status, Body: string(b), URL: rawurl}
+	}
+	return string(b), nil
+}
+
+// ---------- auth / server ----------
+func sessionToken() string {
+	m := hmac.New(sha256.New, []byte(appPassword))
+	m.Write([]byte("tps"))
+	return hex.EncodeToString(m.Sum(nil))
+}
+
+func authed(r *http.Request) bool {
+	if appPassword == "" {
+		return true
+	}
+	c, err := r.Cookie("session")
+	return err == nil && hmac.Equal([]byte(c.Value), []byte(sessionToken()))
+}
+
+func sendJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func sendErr(w http.ResponseWriter, err error) {
+	logError("API 报错: %v", err)
+	sendJSON(w, 400, map[string]any{"error": err.Error()})
+}
+
+func bodyJSON(r *http.Request, v any) error {
+	return json.NewDecoder(io.LimitReader(r.Body, 4<<20)).Decode(v)
+}
+
+const loginHTML = `<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><title>TPS 登录</title>
+<link rel="icon" href="/logo.png">
+<body style="background:#14161a;color:#eee;font-family:sans-serif;display:grid;place-items:center;height:100vh">
+<form method="post" action="/login"><img src="/logo.png" style="width:72px;border-radius:16px"><h2>TPS</h2>
+<input type="password" name="password" placeholder="访问密码" style="padding:10px;border-radius:8px">
+<button style="padding:10px 18px;border-radius:8px">登录</button></form></body></html>`
+
+func handle(w http.ResponseWriter, r *http.Request) {
+	path := r.URL.Path
+	switch {
+	case path == "/healthz":
+		sendJSON(w, 200, map[string]any{"ok": true})
+		return
+	case path == "/logo.png" || path == "/favicon.ico":
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(logoPNG)
+		return
+	case path == "/login" && r.Method == "POST":
+		_ = r.ParseForm()
+		if appPassword != "" && hmac.Equal([]byte(r.FormValue("password")), []byte(appPassword)) {
+			http.SetCookie(w, &http.Cookie{Name: "session", Value: sessionToken(), Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode})
+			http.Redirect(w, r, "/", http.StatusFound)
+			return
+		}
+		w.WriteHeader(401)
+		_, _ = w.Write([]byte("密码错误"))
+		return
+	}
+	if !authed(r) {
+		if strings.HasPrefix(path, "/api/") {
+			sendJSON(w, 401, map[string]any{"error": "未登录"})
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write([]byte(loginHTML))
+		return
+	}
+	q := r.URL.Query()
+	switch {
+	case path == "/":
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write([]byte(indexHTML))
+	case path == "/api/scenes":
+		page, _ := strconv.Atoi(q.Get("page"))
+		if page < 1 {
+			page = 1
+		}
+		sendJSON(w, 200, listScenes(q.Get("source"), page, parseFilters(q)))
+	case path == "/api/resources":
+		sc, err := sceneDetail(q.Get("source"), q.Get("id"))
+		if err != nil {
+			sendErr(w, err)
+			return
+		}
+		sendJSON(w, 200, fetchResources(sc, q.Get("force") == "1"))
+	case path == "/api/settings" && r.Method == "GET":
+		ck := cookie115()
+		sendJSON(w, 200, map[string]any{
+			"tpdb_key_set":    getSetting("tpdb_key", "TPDB_API_KEY") != "",
+			"stashdb_key_set": getSetting("stashdb_key", "STASHDB_API_KEY") != "",
+			"cookie115_set":   ck != "", "uid115": uid115(ck),
+			"javdb_base":  settingOr("javdb_base", "JAVDB_BASE", "https://javdb.com"),
+			"avgood_base": settingOr("avgood_base", "AVGOOD_BASE", "https://avgood.com"),
+		})
+	case path == "/api/settings" && r.Method == "POST":
+		var d map[string]string
+		if err := bodyJSON(r, &d); err != nil {
+			sendErr(w, err)
+			return
+		}
+		for _, k := range []string{"tpdb_key", "stashdb_key", "cookie115"} {
+			if strings.TrimSpace(d[k]) != "" {
+				setSetting(k, strings.TrimSpace(d[k]))
+			}
+		}
+		for _, k := range []string{"javdb_base", "avgood_base"} {
+			if strings.TrimSpace(d[k]) != "" {
+				setSetting(k, strings.TrimRight(strings.TrimSpace(d[k]), "/"))
+			}
+		}
+		sendJSON(w, 200, map[string]any{"ok": true})
+	case path == "/api/dirs" && r.Method == "GET":
+		sendJSON(w, 200, listDirs())
+	case path == "/api/dirs" && r.Method == "POST":
+		var d struct {
+			Name     string `json:"name"`
+			PathID   string `json:"path_id"`
+			PathName string `json:"path_name"`
+		}
+		if err := bodyJSON(r, &d); err != nil || d.Name == "" || strings.TrimSpace(d.PathID) == "" {
+			sendErr(w, fmt.Errorf("目录名和文件夹 id 必填"))
+			return
+		}
+		var n int
+		_ = pool.QueryRow(context.Background(), `SELECT COUNT(*) FROM dirs`).Scan(&n)
+		_, err := pool.Exec(context.Background(),
+			`INSERT INTO dirs(name,path_id,path_name,is_default) VALUES($1,$2,$3,$4)`,
+			d.Name, strings.TrimSpace(d.PathID), d.PathName, n == 0)
+		if err != nil {
+			sendErr(w, err)
+			return
+		}
+		sendJSON(w, 200, map[string]any{"ok": true})
+	case path == "/api/dirs/default" && r.Method == "POST":
+		var d struct {
+			ID int64 `json:"id"`
+		}
+		_ = bodyJSON(r, &d)
+		_, _ = pool.Exec(context.Background(), `UPDATE dirs SET is_default=FALSE`)
+		_, err := pool.Exec(context.Background(), `UPDATE dirs SET is_default=TRUE WHERE id=$1`, d.ID)
+		if err != nil {
+			sendErr(w, err)
+			return
+		}
+		sendJSON(w, 200, map[string]any{"ok": true})
+	case path == "/api/rules" && r.Method == "GET":
+		sendJSON(w, 200, listRules())
+	case path == "/api/rules" && r.Method == "POST":
+		var d Rule
+		if err := bodyJSON(r, &d); err != nil || d.Field == "" || d.DirID == 0 {
+			sendErr(w, fmt.Errorf("规则字段和目标目录必填"))
+			return
+		}
+		if d.Operator == "" {
+			d.Operator = "contains"
+		}
+		if d.Priority == 0 {
+			d.Priority = 100
+		}
+		_, err := pool.Exec(context.Background(),
+			`INSERT INTO rules(name,field,operator,value,dir_id,priority) VALUES($1,$2,$3,$4,$5,$6)`,
+			d.Name, d.Field, d.Operator, d.Value, d.DirID, d.Priority)
+		if err != nil {
+			sendErr(w, err)
+			return
+		}
+		sendJSON(w, 200, map[string]any{"ok": true})
+	case (path == "/api/dirs" || path == "/api/rules") && r.Method == "DELETE":
+		table := "dirs"
+		if path == "/api/rules" {
+			table = "rules"
+		}
+		id, _ := strconv.ParseInt(q.Get("id"), 10, 64)
+		_, err := pool.Exec(context.Background(), `DELETE FROM `+table+` WHERE id=$1`, id)
+		if err != nil {
+			sendErr(w, err)
+			return
+		}
+		sendJSON(w, 200, map[string]any{"ok": true})
+	case path == "/api/marks" && r.Method == "POST":
+		var d struct {
+			Scene Scene  `json:"scene"`
+			Field string `json:"field"` // favourite | collected
+			Value bool   `json:"value"`
+		}
+		if err := bodyJSON(r, &d); err != nil || (d.Field != "favourite" && d.Field != "collected") {
+			sendErr(w, fmt.Errorf("标记参数错误"))
+			return
+		}
+		k := markKey(d.Scene)
+		_, err := pool.Exec(context.Background(),
+			`INSERT INTO marks(k,`+d.Field+`) VALUES($1,$2)
+			 ON CONFLICT(k) DO UPDATE SET `+d.Field+`=excluded.`+d.Field, k, d.Value)
+		if err != nil {
+			sendErr(w, err)
+			return
+		}
+		sendJSON(w, 200, map[string]any{"ok": true})
+	case path == "/api/115/folders":
+		fs, err := list115Folders(q.Get("cid"))
+		if err != nil {
+			sendErr(w, err)
+			return
+		}
+		sendJSON(w, 200, fs)
+	case path == "/api/115/qr/start" && r.Method == "POST":
+		var d struct {
+			App string `json:"app"`
+		}
+		_ = bodyJSON(r, &d)
+		res, err := qrStart(d.App)
+		if err != nil {
+			sendErr(w, err)
+			return
+		}
+		sendJSON(w, 200, res)
+	case path == "/api/115/qr/image":
+		b, status, err := doHTTP("GET", "https://qrcodeapi.115.com/api/1.0/web/1.0/qrcode?qrfrom=1&client=0&uid="+url.QueryEscape(q.Get("uid")), nil, nil)
+		if err != nil || status != 200 {
+			sendErr(w, fmt.Errorf("二维码图片获取失败"))
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(b)
+	case path == "/api/115/qr/status":
+		st, err := qrStatus(q.Get("uid"), q.Get("time"), q.Get("sign"))
+		if err != nil {
+			sendErr(w, err)
+			return
+		}
+		sendJSON(w, 200, map[string]any{"status": st})
+	case path == "/api/115/qr/finish" && r.Method == "POST":
+		var d struct {
+			UID string `json:"uid"`
+			App string `json:"app"`
+		}
+		_ = bodyJSON(r, &d)
+		res, err := qrFinish(d.UID, d.App)
+		if err != nil {
+			sendErr(w, err)
+			return
+		}
+		sendJSON(w, 200, res)
+	case path == "/api/download" && r.Method == "POST":
+		var d struct {
+			Scene    Scene     `json:"scene"`
+			Magnet   string    `json:"magnet"`
+			DirID    *int64    `json:"dir_id"`
+			Resource *Resource `json:"resource"`
+		}
+		if err := bodyJSON(r, &d); err != nil {
+			sendErr(w, err)
+			return
+		}
+		sendJSON(w, 200, doDownload(d.Scene, d.Magnet, d.DirID, d.Resource))
+	case path == "/api/download/batch" && r.Method == "POST":
+		var d struct {
+			Items []Scene `json:"items"`
+			DirID *int64  `json:"dir_id"`
+		}
+		if err := bodyJSON(r, &d); err != nil {
+			sendErr(w, err)
+			return
+		}
+		results := []map[string]any{}
+		for _, sc := range d.Items {
+			res := fetchResources(sc, false)
+			if len(res.Items) == 0 {
+				results = append(results, map[string]any{"status": "error", "title": sc.Title,
+					"message": "未找到磁力资源 " + strings.Join(firstN(res.Errors, 2), "；")})
+				continue
+			}
+			best := res.Items[0]
+			results = append(results, doDownload(sc, best.Magnet, d.DirID, &best))
+		}
+		sendJSON(w, 200, map[string]any{"results": results})
+	case path == "/api/tasks":
+		rows, _ := pool.Query(context.Background(),
+			`SELECT id,created,title,dir_name,status,message FROM tasks ORDER BY id DESC LIMIT 100`)
+		tasks := []map[string]any{}
+		if rows != nil {
+			defer rows.Close()
+			for rows.Next() {
+				var id, created int64
+				var title, dir, status, msg *string
+				_ = rows.Scan(&id, &created, &title, &dir, &status, &msg)
+				tasks = append(tasks, map[string]any{"id": id, "created": created,
+					"title": strVal(title), "dir": strVal(dir), "status": strVal(status), "message": strVal(msg)})
+			}
+		}
+		sendJSON(w, 200, tasks)
+	case path == "/api/logs":
+		sendJSON(w, 200, map[string]any{"logs": recentLogs()})
+	case path == "/api/logs/export":
+		var b strings.Builder
+		for _, e := range recentLogs() {
+			fmt.Fprintf(&b, "%s [%s] %s\n", e.Time, e.Level, e.Msg)
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Content-Disposition",
+			"attachment; filename=tps-log-"+time.Now().Format("20060102-150405")+".txt")
+		_, _ = w.Write([]byte(b.String()))
+	default:
+		sendJSON(w, 404, map[string]any{"error": "not found"})
+	}
+}
+
+func strVal(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+func settingOr(k, env, def string) string {
+	if v := getSetting(k, env); v != "" {
+		return v
+	}
+	return def
+}
+
+func firstN(s []string, n int) []string {
+	if len(s) > n {
+		return s[:n]
+	}
+	return s
+}
