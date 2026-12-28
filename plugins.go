@@ -1,0 +1,435 @@
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"html"
+	"net/url"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+)
+
+// ---------- declarative resource-site plugins ----------
+// A plugin is a JSON file describing how to search one resource site:
+// a search URL template, keyword templates and regexes to pull magnet
+// links out of the result page. No code is ever executed; the worst a
+// plugin can do is make TPS fetch the URL it declares. See PLUGIN.md.
+
+const maxPluginBytes = 256 << 10 // 256KB
+
+type Plugin struct {
+	ID               int64             `json:"id,omitempty"`
+	Name             string            `json:"name"`
+	Version          string            `json:"version"`
+	Description      string            `json:"description,omitempty"`
+	Type             string            `json:"type,omitempty"` // must be "resource" when present
+	SearchURL        string            `json:"search_url"`
+	KeywordTemplates []string          `json:"keyword_templates"`
+	ResultRegex      string            `json:"result_regex,omitempty"`
+	MagnetRegex      string            `json:"magnet_regex,omitempty"`
+	TitleRegex       string            `json:"title_regex,omitempty"`
+	SizeRegex        string            `json:"size_regex,omitempty"`
+	Headers          map[string]string `json:"headers,omitempty"`
+	UseBypass        bool              `json:"use_bypass,omitempty"`
+	Enabled          bool              `json:"enabled"`
+}
+
+// pluginVars are the variables usable in keyword_templates.
+func pluginVars(sc Scene, codes []string) map[string]string {
+	code, codeSpace, codeDash := "", "", ""
+	if jp := jpCodes(codes); len(jp) > 0 {
+		code, codeDash = jp[0], jp[0]
+		codeSpace = strings.Replace(jp[0], "-", " ", 1)
+	} else {
+		code = findCode(codes, dotCodeRe)
+		codeSpace = findCode(codes, spaceCodeRe)
+		codeDash = strings.ReplaceAll(code, ".", "-")
+	}
+	if code == "" && len(codes) > 0 {
+		code = codes[0]
+	}
+	date, dateCompact, year := dateOnly(sc.Date), "", ""
+	if dv := dateVariants(sc.Date); len(dv) > 0 {
+		dateCompact = dv[0]
+	}
+	if m := isoDateRe.FindStringSubmatch(sc.Date); m != nil {
+		year = m[1]
+	}
+	site := siteDisplay(sc)
+	return map[string]string{
+		"code": code, "code_space": codeSpace, "code_dash": codeDash,
+		"code_compact": normKey(code),
+		"site":         site, "site_compact": normKey(site),
+		"title": sc.Title, "title_keywords": titleKeywords(sc.Title, 4),
+		"performer": firstPerformer(sc), "date": date,
+		"date_compact": dateCompact, "year": year,
+	}
+}
+
+var pluginVarRe = regexp.MustCompile(`\{([a-z_]+)\}`)
+
+func knownPluginVar(name string) bool {
+	_, ok := pluginVars(Scene{}, nil)[name]
+	return ok
+}
+
+// parsePlugin validates raw plugin JSON. Every problem is reported
+// with the field name so the settings page can show it verbatim.
+func parsePlugin(raw []byte) (Plugin, error) {
+	var p Plugin
+	if len(raw) > maxPluginBytes {
+		return p, fmt.Errorf("插件文件超过 256KB 上限（%d 字节）", len(raw))
+	}
+	// enabled defaults to true when omitted
+	var probe struct {
+		Enabled *bool `json:"enabled"`
+	}
+	if err := json.Unmarshal(raw, &probe); err != nil {
+		return p, fmt.Errorf("JSON 解析失败: %v", err)
+	}
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return p, fmt.Errorf("JSON 解析失败: %v", err)
+	}
+	if probe.Enabled == nil {
+		p.Enabled = true
+	}
+	p.Name = strings.TrimSpace(p.Name)
+	if p.Name == "" {
+		return p, fmt.Errorf("name 必填（插件/资源站名称）")
+	}
+	if len([]rune(p.Name)) > 64 {
+		return p, fmt.Errorf("name 太长（最多 64 字）")
+	}
+	if p.Type != "" && p.Type != "resource" {
+		return p, fmt.Errorf("type 只能是 \"resource\"，当前是 %q", p.Type)
+	}
+	if strings.TrimSpace(p.Version) == "" {
+		p.Version = "1.0.0"
+	}
+	p.SearchURL = strings.TrimSpace(p.SearchURL)
+	if p.SearchURL == "" {
+		return p, fmt.Errorf("search_url 必填，如 https://example.com/search?q={keyword}")
+	}
+	if !strings.Contains(p.SearchURL, "{keyword}") {
+		return p, fmt.Errorf("search_url 必须包含 {keyword} 占位符")
+	}
+	u, err := url.Parse(strings.ReplaceAll(p.SearchURL, "{keyword}", "test"))
+	if err != nil || u.Host == "" {
+		return p, fmt.Errorf("search_url 不是合法网址: %s", p.SearchURL)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return p, fmt.Errorf("search_url 必须是 http/https，当前是 %s", u.Scheme)
+	}
+	if len(p.KeywordTemplates) == 0 {
+		return p, fmt.Errorf("keyword_templates 必填，至少一个，如 [\"{code}\", \"{site} {performer}\"]")
+	}
+	if len(p.KeywordTemplates) > 8 {
+		return p, fmt.Errorf("keyword_templates 最多 8 个（实际搜索取前 4 个）")
+	}
+	for _, t := range p.KeywordTemplates {
+		if strings.TrimSpace(t) == "" || len(t) > 200 {
+			return p, fmt.Errorf("keyword_templates 有空项或超过 200 字: %q", t)
+		}
+		for _, m := range pluginVarRe.FindAllStringSubmatch(t, -1) {
+			if !knownPluginVar(m[1]) {
+				return p, fmt.Errorf("keyword_templates 用了未知变量 {%s}，可用: {code} {code_space} {code_dash} {code_compact} {site} {site_compact} {title} {title_keywords} {performer} {date} {date_compact} {year}", m[1])
+			}
+		}
+	}
+	for field, pattern := range map[string]string{
+		"result_regex": p.ResultRegex, "magnet_regex": p.MagnetRegex,
+		"title_regex": p.TitleRegex, "size_regex": p.SizeRegex,
+	} {
+		if pattern != "" {
+			if _, err := regexp.Compile(pattern); err != nil {
+				return p, fmt.Errorf("%s 正则不合法: %v", field, err)
+			}
+		}
+	}
+	if len(p.Headers) > 20 {
+		return p, fmt.Errorf("headers 最多 20 个")
+	}
+	for k, v := range p.Headers {
+		if !regexp.MustCompile(`^[A-Za-z0-9-]+$`).MatchString(k) {
+			return p, fmt.Errorf("headers 字段名不合法: %q", k)
+		}
+		if len(v) > 512 || strings.ContainsAny(v, "\r\n") {
+			return p, fmt.Errorf("headers[%s] 太长或含换行", k)
+		}
+	}
+	return p, nil
+}
+
+// ---------- storage (Postgres plugins table) ----------
+func savePlugin(p Plugin) (Plugin, error) {
+	data, _ := json.Marshal(p)
+	var id int64
+	err := pool.QueryRow(context.Background(),
+		`INSERT INTO plugins(name,version,description,data,enabled,created,updated)
+		 VALUES($1,$2,$3,$4,$5,$6,$6)
+		 ON CONFLICT(name) DO UPDATE SET version=excluded.version,
+		   description=excluded.description, data=excluded.data,
+		   enabled=excluded.enabled, updated=excluded.updated
+		 RETURNING id`,
+		p.Name, p.Version, p.Description, data, p.Enabled, time.Now().Unix()).Scan(&id)
+	p.ID = id
+	return p, err
+}
+
+func listPlugins(enabledOnly bool) []Plugin {
+	out := []Plugin{}
+	if pool == nil {
+		return out
+	}
+	q := `SELECT id,data,enabled FROM plugins ORDER BY name`
+	if enabledOnly {
+		q = `SELECT id,data,enabled FROM plugins WHERE enabled=TRUE ORDER BY name`
+	}
+	rows, err := pool.Query(context.Background(), q)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var data []byte
+		var enabled bool
+		if rows.Scan(&id, &data, &enabled) != nil {
+			continue
+		}
+		var p Plugin
+		if json.Unmarshal(data, &p) == nil {
+			p.ID, p.Enabled = id, enabled
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func getPlugin(id int64) (Plugin, bool) {
+	for _, p := range listPlugins(false) {
+		if p.ID == id {
+			return p, true
+		}
+	}
+	return Plugin{}, false
+}
+
+// pluginFingerprint changes whenever the enabled plugin set changes,
+// so cached resource results never hide a newly added plugin.
+func pluginFingerprint(plugins []Plugin) string {
+	if len(plugins) == 0 {
+		return ""
+	}
+	parts := []string{}
+	for _, p := range plugins {
+		parts = append(parts, p.Name+"@"+p.Version)
+	}
+	sort.Strings(parts)
+	sum := sha256.Sum256([]byte(strings.Join(parts, ",")))
+	return ":" + hex.EncodeToString(sum[:4])
+}
+
+// ---------- plugin search ----------
+func renderKeyword(tmpl string, vars map[string]string) string {
+	out := pluginVarRe.ReplaceAllStringFunc(tmpl, func(m string) string {
+		name := pluginVarRe.FindStringSubmatch(m)[1]
+		return vars[name]
+	})
+	return spaceRe.ReplaceAllString(strings.TrimSpace(out), " ")
+}
+
+func pluginKeywords(p Plugin, sc Scene, codes []string) []string {
+	vars := pluginVars(sc, codes)
+	var b termBuilder
+	for _, t := range p.KeywordTemplates {
+		b.add(renderKeyword(t, vars))
+	}
+	return b.cap(4)
+}
+
+func pluginSearchURL(p Plugin, keyword string) string {
+	return strings.ReplaceAll(p.SearchURL, "{keyword}", url.QueryEscape(keyword))
+}
+
+var hashOnlyRe = regexp.MustCompile(`(?i)^[a-f0-9]{40}$|^[a-z2-7]{32}$`)
+
+// extractPluginMagnets pulls magnets from a result page. With a custom
+// result/magnet regex, capture group 1 (or the whole match) may be a
+// magnet link or a bare btih hash; title/size regexes are applied to
+// the text around each match. Without a regex, plain magnet scanning.
+func extractPluginMagnets(p Plugin, page, pageURL string) []Resource {
+	pattern := p.MagnetRegex
+	if pattern == "" {
+		pattern = p.ResultRegex
+	}
+	if pattern == "" {
+		items := extractMagnets(page, p.Name, pageURL)
+		for i := range items {
+			items[i].Source = p.Name
+		}
+		return items
+	}
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		return nil
+	}
+	var titleRe, sizeRe2 *regexp.Regexp
+	if p.TitleRegex != "" {
+		titleRe, _ = regexp.Compile(p.TitleRegex)
+	}
+	if p.SizeRegex != "" {
+		sizeRe2, _ = regexp.Compile(p.SizeRegex)
+	}
+	text := html.UnescapeString(spaceRe.ReplaceAllString(tagRe.ReplaceAllString(page, " "), " "))
+	out := []Resource{}
+	seen := map[string]bool{}
+	for _, loc := range re.FindAllStringSubmatchIndex(page, -1) {
+		raw := page[loc[0]:loc[1]]
+		if len(loc) >= 4 && loc[2] >= 0 {
+			raw = page[loc[2]:loc[3]]
+		}
+		raw = html.UnescapeString(strings.TrimSpace(raw))
+		magnet, hash := "", ""
+		if m := magnetRe.FindStringSubmatch(raw); m != nil {
+			magnet, hash = strings.TrimRight(m[0], ").,"), strings.ToLower(m[1])
+		} else if hashOnlyRe.MatchString(raw) {
+			hash = strings.ToLower(raw)
+			magnet = "magnet:?xt=urn:btih:" + hash
+		} else {
+			continue
+		}
+		if seen[hash] {
+			continue
+		}
+		seen[hash] = true
+		ctx := page[max(0, loc[0]-400):min(len(page), loc[1]+400)]
+		ctxText := html.UnescapeString(spaceRe.ReplaceAllString(tagRe.ReplaceAllString(ctx, " "), " "))
+		name := ""
+		if u, err := url.Parse(magnet); err == nil {
+			name = u.Query().Get("dn")
+		}
+		if titleRe != nil {
+			if m := titleRe.FindStringSubmatch(ctx); m != nil {
+				if len(m) > 1 && m[1] != "" {
+					name = strings.TrimSpace(html.UnescapeString(tagRe.ReplaceAllString(m[1], " ")))
+				} else if m[0] != "" {
+					name = strings.TrimSpace(html.UnescapeString(tagRe.ReplaceAllString(m[0], " ")))
+				}
+			}
+		}
+		size := parseSize(ctxText + " " + name)
+		if sizeRe2 != nil {
+			if m := sizeRe2.FindStringSubmatch(ctx); m != nil {
+				probe := m[0]
+				if len(m) > 1 && m[1] != "" {
+					probe = m[1]
+				}
+				if s := parseSize(probe); s > 0 {
+					size = s
+				}
+			}
+		}
+		_ = text
+		out = append(out, Resource{Magnet: magnet, Hash: hash,
+			Name: firstNonEmpty(name, hash), Source: p.Name, Page: pageURL,
+			Context: strings.TrimSpace(ctxText), SizeBytes: size})
+	}
+	return out
+}
+
+// searchPlugin runs one plugin like a built-in source: every keyword
+// (max 4) tried, attempts recorded line by line, CF block stops it.
+func searchPlugin(p Plugin, sc Scene, codes []string, fetch pageFetcher) sourceHit {
+	if fetch == nil {
+		if p.UseBypass {
+			fetch = cfBypassFetcher(p.Name, false, nil)
+		} else {
+			fetch = defaultFetcher
+		}
+	}
+	hit := sourceHit{}
+	firstErr := ""
+	for _, term := range pluginKeywords(p, sc, codes) {
+		u := pluginSearchURL(p, term)
+		headers := map[string]string{}
+		for k, v := range p.Headers {
+			headers[k] = v
+		}
+		page, via, err := fetch(u, headers)
+		if err != nil || isBlocked(err, page) {
+			if isBlocked(err, page) {
+				recordAttempt(&hit, p.Name, term, "blocked", "", 0, 0, err, via)
+				hit.errs = []string{shortSourceError(p.Name, err)}
+				return hit
+			}
+			recordAttempt(&hit, p.Name, term, "error", "", 0, 0, err, via)
+			if firstErr == "" {
+				firstErr = shortSourceError(p.Name, err)
+			}
+			continue
+		}
+		items := extractPluginMagnets(p, page, u)
+		kept := keptCount(sc, codes, items)
+		status := "miss"
+		if kept > 0 {
+			status = "hit"
+		}
+		recordAttempt(&hit, p.Name, term, status, "无结果", kept, len(items), nil, via)
+		hit.items = append(hit.items, items...)
+	}
+	if len(hit.items) == 0 {
+		if firstErr != "" {
+			hit.errs = []string{firstErr}
+		} else {
+			hit.notes = []string{p.Name + ": 无结果"}
+		}
+	}
+	return hit
+}
+
+// testPluginSearch runs one keyword for the settings-page test button.
+func testPluginSearch(p Plugin, keyword string, fetch pageFetcher) map[string]any {
+	keyword = strings.TrimSpace(keyword)
+	if keyword == "" {
+		return map[string]any{"ok": false, "message": "请输入测试关键词"}
+	}
+	if fetch == nil {
+		if p.UseBypass {
+			fetch = cfBypassFetcher(p.Name, false, nil)
+		} else {
+			fetch = defaultFetcher
+		}
+	}
+	u := pluginSearchURL(p, keyword)
+	headers := map[string]string{}
+	for k, v := range p.Headers {
+		headers[k] = v
+	}
+	page, via, err := fetch(u, headers)
+	if err != nil || isBlocked(err, page) {
+		msg := shortSourceError(p.Name, err)
+		if isBlocked(err, page) {
+			msg = p.Name + ": 被 Cloudflare 拦截" +
+				map[bool]string{true: "（已尝试 trawl/FlareSolverr 过墙）", false: "（插件未开 use_bypass）"}[p.UseBypass]
+		}
+		return map[string]any{"ok": false, "message": msg, "via": via, "url": u}
+	}
+	items := extractPluginMagnets(p, page, u)
+	samples := []map[string]any{}
+	for i, r := range items {
+		if i >= 5 {
+			break
+		}
+		samples = append(samples, map[string]any{
+			"name": r.Name, "hash": r.Hash, "size_bytes": r.SizeBytes})
+	}
+	return map[string]any{"ok": true, "count": len(items), "samples": samples,
+		"via": via, "url": u,
+		"message": fmt.Sprintf("命中 %d 条磁力（经 %s）", len(items), via)}
+}

@@ -16,18 +16,18 @@ import (
 )
 
 type Resource struct {
-	Magnet     string `json:"magnet"`
-	Hash       string `json:"hash"`
-	Name       string `json:"name"`
+	Magnet     string   `json:"magnet"`
+	Hash       string   `json:"hash"`
+	Name       string   `json:"name"`
 	Source     string   `json:"source"`
 	Sources    []string `json:"sources,omitempty"` // all sources that had this hash
-	Page       string `json:"page"`
-	Context    string `json:"context,omitempty"`
-	SizeBytes  int64  `json:"size_bytes"`
-	Resolution string `json:"resolution"`
-	Subtitle   bool   `json:"subtitle"`
-	Rank       int    `json:"rank"`
-	Score      int    `json:"score,omitempty"` // match score vs scene
+	Page       string   `json:"page"`
+	Context    string   `json:"context,omitempty"`
+	SizeBytes  int64    `json:"size_bytes"`
+	Resolution string   `json:"resolution"`
+	Subtitle   bool     `json:"subtitle"`
+	Rank       int      `json:"rank"`
+	Score      int      `json:"score,omitempty"` // match score vs scene
 }
 
 var sizeRe = regexp.MustCompile(`(?i)(\d+(?:\.\d+)?)\s*(TB|GB|MB|G|M)\b`)
@@ -156,7 +156,7 @@ func anchors(pageHTML, base string) []anchor {
 // searchAttempt is one source x keyword try, shown line by line in
 // the detail page 搜索记录 table (success and failure alike).
 type searchAttempt struct {
-	Source  string `json:"source"`  // AvGood / JavDB / SkrBT
+	Source  string `json:"source"` // AvGood / JavDB / SkrBT
 	Keyword string `json:"keyword"`
 	Status  string `json:"status"` // hit | miss | error | blocked
 	Reason  string `json:"reason"`
@@ -180,64 +180,6 @@ type resourceResult struct {
 func resourceCacheFresh(itemCount int, created, now int64) bool {
 	return true
 }
-
-// ---------- match scoring ----------
-// scoreResource: code exact hit > title token overlap > performer/date hit.
-func scoreResource(sc Scene, codes []string, r Resource) int {
-	hay := normKey(r.Name + " " + r.Context)
-	score := 0
-	for _, c := range codes {
-		if k := normKey(c); len(k) >= 6 && strings.Contains(hay, k) {
-			score += 100
-			break
-		}
-	}
-	tokens := titleTokens(sc.Title)
-	if len(tokens) > 0 {
-		hit := 0
-		for _, t := range tokens {
-			if strings.Contains(hay, t) {
-				hit++
-			}
-		}
-		score += hit * 60 / len(tokens)
-	}
-	for _, p := range sc.Performers {
-		if k := normKey(p); len(k) >= 4 && strings.Contains(hay, k) {
-			score += 25
-			break
-		}
-	}
-	if m := isoDateRe.FindStringSubmatch(sc.Date); m != nil {
-		if strings.Contains(hay, m[1][2:]+m[2]+m[3]) {
-			score += 20
-		}
-	}
-	if site := normKey(firstNonEmpty(sc.SiteShort, sc.Site)); len(site) >= 4 && strings.Contains(hay, site) {
-		score += 15
-	}
-	return score
-}
-
-var stopTokens = map[string]bool{"the": true, "and": true, "with": true, "for": true,
-	"her": true, "his": true, "she": true, "xxx": true, "mp4": true}
-
-func titleTokens(title string) []string {
-	out := []string{}
-	for _, w := range strings.FieldsFunc(strings.ToLower(title), func(r rune) bool {
-		return (r < 'a' || r > 'z') && (r < '0' || r > '9')
-	}) {
-		if len(w) >= 3 && !stopTokens[w] {
-			out = append(out, w)
-		}
-	}
-	return out
-}
-
-// keepResource drops clearly unrelated hits (no code hit and weak title
-// overlap). Detail-page magnets from JavDB/AvGood carry context, SkrBT
-// search hits especially need this filter.
-func keepResource(score int) bool { return score >= 40 }
 
 // ---------- three-source concurrent search ----------
 type sourceHit struct {
@@ -399,158 +341,12 @@ func dedupeErrors(in []string) []string {
 	return out
 }
 
-// ---------- search terms ----------
-// Order: code (dot form) -> site+title -> performer+site -> other
-// variants. Each source tries at most 4 terms and stops on a hit.
-var (
-	dotCodeRe   = regexp.MustCompile(`^\S+\.\d{2}\.\d{2}\.\d{2}$`)
-	spaceCodeRe = regexp.MustCompile(`^\S+ \d{2} \d{2} \d{2}$`)
-	jpCodeOnly  = regexp.MustCompile(`^[A-Z]{2,10}-\d{2,5}$`)
-)
-
-func findCode(codes []string, re *regexp.Regexp) string {
-	for _, c := range codes {
-		if re.MatchString(c) {
-			return c
-		}
-	}
-	return ""
-}
-
-func titleKeywords(title string, n int) string {
-	toks := titleTokens(title)
-	if len(toks) > n {
-		toks = toks[:n]
-	}
-	return strings.Join(toks, " ")
-}
-
-func buildSearchTerms(sc Scene, codes []string) []string {
-	site := strings.TrimSpace(firstNonEmpty(sc.SiteShort, sc.Site))
-	perf := ""
-	if len(sc.Performers) > 0 {
-		perf = strings.TrimSpace(sc.Performers[0])
-	}
-	terms := []string{}
-	add := func(x string) {
-		x = strings.TrimSpace(x)
-		if x == "" {
-			return
-		}
-		for _, t := range terms {
-			if strings.EqualFold(t, x) {
-				return
-			}
-		}
-		terms = append(terms, x)
-	}
-	add(findCode(codes, jpCodeOnly)) // JP code first when present
-	add(findCode(codes, dotCodeRe))  // western Site.YY.MM.DD
-	if site != "" && sc.Title != "" {
-		add(site + " " + sc.Title)
-	}
-	if perf != "" && site != "" {
-		add(perf + " " + site)
-	}
-	add(findCode(codes, spaceCodeRe))
-	if perf != "" {
-		if kw := titleKeywords(sc.Title, 4); kw != "" {
-			add(perf + " " + kw)
-		}
-	}
-	for _, c := range codes { // remaining variants last
-		add(c)
-	}
-	add(sc.Title)
-	return terms
-}
-
-// avgoodTerms: only the two most promising code variants (dot + space),
-// then site+title and performer+title-keywords list searches.
-func avgoodTerms(sc Scene, codes, terms []string) []string {
-	site := strings.TrimSpace(firstNonEmpty(sc.SiteShort, sc.Site))
-	perf := ""
-	if len(sc.Performers) > 0 {
-		perf = strings.TrimSpace(sc.Performers[0])
-	}
-	out := []string{}
-	add := func(x string) {
-		x = strings.TrimSpace(x)
-		if x == "" {
-			return
-		}
-		for _, t := range out {
-			if strings.EqualFold(t, x) {
-				return
-			}
-		}
-		out = append(out, x)
-	}
-	add(findCode(codes, jpCodeOnly))
-	add(findCode(codes, dotCodeRe))
-	add(findCode(codes, spaceCodeRe))
-	// AvGood search ANDs every word and its titles are code-style, so
-	// keep title terms short: site+title keywords, performer+keywords.
-	if site != "" {
-		if kw := titleKeywords(sc.Title, 3); kw != "" {
-			add(site + " " + kw)
-		}
-	}
-	if perf != "" {
-		if kw := titleKeywords(sc.Title, 2); kw != "" {
-			add(perf + " " + kw)
-		}
-	}
-	for _, t := range terms {
-		add(t)
-	}
-	if len(out) > 4 {
-		out = out[:4]
-	}
-	return out
-}
-
-func isWesternScene(sc Scene, codes []string) bool {
-	return findCode(codes, jpCodeOnly) == "" && findCode(codes, dotCodeRe) != ""
-}
-
 // futureNotice flags unreleased scenes; they are still searched once.
 func futureNotice(sc Scene, now time.Time) string {
 	if d := dateOnly(sc.Date); d != "" && d > now.Format("2006-01-02") {
 		return "该场景日期为 " + d + "，未上映/预告，可能暂无资源"
 	}
 	return ""
-}
-
-// anchorScore ranks detail-page links by code/title/performer/site match.
-func anchorScore(sc Scene, codes []string, a anchor) int {
-	hay := normKey(a.Text + " " + a.URL)
-	score := 0
-	for _, c := range codes {
-		if k := normKey(c); len(k) >= 6 && strings.Contains(hay, k) {
-			score += 100
-			break
-		}
-	}
-	for _, t := range titleTokens(sc.Title) {
-		if strings.Contains(hay, t) {
-			score += 10
-		}
-	}
-	for _, p := range sc.Performers {
-		if k := normKey(p); len(k) >= 4 && strings.Contains(hay, k) {
-			score += 25
-			break
-		}
-	}
-	if site := normKey(firstNonEmpty(sc.SiteShort, sc.Site)); len(site) >= 4 && strings.Contains(hay, site) {
-		score += 15
-	}
-	if m := isoDateRe.FindStringSubmatch(sc.Date); m != nil &&
-		strings.Contains(hay, m[1][2:]+m[2]+m[3]) {
-		score += 20
-	}
-	return score
 }
 
 func pickDetailLinks(sc Scene, codes []string, page, base string,
@@ -784,10 +580,12 @@ func searchSkrBT(base string, terms []string, sc Scene, codes []string, fetch pa
 func fetchResources(sc Scene, force bool) resourceResult {
 	codes := deriveCodes(sc)
 	notice := futureNotice(sc, time.Now())
-	// v5: attempts record + all keywords searched, multi-source labels.
-	cacheKey := "v5:" + normKey(sc.Title)
+	plugins := listPlugins(true)
+	// v6: normalized matching + per-source terms + plugin sources.
+	// Fingerprint in the key: adding/enabling a plugin re-searches.
+	cacheKey := "v6" + pluginFingerprint(plugins) + ":" + normKey(sc.Title)
 	if len(codes) > 0 {
-		cacheKey = "v5:" + normKey(codes[0])
+		cacheKey = "v6" + pluginFingerprint(plugins) + ":" + normKey(codes[0])
 	}
 	if !force && cacheKey != "" {
 		var b []byte
@@ -815,23 +613,31 @@ func fetchResources(sc Scene, force bool) resourceResult {
 		terms = terms[:4]
 	}
 	avTerms := avgoodTerms(sc, codes, termsAll)
-	// three sources concurrently, failure-isolated
+	javTerms := javdbTerms(sc, codes, termsAll)
+	skrTerms := skrbtTerms(sc, codes, termsAll)
+	// built-in sources + enabled plugins concurrently, failure-isolated
 	var wg sync.WaitGroup
-	hits := make([]sourceHit, 3)
 	// CF bypass: on challenge/403 retry via trawl -> FlareSolverr.
 	// SkrBT is a known-CF site: with a bypass configured it goes
 	// through the bypass first and skips the initial 403.
 	jobs := []func() sourceHit{
 		func() sourceHit {
-			return searchJavDB(javdb, javdbCookie, terms, sc, codes, cfBypassFetcher("JavDB", false, nil))
+			return searchJavDB(javdb, javdbCookie, javTerms, sc, codes, cfBypassFetcher("JavDB", false, nil))
 		},
 		func() sourceHit {
 			return searchAvGood(avgood, avTerms, sc, codes, cfBypassFetcher("AvGood", false, nil))
 		},
 		func() sourceHit {
-			return searchSkrBT(skrbt, terms, sc, codes, cfBypassFetcher("SkrBT", true, nil))
+			return searchSkrBT(skrbt, skrTerms, sc, codes, cfBypassFetcher("SkrBT", true, nil))
 		},
 	}
+	for _, p := range plugins {
+		p := p
+		jobs = append(jobs, func() sourceHit {
+			return searchPlugin(p, sc, codes, nil)
+		})
+	}
+	hits := make([]sourceHit, len(jobs))
 	for i, job := range jobs {
 		wg.Add(1)
 		go func(i int, job func() sourceHit) {
@@ -893,8 +699,11 @@ func fetchResources(sc Scene, force bool) resourceResult {
 			}
 		}
 	}
-	// 搜索记录按资源站分组：AvGood / JavDB / SkrBT，组内保持搜索顺序
+	// 搜索记录按资源站分组：AvGood / JavDB / SkrBT / 插件，组内保持搜索顺序
 	order := map[string]int{"AvGood": 0, "JavDB": 1, "SkrBT": 2}
+	for i, p := range plugins {
+		order[p.Name] = 3 + i
+	}
 	sort.SliceStable(attempts, func(i, j int) bool {
 		return order[attempts[i].Source] < order[attempts[j].Source]
 	})

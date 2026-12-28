@@ -3,6 +3,32 @@
 版本号为日期+时间（无 v 前缀），更新只需拉 `latest` 镜像重建 tps 容器，
 compose 不用改。每一版的更新点记录在此，同步发到 GitHub Release。
 
+## 2026.12.28-1750
+
+- 三源匹配度优化：命名归一化等价（大小写、点/空格/连字符/下划线等价，
+  如 `vixen.26.09.29` = `Vixen 26 09 29` = `vixen-26-09-29`），
+  日期多格式命中（YY.MM.DD / YYYY-MM-DD / MM.DD.YY 等），
+  片商名别名/去空格，演员名顺序与中间名省略、姓命中分档，
+  标题停用词与标点清洗。
+- 每源按命名方式组合搜索词（每源最多 4 词、全部尝试、搜索记录逐行）：
+  AvGood 番号点版/空格版+片商标题关键词；JavDB 番号连字符版/无连字符版；
+  SkrBT 片商+演员、片商+标题、番号变体。
+- 打分细化：番号归一化精确命中最高，标题 token 覆盖率分档，
+  演员全名/姓命中分档，日期/片商命中加分；分辨率/中字只影响排序；
+  合集打包、带其他番号或不同片商日期的名字扣分。阈值保持宁缺毋滥，
+  低分在搜索记录里说明已过滤。磁力缓存 key 升 v6。
+- 新增插件系统：声明式 JSON 插件（不执行代码）新增资源站。
+  字段 name/version/description、search_url 模板（{keyword} 占位）、
+  keyword_templates（{code} {code_space} {code_dash} {site} {title}
+  {performer} {date} 等变量组合）、result_regex/magnet_regex、
+  title_regex/size_regex、headers、use_bypass（CF 时走 trawl/FlareSolverr）、
+  enabled。设置新增「插件」页（/settings/plugins）：上传 .json 或粘贴 JSON、
+  列表启停/删除、测试搜索、校验错误明确提示；插件存 Postgres 重启保留，
+  启用的插件与三源一起并发搜索、匹配打分、搜索记录、hash 去重、优先级排序。
+  限制文件 256KB、正则编译校验、URL 必须 http/https。
+- 新增 PLUGIN.md 插件开发文档（格式、字段、变量表、完整示例、
+  上传/测试/启停步骤、安全说明），README 已链接。
+
 ## 2026.12.28-1737
 
 - 修首页不刷新最新：根因是 TPDB API 前面的 CDN 按完整 URL 缓存，

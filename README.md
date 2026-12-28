@@ -6,6 +6,7 @@ ThePornDB 镜像站（Go + Postgres）：数据直连 ThePornDB API，
 磁力资源聚合与 115 离线下载。
 
 每版更新点见 [CHANGELOG.md](CHANGELOG.md)（同步发 GitHub Release）。
+新增资源站插件见 [PLUGIN.md](PLUGIN.md)（声明式 JSON 插件，后台上传）。
 
 ## 功能
 
@@ -24,6 +25,8 @@ ThePornDB 镜像站（Go + Postgres）：数据直连 ThePornDB API，
 3. **资源来源**：点开详情后按推导番号（欧美命名如 `BrazzersExxtra.21.02.01`，
    或日式番号）去 **AvGood（欧美分类 c/513）**、**JavDB** 和 **SkrBT（skrbtso.cc）** 三源并发搜同番号，番号多变体+匹配打分过滤无关结果、按 btih 去重，
    磁力聚合排序：**4K 中字 ＞ 4K ＞ 1080p 中字 ＞ 1080p ＞ 720p**（同档按大小）。
+   还可通过插件系统新增资源站（设置 → 插件上传 JSON，见 [PLUGIN.md](PLUGIN.md)），
+   启用的插件与三源一起并发搜索、统一打分去重排序。
 4. **下载到 115**：详情一键离线、首页勾选批量离线（每部取最佳资源）。
    115 登录支持**粘贴 Cookie** 或**扫码（网页/安卓/iOS/iPad/电视等终端）**。
    多个下载目录（浏览 115 文件夹添加）+ 自定义规则

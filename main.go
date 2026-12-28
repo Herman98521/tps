@@ -28,7 +28,7 @@ import (
 //go:embed assets/logo.png
 var logoPNG []byte
 
-const version = "2026.12.28-1737"
+const version = "2026.12.28-1750"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -78,7 +78,8 @@ CREATE TABLE IF NOT EXISTS dirs(id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL, pa
 CREATE TABLE IF NOT EXISTS rules(id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL DEFAULT '', field TEXT NOT NULL, operator TEXT NOT NULL DEFAULT 'contains', value TEXT NOT NULL DEFAULT '', dir_id BIGINT NOT NULL, priority INT NOT NULL DEFAULT 100, enabled BOOLEAN NOT NULL DEFAULT TRUE);
 CREATE TABLE IF NOT EXISTS tasks(id BIGSERIAL PRIMARY KEY, created BIGINT NOT NULL, title TEXT, magnet TEXT, dir_name TEXT, status TEXT, message TEXT);
 CREATE TABLE IF NOT EXISTS resource_cache(code TEXT PRIMARY KEY, data JSONB NOT NULL, created BIGINT NOT NULL);
-CREATE TABLE IF NOT EXISTS marks(k TEXT PRIMARY KEY, favourite BOOLEAN NOT NULL DEFAULT FALSE, collected BOOLEAN NOT NULL DEFAULT FALSE);`)
+CREATE TABLE IF NOT EXISTS marks(k TEXT PRIMARY KEY, favourite BOOLEAN NOT NULL DEFAULT FALSE, collected BOOLEAN NOT NULL DEFAULT FALSE);
+CREATE TABLE IF NOT EXISTS plugins(id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL UNIQUE, version TEXT NOT NULL DEFAULT '1.0.0', description TEXT NOT NULL DEFAULT '', data JSONB NOT NULL, enabled BOOLEAN NOT NULL DEFAULT TRUE, created BIGINT NOT NULL DEFAULT 0, updated BIGINT NOT NULL DEFAULT 0);`)
 	return err
 }
 
@@ -271,7 +272,7 @@ func bodyJSON(r *http.Request, v any) error {
 const loginHTML = `<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><title>TPS 登录</title>
 <link rel="icon" href="/logo.png">
 <body style="background:#14161a;color:#eee;font-family:sans-serif;display:grid;place-items:center;height:100vh">
-<form method="post" action="/login"><img src="/logo.png" style="width:72px;border-radius:16px"><h2 style="margin-bottom:2px">TPS</h2><div style="color:#9ca3af;font-size:12px;margin-bottom:12px">2026.12.28-1737</div>
+<form method="post" action="/login"><img src="/logo.png" style="width:72px;border-radius:16px"><h2 style="margin-bottom:2px">TPS</h2><div style="color:#9ca3af;font-size:12px;margin-bottom:12px">2026.12.28-1750</div>
 <input type="password" name="password" placeholder="访问密码" style="padding:10px;border-radius:8px">
 <button style="padding:10px 18px;border-radius:8px">登录</button></form></body></html>`
 
@@ -434,6 +435,83 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		}
 		ok, msg := testNetwork(d["kind"], cfg)
 		sendJSON(w, 200, map[string]any{"ok": ok, "message": msg})
+	case path == "/api/plugins" && r.Method == "GET":
+		sendJSON(w, 200, listPlugins(false))
+	case path == "/api/plugins" && r.Method == "POST":
+		raw, err := io.ReadAll(io.LimitReader(r.Body, maxPluginBytes+4096))
+		if err != nil {
+			sendErr(w, err)
+			return
+		}
+		// accept raw plugin JSON, or {"content": "<json text>"} from upload/paste
+		var wrap struct {
+			Content string `json:"content"`
+		}
+		if json.Unmarshal(raw, &wrap) == nil && strings.TrimSpace(wrap.Content) != "" {
+			raw = []byte(wrap.Content)
+		}
+		p, err := parsePlugin(raw)
+		if err != nil {
+			sendErr(w, err)
+			return
+		}
+		saved, err := savePlugin(p)
+		if err != nil {
+			sendErr(w, err)
+			return
+		}
+		logInfo("插件已保存: %s v%s enabled=%v", saved.Name, saved.Version, saved.Enabled)
+		sendJSON(w, 200, saved)
+	case path == "/api/plugins" && r.Method == "DELETE":
+		id, _ := strconv.ParseInt(q.Get("id"), 10, 64)
+		_, err := pool.Exec(context.Background(), `DELETE FROM plugins WHERE id=$1`, id)
+		if err != nil {
+			sendErr(w, err)
+			return
+		}
+		sendJSON(w, 200, map[string]any{"ok": true})
+	case path == "/api/plugins/toggle" && r.Method == "POST":
+		var d struct {
+			ID      int64 `json:"id"`
+			Enabled bool  `json:"enabled"`
+		}
+		if err := bodyJSON(r, &d); err != nil || d.ID == 0 {
+			sendErr(w, fmt.Errorf("插件 id 必填"))
+			return
+		}
+		_, err := pool.Exec(context.Background(),
+			`UPDATE plugins SET enabled=$2,updated=$3 WHERE id=$1`,
+			d.ID, d.Enabled, time.Now().Unix())
+		if err != nil {
+			sendErr(w, err)
+			return
+		}
+		sendJSON(w, 200, map[string]any{"ok": true})
+	case path == "/api/plugins/test" && r.Method == "POST":
+		var d struct {
+			ID      int64  `json:"id"`
+			Content string `json:"content"`
+			Keyword string `json:"keyword"`
+		}
+		if err := bodyJSON(r, &d); err != nil {
+			sendErr(w, err)
+			return
+		}
+		var p Plugin
+		if strings.TrimSpace(d.Content) != "" {
+			parsed, err := parsePlugin([]byte(d.Content))
+			if err != nil {
+				sendErr(w, err)
+				return
+			}
+			p = parsed
+		} else if got, ok := getPlugin(d.ID); ok {
+			p = got
+		} else {
+			sendErr(w, fmt.Errorf("插件不存在，请先上传保存"))
+			return
+		}
+		sendJSON(w, 200, testPluginSearch(p, d.Keyword, nil))
 	case path == "/api/dirs" && r.Method == "GET":
 		sendJSON(w, 200, listDirs())
 	case path == "/api/dirs" && r.Method == "POST":

@@ -1,0 +1,500 @@
+package main
+
+import (
+	"regexp"
+	"strings"
+)
+
+// ---------- naming normalization ----------
+// Resource sites name the same scene differently: dots vs spaces vs
+// dashes vs underscores, YY.MM.DD vs YYYY-MM-DD vs MM.DD.YY, site
+// names with/without spaces, performer name order / middle names.
+// Matching therefore compares compact (separator-free) forms plus
+// token sets, never the raw string.
+
+var normSplitRe = regexp.MustCompile(`[^a-z0-9]+`)
+
+// normTokens splits into lowercase alphanumeric tokens.
+func normTokens(s string) []string {
+	out := []string{}
+	for _, w := range normSplitRe.Split(strings.ToLower(s), -1) {
+		if w != "" {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+var stopTokens = map[string]bool{
+	"the": true, "and": true, "with": true, "for": true, "her": true,
+	"his": true, "she": true, "him": true, "you": true, "your": true,
+	"this": true, "that": true, "from": true, "into": true, "out": true,
+	"xxx": true, "mp4": true, "mkv": true, "avi": true, "wmv": true,
+	"1080p": true, "720p": true, "2160p": true, "480p": true, "4k": true,
+	"uhd": true, "fhd": true, "hd": true, "sd": true, "web": true,
+	"webdl": true, "webrip": true, "bluray": true, "x264": true,
+	"x265": true, "hevc": true, "aac": true, "dts": true, "remux": true,
+	"full": true, "video": true, "scene": true, "part": true,
+}
+
+// titleTokens: deduped meaningful title words (stopwords, quality and
+// container tags removed, punctuation cleaned by tokenization).
+func titleTokens(title string) []string {
+	seen := map[string]bool{}
+	out := []string{}
+	for _, w := range normTokens(title) {
+		if len(w) >= 3 && !stopTokens[w] && !seen[w] {
+			seen[w] = true
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+func titleKeywords(title string, n int) string {
+	toks := titleTokens(title)
+	if len(toks) > n {
+		toks = toks[:n]
+	}
+	return strings.Join(toks, " ")
+}
+
+// dateVariants returns compact digit forms of the scene date as sites
+// write them: YYMMDD, YYYYMMDD, MMDDYY, MMDDYYYY, DDMMYY.
+func dateVariants(date string) []string {
+	m := isoDateRe.FindStringSubmatch(date)
+	if m == nil {
+		return nil
+	}
+	y, yy, mo, d := m[1], m[1][2:], m[2], m[3]
+	seen := map[string]bool{}
+	out := []string{}
+	for _, v := range []string{yy + mo + d, y + mo + d, mo + d + yy, mo + d + y, d + mo + yy} {
+		if !seen[v] {
+			seen[v] = true
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// siteAliases: compact site name forms (short name, full name, parent
+// before ":", spaces/punctuation removed, common suffixes stripped).
+func siteAliases(sc Scene) []string {
+	seen := map[string]bool{}
+	out := []string{}
+	add := func(s string) {
+		s = normKey(s)
+		if len(s) >= 3 && !seen[s] {
+			seen[s] = true
+			out = append(out, s)
+		}
+	}
+	for _, raw := range []string{sc.SiteShort, sc.Site} {
+		add(raw)
+		if i := strings.Index(raw, ":"); i > 0 {
+			add(raw[:i])
+		}
+		// drop trailing network/com suffix words, e.g. "Brazzers Network"
+		toks := normTokens(raw)
+		for len(toks) > 1 {
+			last := toks[len(toks)-1]
+			if last == "network" || last == "com" || last == "xxx" || last == "official" {
+				toks = toks[:len(toks)-1]
+				add(strings.Join(toks, ""))
+			} else {
+				break
+			}
+		}
+	}
+	return out
+}
+
+func siteDisplay(sc Scene) string {
+	return strings.TrimSpace(firstNonEmpty(sc.SiteShort, sc.Site))
+}
+
+// ---------- match scoring ----------
+// scoreMatch: normalized code exact hit (100) > title coverage (<=60)
+// > performer (<=35) > date (20) > site (15); collection packs and
+// other-code names are penalized. Resolution/subtitle never affect
+// the match score, only sort order.
+func scoreMatch(sc Scene, codes []string, name, context string) int {
+	hay := normKey(name + " " + context)
+	if hay == "" {
+		return 0
+	}
+	score := 0
+	if codeHit(sc, codes, hay) {
+		score += 100
+	}
+	score += titleScore(sc.Title, hay)
+	score += performerScore(sc.Performers, hay)
+	for _, dv := range dateVariants(sc.Date) {
+		if strings.Contains(hay, dv) {
+			score += 20
+			break
+		}
+	}
+	siteHit := false
+	for _, a := range siteAliases(sc) {
+		if len(a) >= 4 && strings.Contains(hay, a) {
+			siteHit = true
+			break
+		}
+	}
+	if siteHit {
+		score += 15
+	}
+	score -= matchPenalty(sc, codes, name)
+	return score
+}
+
+// codeHit: any derived code in compact form, or site-alias + any date
+// variant (covers vixen.26.09.29 = Vixen 26 09 29 = vixen-26-09-29 =
+// vixen 09.29.26 style naming even when that variant was not derived).
+func codeHit(sc Scene, codes []string, hay string) bool {
+	for _, c := range codes {
+		if k := normKey(c); len(k) >= 6 && strings.Contains(hay, k) {
+			return true
+		}
+	}
+	for _, a := range siteAliases(sc) {
+		if len(a) < 3 {
+			continue
+		}
+		for _, dv := range dateVariants(sc.Date) {
+			if strings.Contains(hay, a+dv) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// titleScore tiers by token coverage of the scene title.
+func titleScore(title, hay string) int {
+	tokens := titleTokens(title)
+	if len(tokens) == 0 {
+		return 0
+	}
+	hit := 0
+	for _, t := range tokens {
+		if strings.Contains(hay, t) {
+			hit++
+		}
+	}
+	if hit == 0 {
+		return 0
+	}
+	cov := float64(hit) / float64(len(tokens))
+	switch {
+	case cov >= 0.8:
+		return 60
+	case cov >= 0.6:
+		return 50
+	case cov >= 0.4:
+		return 38
+	case cov >= 0.25:
+		return 24
+	default:
+		return 10
+	}
+}
+
+// performerScore: full name / first+last (middle name omitted) 25,
+// reversed order 22, surname only 12, first name only 6. A second
+// matching performer adds half, capped at 35.
+func performerScore(performers []string, hay string) int {
+	scores := []int{}
+	for _, p := range performers {
+		toks := normTokens(p)
+		if len(toks) == 0 {
+			continue
+		}
+		best := 0
+		full := strings.Join(toks, "")
+		if len(full) >= 4 && strings.Contains(hay, full) {
+			best = 25
+		}
+		if len(toks) >= 2 {
+			first, last := toks[0], toks[len(toks)-1]
+			if best < 25 && strings.Contains(hay, first+last) {
+				best = 25 // middle name omitted
+			}
+			if best < 22 && strings.Contains(hay, last+first) {
+				best = 22 // reversed order
+			}
+			if best < 12 && len(last) >= 4 && strings.Contains(hay, last) {
+				best = 12
+			}
+			if best < 6 && len(first) >= 4 && strings.Contains(hay, first) {
+				best = 6
+			}
+		}
+		if best > 0 {
+			scores = append(scores, best)
+		}
+	}
+	if len(scores) == 0 {
+		return 0
+	}
+	top, second := 0, 0
+	for _, s := range scores {
+		if s > top {
+			second = top
+			top = s
+		} else if s > second {
+			second = s
+		}
+	}
+	total := top + second/2
+	if total > 35 {
+		total = 35
+	}
+	return total
+}
+
+var (
+	collectionRe = regexp.MustCompile(`(?i)collection|mega\s*pack|complete\s*pack|bundle|合集|全集|打包|多部合`)
+	otherCodeRe  = regexp.MustCompile(`(?i)\b([a-z]{2,10})[-_ ](\d{2,5})\b`)
+	otherDateRe  = regexp.MustCompile(`(?i)([a-z]{3,})[.\-_ ](\d{2})[.\-_ ](\d{2})[.\-_ ](\d{2})\b`)
+)
+
+// matchPenalty looks at the resource NAME only (context may contain
+// neighbouring items): collection/multi-scene packs and names carrying
+// a different code or a different site-date are clearly not this scene.
+func matchPenalty(sc Scene, codes []string, name string) int {
+	penalty := 0
+	if collectionRe.MatchString(name) {
+		penalty += 60
+	}
+	own := map[string]bool{}
+	for _, c := range codes {
+		own[normKey(c)] = true
+	}
+	for _, a := range siteAliases(sc) {
+		for _, dv := range dateVariants(sc.Date) {
+			own[a+dv] = true
+		}
+	}
+	ownWords := map[string]bool{}
+	for _, p := range sc.Performers {
+		for _, t := range normTokens(p) {
+			ownWords[t] = true
+		}
+	}
+	for _, t := range titleTokens(sc.Title) {
+		ownWords[t] = true
+	}
+	for _, a := range siteAliases(sc) {
+		ownWords[a] = true
+	}
+	for _, m := range otherCodeRe.FindAllStringSubmatch(name, -1) {
+		k := normKey(m[1] + m[2])
+		if own[k] || ownWords[strings.ToLower(m[1])] {
+			continue // e.g. "Jane Doe 2021" is a year, not another code
+		}
+		// ignore quality-ish tokens like "web 1080" handled by length,
+		// and dates written as words are covered below
+		if len(m[1]) >= 2 && len(m[2]) >= 3 {
+			penalty += 60
+			break
+		}
+	}
+	if penalty == 0 {
+		aliases := map[string]bool{}
+		for _, a := range siteAliases(sc) {
+			aliases[a] = true
+		}
+		for _, m := range otherDateRe.FindAllStringSubmatch(name, -1) {
+			if aliases[normKey(m[1])] && !own[normKey(m[1])+m[2]+m[3]+m[4]] {
+				penalty += 60
+				break
+			}
+		}
+	}
+	return penalty
+}
+
+func scoreResource(sc Scene, codes []string, r Resource) int {
+	return scoreMatch(sc, codes, r.Name, r.Context)
+}
+
+// keepResource: threshold stays strict （宁缺毋滥）; below it the hit is
+// dropped and the attempt record says it was filtered as unrelated.
+func keepResource(score int) bool { return score >= 40 }
+
+// anchorScore ranks detail-page links with the same matching rules.
+func anchorScore(sc Scene, codes []string, a anchor) int {
+	return scoreMatch(sc, codes, a.Text, a.URL)
+}
+
+// ---------- search terms per source naming style ----------
+var (
+	dotCodeRe   = regexp.MustCompile(`^\S+\.\d{2}\.\d{2}\.\d{2}$`)
+	spaceCodeRe = regexp.MustCompile(`^\S+ \d{2} \d{2} \d{2}$`)
+	jpCodeOnly  = regexp.MustCompile(`^[A-Z]{2,10}-\d{2,5}$`)
+)
+
+func findCode(codes []string, re *regexp.Regexp) string {
+	for _, c := range codes {
+		if re.MatchString(c) {
+			return c
+		}
+	}
+	return ""
+}
+
+func jpCodes(codes []string) []string {
+	out := []string{}
+	for _, c := range codes {
+		if jpCodeOnly.MatchString(c) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+type termBuilder struct{ terms []string }
+
+func (b *termBuilder) add(x string) {
+	x = spaceRe.ReplaceAllString(strings.TrimSpace(x), " ")
+	if x == "" {
+		return
+	}
+	for _, t := range b.terms {
+		if strings.EqualFold(t, x) {
+			return
+		}
+	}
+	b.terms = append(b.terms, x)
+}
+
+func (b *termBuilder) cap(n int) []string {
+	if len(b.terms) > n {
+		return b.terms[:n]
+	}
+	return b.terms
+}
+
+func firstPerformer(sc Scene) string {
+	if len(sc.Performers) > 0 {
+		return strings.TrimSpace(sc.Performers[0])
+	}
+	return ""
+}
+
+// buildSearchTerms (generic): code -> site+title -> performer+site ->
+// other variants.
+func buildSearchTerms(sc Scene, codes []string) []string {
+	site, perf := siteDisplay(sc), firstPerformer(sc)
+	var b termBuilder
+	b.add(findCode(codes, jpCodeOnly))
+	b.add(findCode(codes, dotCodeRe))
+	if site != "" && sc.Title != "" {
+		b.add(site + " " + sc.Title)
+	}
+	if perf != "" && site != "" {
+		b.add(perf + " " + site)
+	}
+	b.add(findCode(codes, spaceCodeRe))
+	if perf != "" {
+		if kw := titleKeywords(sc.Title, 4); kw != "" {
+			b.add(perf + " " + kw)
+		}
+	}
+	for _, c := range codes {
+		b.add(c)
+	}
+	b.add(sc.Title)
+	return b.terms
+}
+
+// avgoodTerms: AvGood titles are code-style and its search ANDs words:
+// dot/space code variants + short site/performer title keywords.
+// JP scenes: hyphen + compact code instead.
+func avgoodTerms(sc Scene, codes, terms []string) []string {
+	site, perf := siteDisplay(sc), firstPerformer(sc)
+	var b termBuilder
+	if jp := jpCodes(codes); len(jp) > 0 {
+		b.add(jp[0])
+		b.add(normKey(jp[0]))
+	} else {
+		b.add(findCode(codes, dotCodeRe))
+		b.add(findCode(codes, spaceCodeRe))
+	}
+	if site != "" {
+		if kw := titleKeywords(sc.Title, 3); kw != "" {
+			b.add(site + " " + kw)
+		}
+	}
+	if perf != "" {
+		if kw := titleKeywords(sc.Title, 2); kw != "" {
+			b.add(perf + " " + kw)
+		}
+	}
+	for _, t := range terms {
+		b.add(t)
+	}
+	return b.cap(4)
+}
+
+// javdbTerms: JavDB indexes by JP code, hyphen and compact forms first;
+// western scenes fall back to the generic terms (record still shown).
+func javdbTerms(sc Scene, codes, terms []string) []string {
+	var b termBuilder
+	for _, jp := range jpCodes(codes) {
+		b.add(jp)                           // ABC-123
+		b.add(strings.ToUpper(normKey(jp))) // ABC123
+		b.add(strings.Replace(jp, "-", "_", 1))
+		b.add(strings.Replace(jp, "-", " ", 1))
+	}
+	if len(b.terms) == 0 {
+		for _, t := range terms {
+			b.add(t)
+		}
+	}
+	return b.cap(4)
+}
+
+// skrbtTerms: SkrBT is a DHT title search, names are free-form:
+// site+performer, site+title keywords, code variants, performer+title.
+func skrbtTerms(sc Scene, codes, terms []string) []string {
+	site, perf := siteDisplay(sc), firstPerformer(sc)
+	var b termBuilder
+	if jp := jpCodes(codes); len(jp) > 0 {
+		b.add(jp[0])
+		b.add(normKey(jp[0]))
+		if perf != "" {
+			b.add(perf + " " + titleKeywords(sc.Title, 3))
+		}
+		if site != "" {
+			b.add(site + " " + titleKeywords(sc.Title, 3))
+		}
+	} else {
+		if site != "" && perf != "" {
+			b.add(site + " " + perf)
+		}
+		if site != "" {
+			if kw := titleKeywords(sc.Title, 4); kw != "" {
+				b.add(site + " " + kw)
+			}
+		}
+		b.add(findCode(codes, dotCodeRe))
+		if perf != "" {
+			if kw := titleKeywords(sc.Title, 3); kw != "" {
+				b.add(perf + " " + kw)
+			}
+		}
+		b.add(findCode(codes, spaceCodeRe))
+	}
+	for _, t := range terms {
+		b.add(t)
+	}
+	return b.cap(4)
+}
+
+func isWesternScene(sc Scene, codes []string) bool {
+	return findCode(codes, jpCodeOnly) == "" && findCode(codes, dotCodeRe) != ""
+}

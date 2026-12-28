@@ -723,3 +723,169 @@ func TestCacheBustUnique(t *testing.T) {
 		t.Fatal("formatCreated empty")
 	}
 }
+
+func TestMatchNormalizationEquivalence(t *testing.T) {
+	sc := Scene{Title: "Horny Babe Needs Cum", Date: "2026-09-29", Site: "Vixen",
+		SiteShort: "vixen", Performers: []string{"Haley Spades"}}
+	codes := deriveCodes(sc)
+	// dot / space / dash / underscore / compact / MM.DD.YY all equivalent
+	for _, name := range []string{
+		"vixen.26.09.29.horny.babe.needs.cum.2160p",
+		"Vixen 26 09 29 Horny Babe Needs Cum 1080p",
+		"vixen-26-09-29_horny_babe_needs_cum",
+		"VIXEN260929 HornyBabeNeedsCum",
+		"vixen.09.29.26.Horny.Babe.Needs.Cum",
+		"Vixen 2026-09-29 Horny Babe Needs Cum",
+	} {
+		if s := scoreResource(sc, codes, Resource{Name: name}); s < 160 || !keepResource(s) {
+			t.Fatalf("%q score=%d, want code+title+date+site hit", name, s)
+		}
+	}
+	// different site-date is another scene: penalized below threshold
+	other := Resource{Name: "vixen.26.10.05.horny.babe.needs.cum.2160p"}
+	if keepResource(scoreResource(sc, codes, other)) {
+		t.Fatalf("other date kept, score=%d", scoreResource(sc, codes, other))
+	}
+	// collection pack penalized even with code+title
+	pack := Resource{Name: "Vixen Collection 2026 Complete Pack Horny Babe Needs Cum"}
+	if keepResource(scoreResource(sc, codes, pack)) {
+		t.Fatalf("collection kept, score=%d", scoreResource(sc, codes, pack))
+	}
+	// resolution/subtitle do not change match score
+	a := scoreResource(sc, codes, Resource{Name: "vixen.26.09.29 horny babe needs cum 720p"})
+	b := scoreResource(sc, codes, Resource{Name: "vixen.26.09.29 horny babe needs cum 2160p 中字"})
+	if a != b {
+		t.Fatalf("quality changed match score: %d vs %d", a, b)
+	}
+}
+
+func TestMatchPerformerAndTitleTiers(t *testing.T) {
+	sc := Scene{Title: "The Quick Brown Fox Jumps", Date: "2021-02-01",
+		Site: "Brazzers Network", SiteShort: "brazzers",
+		Performers: []string{"Jane Marie Doe"}}
+	codes := deriveCodes(sc)
+	// middle name omitted / reversed / surname only tiers
+	full := scoreResource(sc, codes, Resource{Name: "Jane Doe quick brown fox jumps brazzers"})
+	rev := scoreResource(sc, codes, Resource{Name: "Doe Jane quick brown fox jumps brazzers"})
+	sur := scoreResource(sc, codes, Resource{Name: "Doe quick brown fox jumps brazzers"})
+	if !(full > rev && rev > sur && keepResource(sur)) {
+		t.Fatalf("performer tiers full=%d rev=%d sur=%d", full, rev, sur)
+	}
+	// site alias: "Brazzers Network" scene matches plain "brazzers"
+	if s := scoreResource(sc, codes, Resource{Name: "brazzers quick brown fox"}); !keepResource(s) {
+		t.Fatalf("site alias + partial title score=%d", s)
+	}
+	// weak overlap stays below threshold （宁缺毋滥）
+	weak := Resource{Name: "quick cooking show episode 12"}
+	if keepResource(scoreResource(sc, codes, weak)) {
+		t.Fatalf("weak kept score=%d", scoreResource(sc, codes, weak))
+	}
+	// JP other-code name penalized
+	jp := Scene{Title: "Some Title", Date: "2024-01-01", Site: "Studio",
+		Performers: []string{"Aoi"}}
+	jpCodes := []string{"ABC-123"}
+	if keepResource(scoreResource(jp, jpCodes, Resource{Name: "XYZ-999 some title aoi"})) {
+		t.Fatal("other JP code kept")
+	}
+	if !keepResource(scoreResource(jp, jpCodes, Resource{Name: "ABC123 some title"})) {
+		t.Fatal("compact JP code should hit")
+	}
+}
+
+func TestPerSourceTerms(t *testing.T) {
+	jp := Scene{Title: "Some Title Here", Date: "2024-01-01", Site: "Studio",
+		Performers: []string{"Aoi Sora"}}
+	jpCodes := []string{"ABC-123"}
+	jt := javdbTerms(jp, jpCodes, buildSearchTerms(jp, jpCodes))
+	if len(jt) != 4 || jt[0] != "ABC-123" || jt[1] != "ABC123" {
+		t.Fatalf("javdb terms=%v", jt)
+	}
+	sc := Scene{Title: "Horny Babe Needs Cum", Date: "2026-09-29", Site: "Vixen",
+		SiteShort: "vixen", Performers: []string{"Haley Spades"}}
+	codes := deriveCodes(sc)
+	st := skrbtTerms(sc, codes, buildSearchTerms(sc, codes))
+	want := []string{"vixen Haley Spades", "vixen horny babe needs cum",
+		"vixen.26.09.29", "Haley Spades horny babe needs"}
+	if len(st) != 4 {
+		t.Fatalf("skrbt terms=%v", st)
+	}
+	for i, w := range want {
+		if st[i] != w {
+			t.Fatalf("skrbt terms=%v want %v", st, want)
+		}
+	}
+}
+
+func TestPluginParseValidate(t *testing.T) {
+	good := []byte(`{"name":"示例站","version":"1.2.0","description":"demo",
+	 "search_url":"https://example.com/search?q={keyword}",
+	 "keyword_templates":["{code}","{site} {performer}","{site_compact} {date_compact}"],
+	 "magnet_regex":"magnet:\\?xt=urn:btih:([A-Fa-f0-9]{40})",
+	 "headers":{"Referer":"https://example.com/"},"use_bypass":true}`)
+	p, err := parsePlugin(good)
+	if err != nil || !p.Enabled || p.Name != "示例站" {
+		t.Fatalf("good plugin p=%+v err=%v", p, err)
+	}
+	for name, raw := range map[string]string{
+		"no name":      `{"search_url":"https://example.com/?q={keyword}","keyword_templates":["{code}"]}`,
+		"no keyword":   `{"name":"x","search_url":"https://example.com/search","keyword_templates":["{code}"]}`,
+		"bad scheme":   `{"name":"x","search_url":"ftp://example.com/?q={keyword}","keyword_templates":["{code}"]}`,
+		"unknown var":  `{"name":"x","search_url":"https://example.com/?q={keyword}","keyword_templates":["{bogus}"]}`,
+		"bad regex":    `{"name":"x","search_url":"https://example.com/?q={keyword}","keyword_templates":["{code}"],"magnet_regex":"(["}`,
+		"no templates": `{"name":"x","search_url":"https://example.com/?q={keyword}"}`,
+		"bad json":     `{not json`,
+	} {
+		if _, err := parsePlugin([]byte(raw)); err == nil {
+			t.Fatalf("%s should fail validation", name)
+		}
+	}
+	big := make([]byte, maxPluginBytes+1)
+	if _, err := parsePlugin(big); err == nil {
+		t.Fatal("oversize plugin should fail")
+	}
+}
+
+func TestPluginSearchAndExtract(t *testing.T) {
+	p, err := parsePlugin([]byte(`{"name":"示例站","version":"1.0.0",
+	 "search_url":"https://example.com/search?q={keyword}",
+	 "keyword_templates":["{code}","{site} {performer}"],
+	 "title_regex":"<h3>([^<]+)</h3>","size_regex":"([0-9.]+\\s*GB)"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc := Scene{Title: "Horny Babe Needs Cum", Date: "2026-09-29", Site: "Vixen",
+		SiteShort: "vixen", Performers: []string{"Haley Spades"}}
+	codes := deriveCodes(sc)
+	kws := pluginKeywords(p, sc, codes)
+	if len(kws) != 2 || kws[0] != "vixen.26.09.29" || kws[1] != "vixen Haley Spades" {
+		t.Fatalf("plugin keywords=%v", kws)
+	}
+	if u := pluginSearchURL(p, "vixen Haley Spades"); u != "https://example.com/search?q=vixen+Haley+Spades" {
+		t.Fatalf("plugin url=%s", u)
+	}
+	page := `<h3>vixen.26.09.29 horny babe needs cum 2160p</h3> 4.2 GB
+	<a href="magnet:?xt=urn:btih:ABCDEF0123456789ABCDEF0123456789ABCDEF01&dn=x">dl</a>`
+	fetch := func(u string, h map[string]string) (string, string, error) {
+		return page, "direct", nil
+	}
+	hit := searchPlugin(p, sc, codes, fetch)
+	if len(hit.items) == 0 || len(hit.attempts) != 2 ||
+		hit.attempts[0].Source != "示例站" || hit.attempts[0].Status != "hit" {
+		t.Fatalf("plugin hit=%+v", hit)
+	}
+	if hit.items[0].Source != "示例站" || hit.items[0].SizeBytes == 0 ||
+		!keepResource(scoreResource(sc, codes, hit.items[0])) {
+		t.Fatalf("plugin item=%+v", hit.items[0])
+	}
+	res := testPluginSearch(p, "vixen", fetch)
+	if res["ok"] != true || res["count"] != 1 {
+		t.Fatalf("plugin test=%v", res)
+	}
+	// hash-only extraction via custom regex
+	p2, _ := parsePlugin([]byte(`{"name":"hash站","search_url":"https://example.com/?q={keyword}",
+	 "keyword_templates":["{code}"],"result_regex":"btih:([A-Fa-f0-9]{40})"}`))
+	items := extractPluginMagnets(p2, "btih:ABCDEF0123456789ABCDEF0123456789ABCDEF01", "u")
+	if len(items) != 1 || items[0].Hash != "abcdef0123456789abcdef0123456789abcdef01" {
+		t.Fatalf("hash extract=%+v", items)
+	}
+}
