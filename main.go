@@ -27,7 +27,7 @@ import (
 //go:embed assets/logo.png
 var logoPNG []byte
 
-const version = "2026.12.28-1533"
+const version = "2026.12.28-1551"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -78,7 +78,8 @@ CREATE TABLE IF NOT EXISTS rules(id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL DE
 CREATE TABLE IF NOT EXISTS tasks(id BIGSERIAL PRIMARY KEY, created BIGINT NOT NULL, title TEXT, magnet TEXT, dir_name TEXT, status TEXT, message TEXT);
 CREATE TABLE IF NOT EXISTS scene_cache(source TEXT NOT NULL, sid TEXT NOT NULL, data JSONB NOT NULL, PRIMARY KEY(source,sid));
 CREATE TABLE IF NOT EXISTS resource_cache(code TEXT PRIMARY KEY, data JSONB NOT NULL, created BIGINT NOT NULL);
-CREATE TABLE IF NOT EXISTS marks(k TEXT PRIMARY KEY, favourite BOOLEAN NOT NULL DEFAULT FALSE, collected BOOLEAN NOT NULL DEFAULT FALSE);`)
+CREATE TABLE IF NOT EXISTS marks(k TEXT PRIMARY KEY, favourite BOOLEAN NOT NULL DEFAULT FALSE, collected BOOLEAN NOT NULL DEFAULT FALSE);
+CREATE TABLE IF NOT EXISTS list_cache(k TEXT PRIMARY KEY, data JSONB NOT NULL, created BIGINT NOT NULL);`)
 	return err
 }
 
@@ -121,7 +122,17 @@ func truncate(s string, n int) string {
 }
 
 func doHTTP(method, rawurl string, body io.Reader, headers map[string]string) ([]byte, int, error) {
-	req, err := http.NewRequest(method, rawurl, body)
+	return doHTTPTimeout(method, rawurl, body, headers, 0)
+}
+
+func doHTTPTimeout(method, rawurl string, body io.Reader, headers map[string]string, timeout time.Duration) ([]byte, int, error) {
+	ctx := context.Background()
+	if timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, timeout)
+		defer cancel()
+	}
+	req, err := http.NewRequestWithContext(ctx, method, rawurl, body)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -140,7 +151,11 @@ func doHTTP(method, rawurl string, body io.Reader, headers map[string]string) ([
 }
 
 func httpJSON(method, rawurl string, body io.Reader, headers map[string]string, out any) error {
-	b, status, err := doHTTP(method, rawurl, body, headers)
+	return httpJSONTimeout(method, rawurl, body, headers, out, 0)
+}
+
+func httpJSONTimeout(method, rawurl string, body io.Reader, headers map[string]string, out any, timeout time.Duration) error {
+	b, status, err := doHTTPTimeout(method, rawurl, body, headers, timeout)
 	if err != nil {
 		return err
 	}
@@ -199,7 +214,7 @@ func bodyJSON(r *http.Request, v any) error {
 const loginHTML = `<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><title>TPS 登录</title>
 <link rel="icon" href="/logo.png">
 <body style="background:#14161a;color:#eee;font-family:sans-serif;display:grid;place-items:center;height:100vh">
-<form method="post" action="/login"><img src="/logo.png" style="width:72px;border-radius:16px"><h2 style="margin-bottom:2px">TPS</h2><div style="color:#9ca3af;font-size:12px;margin-bottom:12px">2026.12.28-1533</div>
+<form method="post" action="/login"><img src="/logo.png" style="width:72px;border-radius:16px"><h2 style="margin-bottom:2px">TPS</h2><div style="color:#9ca3af;font-size:12px;margin-bottom:12px">2026.12.28-1551</div>
 <input type="password" name="password" placeholder="访问密码" style="padding:10px;border-radius:8px">
 <button style="padding:10px 18px;border-radius:8px">登录</button></form></body></html>`
 

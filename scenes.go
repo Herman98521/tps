@@ -368,12 +368,17 @@ func cachedScene(source, sid string) (Scene, bool) {
 func normTPDB(s map[string]any) Scene {
 	get := func(k string) string { v, _ := s[k].(string); return v }
 	site, _ := s["site"].(map[string]any)
-	poster := firstNonEmpty(get("poster"), firstNonEmpty(get("poster_image"), get("image")))
-	if poster == "" {
-		if bg, ok := s["background"].(map[string]any); ok {
-			poster, _ = bg["large"].(string)
+	// TPDB cards use the landscape background image; "poster" is a portrait
+	// 800x1200 thumb, so it is only the last fallback.
+	poster := ""
+	if bg, ok := s["background"].(map[string]any); ok {
+		poster, _ = bg["large"].(string)
+		if poster == "" {
+			poster, _ = bg["medium"].(string)
 		}
 	}
+	poster = firstNonEmpty(poster, firstNonEmpty(get("image"),
+		firstNonEmpty(get("back_image"), firstNonEmpty(get("poster_image"), get("poster")))))
 	sc := Scene{Source: "tpdb", Title: get("title"), Date: get("date"), Poster: poster,
 		Code: get("sku"), Description: get("description"), URL: get("url"), Director: get("director")}
 	sc.ID = fmt.Sprint(s["id"])
@@ -397,6 +402,12 @@ func normTPDB(s map[string]any) Scene {
 		if pm, ok := p.(map[string]any); ok {
 			n, _ := pm["name"].(string)
 			g, _ := pm["gender"].(string)
+			if g == "" {
+				if ex, ok := pm["extra"].(map[string]any); ok {
+					g, _ = ex["gender"].(string)
+				}
+			}
+			g = strings.ToUpper(strings.ReplaceAll(g, " ", "_"))
 			if n != "" {
 				sc.Performers = append(sc.Performers, n)
 				sc.PerformerList = append(sc.PerformerList, Performer{Name: n, Gender: g})
@@ -453,12 +464,12 @@ func tpdbScenes(q string, page int) (items []Scene, lastPage, total int, warning
 		return nil, 1, 0, "", fmt.Errorf("未设置 ThePornDB API Key（设置页或 TPDB_API_KEY）")
 	}
 	attempts := []url.Values{}
-	full := url.Values{"page": {strconv.Itoa(page)}, "per_page": {"24"}}
+	full := url.Values{"page": {strconv.Itoa(page)}, "per_page": {"20"}}
 	if q != "" {
 		full.Set("q", q)
 	}
 	attempts = append(attempts, full,
-		url.Values{"page": {strconv.Itoa(page)}, "per_page": {"24"}},
+		url.Values{"page": {strconv.Itoa(page)}, "per_page": {"20"}},
 		url.Values{"page": {strconv.Itoa(page)}})
 	var lastErr error
 	for i, params := range attempts {
@@ -469,8 +480,8 @@ func tpdbScenes(q string, page int) (items []Scene, lastPage, total int, warning
 				Total    int `json:"total"`
 			} `json:"meta"`
 		}
-		err = httpJSON("GET", "https://api.theporndb.net/scenes?"+params.Encode(), nil,
-			map[string]string{"Authorization": "Bearer " + key}, &d)
+		err = httpJSONTimeout("GET", "https://api.theporndb.net/scenes?"+params.Encode(), nil,
+			map[string]string{"Authorization": "Bearer " + key}, &d, 15*time.Second)
 		if err == nil {
 			for _, s := range d.Data {
 				sc := normTPDB(s)
@@ -503,6 +514,10 @@ const stashFields = `id title details release_date duration code director urls{u
 studio{id name} performers{performer{id name gender}} tags{id name} fingerprints{hash}`
 
 func stashGraphQL(query string, variables map[string]any) (map[string]any, error) {
+	return stashGraphQLTimeout(query, variables, 0)
+}
+
+func stashGraphQLTimeout(query string, variables map[string]any, timeout time.Duration) (map[string]any, error) {
 	key := getSetting("stashdb_key", "STASHDB_API_KEY")
 	if key == "" {
 		return nil, fmt.Errorf("未设置 StashDB API Key（设置页或 STASHDB_API_KEY）")
@@ -514,8 +529,8 @@ func stashGraphQL(query string, variables map[string]any) (map[string]any, error
 			Message string `json:"message"`
 		} `json:"errors"`
 	}
-	err := httpJSON("POST", "https://stashdb.org/graphql", bytes.NewReader(payload),
-		map[string]string{"ApiKey": key, "Content-Type": "application/json"}, &d)
+	err := httpJSONTimeout("POST", "https://stashdb.org/graphql", bytes.NewReader(payload),
+		map[string]string{"ApiKey": key, "Content-Type": "application/json"}, &d, timeout)
 	if err != nil {
 		return nil, fmt.Errorf("StashDB 请求失败: %w", err)
 	}
@@ -579,13 +594,13 @@ func normStash(s map[string]any) Scene {
 }
 
 func stashScenes(q string, page int) (items []Scene, lastPage, total int, err error) {
-	inp := map[string]any{"page": page, "per_page": 24, "sort": "DATE", "direction": "DESC"}
+	inp := map[string]any{"page": page, "per_page": 20, "sort": "DATE", "direction": "DESC"}
 	if q != "" {
 		inp["text"] = q
 	}
-	data, err := stashGraphQL(
+	data, err := stashGraphQLTimeout(
 		`query($input:SceneQueryInput!){queryScenes(input:$input){count scenes{`+stashFields+`}}}`,
-		map[string]any{"input": inp})
+		map[string]any{"input": inp}, 12*time.Second)
 	if err != nil {
 		return nil, 1, 0, err
 	}
@@ -604,7 +619,7 @@ func stashScenes(q string, page int) (items []Scene, lastPage, total int, err er
 		}
 	}
 	logInfo("StashDB 列表成功 page=%d 条数=%d 总数=%d", page, len(items), total)
-	lastPage = (total + 23) / 24
+	lastPage = (total + 19) / 20
 	if lastPage < 1 {
 		lastPage = 1
 	}
@@ -669,14 +684,30 @@ func listScenes(source string, page int, f Filters) map[string]any {
 		} else {
 			items, lastPage, total = it, lp, tot
 		}
-	default: // merged: TPDB 主 + Stash 补充去重
-		tp, lp, tot, warn, terr := tpdbScenes(f.Q, page)
+	default: // merged: TPDB 主 + Stash 补充去重，两边并发拉，避免串行超时 504
+		type tpRes struct {
+			it       []Scene
+			lp, tot  int
+			warn     string
+			err      error
+		}
+		type stRes struct {
+			it      []Scene
+			lp, tot int
+			err     error
+		}
+		tpCh := make(chan tpRes, 1)
+		stCh := make(chan stRes, 1)
+		go func() { it, lp, tot, warn, err := tpdbScenes(f.Q, page); tpCh <- tpRes{it, lp, tot, warn, err} }()
+		go func() { it, lp, tot, err := stashScenes(f.Q, page); stCh <- stRes{it, lp, tot, err} }()
+		tr, sr := <-tpCh, <-stCh
+		tp, lp, tot, warn, terr := tr.it, tr.lp, tr.tot, tr.warn, tr.err
 		if terr != nil {
 			errors = append(errors, terr.Error())
 		} else if warn != "" {
 			errors = append(errors, warn)
 		}
-		st, slp, _, serr := stashScenes(f.Q, page)
+		st, slp, serr := sr.it, sr.lp, sr.err
 		if serr != nil {
 			errors = append(errors, serr.Error())
 		}
@@ -685,6 +716,14 @@ func listScenes(source string, page int, f Filters) map[string]any {
 		if slp > lastPage && terr != nil {
 			lastPage = slp
 		}
+	}
+	cacheKey := source + "|" + strconv.Itoa(page) + "|" + f.Q
+	if len(items) > 0 {
+		saveListCache(cacheKey, items, lastPage, total)
+	} else if cached, clp, ctot, ok := loadListCache(cacheKey); ok {
+		items, lastPage, total = cached, clp, ctot
+		errors = append(errors, "上游暂时拉不到，已显示本地缓存")
+		logWarn("列表上游失败，改用本地缓存 key=%s 条数=%d", cacheKey, len(items))
 	}
 	if items == nil {
 		items = []Scene{}
@@ -700,4 +739,37 @@ func listScenes(source string, page int, f Filters) map[string]any {
 		"errors": errors, "facets": fac, "page": page,
 		"unfiltered": len(items),
 	}
+}
+
+
+// ---------- list cache (fallback when upstream times out) ----------
+type listCacheData struct {
+	Items    []Scene `json:"items"`
+	LastPage int     `json:"last_page"`
+	Total    int     `json:"total"`
+}
+
+func saveListCache(k string, items []Scene, lastPage, total int) {
+	b, err := json.Marshal(listCacheData{Items: items, LastPage: lastPage, Total: total})
+	if err != nil {
+		return
+	}
+	_, _ = pool.Exec(context.Background(),
+		`INSERT INTO list_cache(k,data,created) VALUES($1,$2,$3)
+		 ON CONFLICT(k) DO UPDATE SET data=excluded.data, created=excluded.created`,
+		k, b, time.Now().Unix())
+}
+
+func loadListCache(k string) ([]Scene, int, int, bool) {
+	var b []byte
+	err := pool.QueryRow(context.Background(),
+		`SELECT data FROM list_cache WHERE k=$1`, k).Scan(&b)
+	if err != nil {
+		return nil, 1, 0, false
+	}
+	var d listCacheData
+	if json.Unmarshal(b, &d) != nil || len(d.Items) == 0 {
+		return nil, 1, 0, false
+	}
+	return d.Items, d.LastPage, d.Total, true
 }
