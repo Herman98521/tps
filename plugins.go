@@ -257,9 +257,36 @@ func renderKeyword(tmpl string, vars map[string]string) string {
 
 func pluginKeywords(p Plugin, sc Scene, codes []string) []string {
 	vars := pluginVars(sc, codes)
+	templates := p.KeywordTemplates
+	// Old bundled AvGood/SkrBT plugins (uploaded before the
+	// pure-title term existed) have no {title} template: inject
+	// it after site+title_keywords so they gain pure-title
+	// search without the user re-uploading the plugin file.
+	injected := false
+	if len(templates) >= 3 && (strings.EqualFold(p.Name, "AvGood") || strings.EqualFold(p.Name, "SkrBT")) {
+		hasTitle := false
+		for _, t := range templates {
+			if strings.TrimSpace(t) == "{title}" {
+				hasTitle = true
+			}
+		}
+		if !hasTitle && sc.Title != "" {
+			at := len(templates)
+			for i, t := range templates {
+				if strings.Contains(t, "{site}") && strings.Contains(t, "title") {
+					at = i + 1
+				}
+			}
+			templates = append(append(append([]string{}, templates[:at]...), "{title}"), templates[at:]...)
+			injected = true
+		}
+	}
 	var b termBuilder
-	for _, t := range p.KeywordTemplates {
+	for _, t := range templates {
 		b.add(renderKeyword(t, vars))
+	}
+	if injected {
+		return b.cap(6)
 	}
 	return b.cap(5)
 }

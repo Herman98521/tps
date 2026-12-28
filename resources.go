@@ -1043,13 +1043,15 @@ func (b builtinSources) fingerprint() string {
 // resourceCacheVersion is STABLE across releases: do not bump it
 // just because the app version changed, or users re-search every
 // scene after each update. Only bump when extraction logic truly
-// changes what a cached row contains (v12 strong-combination
+// changes what a cached row contains (v13 pure-title search terms:
+// legacy EMPTY results are discarded and re-searched once, legacy
+// non-empty results still migrate; v12 strong-combination
 // verify; v11 match status/reasons; v10 AvGood magnet-item size;
 // v9 row name/size + detail-table all-kept; v8 strict date order;
 // v7 real names/sizes/page_url). Even then, legacy keys are read
 // as fallback and migrated (see legacyResourceCacheKeys), with
 // match status re-verified locally, so old caches keep serving.
-const resourceCacheVersion = "v12"
+const resourceCacheVersion = "v13"
 
 func resourceCacheKey(sc Scene, codes []string, plugins []Plugin, builtin builtinSources) string {
 	key := normKey(sc.Title)
@@ -1069,7 +1071,7 @@ func legacyResourceCacheKeys(cacheKey string) []string {
 	}
 	suffix := strings.TrimPrefix(cacheKey, resourceCacheVersion)
 	keys := []string{}
-	for v := 11; v >= 1; v-- {
+	for v := 12; v >= 1; v-- {
 		keys = append(keys, "v"+strconv.Itoa(v)+suffix)
 	}
 	return keys
@@ -1132,6 +1134,12 @@ func fetchResources(sc Scene, force bool) resourceResult {
 			}
 			var d resourceResult
 			if json.Unmarshal(b, &d) != nil || !resourceCacheFresh(len(d.Items), created, time.Now().Unix()) {
+				continue
+			}
+			if k != cacheKey && len(d.Items) == 0 {
+				// Legacy empty result was searched without the
+				// pure-title term (v13): discard and re-search
+				// instead of serving "没找到" forever.
 				continue
 			}
 			if k != cacheKey {

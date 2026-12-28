@@ -916,6 +916,19 @@ func TestPureTitleSearchTerm(t *testing.T) {
 	if len(kws) != 5 || kws[3] != "Beautiful Brunette Fucks Her Butler" {
 		t.Fatalf("plugin keywords=%v", kws)
 	}
+	// Old bundled AvGood plugin without {title}: pure title is
+	// injected after site+title_keywords, no re-upload needed.
+	old, err := parsePlugin([]byte(`{"name":"AvGood","version":"1.2.0",
+	 "search_url":"https://avgood.com/c/s/?q={keyword}",
+	 "keyword_templates":["{code}","{code_space}","{site} {title_keywords}","{performer} {title_keywords}"]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	kws = pluginKeywords(old, sc, codes)
+	if len(kws) != 5 || kws[3] != "Beautiful Brunette Fucks Her Butler" ||
+		!strings.HasPrefix(kws[4], "Anna Bella ") {
+		t.Fatalf("old plugin keywords=%v", kws)
+	}
 }
 
 func TestPluginParseValidate(t *testing.T) {
@@ -1275,13 +1288,13 @@ func TestBuiltinFingerprintAndCacheKey(t *testing.T) {
 	all := builtinSources{AvGood: true, JavDB: true, SkrBT: true}
 	sc := Scene{Title: "Some Title"}
 	codes := []string{"vixen.26.09.29"}
-	// Cache key stays v12 across releases (2140): updates must not
-	// force re-search; legacy keys fall back + migrate instead.
-	if got, want := resourceCacheKey(sc, codes, nil, all), "v12:"+normKey(codes[0]); got != want {
+	// Cache key v13 (pure-title terms): legacy non-empty results
+	// fall back + migrate, legacy empty results are discarded.
+	if got, want := resourceCacheKey(sc, codes, nil, all), "v13:"+normKey(codes[0]); got != want {
 		t.Fatalf("all-on cache key=%q want %q", got, want)
 	}
 	legacy := legacyResourceCacheKeys(resourceCacheKey(sc, codes, nil, all))
-	if len(legacy) != 11 || legacy[0] != "v11:"+normKey(codes[0]) || legacy[10] != "v1:"+normKey(codes[0]) {
+	if len(legacy) != 12 || legacy[0] != "v12:"+normKey(codes[0]) || legacy[11] != "v1:"+normKey(codes[0]) {
 		t.Fatalf("legacy keys = %v", legacy)
 	}
 	if legacyResourceCacheKeys("bogus") != nil {
