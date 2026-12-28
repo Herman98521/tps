@@ -379,36 +379,38 @@ func fetchWithClient(c *http.Client, target string, headers map[string]string, t
 }
 
 // bypassFetch tries trawl, then FlareSolverr, for the same URL.
-func bypassFetch(cfg netConfig, label, target string, headers map[string]string) (string, error) {
-	var lastErr error
+// Returns the channel that worked; on failure the error lists each
+// bypass failure short (for the 搜索记录 reason cell).
+func bypassFetch(cfg netConfig, label, target string, headers map[string]string) (string, string, error) {
+	fails := []string{}
 	if cfg.TrawlURL != "" {
 		logInfo("%s 尝试 trawl 过墙", label)
 		page, err := fetchViaTrawl(cfg, target, headers)
 		if err == nil && !isBlocked(nil, page) {
-			return page, nil
+			return page, "trawl", nil
 		}
-		lastErr = err
 		if err == nil {
-			lastErr = fmt.Errorf("trawl 返回的仍是 CF 挑战页")
+			err = fmt.Errorf("返回的仍是 CF 挑战页")
 		}
-		logWarn("%s trawl 过墙失败: %s", label, shortSourceError("trawl", lastErr))
+		fails = append(fails, "trawl 过墙失败："+strings.TrimPrefix(shortSourceError("trawl", err), "trawl: "))
+		logWarn("%s trawl 过墙失败: %s", label, shortSourceError("trawl", err))
 	}
 	if cfg.FlareURL != "" {
 		logInfo("%s 尝试 FlareSolverr 过墙", label)
 		page, err := fetchViaFlareSolverr(cfg, target)
 		if err == nil && !isBlocked(nil, page) {
-			return page, nil
+			return page, "flaresolverr", nil
 		}
-		lastErr = err
 		if err == nil {
-			lastErr = fmt.Errorf("FlareSolverr 返回的仍是 CF 挑战页")
+			err = fmt.Errorf("返回的仍是 CF 挑战页")
 		}
-		logWarn("%s FlareSolverr 过墙失败: %s", label, shortSourceError("FlareSolverr", lastErr))
+		fails = append(fails, "FlareSolverr 过墙失败："+strings.TrimPrefix(shortSourceError("FlareSolverr", err), "FlareSolverr: "))
+		logWarn("%s FlareSolverr 过墙失败: %s", label, shortSourceError("FlareSolverr", err))
 	}
-	if lastErr == nil {
-		lastErr = fmt.Errorf("未配置 trawl/FlareSolverr")
+	if len(fails) == 0 {
+		return "", "", fmt.Errorf("未配置 trawl/FlareSolverr 过墙")
 	}
-	return "", lastErr
+	return "", "", fmt.Errorf("%s", strings.Join(fails, "；"))
 }
 
 // cfBypassFetcher wraps a pageFetcher: on a Cloudflare challenge/403 it
@@ -417,27 +419,31 @@ func bypassFetch(cfg netConfig, label, target string, headers map[string]string)
 // configured, it goes through the bypass first and skips the 403.
 func cfBypassFetcher(label string, preferBypass bool, base pageFetcher) pageFetcher {
 	base = orFetcher(base)
-	return func(target string, headers map[string]string) (string, error) {
+	return func(target string, headers map[string]string) (string, string, error) {
 		cfg := loadNetConfig()
+		var bypassErr error
 		if preferBypass && cfg.hasBypass() {
-			if page, err := bypassFetch(cfg, label, target, headers); err == nil {
-				return page, nil
+			if page, via, err := bypassFetch(cfg, label, target, headers); err == nil {
+				return page, via, nil
+			} else {
+				bypassErr = err
 			}
 			// fall through to a normal fetch as last resort
 		}
-		page, err := base(target, headers)
+		page, via, err := base(target, headers)
 		if isBlocked(err, page) && cfg.hasBypass() {
-			logWarn("%s 被 Cloudflare 拦截，改走过墙通道", label)
-			if bp, berr := bypassFetch(cfg, label, target, headers); berr == nil {
-				return bp, nil
+			if bypassErr == nil {
+				logWarn("%s 被 Cloudflare 拦截，改走过墙通道", label)
+				if bp, bvia, berr := bypassFetch(cfg, label, target, headers); berr == nil {
+					return bp, bvia, nil
+				} else {
+					bypassErr = berr
+				}
 			}
-			// both bypasses failed: report the original block, short
-			if err != nil {
-				return "", err
-			}
-			return page, nil // challenge page; caller renders short error
+			// both bypasses failed: surface why, for 搜索记录
+			return "", via, bypassErr
 		}
-		return page, err
+		return page, via, err
 	}
 }
 

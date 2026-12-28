@@ -465,9 +465,9 @@ func TestCloudflareStopsSourceOnce(t *testing.T) {
 	codes := deriveCodes(sc)
 	terms := []string{"vixen.26.09.29", "vixen 26 09 29", "vixen-26-09-29", "vixen260929"}
 	calls := 0
-	blocked := func(u string, h map[string]string) (string, error) {
+	blocked := func(u string, h map[string]string) (string, string, error) {
 		calls++
-		return "", &httpError{Status: 403, URL: u,
+		return "", "direct", &httpError{Status: 403, URL: u,
 			Body: "<!DOCTYPE html><html><head><title>Just a moment...</title>"}
 	}
 	hit := searchSkrBT("https://skrbtso.cc", terms, sc, codes, blocked)
@@ -484,9 +484,9 @@ func TestCloudflareStopsSourceOnce(t *testing.T) {
 	}
 	// 200 challenge page also stops the source
 	calls = 0
-	challenge := func(u string, h map[string]string) (string, error) {
+	challenge := func(u string, h map[string]string) (string, string, error) {
 		calls++
-		return "<title>Just a moment...</title> cf-chl", nil
+		return "<title>Just a moment...</title> cf-chl", "direct", nil
 	}
 	hit = searchSkrBT("https://skrbtso.cc", terms, sc, codes, challenge)
 	if calls != 1 || len(hit.errs) != 1 {
@@ -594,28 +594,80 @@ func TestCFBypassFetcherOrder(t *testing.T) {
 	invalidateNetConfig()
 	defer invalidateNetConfig()
 
-	blocked := func(u string, h map[string]string) (string, error) {
-		return "", &httpError{Status: 403, URL: u, Body: "Just a moment..."}
+	blocked := func(u string, h map[string]string) (string, string, error) {
+		return "", "direct", &httpError{Status: 403, URL: u, Body: "Just a moment..."}
 	}
 	// normal source: 403 -> trawl first, FlareSolverr untouched
-	page, err := cfBypassFetcher("SkrBT", false, blocked)("http://skrbtso.cc/search?keyword=x", nil)
-	if err != nil || !strings.Contains(page, "magnet:") || trawlHits != 1 || flareHits != 0 {
-		t.Fatalf("page=%q err=%v trawl=%d flare=%d", page, err, trawlHits, flareHits)
+	page, via, err := cfBypassFetcher("SkrBT", false, blocked)("http://skrbtso.cc/search?keyword=x", nil)
+	if err != nil || !strings.Contains(page, "magnet:") || trawlHits != 1 || flareHits != 0 || via != "trawl" {
+		t.Fatalf("page=%q via=%q err=%v trawl=%d flare=%d", page, via, err, trawlHits, flareHits)
 	}
 	// preferBypass: base fetcher must not be called at all
 	baseCalls := 0
-	counting := func(u string, h map[string]string) (string, error) {
+	counting := func(u string, h map[string]string) (string, string, error) {
 		baseCalls++
-		return "", &httpError{Status: 403, URL: u, Body: "Just a moment..."}
+		return "", "direct", &httpError{Status: 403, URL: u, Body: "Just a moment..."}
 	}
-	if _, err := cfBypassFetcher("SkrBT", true, counting)("http://skrbtso.cc/search?keyword=y", nil); err != nil || baseCalls != 0 {
+	if _, _, err := cfBypassFetcher("SkrBT", true, counting)("http://skrbtso.cc/search?keyword=y", nil); err != nil || baseCalls != 0 {
 		t.Fatalf("preferBypass err=%v baseCalls=%d", err, baseCalls)
 	}
 	// trawl down -> FlareSolverr next
 	t.Setenv("TRAWL_URL", "http://127.0.0.1:1")
 	invalidateNetConfig()
-	page, err = cfBypassFetcher("JavDB", false, blocked)("https://javdb.com/search?q=x", nil)
-	if err != nil || !strings.Contains(page, "flare") || flareHits != 1 {
-		t.Fatalf("flare fallback page=%q err=%v flare=%d", page, err, flareHits)
+	page, via, err = cfBypassFetcher("JavDB", false, blocked)("https://javdb.com/search?q=x", nil)
+	if err != nil || !strings.Contains(page, "flare") || flareHits != 1 || via != "flaresolverr" {
+		t.Fatalf("flare fallback page=%q via=%q err=%v flare=%d", page, via, err, flareHits)
 	}
 }
+
+func TestSearchAttemptsRecorded(t *testing.T) {
+	sc := Scene{Title: "Horny Babe Needs Cum", Date: "2026-09-29", Site: "Vixen",
+		SiteShort: "vixen", Performers: []string{"Haley Spades"}}
+	codes := deriveCodes(sc)
+	terms := []string{"vixen.26.09.29", "vixen Horny Babe Needs Cum"}
+	// AvGood: search page loads, no matching detail -> miss per keyword
+	empty := func(u string, h map[string]string) (string, string, error) {
+		return "<html>no results</html>", "proxy", nil
+	}
+	hit := searchAvGood("https://avgood.com", terms, sc, codes, empty)
+	if len(hit.attempts) != 2 {
+		t.Fatalf("attempts=%+v", hit.attempts)
+	}
+	a := hit.attempts[0]
+	if a.Source != "AvGood" || a.Keyword != "vixen.26.09.29" || a.Status != "miss" ||
+		a.Reason != "未找到匹配详情页" || a.Via != "proxy" || a.Count != 0 {
+		t.Fatalf("attempt=%+v", a)
+	}
+	// SkrBT blocked with bypass failure detail -> one blocked attempt
+	blockedBypass := func(u string, h map[string]string) (string, string, error) {
+		return "", "direct", errString("trawl 过墙失败：请求超时；FlareSolverr 过墙失败：未过墙")
+	}
+	hit = searchSkrBT("https://skrbtso.cc", terms, sc, codes, blockedBypass)
+	if len(hit.attempts) != 1 || hit.attempts[0].Status != "blocked" ||
+		!strings.Contains(hit.attempts[0].Reason, "Cloudflare 拦截，trawl 过墙失败") {
+		t.Fatalf("attempts=%+v", hit.attempts)
+	}
+	// hit: magnet matching the code, all keywords tried, count kept
+	magnetPage := func(u string, h map[string]string) (string, string, error) {
+		return `<a href="magnet:?xt=urn:btih:ABCDEF0123456789ABCDEF0123456789ABCDEF01&dn=vixen.26.09.29.haley.spades.2160p">x</a> 5.2 GB`, "trawl", nil
+	}
+	hit = searchSkrBT("https://skrbtso.cc", terms, sc, codes, magnetPage)
+	if len(hit.attempts) != 2 || hit.attempts[0].Status != "hit" ||
+		hit.attempts[0].Count != 1 || hit.attempts[0].Via != "trawl" ||
+		hit.attempts[0].Reason != "命中 1 条" {
+		t.Fatalf("attempts=%+v", hit.attempts)
+	}
+	// error: non-CF failure recorded per keyword, source continues
+	boom := func(u string, h map[string]string) (string, string, error) {
+		return "", "direct", errString("dial tcp: connection refused")
+	}
+	hit = searchJavDB("https://javdb.com", "", terms, sc, codes, boom)
+	if len(hit.attempts) != 2 || hit.attempts[0].Status != "error" ||
+		hit.attempts[0].Reason == "" || strings.Contains(hit.attempts[0].Reason, "JavDB:") {
+		t.Fatalf("attempts=%+v", hit.attempts)
+	}
+}
+
+type errString string
+
+func (e errString) Error() string { return string(e) }

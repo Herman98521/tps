@@ -19,7 +19,8 @@ type Resource struct {
 	Magnet     string `json:"magnet"`
 	Hash       string `json:"hash"`
 	Name       string `json:"name"`
-	Source     string `json:"source"`
+	Source     string   `json:"source"`
+	Sources    []string `json:"sources,omitempty"` // all sources that had this hash
 	Page       string `json:"page"`
 	Context    string `json:"context,omitempty"`
 	SizeBytes  int64  `json:"size_bytes"`
@@ -152,13 +153,26 @@ func anchors(pageHTML, base string) []anchor {
 	return res
 }
 
+// searchAttempt is one source x keyword try, shown line by line in
+// the detail page 搜索记录 table (success and failure alike).
+type searchAttempt struct {
+	Source  string `json:"source"`  // AvGood / JavDB / SkrBT
+	Keyword string `json:"keyword"`
+	Status  string `json:"status"` // hit | miss | error | blocked
+	Reason  string `json:"reason"`
+	Count   int    `json:"count"` // matched magnets kept from this try
+	Via     string `json:"via"`   // direct | proxy | trawl | flaresolverr
+}
+
 type resourceResult struct {
-	Codes  []string   `json:"codes"`
-	Items  []Resource `json:"items"`
-	Errors []string   `json:"errors"`
-	Notes  []string   `json:"notes,omitempty"`
-	Notice string     `json:"notice,omitempty"`
-	Cached bool       `json:"cached"`
+	Codes    []string        `json:"codes"`
+	Items    []Resource      `json:"items"`
+	Errors   []string        `json:"errors"`
+	Notes    []string        `json:"notes,omitempty"`
+	Notice   string          `json:"notice,omitempty"`
+	Cached   bool            `json:"cached"`
+	CachedAt int64           `json:"cached_at,omitempty"`
+	Attempts []searchAttempt `json:"attempts,omitempty"`
 }
 
 // resourceCacheFresh: resource cache is permanent (user requirement);
@@ -227,18 +241,75 @@ func keepResource(score int) bool { return score >= 40 }
 
 // ---------- three-source concurrent search ----------
 type sourceHit struct {
-	items []Resource
-	errs  []string
-	notes []string
+	items    []Resource
+	errs     []string
+	notes    []string
+	attempts []searchAttempt
+}
+
+// keptCount counts magnets from one try that match this scene
+// (same score filter applied to the final list).
+func keptCount(sc Scene, codes []string, items []Resource) int {
+	n := 0
+	for _, r := range items {
+		if keepResource(scoreResource(sc, codes, r)) {
+			n++
+		}
+	}
+	return n
+}
+
+// attemptReason renders the 结果/失败原因 cell for one try.
+func attemptReason(status string, kept, raw int, missReason string, err error, via string) string {
+	switch status {
+	case "hit":
+		return fmt.Sprintf("命中 %d 条", kept)
+	case "miss":
+		if raw > 0 {
+			return fmt.Sprintf("找到 %d 条但与本片不匹配，已过滤", raw)
+		}
+		return missReason
+	case "blocked":
+		if err != nil && strings.Contains(err.Error(), "过墙失败") {
+			return "Cloudflare 拦截，" + err.Error()
+		}
+		return "Cloudflare 拦截"
+	default: // error
+		r := shortSourceError("", err)
+		return strings.TrimPrefix(r, ": ")
+	}
+}
+
+func recordAttempt(hit *sourceHit, source, term, status, missReason string,
+	kept, raw int, err error, via string) {
+	if via == "" {
+		via = "direct"
+	}
+	hit.attempts = append(hit.attempts, searchAttempt{
+		Source: source, Keyword: term, Status: status,
+		Reason: attemptReason(status, kept, raw, missReason, err, via),
+		Count:  kept, Via: via,
+	})
 }
 
 const sourceTimeout = 12 * time.Second
 
-// pageFetcher is injectable for tests.
-type pageFetcher func(url string, headers map[string]string) (string, error)
+// pageFetcher fetches one page and reports the channel used
+// (direct | proxy | trawl | flaresolverr). Injectable for tests.
+type pageFetcher func(url string, headers map[string]string) (page, via string, err error)
 
-func defaultFetcher(u string, h map[string]string) (string, error) {
-	return httpTextTimeout(u, h, sourceTimeout)
+func defaultFetcher(u string, h map[string]string) (string, string, error) {
+	via := "direct"
+	if cfg := loadNetConfig(); cfg.ProxyURL != "" {
+		if parsed, err := url.Parse(u); err == nil {
+			host := strings.ToLower(parsed.Hostname())
+			if !isPrivateHost(host) && !noProxyMatch(host) {
+				via = "proxy"
+			}
+		}
+	}
+	page, err := httpTextTimeout(u, h, sourceTimeout)
+	return page, via, err
 }
 
 func orFetcher(f pageFetcher) pageFetcher {
@@ -274,7 +345,8 @@ func isBlocked(err error, page string) bool {
 			return true
 		}
 	}
-	return err != nil && hasCFMarker(err.Error())
+	return err != nil && (hasCFMarker(err.Error()) ||
+		strings.Contains(err.Error(), "过墙失败"))
 }
 
 var urlInTextRe = regexp.MustCompile(`https?://\S+`)
@@ -517,40 +589,53 @@ func searchJavDB(base, cookie string, terms []string, sc Scene, codes []string, 
 	}
 	hit := sourceHit{}
 	firstErr := ""
+	// Every keyword is tried (max 4) so all magnets for this scene are
+	// listed, not just the first keyword's hits.
 	for _, term := range terms {
 		searchURL := base + "/search?q=" + url.QueryEscape(term) + "&f=all"
-		page, err := fetch(searchURL, h)
+		page, via, err := fetch(searchURL, h)
 		if err != nil || isBlocked(err, page) {
 			if isBlocked(err, page) {
+				recordAttempt(&hit, "JavDB", term, "blocked", "", 0, 0, err, via)
 				hit.errs = []string{shortSourceError("JavDB", err)}
 				return hit
 			}
+			recordAttempt(&hit, "JavDB", term, "error", "", 0, 0, err, via)
 			if firstErr == "" {
 				firstErr = shortSourceError("JavDB", err)
 			}
 			continue
 		}
-		hit.items = append(hit.items, extractMagnets(page, "javdb", searchURL)...)
+		items := extractMagnets(page, "javdb", searchURL)
 		detail := pickDetailLinks(sc, codes, page, base,
 			func(u string) bool { return strings.Contains(u, "/v/") }, 0, 3)
+		detailErr := ""
 		for _, u := range detail {
-			dp, err := fetch(u, h)
+			dp, dvia, err := fetch(u, h)
 			if err != nil || isBlocked(err, dp) {
 				if isBlocked(err, dp) {
+					recordAttempt(&hit, "JavDB", term, "blocked", "", 0, 0, err, dvia)
 					hit.errs = []string{shortSourceError("JavDB", err)}
 					return hit
 				}
+				detailErr = shortSourceError("JavDB", err)
 				continue
 			}
-			ms := extractMagnets(dp, "javdb", u)
-			hit.items = append(hit.items, ms...)
-			if len(ms) > 0 {
-				break
-			}
+			items = append(items, extractMagnets(dp, "javdb", u)...)
 		}
-		if len(hit.items) > 0 {
-			break
+		kept := keptCount(sc, codes, items)
+		miss := "无结果"
+		if len(detail) == 0 && len(items) == 0 {
+			miss = "未找到匹配详情页"
+		} else if detailErr != "" && len(items) == 0 {
+			miss = "详情页打开失败：" + strings.TrimPrefix(detailErr, "JavDB: ")
 		}
+		status := "miss"
+		if kept > 0 {
+			status = "hit"
+		}
+		recordAttempt(&hit, "JavDB", term, status, miss, kept, len(items), nil, via)
+		hit.items = append(hit.items, items...)
 	}
 	if len(hit.items) == 0 && firstErr != "" {
 		hit.errs = []string{firstErr}
@@ -571,39 +656,59 @@ func searchAvGood(base string, terms []string, sc Scene, codes []string, fetch p
 			base + "/c/s/?q=" + url.QueryEscape(term),
 			base + "/search?q=" + url.QueryEscape(term), // mirror fallback on HTTP error
 		}
-		for ui, u := range urls {
-			page, err := fetch(u, map[string]string{"Referer": base + "/c/513/"})
+		items := []Resource{}
+		loaded, linksFound := false, 0
+		termVia, termErr := "direct", error(nil)
+		for _, u := range urls {
+			page, via, err := fetch(u, map[string]string{"Referer": base + "/c/513/"})
+			termVia = via
 			if err != nil || isBlocked(err, page) {
 				if isBlocked(err, page) {
+					recordAttempt(&hit, "AvGood", term, "blocked", "", 0, 0, err, via)
 					hit.errs = []string{shortSourceError("AvGood", err)}
 					return hit
 				}
+				termErr = err
 				if firstErr == "" {
 					firstErr = shortSourceError("AvGood", err)
 				}
 				continue // try fallback URL
 			}
-			hit.items = append(hit.items, extractMagnets(page, "avgood", u)...)
+			loaded = true
+			items = append(items, extractMagnets(page, "avgood", u)...)
 			links := pickDetailLinks(sc, codes, page, base, func(x string) bool {
 				return strings.HasPrefix(x, base) && avgoodDetailRe.MatchString(x)
 			}, 30, 3)
+			linksFound = len(links)
 			for _, link := range links {
-				dp, err := fetch(link, map[string]string{"Referer": u})
+				dp, dvia, err := fetch(link, map[string]string{"Referer": u})
 				if err != nil || isBlocked(err, dp) {
 					if isBlocked(err, dp) {
+						recordAttempt(&hit, "AvGood", term, "blocked", "", 0, 0, err, dvia)
 						hit.errs = []string{shortSourceError("AvGood", err)}
 						return hit
 					}
 					continue
 				}
-				hit.items = append(hit.items, extractMagnets(dp, "avgood", link)...)
+				items = append(items, extractMagnets(dp, "avgood", link)...)
 			}
-			_ = ui
 			break // search page loaded; no need for fallback URL
 		}
-		if len(hit.items) > 0 {
-			break
+		if !loaded {
+			recordAttempt(&hit, "AvGood", term, "error", "", 0, 0, termErr, termVia)
+			continue
 		}
+		kept := keptCount(sc, codes, items)
+		miss := "未找到匹配详情页"
+		if linksFound > 0 {
+			miss = "详情页无磁力链接"
+		}
+		status := "miss"
+		if kept > 0 {
+			status = "hit"
+		}
+		recordAttempt(&hit, "AvGood", term, status, miss, kept, len(items), nil, termVia)
+		hit.items = append(hit.items, items...)
 	}
 	if len(hit.items) == 0 {
 		if firstErr != "" {
@@ -625,40 +730,46 @@ func searchSkrBT(base string, terms []string, sc Scene, codes []string, fetch pa
 	firstErr := ""
 	for _, term := range terms {
 		u := base + "/search?keyword=" + url.QueryEscape(term)
-		page, err := fetch(u, map[string]string{"Referer": base + "/"})
+		page, via, err := fetch(u, map[string]string{"Referer": base + "/"})
 		if err != nil || isBlocked(err, page) {
 			if isBlocked(err, page) {
+				recordAttempt(&hit, "SkrBT", term, "blocked", "", 0, 0, err, via)
 				hit.errs = []string{shortSourceError("SkrBT", err)}
 				logWarn("SkrBT: 被 Cloudflare 拦截，已跳过该源")
 				return hit
 			}
+			recordAttempt(&hit, "SkrBT", term, "error", "", 0, 0, err, via)
 			if firstErr == "" {
 				firstErr = shortSourceError("SkrBT", err)
 			}
 			continue
 		}
-		ms := extractMagnets(page, "skrbt", u)
-		hit.items = append(hit.items, ms...)
-		if len(ms) == 0 {
+		items := extractMagnets(page, "skrbt", u)
+		if len(items) == 0 {
 			links := pickDetailLinks(sc, codes, page, base, func(x string) bool {
 				return strings.HasPrefix(x, base) && !strings.Contains(x, "/search")
 			}, 30, 3)
 			for _, link := range links {
-				dp, err := fetch(link, map[string]string{"Referer": u})
+				dp, dvia, err := fetch(link, map[string]string{"Referer": u})
 				if err != nil || isBlocked(err, dp) {
 					if isBlocked(err, dp) {
+						recordAttempt(&hit, "SkrBT", term, "blocked", "", 0, 0, err, dvia)
 						hit.errs = []string{shortSourceError("SkrBT", err)}
 						logWarn("SkrBT: 被 Cloudflare 拦截，已跳过该源")
 						return hit
 					}
 					continue
 				}
-				hit.items = append(hit.items, extractMagnets(dp, "skrbt", link)...)
+				items = append(items, extractMagnets(dp, "skrbt", link)...)
 			}
 		}
-		if len(hit.items) > 0 {
-			break
+		kept := keptCount(sc, codes, items)
+		status := "miss"
+		if kept > 0 {
+			status = "hit"
 		}
+		recordAttempt(&hit, "SkrBT", term, status, "无结果", kept, len(items), nil, via)
+		hit.items = append(hit.items, items...)
 	}
 	if len(hit.items) == 0 {
 		if firstErr != "" {
@@ -673,10 +784,10 @@ func searchSkrBT(base string, terms []string, sc Scene, codes []string, fetch pa
 func fetchResources(sc Scene, force bool) resourceResult {
 	codes := deriveCodes(sc)
 	notice := futureNotice(sc, time.Now())
-	// v4: AvGood /c/s/ search + title/performer terms, CF stop-once.
-	cacheKey := "v4:" + normKey(sc.Title)
+	// v5: attempts record + all keywords searched, multi-source labels.
+	cacheKey := "v5:" + normKey(sc.Title)
 	if len(codes) > 0 {
-		cacheKey = "v4:" + normKey(codes[0])
+		cacheKey = "v5:" + normKey(codes[0])
 	}
 	if !force && cacheKey != "" {
 		var b []byte
@@ -687,6 +798,7 @@ func fetchResources(sc Scene, force bool) resourceResult {
 			var d resourceResult
 			if json.Unmarshal(b, &d) == nil && resourceCacheFresh(len(d.Items), created, time.Now().Unix()) {
 				d.Cached = true
+				d.CachedAt = created
 				d.Notice = notice
 				logInfo("磁力资源命中缓存 code=%s 条数=%d", cacheKey, len(d.Items))
 				return d
@@ -739,19 +851,53 @@ func fetchResources(sc Scene, force bool) resourceResult {
 	found := map[string]Resource{}
 	errors := []string{}
 	notes := []string{}
+	attempts := []searchAttempt{}
 	for _, h := range hits {
 		errors = append(errors, h.errs...)
 		notes = append(notes, h.notes...)
+		attempts = append(attempts, h.attempts...)
 		for _, r := range h.items {
 			r.Score = scoreResource(sc, codes, r)
 			if !keepResource(r.Score) {
 				continue
 			}
-			if old, ok := found[r.Hash]; !ok || r.Score > old.Score {
-				found[r.Hash] = r // dedupe by btih hash, keep best match
+			// dedupe by btih hash: keep the best-matching copy, but
+			// remember every source that had it (multi-source label).
+			if old, ok := found[r.Hash]; ok {
+				srcs := old.Sources
+				seen := false
+				for _, x := range srcs {
+					if x == r.Source {
+						seen = true
+					}
+				}
+				if !seen {
+					srcs = append(srcs, r.Source)
+				}
+				if r.Score > old.Score {
+					r.Sources = srcs
+					if r.SizeBytes == 0 {
+						r.SizeBytes = old.SizeBytes
+					}
+					found[r.Hash] = r
+				} else {
+					old.Sources = srcs
+					if old.SizeBytes == 0 {
+						old.SizeBytes = r.SizeBytes
+					}
+					found[r.Hash] = old
+				}
+			} else {
+				r.Sources = []string{r.Source}
+				found[r.Hash] = r
 			}
 		}
 	}
+	// 搜索记录按资源站分组：AvGood / JavDB / SkrBT，组内保持搜索顺序
+	order := map[string]int{"AvGood": 0, "JavDB": 1, "SkrBT": 2}
+	sort.SliceStable(attempts, func(i, j int) bool {
+		return order[attempts[i].Source] < order[attempts[j].Source]
+	})
 	errors = dedupeErrors(errors)
 	notes = dedupeErrors(notes)
 	items := []Resource{}
@@ -770,7 +916,7 @@ func fetchResources(sc Scene, force bool) resourceResult {
 		logInfo("资源搜索 %v: 找到 %d 条", codes, len(items))
 	}
 	result := resourceResult{Codes: codes, Items: items, Errors: errors,
-		Notes: notes, Notice: notice, Cached: false}
+		Notes: notes, Notice: notice, Cached: false, Attempts: attempts}
 	if result.Items == nil {
 		result.Items = []Resource{}
 	}
