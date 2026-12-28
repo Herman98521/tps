@@ -2690,7 +2690,7 @@ func TestThemesAndFestivalFrontend(t *testing.T) {
 		"--accent:#f97316", "--accent:#2563eb", "--accent:#38bdf8", "--accent:#22c55e",
 		"桔红活力", "Yori 蓝白", "暗夜深蓝", "草绿清新",
 		"tps_theme", "tps_mode", "tps_festival",
-		`id="themebtn"`, `id="modebtn"`, "cycleTheme()", "cycleMode()",
+		`id="themebtn"`, `id="themepanel"`, "toggleThemePanel(event)", "renderThemePanel()", "seasonSVG", "樱粉", "晴空", "枫红", "雪夜", "明亮", "暗黑",
 		"setTheme('${k}')", "setMode(this.value)", "setFestival(!festPref())",
 		// multi-place original decorations
 		`id="logodeco"`, `id="garland"`, `id="festbanner"`, `id="festfoot"`,
@@ -2739,7 +2739,9 @@ console.log('theme/festival js ok');`
 	for _, want := range []string{
 		"highlightMatch(r.name)", "highlightMatch(f.path)",
 		".hl-site{", ".hl-date{", ".hl-perf{", ".hl-title{", ".hl-res{",
-		`html[data-mode="night"] .hl-site{`,
+		`html[data-mode="night"] .hl-site{background:#7c2d12;color:#ffedd5}`,
+		`html[data-mode="night"] .res.mismatch{border-color:#ef4444;background:#2a1414}`,
+		`html[data-mode="night"] .res.mismatch .preview{border-color:#7f1d1d;background:#1f0f0f}`,
 	} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("frontend missing highlight %q", want)
@@ -2751,7 +2753,10 @@ var cur={title:'Jumping for Jizz',site_short:'BrazzersExxtra',date:'2020-05-16',
 const h=highlightMatch('BrazzersExxtra.20.05.16.Valentina.Nappi.Jumping.For.Jizz.XXX.1080p.MP4-KTR');
 for(const c of ['hl-site','hl-date','hl-perf','hl-title','hl-res'])
  if(!h.includes(c))throw new Error('highlight missing '+c+' in '+h);
-if((h.match(/hl-title/g)||[]).length!==2)throw new Error('title words: '+h);
+if((h.match(/hl-title/g)||[]).length!==1)throw new Error('title not one chip: '+h);
+if(!h.includes('>Jumping.For.Jizz</span>'))throw new Error('title phrase incl stopword: '+h);
+const h3=highlightMatch('BrazzersExxtra - Valentina Nappi - Jumping For Jizz 16.05.2020 mp4');
+if(!h3.includes('>Jumping For Jizz</span>'))throw new Error('title spaced phrase: '+h3);
 const h2=highlightMatch('Karissa Shannon - X Marks The Spot 16.05.2019 mp4');
 if(h2.includes('hl-perf')||h2.includes('hl-date'))throw new Error('wrong film highlighted: '+h2);
 console.log('highlight ok');`
@@ -2986,7 +2991,12 @@ func TestPreviewModeOrchestration(t *testing.T) {
 	}
 	// frontend: qb settings card + mode select + test button
 	for _, want := range []string{"qb_url", "qb_user", "qb_pass", "preview_mode",
-		"优先 qB 解包预览", "不用 qB", "testNet('qbittorrent')", "tps-preview"} {
+		"优先 qB 解包预览", "不用 qB", "testNet('qbittorrent')", "tps-preview",
+		"setTab==='network'&&setSub==='proxy'", "setTab==='network'&&setSub==='bypass'",
+		"setTab==='network'&&setSub==='qb'",
+		"openDirPicker", "选择下载目录", "文件名过滤", "当前选择: ",
+		"ruleDragStart", "ruleDragOver", "ruleDragEnd", "/api/rules/reorder", "draghandle", "拖动排序",
+		"toggleDirNode", "confirmDirPicker", "loadDirChildren"} {
 		if !strings.Contains(indexHTML, want) {
 			t.Fatalf("frontend missing %q", want)
 		}

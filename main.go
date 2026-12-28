@@ -28,7 +28,7 @@ import (
 //go:embed assets/logo.png
 var logoPNG []byte
 
-const version = "2026.12.28-2155"
+const version = "2026.12.28-2252"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -274,7 +274,7 @@ const loginHTML = `<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><titl
 <link rel="icon" type="image/png" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <body style="background:#14161a;color:#eee;font-family:sans-serif;display:grid;place-items:center;height:100vh">
-<form method="post" action="/login"><img src="/logo.png" style="width:72px;border-radius:16px"><h2 style="margin-bottom:2px">TPS</h2><div style="color:#9ca3af;font-size:12px;margin-bottom:12px">2026.12.28-2155</div>
+<form method="post" action="/login"><img src="/logo.png" style="width:72px;border-radius:16px"><h2 style="margin-bottom:2px">TPS</h2><div style="color:#9ca3af;font-size:12px;margin-bottom:12px">2026.12.28-2252</div>
 <input type="password" name="password" placeholder="访问密码" style="padding:10px;border-radius:8px">
 <button style="padding:10px 18px;border-radius:8px">登录</button></form></body></html>`
 
@@ -620,6 +620,32 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		_, _ = pool.Exec(context.Background(), `UPDATE dirs SET is_default=FALSE`)
 		_, err := pool.Exec(context.Background(), `UPDATE dirs SET is_default=TRUE WHERE id=$1`, d.ID)
 		if err != nil {
+			sendErr(w, err)
+			return
+		}
+		sendJSON(w, 200, map[string]any{"ok": true})
+	case path == "/api/rules/reorder" && r.Method == "POST":
+		var d struct {
+			IDs []int64 `json:"ids"`
+		}
+		if err := bodyJSON(r, &d); err != nil || len(d.IDs) == 0 {
+			sendErr(w, fmt.Errorf("规则顺序参数错误"))
+			return
+		}
+		tx, err := pool.Begin(context.Background())
+		if err != nil {
+			sendErr(w, err)
+			return
+		}
+		defer tx.Rollback(context.Background())
+		for i, id := range d.IDs {
+			if _, err := tx.Exec(context.Background(),
+				`UPDATE rules SET priority=$1 WHERE id=$2`, (i+1)*10, id); err != nil {
+				sendErr(w, err)
+				return
+			}
+		}
+		if err := tx.Commit(context.Background()); err != nil {
 			sendErr(w, err)
 			return
 		}
