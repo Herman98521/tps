@@ -133,7 +133,8 @@ label{font-size:13px;color:#4b5563}
 .endpoint a{background:#16a34a;color:#fff;text-decoration:none;padding:10px 18px;border-radius:0 8px 8px 0;display:flex;align-items:center;font-size:14px}
 .rescard{background:#fff;border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,.08);padding:16px 18px;margin-bottom:16px}
 .rescard h3{margin:0 0 6px;font-size:19px;color:#111827}
-.res{border:1px solid #e5e7eb;border-radius:8px;padding:7px 10px;margin:5px 0;display:flex;gap:9px;align-items:center;background:#fff;transition:border-color .15s,box-shadow .15s,transform .18s}
+.res{border:1px solid #e5e7eb;border-radius:8px;padding:7px 10px;margin:5px 0;background:#fff;transition:border-color .15s,box-shadow .15s,transform .18s}
+.res .resrow{display:flex;gap:9px;align-items:center}
 .res:hover,.res:focus-within{border-color:#f97316;box-shadow:0 1px 6px rgba(249,115,22,.15);transform:translateX(6px)}
 .res:hover .resname,.res:focus-within .resname{color:#ea580c}
 .res .magicon{color:#f97316;font-size:16px;font-weight:700;flex:none;line-height:1}
@@ -148,13 +149,14 @@ label{font-size:13px;color:#4b5563}
 .res.mismatch:hover,.res.mismatch:focus-within{border-color:#dc2626;box-shadow:0 1px 6px rgba(220,38,38,.18)}
 .res.mismatch .resname,.res.mismatch:hover .resname,.res.mismatch:focus-within .resname{color:#b91c1c}
 .badge.mismatch{background:#dc2626;border-color:#dc2626;color:#fff}
-.preview{border:1px solid #fed7aa;background:#fffaf5;border-radius:8px;padding:8px 12px;margin:-2px 0 8px 6px;font-size:13px}
-.preview .pvhead{color:#374151;margin-bottom:6px}
+.preview{border:1px solid #fed7aa;background:#fffaf5;border-radius:6px;padding:7px 10px;margin-top:7px;font-size:12.5px;color:#6b7280}
+.res.mismatch .preview{border-color:#fecaca;background:#fff5f5}
+.preview .pvhead{color:#9ca3af;margin-bottom:5px;font-size:12px}
 .preview .pvlist{max-height:320px;overflow:auto;border-top:1px solid #f3e2cf}
-.preview .pvrow{display:flex;gap:12px;align-items:center;padding:4px 2px;border-bottom:1px solid #f7ead9;color:#1f2937}
+.preview .pvrow{display:flex;gap:12px;align-items:center;padding:3px 2px;border-bottom:1px solid #f7ead9;color:#6b7280;font-size:12.5px}
 .preview .pvrow .pvname{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.preview .pvrow .pvsize{flex:none;color:#6b7280;font-size:12px}
-.preview .pverr{color:#b91c1c}
+.preview .pvrow .pvsize{flex:none;color:#9ca3af;font-size:11.5px}
+.preview .pverr{color:#dc2626;font-size:12.5px}
 .badge{background:#f3f4f6;color:#374151;border:1px solid #e5e7eb;border-radius:999px;padding:1px 7px;font-size:11px;line-height:1.5}
 .badge.res1080{background:#f97316;border-color:#f97316;color:#fff}.badge.sub{background:#059669;border-color:#059669;color:#fff}.badge.nosub{background:#f3f4f6;color:#6b7280}.badge.src{background:#6b7280;border-color:#6b7280;color:#fff}.badge.size{background:#fff7ed;border-color:#fed7aa;color:#c2410c}
 .attempts{margin-top:14px;border-top:1px solid #e5e7eb;padding-top:10px}
@@ -242,7 +244,7 @@ body.listview .card{display:flex}body.listview .card .thumb{width:320px;flex:non
 .gchecks label{display:flex;gap:8px;align-items:center;padding:5px 2px;font-size:14px;color:#374151;cursor:pointer}
 .savebtn{background:#e6f4ea;color:#1e7d46;border:1px solid #b7dfc2;border-radius:12px;padding:12px 28px;font-size:15px}
 </style></head><body>
-<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-2130</div></div>
+<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-2140</div></div>
 <nav class="tabs" id="tabs"></nav>
 <button class="ghost" id="filterbtn" onclick="toggleFilter()">Filters</button>
 <span style="flex:1"></span>
@@ -874,7 +876,7 @@ async function loadRes(force){const box=$('res');if(!box)return;box.textContent=
  (d.notice?`<div style="color:#b45309"><small>${esc(d.notice)}</small></div>`:'')+
  (curRes.length?`<div><small>共 ${curRes.length} 条资源，按 4K中字＞4K＞1080p中字＞1080p＞720p、同级大小降序</small></div>`:'')+
  ((!d.attempts||!d.attempts.length)&&(d.notes||[]).length?`<p>${esc(d.notes.join('；'))}</p>`:'')+
- (curRes.map((r,i)=>`<div class="res${r.match_status==='mismatch'?' mismatch':''}" id="resrow${i}"><span class="magicon" title="磁力链接">🧲</span>
+ (curRes.map((r,i)=>`<div class="res${r.match_status==='mismatch'?' mismatch':''}" id="resrow${i}"><div class="resrow"><span class="magicon" title="磁力链接">🧲</span>
   <div class="resmain"><div class="resname" title="${esc(r.name)}">${esc(r.name)}</div>
   <div class="restags">${r.size_bytes?`<span class="badge size">${fmtSize(r.size_bytes)}</span>`:''}
   ${r.subtitle?'<span class="badge sub">中字</span>':''}
@@ -883,7 +885,7 @@ async function loadRes(force){const box=$('res');if(!box)return;box.textContent=
   ${r.match_status==='mismatch'?`<span class="badge mismatch" id="mmbadge${i}">⚠ 与本片不一致：${esc((r.mismatch_reasons||[]).join('、'))}</span>`:''}</div></div>
   <div class="resbtns"><button class="ghost" id="pvbtn${i}" onclick="togglePreview(${i})">预览</button>${(r.page_url||r.page)?`<a class="ghost" style="text-decoration:none;padding:8px 14px;border-radius:8px;background:#f3f4f6;color:#111827;font-size:14px" href="${esc(r.page_url||r.page)}" target="_blank" rel="noopener">原站</a>`:''}
   <button class="ghost" onclick="navigator.clipboard.writeText(curRes[${i}].magnet);toast('磁链已复制')">复制磁链</button>
-  <button onclick="downloadOne(${i})">下载到 115</button></div></div><div class="preview" id="pv${i}" hidden></div>`).join('')||((d.attempts&&d.attempts.length)?'<p>没找到资源，失败原因见下方搜索记录，可稍后重新搜索。</p>':''))+
+  <button onclick="downloadOne(${i})">下载到 115</button></div></div><div class="preview" id="pv${i}" hidden></div></div>`).join('')||((d.attempts&&d.attempts.length)?'<p>没找到资源，失败原因见下方搜索记录，可稍后重新搜索。</p>':''))+
  attemptsHTML(d);
  }catch(e){box.innerHTML='<span style="color:#b91c1c">'+esc(e.message)+'</span> <button class="ghost" onclick="loadRes(true)">重试</button>'}}
 const pvCache={};
