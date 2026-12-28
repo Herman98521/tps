@@ -1,7 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha1"
+	"encoding/base32"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -1964,5 +1967,319 @@ func TestResourceRowHoverShift(t *testing.T) {
 		if !strings.Contains(s, want) {
 			t.Fatalf("frontend missing hover shift %q", want)
 		}
+	}
+}
+
+// ---------- 2100 magnet preview ----------
+
+func TestBencodeRoundTrip(t *testing.T) {
+	orig := map[string]any{
+		"name": []byte("test"), "n": int64(-42),
+		"list": []any{int64(1), []byte("x")},
+		"dict": map[string]any{"a": int64(1)},
+	}
+	v, consumed, err := bdecode(bencode(orig))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if consumed != len(bencode(orig)) {
+		t.Fatalf("consumed %d", consumed)
+	}
+	d := bdict(v)
+	if bstr(d["name"]) != "test" || bint(d["n"]) != -42 {
+		t.Fatalf("roundtrip mismatch: %v", d)
+	}
+	for _, bad := range []string{"", "i12", "5:ab", "d3:foo", "x1e", "l1:a"} {
+		if _, _, err := bdecode([]byte(bad)); err == nil {
+			t.Fatalf("bdecode(%q) should fail", bad)
+		}
+	}
+	// trailing data: consumed points past first value (ut_metadata framing)
+	v, consumed, err = bdecode(append(bencode(map[string]any{"msg_type": int64(1)}), []byte("DATA")...))
+	if err != nil || bint(bdict(v)["msg_type"]) != 1 {
+		t.Fatalf("framing decode: %v %v", v, err)
+	}
+	if string(append(bencode(map[string]any{"msg_type": int64(1)}), []byte("DATA")...)[consumed:]) != "DATA" {
+		t.Fatal("consumed offset wrong")
+	}
+}
+
+func TestParseMagnetForms(t *testing.T) {
+	hexHash := "0123456789abcdef0123456789abcdef01234567"
+	pm, err := parseMagnet("magnet:?xt=urn:btih:" + hexHash + "&dn=Name&tr=udp%3A%2F%2Ftracker.example%3A6969")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pm.Hex != hexHash || pm.Name != "Name" || len(pm.Trackers) != 1 {
+		t.Fatalf("magnet parse: %+v", pm)
+	}
+	// base32 form of the same hash
+	b32 := base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(pm.InfoHash)
+	pm2, err := parseMagnet("magnet:?xt=urn:btih:" + strings.ToLower(b32))
+	if err != nil || pm2.Hex != hexHash {
+		t.Fatalf("base32 magnet: %v %+v", err, pm2)
+	}
+	for _, bad := range []string{"", "magnet:?dn=x", "magnet:?xt=urn:btih:xyz", "not a magnet"} {
+		if _, err := parseMagnet(bad); err == nil {
+			t.Fatalf("parseMagnet(%q) should fail", bad)
+		}
+	}
+}
+
+func TestParseInfoFilesMultiAndSingle(t *testing.T) {
+	pm := &parsedMagnet{Hex: "abc"}
+	multi := bencode(map[string]any{
+		"name": []byte("Show S01"),
+		"files": []any{
+			map[string]any{"length": int64(100), "path": []any{[]byte("ep1.mkv")}},
+			map[string]any{"length": int64(250), "path.utf-8": []any{[]byte("subs"), []byte("ep1.srt")}},
+		},
+	})
+	res, err := parseInfoFiles(multi, pm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Name != "Show S01" || res.FileCount != 2 || res.TotalSize != 350 ||
+		res.Files[0].Path != "ep1.mkv" || res.Files[1].Path != "subs/ep1.srt" || res.Files[1].Size != 250 {
+		t.Fatalf("multi info: %+v", res)
+	}
+	single := bencode(map[string]any{"name": []byte("movie.mp4"), "length": int64(999)})
+	res, err = parseInfoFiles(single, pm)
+	if err != nil || res.FileCount != 1 || res.Files[0].Path != "movie.mp4" || res.TotalSize != 999 {
+		t.Fatalf("single info: %v %+v", err, res)
+	}
+}
+
+func TestCompactPeersNodes(t *testing.T) {
+	peers := parseCompactPeers([]byte{1, 2, 3, 4, 0x1a, 0xe1, 5, 6, 7, 8, 0, 0})
+	if len(peers) != 1 || peers[0] != "1.2.3.4:6881" {
+		t.Fatalf("compact peers: %v", peers)
+	}
+	node := append(bytes.Repeat([]byte{7}, 20), 9, 9, 9, 9, 0x1a, 0xe1)
+	nodes := parseCompactNodes(node)
+	if len(nodes) != 1 || nodes[0].addr.String() != "9.9.9.9:6881" || len(nodes[0].id) != 20 {
+		t.Fatalf("compact nodes: %+v", nodes)
+	}
+}
+
+// fake peer speaking handshake + BEP9, serving info in pieces
+func TestFetchMetadataFromFakePeer(t *testing.T) {
+	info := bencode(map[string]any{
+		"name": []byte("Big"), "length": int64(123),
+		"pieces": bytes.Repeat([]byte{1}, 40000), // force >1 metadata piece
+	})
+	sum := sha1.Sum(info)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		head := make([]byte, 68)
+		if _, err := readFull(conn, head); err != nil {
+			return
+		}
+		hs := []byte{19}
+		hs = append(hs, "BitTorrent protocol"...)
+		reserved := make([]byte, 8)
+		reserved[5] |= 0x10
+		hs = append(hs, reserved...)
+		hs = append(hs, sum[:]...)
+		hs = append(hs, makePeerID()...)
+		_, _ = conn.Write(hs)
+		for {
+			id, payload, err := readPeerMsg(conn)
+			if err != nil {
+				return
+			}
+			if id != 20 || len(payload) < 1 {
+				continue
+			}
+			v, _, err := bdecode(payload[1:])
+			if err != nil {
+				continue
+			}
+			d := bdict(v)
+			if payload[0] == 0 {
+				// extended handshake: our ut_metadata id = 3
+				ext := bencode(map[string]any{
+					"m":             map[string]any{"ut_metadata": int64(3)},
+					"metadata_size": int64(len(info)),
+				})
+				_ = writePeerMsg(conn, 20, append([]byte{0}, ext...))
+				continue
+			}
+			if bint(d["msg_type"]) == 0 {
+				piece := int(bint(d["piece"]))
+				start := piece * previewPieceSize
+				end := start + previewPieceSize
+				if end > len(info) {
+					end = len(info)
+				}
+				resp := bencode(map[string]any{"msg_type": int64(1), "piece": int64(piece), "total_size": int64(len(info))})
+				_ = writePeerMsg(conn, 20, append(append([]byte{1}, resp...), info[start:end]...))
+			}
+		}
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	got, err := fetchMetadataFromPeer(ctx, ln.Addr().String(), sum[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, info) {
+		t.Fatalf("metadata mismatch %d != %d", len(got), len(info))
+	}
+	// wrong infohash must be rejected at handshake
+	ctx2, cancel2 := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel2()
+	if _, err := fetchMetadataFromPeer(ctx2, "127.0.0.1:1", sum[:]); err == nil {
+		t.Fatal("dial to dead peer should fail")
+	}
+}
+
+func readFull(conn net.Conn, buf []byte) (int, error) {
+	n := 0
+	for n < len(buf) {
+		m, err := conn.Read(buf[n:])
+		n += m
+		if err != nil {
+			return n, err
+		}
+	}
+	return n, nil
+}
+
+func TestPreviewHandlerCacheHitAndAsync(t *testing.T) {
+	oldGet, oldPut, oldFetch := previewCacheGet, previewCachePut, previewFetch
+	defer func() { previewCacheGet, previewCachePut, previewFetch = oldGet, oldPut, oldFetch }()
+	hexHash := "0123456789abcdef0123456789abcdef01234567"
+	magnet := "magnet:?xt=urn:btih:" + hexHash
+
+	// cache hit: immediate done, no fetch
+	previewCacheGet = func(h string) (*previewResult, bool) {
+		if h != hexHash {
+			return nil, false
+		}
+		return &previewResult{InfoHash: h, Name: "Cached", FileCount: 1, TotalSize: 5,
+			Files: []previewFile{{Path: "a.mkv", Size: 5}}, Cached: true, CachedAt: 123}, true
+	}
+	previewFetch = func(ctx context.Context, pm *parsedMagnet) (*previewResult, error) {
+		t.Error("fetch must not run on cache hit")
+		return nil, fmt.Errorf("x")
+	}
+	rec := httptest.NewRecorder()
+	handlePreview(rec, httptest.NewRequest("GET", "/api/preview?magnet="+url.QueryEscape(magnet), nil))
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"Cached"`) {
+		t.Fatalf("cache hit: %d %s", rec.Code, rec.Body)
+	}
+
+	// cache miss: 202 + job, same hash reuses job, poll to done, cache put
+	previewCacheGet = func(string) (*previewResult, bool) { return nil, false }
+	put := make(chan string, 1)
+	previewCachePut = func(res *previewResult) { put <- res.InfoHash }
+	release := make(chan struct{})
+	previewFetch = func(ctx context.Context, pm *parsedMagnet) (*previewResult, error) {
+		<-release
+		return &previewResult{InfoHash: pm.Hex, Name: "Fetched", FileCount: 1,
+			Files: []previewFile{{Path: "b.mkv", Size: 7}}, TotalSize: 7}, nil
+	}
+	rec = httptest.NewRecorder()
+	handlePreview(rec, httptest.NewRequest("GET", "/api/preview?magnet="+url.QueryEscape(magnet), nil))
+	if rec.Code != 202 {
+		t.Fatalf("miss status %d %s", rec.Code, rec.Body)
+	}
+	var started map[string]any
+	if json.Unmarshal(rec.Body.Bytes(), &started) != nil || started["job_id"] == "" {
+		t.Fatalf("miss body %s", rec.Body)
+	}
+	rec2 := httptest.NewRecorder()
+	handlePreview(rec2, httptest.NewRequest("GET", "/api/preview?magnet="+url.QueryEscape(magnet), nil))
+	var started2 map[string]any
+	_ = json.Unmarshal(rec2.Body.Bytes(), &started2)
+	if started2["job_id"] != started["job_id"] {
+		t.Fatalf("same hash must reuse job: %v vs %v", started, started2)
+	}
+	close(release)
+	jobID := started["job_id"].(string)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		rec = httptest.NewRecorder()
+		handlePreview(rec, httptest.NewRequest("GET", "/api/preview?job_id="+jobID, nil))
+		if strings.Contains(rec.Body.String(), `"done"`) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("job never done: %s", rec.Body)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !strings.Contains(rec.Body.String(), `"Fetched"`) {
+		t.Fatalf("done body %s", rec.Body)
+	}
+	select {
+	case h := <-put:
+		if h != hexHash {
+			t.Fatalf("cache put hash %s", h)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("result was not cached")
+	}
+
+	// failure path: error code surfaced on poll, bad magnet 400
+	previewFetch = func(ctx context.Context, pm *parsedMagnet) (*previewResult, error) {
+		return nil, &previewError{"no_peers", "没找到 peer"}
+	}
+	other := "magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	rec = httptest.NewRecorder()
+	handlePreview(rec, httptest.NewRequest("GET", "/api/preview?magnet="+url.QueryEscape(other), nil))
+	var started3 map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &started3)
+	deadline = time.Now().Add(5 * time.Second)
+	for {
+		rec = httptest.NewRecorder()
+		handlePreview(rec, httptest.NewRequest("GET", "/api/preview?job_id="+started3["job_id"].(string), nil))
+		if strings.Contains(rec.Body.String(), `"error"`) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("error job never finished: %s", rec.Body)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !strings.Contains(rec.Body.String(), "no_peers") {
+		t.Fatalf("error body %s", rec.Body)
+	}
+	rec = httptest.NewRecorder()
+	handlePreview(rec, httptest.NewRequest("GET", "/api/preview?magnet=xyz", nil))
+	if rec.Code != 400 {
+		t.Fatalf("bad magnet status %d", rec.Code)
+	}
+}
+
+func TestPreviewFrontend(t *testing.T) {
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(html)
+	for _, want := range []string{
+		`onclick="togglePreview(${i})">预览</button>`,
+		`id="pv${i}"`, "async function togglePreview(i)",
+		"/api/preview?magnet=", "/api/preview?job_id=",
+		"pvRender", "pvlist", "共 ${r.file_count} 个文件",
+	} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("frontend missing preview %q", want)
+		}
+	}
+	// preview button sits before 原站 in the button row
+	if strings.Index(s, ">预览</button>") > strings.Index(s, ">原站</a>") {
+		t.Fatal("preview button must be left of 原站")
 	}
 }

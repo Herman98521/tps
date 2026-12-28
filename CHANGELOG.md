@@ -3,6 +3,20 @@
 版本号为日期+时间（无 v 前缀），更新只需拉 `latest` 镜像重建 tps 容器，
 compose 不用改。每一版的更新点记录在此，同步发到 GitHub Release。
 
+## 2026.12.28-2100
+
+- 磁力资源加「预览」：资源行右侧按钮区（原站左边）新增预览
+  按钮，点击展开文件清单面板（像 NextFind：文件名逐行 +
+  大小，顶部文件数/总大小，长列表滚动，可收起）。
+- 后端 `GET /api/preview?magnet=…`：DHT（BEP5 get_peers）+
+  磁力自带 Tracker（UDP/HTTP）找 peer，BEP9 ut_metadata 拉
+  torrent 元数据解析文件列表，纯 Go 标准库实现。结果永久
+  存 Postgres `preview_cache` 表（infohash 主键），命中直接
+  返回；拉取是异步任务（202 + 轮询，避免反代 504），同一
+  哈希复用、最多 3 个并发。失败说清原因：没找到 peer
+  （DHT 无回应时会提示 NAS UDP 出站可能被拦）、超时、元数据
+  拉取失败，前端可重试。
+
 ## 2026.12.28-2045
 
 - 修 AvGood 大小仍提取不到：按实机 markup 的 class 精确解析

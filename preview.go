@@ -1,0 +1,1067 @@
+package main
+
+// Magnet preview: list the files inside a magnet link without downloading
+// the content. Peers are found via DHT (BEP5 get_peers) plus any trackers
+// carried in the magnet (BEP15 UDP / HTTP announce), then the torrent
+// metadata (info dict) is pulled from a peer with BEP9 ut_metadata.
+// Standard library only. Results are cached permanently in Postgres
+// (preview_cache, keyed by infohash); only successes are cached.
+//
+// Fetching can take tens of seconds, so the HTTP handler is async like the
+// plugin test: a cache miss returns 202 + job_id and the frontend polls,
+// which keeps the reverse proxy from returning a bare 504.
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha1"
+	"encoding/base32"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+type previewFile struct {
+	Path string `json:"path"`
+	Size int64  `json:"size"`
+}
+
+type previewResult struct {
+	InfoHash  string        `json:"infohash"`
+	Name      string        `json:"name"`
+	Files     []previewFile `json:"files"`
+	FileCount int           `json:"file_count"`
+	TotalSize int64         `json:"total_size"`
+	Truncated bool          `json:"truncated,omitempty"`
+	Cached    bool          `json:"cached,omitempty"`
+	CachedAt  int64         `json:"cached_at,omitempty"`
+}
+
+type previewError struct {
+	Code string
+	Msg  string
+}
+
+func (e *previewError) Error() string { return e.Msg }
+
+const (
+	previewMaxMetadata = 16 << 20 // 16 MiB info dict cap
+	previewMaxFiles    = 5000
+	previewPieceSize   = 16384 // BEP9 metadata piece
+	previewFetchBudget = 55 * time.Second
+)
+
+// ---------- magnet parsing ----------
+
+type parsedMagnet struct {
+	InfoHash []byte // 20 bytes
+	Hex      string
+	Trackers []string
+	Name     string
+}
+
+func parseMagnet(s string) (*parsedMagnet, error) {
+	s = strings.TrimSpace(s)
+	pm := &parsedMagnet{}
+	if strings.HasPrefix(strings.ToLower(s), "magnet:?") {
+		u, err := url.Parse(s)
+		if err != nil {
+			return nil, &previewError{"bad_magnet", "磁力链接格式不对"}
+		}
+		q := u.Query()
+		xt := ""
+		for _, v := range q["xt"] {
+			if strings.HasPrefix(strings.ToLower(v), "urn:btih:") {
+				xt = v[len("urn:btih:"):]
+				break
+			}
+		}
+		if xt == "" {
+			return nil, &previewError{"bad_magnet", "磁力链接里没有 btih 哈希（xt=urn:btih:…）"}
+		}
+		h, err := decodeInfoHash(xt)
+		if err != nil {
+			return nil, err
+		}
+		pm.InfoHash = h
+		pm.Trackers = q["tr"]
+		pm.Name = q.Get("dn")
+	} else {
+		// bare hash is accepted too
+		h, err := decodeInfoHash(s)
+		if err != nil {
+			return nil, err
+		}
+		pm.InfoHash = h
+	}
+	pm.Hex = hex.EncodeToString(pm.InfoHash)
+	return pm, nil
+}
+
+func decodeInfoHash(s string) ([]byte, error) {
+	s = strings.TrimSpace(s)
+	if len(s) == 40 {
+		if b, err := hex.DecodeString(s); err == nil && len(b) == 20 {
+			return b, nil
+		}
+	}
+	if len(s) == 32 { // base32 form
+		dec := base32.StdEncoding.WithPadding(base32.NoPadding)
+		if b, err := dec.DecodeString(strings.ToUpper(s)); err == nil && len(b) == 20 {
+			return b, nil
+		}
+	}
+	return nil, &previewError{"bad_magnet", "磁力哈希不对（应为 40 位十六进制或 32 位 base32）"}
+}
+
+// ---------- bencode ----------
+
+func bencode(v any) []byte {
+	var buf bytes.Buffer
+	bencodeInto(&buf, v)
+	return buf.Bytes()
+}
+
+func bencodeInto(buf *bytes.Buffer, v any) {
+	switch t := v.(type) {
+	case int:
+		fmt.Fprintf(buf, "i%de", t)
+	case int64:
+		fmt.Fprintf(buf, "i%de", t)
+	case string:
+		fmt.Fprintf(buf, "%d:%s", len(t), t)
+	case []byte:
+		fmt.Fprintf(buf, "%d:", len(t))
+		buf.Write(t)
+	case []any:
+		buf.WriteByte('l')
+		for _, e := range t {
+			bencodeInto(buf, e)
+		}
+		buf.WriteByte('e')
+	case map[string]any:
+		keys := make([]string, 0, len(t))
+		for k := range t {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		buf.WriteByte('d')
+		for _, k := range keys {
+			bencodeInto(buf, k)
+			bencodeInto(buf, t[k])
+		}
+		buf.WriteByte('e')
+	}
+}
+
+// bdecode parses one bencoded value; returns the value and bytes consumed.
+// Strings come back as []byte, ints as int64, lists []any, dicts
+// map[string]any.
+func bdecode(data []byte) (any, int, error) {
+	return bdecodeAt(data, 0, 0)
+}
+
+func bdecodeAt(data []byte, off, depth int) (any, int, error) {
+	if depth > 64 {
+		return nil, 0, fmt.Errorf("bencode 嵌套太深")
+	}
+	if off >= len(data) {
+		return nil, 0, fmt.Errorf("bencode 数据不完整")
+	}
+	switch c := data[off]; {
+	case c == 'i':
+		end := bytes.IndexByte(data[off:], 'e')
+		if end < 0 {
+			return nil, 0, fmt.Errorf("bencode 整数没结尾")
+		}
+		n, err := strconv.ParseInt(string(data[off+1:off+end]), 10, 64)
+		if err != nil {
+			return nil, 0, fmt.Errorf("bencode 整数不对: %w", err)
+		}
+		return n, off + end + 1, nil
+	case c == 'l':
+		var list []any
+		pos := off + 1
+		for {
+			if pos >= len(data) {
+				return nil, 0, fmt.Errorf("bencode 列表没结尾")
+			}
+			if data[pos] == 'e' {
+				return list, pos + 1, nil
+			}
+			v, next, err := bdecodeAt(data, pos, depth+1)
+			if err != nil {
+				return nil, 0, err
+			}
+			list = append(list, v)
+			pos = next
+		}
+	case c == 'd':
+		dict := map[string]any{}
+		pos := off + 1
+		for {
+			if pos >= len(data) {
+				return nil, 0, fmt.Errorf("bencode 字典没结尾")
+			}
+			if data[pos] == 'e' {
+				return dict, pos + 1, nil
+			}
+			kv, next, err := bdecodeAt(data, pos, depth+1)
+			if err != nil {
+				return nil, 0, err
+			}
+			key, ok := kv.([]byte)
+			if !ok {
+				return nil, 0, fmt.Errorf("bencode 字典键不是字符串")
+			}
+			v, next2, err := bdecodeAt(data, next, depth+1)
+			if err != nil {
+				return nil, 0, err
+			}
+			dict[string(key)] = v
+			pos = next2
+		}
+	case c >= '0' && c <= '9':
+		colon := bytes.IndexByte(data[off:], ':')
+		if colon < 0 || colon > 12 {
+			return nil, 0, fmt.Errorf("bencode 字符串长度不对")
+		}
+		n, err := strconv.Atoi(string(data[off : off+colon]))
+		if err != nil || n < 0 {
+			return nil, 0, fmt.Errorf("bencode 字符串长度不对")
+		}
+		start := off + colon + 1
+		if start+n > len(data) {
+			return nil, 0, fmt.Errorf("bencode 字符串不完整")
+		}
+		return data[start : start+n], start + n, nil
+	default:
+		return nil, 0, fmt.Errorf("bencode 未知类型 %q", c)
+	}
+}
+
+func bdict(v any) map[string]any {
+	d, _ := v.(map[string]any)
+	return d
+}
+func bstr(v any) string {
+	b, _ := v.([]byte)
+	return string(b)
+}
+func bint(v any) int64 {
+	n, _ := v.(int64)
+	return n
+}
+
+// parseInfoFiles turns a torrent info dict into the preview file list.
+func parseInfoFiles(info []byte, pm *parsedMagnet) (*previewResult, error) {
+	v, _, err := bdecode(info)
+	if err != nil {
+		return nil, &previewError{"metadata_failed", "元数据解析失败：" + err.Error()}
+	}
+	d := bdict(v)
+	if d == nil {
+		return nil, &previewError{"metadata_failed", "元数据不是字典"}
+	}
+	res := &previewResult{InfoHash: pm.Hex}
+	res.Name = bstr(d["name.utf-8"])
+	if res.Name == "" {
+		res.Name = bstr(d["name"])
+	}
+	if res.Name == "" {
+		res.Name = pm.Name
+	}
+	if files, ok := d["files"].([]any); ok && len(files) > 0 {
+		res.FileCount = len(files)
+		for _, fv := range files {
+			fd := bdict(fv)
+			if fd == nil {
+				continue
+			}
+			size := bint(fd["length"])
+			parts := fd["path.utf-8"]
+			if parts == nil {
+				parts = fd["path"]
+			}
+			var segs []string
+			if list, ok := parts.([]any); ok {
+				for _, p := range list {
+					if s := bstr(p); s != "" {
+						segs = append(segs, s)
+					}
+				}
+			}
+			path := strings.Join(segs, "/")
+			if path == "" {
+				path = res.Name
+			}
+			res.TotalSize += size
+			if len(res.Files) < previewMaxFiles {
+				res.Files = append(res.Files, previewFile{Path: path, Size: size})
+			} else {
+				res.Truncated = true
+			}
+		}
+	} else {
+		size := bint(d["length"])
+		res.FileCount = 1
+		res.TotalSize = size
+		res.Files = []previewFile{{Path: res.Name, Size: size}}
+	}
+	if res.Files == nil {
+		res.Files = []previewFile{}
+	}
+	return res, nil
+}
+
+// ---------- peer discovery: DHT (BEP5) + trackers ----------
+
+var dhtBootstrap = []string{
+	"router.bittorrent.com:6881",
+	"dht.transmissionbt.com:6881",
+	"router.utorrent.com:6881",
+	"dht.libtorrent.org:25401",
+}
+
+type dhtNode struct {
+	id   []byte // may be nil for bootstrap
+	addr *net.UDPAddr
+}
+
+type peerSet struct {
+	mu sync.Mutex
+	m  map[string]bool
+}
+
+func (p *peerSet) add(addr string) {
+	p.mu.Lock()
+	if p.m == nil {
+		p.m = map[string]bool{}
+	}
+	p.m[addr] = true
+	p.mu.Unlock()
+}
+func (p *peerSet) list() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	out := make([]string, 0, len(p.m))
+	for a := range p.m {
+		out = append(out, a)
+	}
+	sort.Strings(out)
+	return out
+}
+func (p *peerSet) len() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return len(p.m)
+}
+
+// parseCompactPeers: 6 bytes each (4 IP + 2 port).
+func parseCompactPeers(b []byte) []string {
+	var out []string
+	for len(b) >= 6 {
+		ip := net.IPv4(b[0], b[1], b[2], b[3])
+		port := binary.BigEndian.Uint16(b[4:6])
+		if port != 0 && !ip.IsUnspecified() {
+			out = append(out, net.JoinHostPort(ip.String(), strconv.Itoa(int(port))))
+		}
+		b = b[6:]
+	}
+	return out
+}
+
+// parseCompactNodes: 26 bytes each (20 id + 4 IP + 2 port).
+func parseCompactNodes(b []byte) []dhtNode {
+	var out []dhtNode
+	for len(b) >= 26 {
+		port := binary.BigEndian.Uint16(b[24:26])
+		if port != 0 {
+			id := make([]byte, 20)
+			copy(id, b[:20])
+			out = append(out, dhtNode{id: id, addr: &net.UDPAddr{
+				IP:   net.IPv4(b[20], b[21], b[22], b[23]),
+				Port: int(port),
+			}})
+		}
+		b = b[26:]
+	}
+	return out
+}
+
+func xorDist(a, b []byte) []byte {
+	out := make([]byte, len(a))
+	for i := range a {
+		out[i] = a[i] ^ b[i]
+	}
+	return out
+}
+
+// dhtGetPeers runs iterative get_peers lookups. Returns peers found and how
+// many DHT nodes answered at all (0 usually means UDP egress is blocked).
+func dhtGetPeers(ctx context.Context, infoHash []byte, peers *peerSet) int {
+	ownID := make([]byte, 20)
+	_, _ = rand.Read(ownID)
+	var nodes []dhtNode
+	seen := map[string]bool{}
+	for _, h := range dhtBootstrap {
+		addr, err := net.ResolveUDPAddr("udp", h)
+		if err == nil && !seen[addr.String()] {
+			seen[addr.String()] = true
+			nodes = append(nodes, dhtNode{addr: addr})
+		}
+	}
+	queried := map[string]bool{}
+	responded := 0
+	var mu sync.Mutex
+	for round := 0; round < 8; round++ {
+		if ctx.Err() != nil || peers.len() >= 60 {
+			break
+		}
+		// closest unqueried nodes first
+		var todo []dhtNode
+		for _, n := range nodes {
+			if !queried[n.addr.String()] {
+				todo = append(todo, n)
+			}
+		}
+		if len(todo) == 0 {
+			break
+		}
+		sort.Slice(todo, func(i, j int) bool {
+			if todo[i].id == nil || todo[j].id == nil {
+				return todo[j].id != nil
+			}
+			return bytes.Compare(xorDist(todo[i].id, infoHash), xorDist(todo[j].id, infoHash)) < 0
+		})
+		if len(todo) > 16 {
+			todo = todo[:16]
+		}
+		var wg sync.WaitGroup
+		for _, n := range todo {
+			queried[n.addr.String()] = true
+			wg.Add(1)
+			go func(n dhtNode) {
+				defer wg.Done()
+				gotPeers, gotNodes, ok := dhtQuery(ctx, n.addr, ownID, infoHash)
+				if !ok {
+					return
+				}
+				mu.Lock()
+				responded++
+				for _, gn := range gotNodes {
+					if !seen[gn.addr.String()] {
+						seen[gn.addr.String()] = true
+						nodes = append(nodes, gn)
+					}
+				}
+				mu.Unlock()
+				for _, p := range gotPeers {
+					peers.add(p)
+				}
+			}(n)
+		}
+		wg.Wait()
+	}
+	return responded
+}
+
+func dhtQuery(ctx context.Context, addr *net.UDPAddr, ownID, infoHash []byte) ([]string, []dhtNode, bool) {
+	conn, err := net.DialUDP("udp", nil, addr)
+	if err != nil {
+		return nil, nil, false
+	}
+	defer conn.Close()
+	tid := make([]byte, 2)
+	_, _ = rand.Read(tid)
+	msg := bencode(map[string]any{
+		"t": tid, "y": "q", "q": "get_peers",
+		"a": map[string]any{"id": ownID, "info_hash": infoHash},
+	})
+	deadline := time.Now().Add(3 * time.Second)
+	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
+		deadline = d
+	}
+	_ = conn.SetDeadline(deadline)
+	if _, err := conn.Write(msg); err != nil {
+		return nil, nil, false
+	}
+	buf := make([]byte, 65536)
+	for {
+		n, err := conn.Read(buf)
+		if err != nil {
+			return nil, nil, false
+		}
+		v, _, err := bdecode(buf[:n])
+		if err != nil {
+			continue
+		}
+		d := bdict(v)
+		if d == nil || bstr(d["y"]) != "r" {
+			continue
+		}
+		r := bdict(d["r"])
+		if r == nil {
+			return nil, nil, true
+		}
+		var gotPeers []string
+		if vals, ok := r["values"].([]any); ok {
+			for _, val := range vals {
+				if b, ok := val.([]byte); ok {
+					gotPeers = append(gotPeers, parseCompactPeers(b)...)
+				}
+			}
+		}
+		var gotNodes []dhtNode
+		if nb, ok := r["nodes"].([]byte); ok {
+			gotNodes = parseCompactNodes(nb)
+		}
+		return gotPeers, gotNodes, true
+	}
+}
+
+// trackerPeers asks the magnet's own trackers (best effort, parallel).
+func trackerPeers(ctx context.Context, pm *parsedMagnet, peers *peerSet) {
+	var wg sync.WaitGroup
+	seen := map[string]bool{}
+	for _, tr := range pm.Trackers {
+		tr = strings.TrimSpace(tr)
+		if tr == "" || seen[tr] || len(seen) >= 12 {
+			continue
+		}
+		seen[tr] = true
+		wg.Add(1)
+		go func(tr string) {
+			defer wg.Done()
+			var got []string
+			var err error
+			if strings.HasPrefix(strings.ToLower(tr), "udp://") {
+				got, err = udpTrackerAnnounce(ctx, tr, pm.InfoHash)
+			} else if strings.HasPrefix(strings.ToLower(tr), "http") {
+				got, err = httpTrackerAnnounce(ctx, tr, pm.InfoHash)
+			}
+			if err == nil {
+				for _, p := range got {
+					peers.add(p)
+				}
+			}
+		}(tr)
+	}
+	wg.Wait()
+}
+
+func makePeerID() []byte {
+	id := make([]byte, 20)
+	copy(id, "-TPS1000-")
+	_, _ = rand.Read(id[9:])
+	return id
+}
+
+// BEP15 UDP tracker announce.
+func udpTrackerAnnounce(ctx context.Context, raw string, infoHash []byte) ([]string, error) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return nil, fmt.Errorf("tracker 地址不对")
+	}
+	addr, err := net.ResolveUDPAddr("udp", u.Host)
+	if err != nil {
+		return nil, err
+	}
+	conn, err := net.DialUDP("udp", nil, addr)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	deadline := time.Now().Add(6 * time.Second)
+	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
+		deadline = d
+	}
+	_ = conn.SetDeadline(deadline)
+	buf := make([]byte, 65536)
+	// connect
+	tx := make([]byte, 4)
+	_, _ = rand.Read(tx)
+	req := make([]byte, 16)
+	binary.BigEndian.PutUint64(req[0:8], 0x41727101980)
+	binary.BigEndian.PutUint32(req[8:12], 0) // action connect
+	copy(req[12:16], tx)
+	if _, err := conn.Write(req); err != nil {
+		return nil, err
+	}
+	n, err := conn.Read(buf)
+	if err != nil || n < 16 || binary.BigEndian.Uint32(buf[0:4]) != 0 || !bytes.Equal(buf[4:8], tx) {
+		return nil, fmt.Errorf("tracker connect 失败")
+	}
+	connID := buf[8:16]
+	// announce
+	_, _ = rand.Read(tx)
+	req = make([]byte, 98)
+	copy(req[0:8], connID)
+	binary.BigEndian.PutUint32(req[8:12], 1) // action announce
+	copy(req[12:16], tx)
+	copy(req[16:36], infoHash)
+	copy(req[36:56], makePeerID())
+	// downloaded/left/uploaded = 0, event=0, ip=0
+	_, _ = rand.Read(req[84:88])                       // key
+	binary.BigEndian.PutUint32(req[88:92], 0xFFFFFFFF) // num_want -1
+	binary.BigEndian.PutUint16(req[92:94], 6881)       // port
+	if _, err := conn.Write(req); err != nil {
+		return nil, err
+	}
+	n, err = conn.Read(buf)
+	if err != nil || n < 20 || binary.BigEndian.Uint32(buf[0:4]) != 1 || !bytes.Equal(buf[4:8], tx) {
+		return nil, fmt.Errorf("tracker announce 失败")
+	}
+	return parseCompactPeers(buf[20:n]), nil
+}
+
+func httpTrackerAnnounce(ctx context.Context, raw string, infoHash []byte) ([]string, error) {
+	sep := "?"
+	if strings.Contains(raw, "?") {
+		sep = "&"
+	}
+	q := url.Values{}
+	q.Set("peer_id", string(makePeerID()))
+	q.Set("port", "6881")
+	q.Set("uploaded", "0")
+	q.Set("downloaded", "0")
+	q.Set("left", "1")
+	q.Set("compact", "1")
+	q.Set("event", "started")
+	// info_hash must be the raw 20 bytes, percent-escaped
+	full := raw + sep + "info_hash=" + url.QueryEscape(string(infoHash)) + "&" + q.Encode()
+	reqCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(reqCtx, "GET", full, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", userAgent)
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return nil, err
+	}
+	v, _, err := bdecode(body)
+	if err != nil {
+		return nil, err
+	}
+	d := bdict(v)
+	if d == nil {
+		return nil, fmt.Errorf("tracker 响应不对")
+	}
+	if failure := bstr(d["failure reason"]); failure != "" {
+		return nil, fmt.Errorf("tracker 拒绝: %s", failure)
+	}
+	switch p := d["peers"].(type) {
+	case []byte:
+		return parseCompactPeers(p), nil
+	case []any:
+		var out []string
+		for _, pv := range p {
+			pd := bdict(pv)
+			if pd != nil && bstr(pd["ip"]) != "" {
+				out = append(out, net.JoinHostPort(bstr(pd["ip"]), strconv.Itoa(int(bint(pd["port"])))))
+			}
+		}
+		return out, nil
+	}
+	return nil, nil
+}
+
+// ---------- BEP9 ut_metadata from one peer ----------
+
+func fetchMetadataFromPeer(ctx context.Context, addr string, infoHash []byte) ([]byte, error) {
+	d := net.Dialer{Timeout: 6 * time.Second}
+	conn, err := d.DialContext(ctx, "tcp", addr)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	deadline := time.Now().Add(25 * time.Second)
+	if dl, ok := ctx.Deadline(); ok && dl.Before(deadline) {
+		deadline = dl
+	}
+	_ = conn.SetDeadline(deadline)
+
+	// handshake: pstrlen + pstr + reserved (extension bit) + infohash + peer id
+	hs := make([]byte, 0, 68)
+	hs = append(hs, 19)
+	hs = append(hs, "BitTorrent protocol"...)
+	reserved := make([]byte, 8)
+	reserved[5] |= 0x10 // BEP10 extension protocol
+	hs = append(hs, reserved...)
+	hs = append(hs, infoHash...)
+	hs = append(hs, makePeerID()...)
+	if _, err := conn.Write(hs); err != nil {
+		return nil, err
+	}
+	head := make([]byte, 1)
+	if _, err := io.ReadFull(conn, head); err != nil {
+		return nil, fmt.Errorf("对方没回握手: %w", err)
+	}
+	rest := make([]byte, int(head[0])+8+20+20)
+	if _, err := io.ReadFull(conn, rest); err != nil {
+		return nil, fmt.Errorf("握手不完整: %w", err)
+	}
+	pstrLen := int(head[0])
+	if string(rest[:pstrLen]) != "BitTorrent protocol" {
+		return nil, fmt.Errorf("对方不是 BT 协议")
+	}
+	if rest[pstrLen+5]&0x10 == 0 {
+		return nil, fmt.Errorf("对方不支持扩展协议（无 ut_metadata）")
+	}
+	if !bytes.Equal(rest[pstrLen+8:pstrLen+28], infoHash) {
+		return nil, fmt.Errorf("对方握手的 infohash 不一致")
+	}
+
+	// our extended handshake: ut_metadata = 1
+	extHS := bencode(map[string]any{"m": map[string]any{"ut_metadata": 1}})
+	if err := writePeerMsg(conn, 20, append([]byte{0}, extHS...)); err != nil {
+		return nil, err
+	}
+
+	var theirUT int64 = -1
+	var metadataSize int64 = -1
+	var pieces [][]byte
+	got := 0
+	requested := false
+	for {
+		id, payload, err := readPeerMsg(conn)
+		if err != nil {
+			return nil, err
+		}
+		if id != 20 || len(payload) < 1 {
+			continue // bitfield/have/keepalive etc.
+		}
+		extID := payload[0]
+		v, consumed, err := bdecode(payload[1:])
+		if err != nil {
+			continue
+		}
+		dict := bdict(v)
+		if dict == nil {
+			continue
+		}
+		if extID == 0 {
+			// their extended handshake
+			m := bdict(dict["m"])
+			if m == nil || bint(m["ut_metadata"]) == 0 {
+				return nil, fmt.Errorf("对方不支持 ut_metadata")
+			}
+			theirUT = bint(m["ut_metadata"])
+			metadataSize = bint(dict["metadata_size"])
+			if metadataSize <= 0 || metadataSize > previewMaxMetadata {
+				return nil, fmt.Errorf("元数据大小异常（%d 字节）", metadataSize)
+			}
+			nPieces := int((metadataSize + previewPieceSize - 1) / previewPieceSize)
+			pieces = make([][]byte, nPieces)
+			for i := 0; i < nPieces; i++ {
+				reqDict := bencode(map[string]any{"msg_type": 0, "piece": i})
+				if err := writePeerMsg(conn, 20, append([]byte{byte(theirUT)}, reqDict...)); err != nil {
+					return nil, err
+				}
+			}
+			requested = true
+			continue
+		}
+		if extID != 1 || !requested {
+			continue
+		}
+		switch bint(dict["msg_type"]) {
+		case 1: // data
+			piece := int(bint(dict["piece"]))
+			data := payload[1+consumed:]
+			if piece < 0 || piece >= len(pieces) || pieces[piece] != nil {
+				continue
+			}
+			cp := make([]byte, len(data))
+			copy(cp, data)
+			pieces[piece] = cp
+			got++
+			if got == len(pieces) {
+				info := bytes.Join(pieces, nil)
+				if int64(len(info)) != metadataSize {
+					return nil, fmt.Errorf("元数据长度对不上（%d != %d）", len(info), metadataSize)
+				}
+				sum := sha1.Sum(info)
+				if !bytes.Equal(sum[:], infoHash) {
+					return nil, fmt.Errorf("元数据 sha1 校验不过")
+				}
+				return info, nil
+			}
+		case 2: // reject
+			return nil, fmt.Errorf("对方拒绝提供元数据")
+		}
+	}
+}
+
+func writePeerMsg(conn net.Conn, id byte, payload []byte) error {
+	msg := make([]byte, 4+1+len(payload))
+	binary.BigEndian.PutUint32(msg[0:4], uint32(1+len(payload)))
+	msg[4] = id
+	copy(msg[5:], payload)
+	_, err := conn.Write(msg)
+	return err
+}
+
+func readPeerMsg(conn net.Conn) (byte, []byte, error) {
+	lenBuf := make([]byte, 4)
+	if _, err := io.ReadFull(conn, lenBuf); err != nil {
+		return 0, nil, err
+	}
+	n := binary.BigEndian.Uint32(lenBuf)
+	if n == 0 {
+		return 0xFF, nil, nil // keepalive
+	}
+	if n > previewMaxMetadata+65536 {
+		return 0, nil, fmt.Errorf("对方消息过大（%d）", n)
+	}
+	buf := make([]byte, n)
+	if _, err := io.ReadFull(conn, buf); err != nil {
+		return 0, nil, err
+	}
+	return buf[0], buf[1:], nil
+}
+
+// ---------- fetch orchestration ----------
+
+// previewFetch is a var so tests can stub the network part.
+var previewFetch = fetchPreviewNetwork
+
+func fetchPreviewNetwork(ctx context.Context, pm *parsedMagnet) (*previewResult, error) {
+	peers := &peerSet{}
+	discoverCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	var dhtResponded int
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() { defer wg.Done(); dhtResponded = dhtGetPeers(discoverCtx, pm.InfoHash, peers) }()
+	go func() { defer wg.Done(); trackerPeers(discoverCtx, pm, peers) }()
+	// start trying peers as soon as some show up; don't wait the full
+	// discovery window when peers arrive early
+	discoverDone := make(chan struct{})
+	go func() { wg.Wait(); close(discoverDone) }()
+	tick := time.NewTicker(500 * time.Millisecond)
+discover:
+	for {
+		select {
+		case <-discoverDone:
+			break discover
+		case <-tick.C:
+			if peers.len() >= 12 {
+				break discover
+			}
+		case <-ctx.Done():
+			break discover
+		}
+	}
+	tick.Stop()
+	cancel()
+
+	list := peers.list()
+	if len(list) == 0 {
+		if ctx.Err() != nil {
+			return nil, &previewError{"timeout", "预览超时：找 peer 用太久了，稍后重试"}
+		}
+		msg := "没找到 peer：DHT 和磁力自带 Tracker 都没返回做种者，可能这个种子现在无人做种"
+		if dhtResponded == 0 {
+			msg = "没找到 peer：DHT 节点一个都没回应，NAS 的 UDP 出站可能被拦（路由器/运营商），或种子无人做种"
+		}
+		return nil, &previewError{"no_peers", msg}
+	}
+	if len(list) > 40 {
+		list = list[:40]
+	}
+	logInfo("磁力预览 %s 找到 %d 个 peer，开始拉元数据", pm.Hex[:8], len(list))
+
+	type outcome struct {
+		info []byte
+		err  error
+	}
+	results := make(chan outcome, len(list))
+	sem := make(chan struct{}, 8)
+	for _, addr := range list {
+		go func(addr string) {
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			info, err := fetchMetadataFromPeer(ctx, addr, pm.InfoHash)
+			results <- outcome{info, err}
+		}(addr)
+	}
+	tried := 0
+	var lastErr error
+	for tried < len(list) {
+		select {
+		case o := <-results:
+			tried++
+			if o.err == nil {
+				return parseInfoFiles(o.info, pm)
+			}
+			lastErr = o.err
+		case <-ctx.Done():
+			return nil, &previewError{"timeout", fmt.Sprintf("预览超时：已试 %d/%d 个 peer 还没拉到元数据，稍后重试", tried, len(list))}
+		}
+	}
+	return nil, &previewError{"metadata_failed",
+		fmt.Sprintf("元数据拉取失败：%d 个 peer 都没给（最后错误：%v），可能对方不支持 ut_metadata 或连接被拦", len(list), lastErr)}
+}
+
+// ---------- permanent cache (preview_cache) ----------
+
+var previewCacheGet = func(hexHash string) (*previewResult, bool) {
+	if pool == nil {
+		return nil, false
+	}
+	var data []byte
+	var created int64
+	err := pool.QueryRow(context.Background(),
+		`SELECT data,created FROM preview_cache WHERE infohash=$1`, hexHash).Scan(&data, &created)
+	if err != nil {
+		return nil, false
+	}
+	var res previewResult
+	if json.Unmarshal(data, &res) != nil {
+		return nil, false
+	}
+	res.Cached = true
+	res.CachedAt = created
+	return &res, true
+}
+
+var previewCachePut = func(res *previewResult) {
+	if pool == nil {
+		return
+	}
+	b, err := json.Marshal(res)
+	if err != nil {
+		return
+	}
+	_, _ = pool.Exec(context.Background(),
+		`INSERT INTO preview_cache(infohash,data,created) VALUES($1,$2,$3)
+		 ON CONFLICT(infohash) DO UPDATE SET data=excluded.data, created=excluded.created`,
+		res.InfoHash, b, time.Now().Unix())
+}
+
+// ---------- async jobs: same hash reuses, limited concurrency ----------
+
+type previewJob struct {
+	id     string
+	hash   string
+	done   chan struct{}
+	result *previewResult
+	err    error
+}
+
+var (
+	previewJobsMu sync.Mutex
+	previewJobs   = map[string]*previewJob{} // by infohash
+	previewJobIDs = map[string]*previewJob{} // by job id
+	previewSem    = make(chan struct{}, 3)   // max concurrent fetches
+)
+
+func startPreviewJob(pm *parsedMagnet) *previewJob {
+	previewJobsMu.Lock()
+	if job, ok := previewJobs[pm.Hex]; ok {
+		select {
+		case <-job.done:
+			// finished (failed) job: allow a fresh retry
+			delete(previewJobs, pm.Hex)
+		default:
+			previewJobsMu.Unlock()
+			return job
+		}
+	}
+	idBytes := make([]byte, 8)
+	_, _ = rand.Read(idBytes)
+	job := &previewJob{id: hex.EncodeToString(idBytes), hash: pm.Hex, done: make(chan struct{})}
+	previewJobs[pm.Hex] = job
+	previewJobIDs[job.id] = job
+	previewJobsMu.Unlock()
+
+	go func() {
+		defer close(job.done)
+		previewSem <- struct{}{}
+		defer func() { <-previewSem }()
+		ctx, cancel := context.WithTimeout(context.Background(), previewFetchBudget)
+		defer cancel()
+		res, err := previewFetch(ctx, pm)
+		if err == nil {
+			previewCachePut(res)
+			logInfo("磁力预览 %s 成功：%d 个文件，总大小 %d", pm.Hex[:8], res.FileCount, res.TotalSize)
+		} else {
+			logInfo("磁力预览 %s 失败：%v", pm.Hex[:8], err)
+		}
+		job.result, job.err = res, err
+		// keep the finished job briefly for polling, then forget it
+		go func() {
+			time.Sleep(2 * time.Minute)
+			previewJobsMu.Lock()
+			if previewJobs[job.hash] == job {
+				delete(previewJobs, job.hash)
+			}
+			delete(previewJobIDs, job.id)
+			previewJobsMu.Unlock()
+		}()
+	}()
+	return job
+}
+
+// handlePreview serves GET /api/preview?magnet=... (202 + job_id on a
+// cache miss) and GET /api/preview?job_id=... for polling.
+func handlePreview(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	if jobID := q.Get("job_id"); jobID != "" {
+		previewJobsMu.Lock()
+		job := previewJobIDs[jobID]
+		previewJobsMu.Unlock()
+		if job == nil {
+			sendJSON(w, 404, map[string]any{"error": "预览任务不存在或已过期，请重新点预览", "code": "job_gone"})
+			return
+		}
+		select {
+		case <-job.done:
+			if job.err != nil {
+				code := "metadata_failed"
+				if pe, ok := job.err.(*previewError); ok {
+					code = pe.Code
+				}
+				sendJSON(w, 200, map[string]any{"status": "error", "error": job.err.Error(), "code": code})
+				return
+			}
+			sendJSON(w, 200, map[string]any{"status": "done", "result": job.result})
+		default:
+			sendJSON(w, 200, map[string]any{"status": "running", "job_id": job.id})
+		}
+		return
+	}
+	pm, err := parseMagnet(q.Get("magnet"))
+	if err != nil {
+		code := "bad_magnet"
+		if pe, ok := err.(*previewError); ok {
+			code = pe.Code
+		}
+		sendJSON(w, 400, map[string]any{"error": err.Error(), "code": code})
+		return
+	}
+	if res, ok := previewCacheGet(pm.Hex); ok {
+		sendJSON(w, 200, map[string]any{"status": "done", "result": res})
+		return
+	}
+	job := startPreviewJob(pm)
+	sendJSON(w, 202, map[string]any{"status": "running", "job_id": job.id, "infohash": pm.Hex})
+}
