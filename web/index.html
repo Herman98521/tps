@@ -217,6 +217,10 @@ label{font-size:13px;color:#4b5563}
 .ffoot{display:flex;justify-content:space-between;align-items:center;margin-top:12px}
 .andwrap{display:flex;align-items:center;gap:8px;font-size:13px;color:#374151}
 .switch{position:relative;width:42px;height:24px;background:#d1d5db;border-radius:12px;cursor:pointer;flex:none;transition:.15s}
+.qtip{position:relative;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;margin-left:6px;border-radius:50%;background:#e5e7eb;color:#6b7280;font-size:11px;font-weight:700;cursor:help;vertical-align:2px}
+.qtip:hover{background:#f97316;color:#fff}
+.qtip::after{content:attr(data-tip);position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%) translateY(4px);width:260px;padding:10px 12px;border-radius:10px;background:#1f2937;color:#f9fafb;font-size:13px;font-weight:400;line-height:1.55;white-space:pre-line;box-shadow:0 8px 24px rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:.15s;z-index:60}
+.qtip:hover::after{opacity:1;transform:translateX(-50%) translateY(0)}
 .switch:after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;background:#fff;border-radius:50%;transition:.15s}
 .switch.on{background:#f97316}.switch.on:after{left:21px}
 .applybtn{background:#374151;color:#fff;border-radius:6px;padding:9px 20px;font-size:14px;white-space:nowrap}
@@ -238,7 +242,7 @@ body.listview .card{display:flex}body.listview .card .thumb{width:320px;flex:non
 .gchecks label{display:flex;gap:8px;align-items:center;padding:5px 2px;font-size:14px;color:#374151;cursor:pointer}
 .savebtn{background:#e6f4ea;color:#1e7d46;border:1px solid #b7dfc2;border-radius:12px;padding:12px 28px;font-size:15px}
 </style></head><body>
-<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-2120</div></div>
+<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-2130</div></div>
 <nav class="tabs" id="tabs"></nav>
 <button class="ghost" id="filterbtn" onclick="toggleFilter()">Filters</button>
 <span style="flex:1"></span>
@@ -976,22 +980,26 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <div class="savebar"><button class="savebtn" onclick="saveSettings()">保存修改</button></div>`;
  else if(setTab==='network'&&setSub==='proxy')body=`<div class="setcard"><h2>代理</h2>
   <p><small>资源搜索三源与 TPDB API 走代理；图片 CDN 由浏览器直连不受影响。compose 的 HTTP_PROXY 作默认，这里填了优先。局域网地址与 NO_PROXY 不走代理。</small></p>
-  <div class="setrow"><div class="lab"><b>代理地址</b><small>如 http://10.10.10.1:7890 或 socks5://10.10.10.1:1080，清空保存即不用代理</small></div>
+  <div class="setrow"><div class="lab"><b>代理地址<span class="qtip" data-tip="资源搜索和 TPDB API 经这个代理出去。&#10;填 http:// 或 socks5:// 地址，如 Clash 的 http://10.10.10.1:7890。&#10;直连不通、被 Cloudflare 拦时需要；局域网地址不走代理。">?</span></b><small>如 http://10.10.10.1:7890 或 socks5://10.10.10.1:1080，清空保存即不用代理</small></div>
   <div class="ctl"><input id="proxy_url" value="${esc(s.proxy_url||'')}" placeholder="http://10.10.10.1:7890"></div></div>
   <div class="setrow"><div class="lab"><b>代理用户名</b><small>无认证留空</small></div>
   <div class="ctl"><input id="proxy_user" value="${esc(s.proxy_user||'')}"></div></div>
   <div class="setrow"><div class="lab"><b>代理密码</b><small>${s.proxy_pass_set?'已设置，留空不改，保存后不回显':'留空不改，保存后不回显'}</small></div>
   <div class="ctl"><input id="proxy_pass" type="password" placeholder="留空不改" autocomplete="new-password"></div></div>
   <div class="setrow"><div class="lab"><b>测试代理</b><small>用当前填写（未保存也可测）连 TPDB API</small></div>
-  <div class="ctl"><button class="ghost" onclick="testNet('proxy')">测试代理</button><span id="test-proxy"></span></div></div></div>
+  <div class="ctl"><button class="ghost" onclick="testNet('proxy')">测试代理</button><span id="test-proxy"></span></div></div>
+  <div class="setrow"><div class="lab"><b>预览 UDP 经代理中继<span class="qtip" data-tip="磁力预览找 peer 要用 UDP（DHT/Tracker）。&#10;NAS 直连 UDP 被运营商拦时（预览报 DHT 无回应），开这个经代理 SOCKS5 中继出去。&#10;Clash 需开启 UDP 转发；中继不通会自动回退直连和 HTTPS 缓存。">?</span></b><small>磁力预览找 peer 的 DHT/Tracker UDP 先经代理 SOCKS5 中继（http 代理按同地址同端口试 SOCKS5，Clash 混合端口需开启 UDP 转发），中继不通回退直连，再不行走 HTTPS 缓存。NAS 直连 UDP 被拦时开这个</small></div>
+  <div class="ctl"><span class="switch ${s.preview_udp_relay===false?'':'on'}" id="preview_udp_relay" title="预览 UDP 经代理中继" onclick="this.classList.toggle('on')"></span></div></div>
+  <div class="setrow"><div class="lab"><b>测试 UDP 中继</b><small>经代理中继 ping DHT 节点，验证 UDP 转发通不通</small></div>
+  <div class="ctl"><button class="ghost" onclick="testNet('udp_relay')">测试 UDP 中继</button><span id="test-udp_relay"></span></div></div></div>
   <div class="savebar"><button class="savebtn" onclick="saveSettings()">保存修改</button></div>`;
  else if(setTab==='network')body=`<div class="setcard"><h2>过 CF（Cloudflare）</h2>
   <p><small>资源搜索遇 CF 拦截时自动过墙：先 trawl 后 FlareSolverr。SkrBT 这类已知 CF 站配了过墙通道直接首抓，省一次 403。</small></p>
-  <div class="setrow"><div class="lab"><b>trawl 地址</b><small>作代理重试同一网址，如 http://10.10.10.10:8192</small></div>
+  <div class="setrow"><div class="lab"><b>trawl 地址<span class="qtip" data-tip="过 Cloudflare 拦截的通道：资源站被 CF 拦时，先经 trawl 重试同一网址。&#10;填你 NAS 上 trawl 的代理地址，如 http://10.10.10.10:8192，不用加路径。">?</span></b><small>作代理重试同一网址，如 http://10.10.10.10:8192</small></div>
   <div class="ctl"><input id="trawl_url" value="${esc(s.trawl_url||'')}" placeholder="http://10.10.10.10:8192"></div></div>
   <div class="setrow"><div class="lab"><b>测试 trawl</b><small>先探 trawl 健康接口，必要时经 trawl 打开简单 HTTPS 页；过墙较慢，最长等 75 秒</small></div>
   <div class="ctl"><button class="ghost" onclick="testNet('trawl')">测试 trawl</button><span id="test-trawl"></span></div></div>
-  <div class="setrow"><div class="lab"><b>FlareSolverr 地址</b><small>request.get 取过墙后 HTML，如 http://10.10.10.10:8191</small></div>
+  <div class="setrow"><div class="lab"><b>FlareSolverr 地址<span class="qtip" data-tip="trawl 过不去时的第二过墙通道。&#10;填 FlareSolverr 地址，如 http://10.10.10.10:8191，TPS 会自动调它的 /v1 接口。">?</span></b><small>request.get 取过墙后 HTML，如 http://10.10.10.10:8191</small></div>
   <div class="ctl"><input id="flaresolverr_url" value="${esc(s.flaresolverr_url||'')}" placeholder="http://10.10.10.10:8191"></div></div>
   <div class="setrow"><div class="lab"><b>测试 FlareSolverr</b><small>调用 sessions.list，最长等 75 秒</small></div>
   <div class="ctl"><button class="ghost" onclick="testNet('flaresolverr')">测试 FlareSolverr</button><span id="test-flaresolverr"></span></div></div></div>
@@ -1034,7 +1042,7 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <select id="ruleop"><option value="contains">包含</option><option value="equals">等于</option></select>
   <input id="rulevalue" placeholder="值"><select id="ruledir">${dirs.map(d=>`<option value="${d.id}">${esc(d.name)}</option>`).join('')}</select>
   <input id="ruleprio" type="number" value="100" style="max-width:90px"><button onclick="addRule()">添加规则</button></div></div></div>`;
- else if(setTab==='plugins')body=`<div class="setcard"><h2>资源站插件</h2>
+ else if(setTab==='plugins')body=`<div class="setcard"><h2>资源站插件<span class="qtip" data-tip="插件 JSON 里 use_bypass=true 时，该站被 Cloudflare 拦会自动经 trawl/FlareSolverr 过墙重试。&#10;不写或 false 则只直连/走代理。">?</span></h2>
   <p><small>声明式 JSON 插件（不执行代码）：上传后启用的插件会与启用的内置源一起并发搜索。装了 AvGood/JavDB/SkrBT 同名插件时，可到设置 → 数据源 → 资源站关掉对应内置源，避免同一站重复搜索。格式见仓库 PLUGIN.md。文件上限 256KB，同名插件上传会覆盖更新。</small></p>
   ${(window._plugins||[]).map(p=>`<div class="setrow"><div class="lab"><b>${esc(p.name)} <small>v${esc(p.version)}</small></b>
   <small>${esc(p.description||'')} · ${esc(p.search_url)}</small></div>
@@ -1068,7 +1076,7 @@ async function saveSettings(){const v=id=>$(id)?$(id).value:'';
  const sw=id=>$(id)?($(id).classList.contains('on')?'1':'0'):(window._set[id]===false?'0':'1');
  try{await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
  tpdb_key:v('tpdb_key'),cookie115:v('cookie115'),
- builtin_avgood_enabled:sw('builtin_avgood_enabled'),builtin_javdb_enabled:sw('builtin_javdb_enabled'),builtin_skrbt_enabled:sw('builtin_skrbt_enabled'),
+ builtin_avgood_enabled:sw('builtin_avgood_enabled'),builtin_javdb_enabled:sw('builtin_javdb_enabled'),builtin_skrbt_enabled:sw('builtin_skrbt_enabled'),preview_udp_relay:sw('preview_udp_relay'),
  javdb_base:v('javdb_base')||window._set.javdb_base,avgood_base:v('avgood_base')||window._set.avgood_base,skrbt_base:v('skrbt_base')||window._set.skrbt_base,
  proxy_url:$('proxy_url')?v('proxy_url'):window._set.proxy_url,proxy_user:$('proxy_user')?v('proxy_user'):window._set.proxy_user,proxy_pass:v('proxy_pass'),
  flaresolverr_url:$('flaresolverr_url')?v('flaresolverr_url'):window._set.flaresolverr_url,trawl_url:$('trawl_url')?v('trawl_url'):window._set.trawl_url})});
