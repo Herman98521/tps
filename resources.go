@@ -162,6 +162,9 @@ type searchAttempt struct {
 	Reason  string `json:"reason"`
 	Count   int    `json:"count"` // matched magnets kept from this try
 	Via     string `json:"via"`   // direct | proxy | trawl | flaresolverr
+	// ElapsedMs is how long this try took; bypass channels (trawl /
+	// FlareSolverr) legitimately take tens of seconds, shown in 搜索记录.
+	ElapsedMs int64 `json:"elapsed_ms,omitempty"`
 }
 
 type resourceResult struct {
@@ -223,17 +226,21 @@ func attemptReason(status string, kept, raw int, missReason string, err error, v
 }
 
 func recordAttempt(hit *sourceHit, source, term, status, missReason string,
-	kept, raw int, err error, via string) {
+	kept, raw int, err error, via string, elapsed time.Duration) {
 	if via == "" {
 		via = "direct"
 	}
 	hit.attempts = append(hit.attempts, searchAttempt{
 		Source: source, Keyword: term, Status: status,
 		Reason: attemptReason(status, kept, raw, missReason, err, via),
-		Count:  kept, Via: via,
+		Count:  kept, Via: via, ElapsedMs: elapsed.Milliseconds(),
 	})
 }
 
+// sourceTimeout budgets one direct/proxy page fetch. Bypass fetches
+// (trawl/FlareSolverr) use bypassTimeout (75s) instead, so a source
+// that goes through the bypass can take far longer per keyword; the
+// per-try elapsed time is recorded in 搜索记录.
 const sourceTimeout = 12 * time.Second
 
 // pageFetcher fetches one page and reports the channel used
@@ -302,10 +309,10 @@ func shortSourceError(source string, err error) string {
 	if errors.As(err, &he) {
 		return fmt.Sprintf("%s: HTTP %d", source, he.Status)
 	}
-	msg := err.Error()
-	if strings.Contains(msg, "deadline") || strings.Contains(strings.ToLower(msg), "timeout") {
-		return source + ": 请求超时"
+	if classified, ok := classifyNetError(err); ok {
+		return source + ": " + classified
 	}
+	msg := err.Error()
 	msg = regexp.MustCompile(`(?i)^(get|post)\s+"[^"]*":\s*`).ReplaceAllString(msg, "")
 	msg = spaceRe.ReplaceAllString(tagRe.ReplaceAllString(urlInTextRe.ReplaceAllString(msg, ""), " "), " ")
 	msg = strings.Trim(msg, " \"")
@@ -388,15 +395,16 @@ func searchJavDB(base, cookie string, terms []string, sc Scene, codes []string, 
 	// Every keyword is tried (max 4) so all magnets for this scene are
 	// listed, not just the first keyword's hits.
 	for _, term := range terms {
+		termStart := time.Now()
 		searchURL := base + "/search?q=" + url.QueryEscape(term) + "&f=all"
 		page, via, err := fetch(searchURL, h)
 		if err != nil || isBlocked(err, page) {
 			if isBlocked(err, page) {
-				recordAttempt(&hit, "JavDB", term, "blocked", "", 0, 0, err, via)
+				recordAttempt(&hit, "JavDB", term, "blocked", "", 0, 0, err, via, time.Since(termStart))
 				hit.errs = []string{shortSourceError("JavDB", err)}
 				return hit
 			}
-			recordAttempt(&hit, "JavDB", term, "error", "", 0, 0, err, via)
+			recordAttempt(&hit, "JavDB", term, "error", "", 0, 0, err, via, time.Since(termStart))
 			if firstErr == "" {
 				firstErr = shortSourceError("JavDB", err)
 			}
@@ -410,7 +418,7 @@ func searchJavDB(base, cookie string, terms []string, sc Scene, codes []string, 
 			dp, dvia, err := fetch(u, h)
 			if err != nil || isBlocked(err, dp) {
 				if isBlocked(err, dp) {
-					recordAttempt(&hit, "JavDB", term, "blocked", "", 0, 0, err, dvia)
+					recordAttempt(&hit, "JavDB", term, "blocked", "", 0, 0, err, dvia, time.Since(termStart))
 					hit.errs = []string{shortSourceError("JavDB", err)}
 					return hit
 				}
@@ -430,7 +438,7 @@ func searchJavDB(base, cookie string, terms []string, sc Scene, codes []string, 
 		if kept > 0 {
 			status = "hit"
 		}
-		recordAttempt(&hit, "JavDB", term, status, miss, kept, len(items), nil, via)
+		recordAttempt(&hit, "JavDB", term, status, miss, kept, len(items), nil, via, time.Since(termStart))
 		hit.items = append(hit.items, items...)
 	}
 	if len(hit.items) == 0 && firstErr != "" {
@@ -448,6 +456,7 @@ func searchAvGood(base string, terms []string, sc Scene, codes []string, fetch p
 	hit := sourceHit{}
 	firstErr := ""
 	for _, term := range terms {
+		termStart := time.Now()
 		urls := []string{
 			base + "/c/s/?q=" + url.QueryEscape(term),
 			base + "/search?q=" + url.QueryEscape(term), // mirror fallback on HTTP error
@@ -460,7 +469,7 @@ func searchAvGood(base string, terms []string, sc Scene, codes []string, fetch p
 			termVia = via
 			if err != nil || isBlocked(err, page) {
 				if isBlocked(err, page) {
-					recordAttempt(&hit, "AvGood", term, "blocked", "", 0, 0, err, via)
+					recordAttempt(&hit, "AvGood", term, "blocked", "", 0, 0, err, via, time.Since(termStart))
 					hit.errs = []string{shortSourceError("AvGood", err)}
 					return hit
 				}
@@ -480,7 +489,7 @@ func searchAvGood(base string, terms []string, sc Scene, codes []string, fetch p
 				dp, dvia, err := fetch(link, map[string]string{"Referer": u})
 				if err != nil || isBlocked(err, dp) {
 					if isBlocked(err, dp) {
-						recordAttempt(&hit, "AvGood", term, "blocked", "", 0, 0, err, dvia)
+						recordAttempt(&hit, "AvGood", term, "blocked", "", 0, 0, err, dvia, time.Since(termStart))
 						hit.errs = []string{shortSourceError("AvGood", err)}
 						return hit
 					}
@@ -491,7 +500,7 @@ func searchAvGood(base string, terms []string, sc Scene, codes []string, fetch p
 			break // search page loaded; no need for fallback URL
 		}
 		if !loaded {
-			recordAttempt(&hit, "AvGood", term, "error", "", 0, 0, termErr, termVia)
+			recordAttempt(&hit, "AvGood", term, "error", "", 0, 0, termErr, termVia, time.Since(termStart))
 			continue
 		}
 		kept := keptCount(sc, codes, items)
@@ -503,7 +512,7 @@ func searchAvGood(base string, terms []string, sc Scene, codes []string, fetch p
 		if kept > 0 {
 			status = "hit"
 		}
-		recordAttempt(&hit, "AvGood", term, status, miss, kept, len(items), nil, termVia)
+		recordAttempt(&hit, "AvGood", term, status, miss, kept, len(items), nil, termVia, time.Since(termStart))
 		hit.items = append(hit.items, items...)
 	}
 	if len(hit.items) == 0 {
@@ -525,16 +534,17 @@ func searchSkrBT(base string, terms []string, sc Scene, codes []string, fetch pa
 	hit := sourceHit{}
 	firstErr := ""
 	for _, term := range terms {
+		termStart := time.Now()
 		u := base + "/search?keyword=" + url.QueryEscape(term)
 		page, via, err := fetch(u, map[string]string{"Referer": base + "/"})
 		if err != nil || isBlocked(err, page) {
 			if isBlocked(err, page) {
-				recordAttempt(&hit, "SkrBT", term, "blocked", "", 0, 0, err, via)
+				recordAttempt(&hit, "SkrBT", term, "blocked", "", 0, 0, err, via, time.Since(termStart))
 				hit.errs = []string{shortSourceError("SkrBT", err)}
 				logWarn("SkrBT: 被 Cloudflare 拦截，已跳过该源")
 				return hit
 			}
-			recordAttempt(&hit, "SkrBT", term, "error", "", 0, 0, err, via)
+			recordAttempt(&hit, "SkrBT", term, "error", "", 0, 0, err, via, time.Since(termStart))
 			if firstErr == "" {
 				firstErr = shortSourceError("SkrBT", err)
 			}
@@ -549,7 +559,7 @@ func searchSkrBT(base string, terms []string, sc Scene, codes []string, fetch pa
 				dp, dvia, err := fetch(link, map[string]string{"Referer": u})
 				if err != nil || isBlocked(err, dp) {
 					if isBlocked(err, dp) {
-						recordAttempt(&hit, "SkrBT", term, "blocked", "", 0, 0, err, dvia)
+						recordAttempt(&hit, "SkrBT", term, "blocked", "", 0, 0, err, dvia, time.Since(termStart))
 						hit.errs = []string{shortSourceError("SkrBT", err)}
 						logWarn("SkrBT: 被 Cloudflare 拦截，已跳过该源")
 						return hit
@@ -564,7 +574,7 @@ func searchSkrBT(base string, terms []string, sc Scene, codes []string, fetch pa
 		if kept > 0 {
 			status = "hit"
 		}
-		recordAttempt(&hit, "SkrBT", term, status, "无结果", kept, len(items), nil, via)
+		recordAttempt(&hit, "SkrBT", term, status, "无结果", kept, len(items), nil, via, time.Since(termStart))
 		hit.items = append(hit.items, items...)
 	}
 	if len(hit.items) == 0 {

@@ -356,6 +356,7 @@ func searchPlugin(p Plugin, sc Scene, codes []string, fetch pageFetcher) sourceH
 	hit := sourceHit{}
 	firstErr := ""
 	for _, term := range pluginKeywords(p, sc, codes) {
+		termStart := time.Now()
 		u := pluginSearchURL(p, term)
 		headers := map[string]string{}
 		for k, v := range p.Headers {
@@ -364,11 +365,11 @@ func searchPlugin(p Plugin, sc Scene, codes []string, fetch pageFetcher) sourceH
 		page, via, err := fetch(u, headers)
 		if err != nil || isBlocked(err, page) {
 			if isBlocked(err, page) {
-				recordAttempt(&hit, p.Name, term, "blocked", "", 0, 0, err, via)
+				recordAttempt(&hit, p.Name, term, "blocked", "", 0, 0, err, via, time.Since(termStart))
 				hit.errs = []string{shortSourceError(p.Name, err)}
 				return hit
 			}
-			recordAttempt(&hit, p.Name, term, "error", "", 0, 0, err, via)
+			recordAttempt(&hit, p.Name, term, "error", "", 0, 0, err, via, time.Since(termStart))
 			if firstErr == "" {
 				firstErr = shortSourceError(p.Name, err)
 			}
@@ -380,7 +381,7 @@ func searchPlugin(p Plugin, sc Scene, codes []string, fetch pageFetcher) sourceH
 		if kept > 0 {
 			status = "hit"
 		}
-		recordAttempt(&hit, p.Name, term, status, "无结果", kept, len(items), nil, via)
+		recordAttempt(&hit, p.Name, term, status, "无结果", kept, len(items), nil, via, time.Since(termStart))
 		hit.items = append(hit.items, items...)
 	}
 	if len(hit.items) == 0 {

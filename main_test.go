@@ -1,12 +1,16 @@
 package main
 
 import (
+	"context"
+	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"os/exec"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -887,5 +891,65 @@ func TestPluginSearchAndExtract(t *testing.T) {
 	items := extractPluginMagnets(p2, "btih:ABCDEF0123456789ABCDEF0123456789ABCDEF01", "u")
 	if len(items) != 1 || items[0].Hash != "abcdef0123456789abcdef0123456789abcdef01" {
 		t.Fatalf("hash extract=%+v", items)
+	}
+}
+
+func TestBypassTimeoutAndClassify(t *testing.T) {
+	if bypassTimeout != 75*time.Second {
+		t.Fatalf("bypassTimeout=%s want 75s", bypassTimeout)
+	}
+	cases := []struct {
+		err  error
+		want string
+	}{
+		{&net.DNSError{Name: "trawl.local", IsNotFound: true}, "DNS 解析失败"},
+		{fmt.Errorf("dial tcp: %w", syscall.ECONNREFUSED), "连接被拒绝"},
+		{context.DeadlineExceeded, "请求超时"},
+	}
+	for _, c := range cases {
+		got, ok := classifyNetError(c.err)
+		if !ok || !strings.Contains(got, c.want) {
+			t.Fatalf("classify(%v)=%q,%v want %q", c.err, got, ok, c.want)
+		}
+		if msg := shortSourceError("trawl", c.err); !strings.Contains(msg, c.want) {
+			t.Fatalf("shortSourceError=%q want %q", msg, c.want)
+		}
+	}
+}
+
+func TestTestNetworkTrawlHealthAndRefused(t *testing.T) {
+	// healthy trawl: /health answers, no scrape needed
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/health" {
+			w.WriteHeader(200)
+			_, _ = w.Write([]byte("ok"))
+			return
+		}
+		w.WriteHeader(404)
+	}))
+	ok, msg := testNetwork("trawl", netConfig{TrawlURL: srv.URL})
+	srv.Close()
+	if !ok || !strings.Contains(msg, "通") || !strings.Contains(msg, "耗时") {
+		t.Fatalf("trawl health ok=%v msg=%q", ok, msg)
+	}
+	// refused: closed port must be distinguished, not "超时"
+	dead := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	deadURL := dead.URL
+	dead.Close()
+	ok, msg = testNetwork("trawl", netConfig{TrawlURL: deadURL})
+	if ok || !strings.Contains(msg, "连接被拒绝") {
+		t.Fatalf("trawl refused ok=%v msg=%q", ok, msg)
+	}
+}
+
+func TestTestNetworkFlareHTTPStatus(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(500)
+		_, _ = w.Write([]byte(`{"status":"error","message":"boom"}`))
+	}))
+	defer srv.Close()
+	ok, msg := testNetwork("flaresolverr", netConfig{FlareURL: srv.URL})
+	if ok || !strings.Contains(msg, "HTTP 500") || !strings.Contains(msg, "耗时") {
+		t.Fatalf("flare ok=%v msg=%q", ok, msg)
 	}
 }

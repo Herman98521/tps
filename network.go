@@ -10,6 +10,7 @@ import (
 	"crypto/tls"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -19,8 +20,15 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
+
+// bypassTimeout: trawl/FlareSolverr solving a Cloudflare challenge is
+// slow by nature (trawl logs show tier=3 successes at 13-48s with its
+// own timeoutMs=60000), so bypass fetches and their settings-page
+// tests get 75s instead of the 12s direct-fetch budget.
+const bypassTimeout = 75 * time.Second
 
 type netConfig struct {
 	ProxyURL  string
@@ -141,7 +149,7 @@ func clientForProxy(proxyRaw, user, pass string, insecure bool) (*http.Client, e
 		Proxy:                 nil,
 		DialContext:           (&net.Dialer{Timeout: 15 * time.Second}).DialContext,
 		TLSHandshakeTimeout:   15 * time.Second,
-		ResponseHeaderTimeout: 60 * time.Second,
+		ResponseHeaderTimeout: bypassTimeout,
 		MaxIdleConnsPerHost:   4,
 	}
 	if insecure {
@@ -310,14 +318,14 @@ func fetchViaTrawl(cfg netConfig, target string, headers map[string]string) (str
 	if err != nil {
 		return "", err
 	}
-	return fetchWithClient(c, target, headers, 45*time.Second)
+	return fetchWithClient(c, target, headers, bypassTimeout)
 }
 
 func fetchViaFlareSolverr(cfg netConfig, target string) (string, error) {
 	payload, _ := json.Marshal(map[string]any{
-		"cmd": "request.get", "url": target, "maxTimeout": 60000,
+		"cmd": "request.get", "url": target, "maxTimeout": 70000,
 	})
-	ctx, cancel := context.WithTimeout(context.Background(), 75*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), bypassTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "POST", cfg.FlareURL+"/v1", bytes.NewReader(payload))
 	if err != nil {
@@ -330,6 +338,9 @@ func fetchViaFlareSolverr(cfg netConfig, target string) (string, error) {
 	}
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", &httpError{Status: resp.StatusCode, Body: string(b), URL: cfg.FlareURL + "/v1"}
+	}
 	var d struct {
 		Status   string `json:"status"`
 		Message  string `json:"message"`
@@ -384,28 +395,34 @@ func fetchWithClient(c *http.Client, target string, headers map[string]string, t
 func bypassFetch(cfg netConfig, label, target string, headers map[string]string) (string, string, error) {
 	fails := []string{}
 	if cfg.TrawlURL != "" {
-		logInfo("%s 尝试 trawl 过墙", label)
+		logInfo("%s 尝试 trawl 过墙（最长 %s）", label, bypassTimeout)
+		start := time.Now()
 		page, err := fetchViaTrawl(cfg, target, headers)
 		if err == nil && !isBlocked(nil, page) {
+			logInfo("%s trawl 过墙成功，耗时 %s", label, fmtElapsed(time.Since(start)))
 			return page, "trawl", nil
 		}
 		if err == nil {
 			err = fmt.Errorf("返回的仍是 CF 挑战页")
 		}
-		fails = append(fails, "trawl 过墙失败："+strings.TrimPrefix(shortSourceError("trawl", err), "trawl: "))
-		logWarn("%s trawl 过墙失败: %s", label, shortSourceError("trawl", err))
+		fails = append(fails, "trawl 过墙失败："+strings.TrimPrefix(shortSourceError("trawl", err), "trawl: ")+
+			"（耗时 "+fmtElapsed(time.Since(start))+"）")
+		logWarn("%s trawl 过墙失败（耗时 %s）: %s", label, fmtElapsed(time.Since(start)), shortSourceError("trawl", err))
 	}
 	if cfg.FlareURL != "" {
-		logInfo("%s 尝试 FlareSolverr 过墙", label)
+		logInfo("%s 尝试 FlareSolverr 过墙（最长 %s）", label, bypassTimeout)
+		start := time.Now()
 		page, err := fetchViaFlareSolverr(cfg, target)
 		if err == nil && !isBlocked(nil, page) {
+			logInfo("%s FlareSolverr 过墙成功，耗时 %s", label, fmtElapsed(time.Since(start)))
 			return page, "flaresolverr", nil
 		}
 		if err == nil {
 			err = fmt.Errorf("返回的仍是 CF 挑战页")
 		}
-		fails = append(fails, "FlareSolverr 过墙失败："+strings.TrimPrefix(shortSourceError("FlareSolverr", err), "FlareSolverr: "))
-		logWarn("%s FlareSolverr 过墙失败: %s", label, shortSourceError("FlareSolverr", err))
+		fails = append(fails, "FlareSolverr 过墙失败："+strings.TrimPrefix(shortSourceError("FlareSolverr", err), "FlareSolverr: ")+
+			"（耗时 "+fmtElapsed(time.Since(start))+"）")
+		logWarn("%s FlareSolverr 过墙失败（耗时 %s）: %s", label, fmtElapsed(time.Since(start)), shortSourceError("FlareSolverr", err))
 	}
 	if len(fails) == 0 {
 		return "", "", fmt.Errorf("未配置 trawl/FlareSolverr 过墙")
@@ -449,9 +466,72 @@ func cfBypassFetcher(label string, preferBypass bool, base pageFetcher) pageFetc
 
 // ---------- connectivity tests (settings page buttons) ----------
 
+// fmtElapsed renders a duration for test results / 搜索记录.
+func fmtElapsed(d time.Duration) string {
+	if d < time.Second {
+		return fmt.Sprintf("%dms", d.Milliseconds())
+	}
+	return fmt.Sprintf("%.1fs", d.Seconds())
+}
+
+// classifyNetError distinguishes the failure layer for test results
+// and short source errors: DNS / connection refused / timeout / TLS.
+func classifyNetError(err error) (string, bool) {
+	if err == nil {
+		return "", false
+	}
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) {
+		return "DNS 解析失败（" + dnsErr.Name + "）", true
+	}
+	if errors.Is(err, syscall.ECONNREFUSED) {
+		return "连接被拒绝（地址/端口不对或服务没起）", true
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "请求超时", true
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		return "请求超时", true
+	}
+	msg := err.Error()
+	switch {
+	case strings.Contains(msg, "no such host"):
+		return "DNS 解析失败", true
+	case strings.Contains(msg, "connection refused"):
+		return "连接被拒绝（地址/端口不对或服务没起）", true
+	case strings.Contains(msg, "deadline") || strings.Contains(strings.ToLower(msg), "timeout"):
+		return "请求超时", true
+	case strings.Contains(msg, "tls:") || strings.Contains(msg, "certificate"):
+		return "TLS 握手失败", true
+	case strings.Contains(msg, "connection reset"):
+		return "连接被重置", true
+	}
+	return "", false
+}
+
+// probeHTTP GETs a URL directly (no proxy) and returns the HTTP
+// status; any HTTP response proves the service is reachable.
+func probeHTTP(rawurl string, timeout time.Duration) (int, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "GET", rawurl, nil)
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set("User-Agent", userAgent)
+	resp, err := directClient.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+	return resp.StatusCode, nil
+}
+
 func testNetwork(kind string, cfg netConfig) (bool, string) {
 	start := time.Now()
-	ms := func() int64 { return time.Since(start).Milliseconds() }
+	elapsed := func() string { return fmtElapsed(time.Since(start)) }
 	switch kind {
 	case "proxy":
 		if cfg.ProxyURL == "" {
@@ -464,29 +544,71 @@ func testNetwork(kind string, cfg netConfig) (bool, string) {
 		_, err = fetchWithClient(c, "https://api.theporndb.net/scenes?per_page=1", nil, 20*time.Second)
 		if err != nil {
 			if he, ok := err.(*httpError); ok {
-				return true, fmt.Sprintf("通（TPDB 返回 HTTP %d，%dms）", he.Status, ms())
+				return true, fmt.Sprintf("通（TPDB 返回 HTTP %d，耗时 %s）", he.Status, elapsed())
 			}
-			return false, "不通: " + shortSourceError("代理", err)
+			return false, "不通: " + shortSourceError("代理", err) + "（耗时 " + elapsed() + "）"
 		}
-		return true, fmt.Sprintf("通（%dms）", ms())
+		return true, fmt.Sprintf("通（耗时 %s）", elapsed())
 	case "trawl":
 		if cfg.TrawlURL == "" {
 			return false, "未填写 trawl 地址"
 		}
-		_, err := fetchViaTrawl(cfg, "https://api.theporndb.net/scenes?per_page=1", nil)
-		if err != nil {
-			if he, ok := err.(*httpError); ok {
-				return true, fmt.Sprintf("通（TPDB 返回 HTTP %d，%dms）", he.Status, ms())
+		// Prefer a health probe: scraping a real page through trawl
+		// legitimately takes 13-48s, so testing against the TPDB API
+		// made a healthy trawl look down. Any HTTP response from the
+		// trawl address itself proves it is up.
+		deadline := start.Add(bypassTimeout)
+		var lastErr error
+		for _, path := range []string{"/health", "/healthz", "/"} {
+			remain := time.Until(deadline)
+			if remain <= 0 {
+				break
 			}
-			return false, "不通: " + shortSourceError("trawl", err)
+			probeTimeout := 10 * time.Second
+			if remain < probeTimeout {
+				probeTimeout = remain
+			}
+			status, err := probeHTTP(cfg.TrawlURL+path, probeTimeout)
+			if err == nil {
+				if status >= 200 && status < 300 {
+					return true, fmt.Sprintf("通（健康接口 %s 返回 HTTP %d，耗时 %s）", path, status, elapsed())
+				}
+				lastErr = &httpError{Status: status, URL: cfg.TrawlURL + path}
+				continue
+			}
+			lastErr = err
+			if _, classified := classifyNetError(err); classified &&
+				!strings.Contains(err.Error(), "timeout") && !errors.Is(err, context.DeadlineExceeded) {
+				// refused/DNS: retrying other paths won't help
+				return false, "不通: " + shortSourceError("trawl", err) + "（耗时 " + elapsed() + "）"
+			}
 		}
-		return true, fmt.Sprintf("通（%dms）", ms())
+		// No health endpoint answered 2xx: fall back to a simple HTTPS
+		// page through trawl as proxy, with the rest of the 75s budget.
+		if remain := time.Until(deadline); remain > 0 {
+			c, err := clientForProxy(cfg.TrawlURL, "", "", true)
+			if err != nil {
+				return false, "不通: " + err.Error()
+			}
+			_, err = fetchWithClient(c, "https://example.com/", nil, remain)
+			if err == nil {
+				return true, fmt.Sprintf("通（经 trawl 打开 example.com，耗时 %s）", elapsed())
+			}
+			if he, ok := err.(*httpError); ok {
+				return true, fmt.Sprintf("通（经 trawl 请求返回 HTTP %d，耗时 %s）", he.Status, elapsed())
+			}
+			return false, "不通: " + shortSourceError("trawl", err) + "（耗时 " + elapsed() + "）"
+		}
+		if lastErr != nil {
+			return false, "不通: " + shortSourceError("trawl", lastErr) + "（耗时 " + elapsed() + "）"
+		}
+		return false, "不通: trawl: 请求超时（耗时 " + elapsed() + "）"
 	case "flaresolverr":
 		if cfg.FlareURL == "" {
 			return false, "未填写 FlareSolverr 地址"
 		}
 		payload, _ := json.Marshal(map[string]any{"cmd": "sessions.list"})
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), bypassTimeout)
 		defer cancel()
 		req, err := http.NewRequestWithContext(ctx, "POST", cfg.FlareURL+"/v1", bytes.NewReader(payload))
 		if err != nil {
@@ -495,17 +617,24 @@ func testNetwork(kind string, cfg netConfig) (bool, string) {
 		req.Header.Set("Content-Type", "application/json")
 		resp, err := directClient.Do(req)
 		if err != nil {
-			return false, "不通: " + shortSourceError("FlareSolverr", err)
+			return false, "不通: " + shortSourceError("FlareSolverr", err) + "（耗时 " + elapsed() + "）"
 		}
 		defer resp.Body.Close()
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			return false, fmt.Sprintf("不通: FlareSolverr: HTTP %d（耗时 %s）", resp.StatusCode, elapsed())
+		}
 		var d struct {
-			Status string `json:"status"`
+			Status  string `json:"status"`
+			Message string `json:"message"`
 		}
 		if json.Unmarshal(b, &d) == nil && d.Status == "ok" {
-			return true, fmt.Sprintf("通（%dms）", ms())
+			return true, fmt.Sprintf("通（耗时 %s）", elapsed())
 		}
-		return false, fmt.Sprintf("不通: HTTP %d", resp.StatusCode)
+		if d.Message != "" {
+			return false, fmt.Sprintf("不通: FlareSolverr: %s（耗时 %s）", truncate(d.Message, 80), elapsed())
+		}
+		return false, fmt.Sprintf("不通: FlareSolverr 响应无法解析（HTTP %d，耗时 %s）", resp.StatusCode, elapsed())
 	}
 	return false, "未知测试类型"
 }

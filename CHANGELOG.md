@@ -3,6 +3,19 @@
 版本号为日期+时间（无 v 前缀），更新只需拉 `latest` 镜像重建 tps 容器，
 compose 不用改。每一版的更新点记录在此，同步发到 GitHub Release。
 
+## 2026.12.28-1756
+
+- 修 trawl 测试误报不通：trawl 过墙抓取本身慢（日志 tier=3 成功
+  耗时可达 13-48 秒、其 timeoutMs=60000），旧测试经 trawl 连 TPDB API
+  容易超时。测试 trawl 改为先探 trawl 健康接口（/health、/healthz、/），
+  必要时再经 trawl 打开简单 HTTPS 页（example.com），最长等 75 秒，
+  测试中显示已等待秒数，成功显示耗时。
+- trawl/FlareSolverr 过墙抓取超时统一放宽到 75 秒
+  （FlareSolverr maxTimeout 70 秒），资源搜索走过墙时单次抓取
+  不再受 12 秒直连预算限制；搜索记录注明经 trawl/FlareSolverr 的耗时。
+- 测试失败原因区分连接被拒绝 / DNS 解析失败 / 请求超时 / TLS 失败 /
+  HTTP 状态码，FlareSolverr 测试同样放宽到 75 秒并区分原因。
+
 ## 2026.12.28-1750
 
 - 三源匹配度优化：命名归一化等价（大小写、点/空格/连字符/下划线等价，
