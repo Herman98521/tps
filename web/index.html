@@ -144,6 +144,13 @@ label{font-size:13px;color:#4b5563}
 .res .resbtns a,.res .resbtns button{white-space:nowrap;padding:5px 10px;font-size:13px;border-radius:6px}
 .res .resbtns a,.res .resbtns button{transition:transform .15s,filter .15s,box-shadow .15s}
 .res .resbtns a:hover,.res .resbtns button:hover{transform:scale(1.05);filter:brightness(1.08);box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.preview{border:1px solid #fed7aa;background:#fffaf5;border-radius:8px;padding:8px 12px;margin:-2px 0 8px 6px;font-size:13px}
+.preview .pvhead{color:#374151;margin-bottom:6px}
+.preview .pvlist{max-height:320px;overflow:auto;border-top:1px solid #f3e2cf}
+.preview .pvrow{display:flex;gap:12px;align-items:center;padding:4px 2px;border-bottom:1px solid #f7ead9;color:#1f2937}
+.preview .pvrow .pvname{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.preview .pvrow .pvsize{flex:none;color:#6b7280;font-size:12px}
+.preview .pverr{color:#b91c1c}
 .badge{background:#f3f4f6;color:#374151;border:1px solid #e5e7eb;border-radius:999px;padding:1px 7px;font-size:11px;line-height:1.5}
 .badge.res1080{background:#f97316;border-color:#f97316;color:#fff}.badge.sub{background:#059669;border-color:#059669;color:#fff}.badge.nosub{background:#f3f4f6;color:#6b7280}.badge.src{background:#6b7280;border-color:#6b7280;color:#fff}.badge.size{background:#fff7ed;border-color:#fed7aa;color:#c2410c}
 .attempts{margin-top:14px;border-top:1px solid #e5e7eb;padding-top:10px}
@@ -227,7 +234,7 @@ body.listview .card{display:flex}body.listview .card .thumb{width:320px;flex:non
 .gchecks label{display:flex;gap:8px;align-items:center;padding:5px 2px;font-size:14px;color:#374151;cursor:pointer}
 .savebtn{background:#e6f4ea;color:#1e7d46;border:1px solid #b7dfc2;border-radius:12px;padding:12px 28px;font-size:15px}
 </style></head><body>
-<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-2045</div></div>
+<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-2100</div></div>
 <nav class="tabs" id="tabs"></nav>
 <button class="ghost" id="filterbtn" onclick="toggleFilter()">Filters</button>
 <span style="flex:1"></span>
@@ -865,11 +872,31 @@ async function loadRes(force){const box=$('res');if(!box)return;box.textContent=
   ${r.subtitle?'<span class="badge sub">中字</span>':''}
   ${r.resolution&&r.resolution!=='未知'?`<span class="badge res1080">${esc(r.resolution)}</span>`:''}
   ${(r.sources&&r.sources.length?r.sources:[r.source]).map(x=>`<span class="badge src">${esc(SRC_LABEL[x]||x)}</span>`).join('')}</div></div>
-  <div class="resbtns">${(r.page_url||r.page)?`<a class="ghost" style="text-decoration:none;padding:8px 14px;border-radius:8px;background:#f3f4f6;color:#111827;font-size:14px" href="${esc(r.page_url||r.page)}" target="_blank" rel="noopener">原站</a>`:''}
+  <div class="resbtns"><button class="ghost" id="pvbtn${i}" onclick="togglePreview(${i})">预览</button>${(r.page_url||r.page)?`<a class="ghost" style="text-decoration:none;padding:8px 14px;border-radius:8px;background:#f3f4f6;color:#111827;font-size:14px" href="${esc(r.page_url||r.page)}" target="_blank" rel="noopener">原站</a>`:''}
   <button class="ghost" onclick="navigator.clipboard.writeText(curRes[${i}].magnet);toast('磁链已复制')">复制磁链</button>
-  <button onclick="downloadOne(${i})">下载到 115</button></div></div>`).join('')||((d.attempts&&d.attempts.length)?'<p>没找到资源，失败原因见下方搜索记录，可稍后重新搜索。</p>':''))+
+  <button onclick="downloadOne(${i})">下载到 115</button></div></div><div class="preview" id="pv${i}" hidden></div>`).join('')||((d.attempts&&d.attempts.length)?'<p>没找到资源，失败原因见下方搜索记录，可稍后重新搜索。</p>':''))+
  attemptsHTML(d);
  }catch(e){box.innerHTML='<span style="color:#b91c1c">'+esc(e.message)+'</span> <button class="ghost" onclick="loadRes(true)">重试</button>'}}
+const pvCache={};
+function pvRender(i,d){const box=$('pv'+i);if(!box)return;const r=d.result||d;
+ box.innerHTML=`<div class="pvhead">共 ${r.file_count} 个文件 · 总大小 ${fmtSize(r.total_size)}${r.cached?'（来自缓存）':''}${r.truncated?' · 文件太多，只显示前 '+r.files.length+' 个':''}</div>`+
+ `<div class="pvlist">${(r.files||[]).map(f=>`<div class="pvrow"><span class="pvname" title="${esc(f.path)}">${esc(f.path)}</span><span class="pvsize">${fmtSize(f.size)}</span></div>`).join('')}</div>`}
+async function togglePreview(i){const box=$('pv'+i),btn=$('pvbtn'+i);if(!box)return;
+ if(!box.hidden){box.hidden=true;if(btn)btn.textContent='预览';return}
+ box.hidden=false;if(btn)btn.textContent='收起';
+ const magnet=curRes[i].magnet;
+ if(pvCache[magnet]){pvRender(i,pvCache[magnet]);return}
+ const t0=Date.now();
+ box.innerHTML='<div class="pvhead">正在找 peer 拉文件清单… 已等 0s（最长约 55 秒）</div>';
+ const timer=setInterval(()=>{if(!box.hidden&&!pvCache[magnet])box.innerHTML=`<div class="pvhead">正在找 peer 拉文件清单… 已等 ${Math.round((Date.now()-t0)/1000)}s（最长约 55 秒）</div>`},1000);
+ try{let d=await api('/api/preview?magnet='+encodeURIComponent(magnet));
+  while(d.status==='running'){await new Promise(r=>setTimeout(r,1500));
+   d=await api('/api/preview?job_id='+encodeURIComponent(d.job_id))}
+  clearInterval(timer);
+  if(d.status==='error')throw new Error(d.error||'预览失败');
+  pvCache[magnet]=d;pvRender(i,d);
+ }catch(e){clearInterval(timer);
+  box.innerHTML=`<div class="pverr">预览失败：${esc(e.message)}</div> <button class="ghost" onclick="togglePreview(${i});togglePreview(${i})">重试</button>`}}
 async function downloadOne(i){toast('正在添加 115 离线任务…');
  try{const d=await api('/api/download',{method:'POST',headers:{'Content-Type':'application/json'},
  body:JSON.stringify({scene:cur,magnet:curRes[i].magnet,resource:curRes[i],dir_id:$('dldir').value?+$('dldir').value:null})});
