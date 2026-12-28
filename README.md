@@ -27,14 +27,19 @@ ThePornDB 镜像站（Go + Postgres）：数据直连 ThePornDB API，
    或日式番号）去 **AvGood（欧美分类 c/513）**、**JavDB** 和 **SkrBT（skrbtso.cc）** 三源并发搜同番号，番号多变体+匹配打分过滤无关结果、按 btih 去重，
    磁力聚合排序：**4K 中字 ＞ 4K ＞ 1080p 中字 ＞ 1080p ＞ 720p**（同档按大小）。
    还可通过插件系统新增资源站（设置 → 插件上传 JSON，见 [PLUGIN.md](PLUGIN.md)），
-   启用的插件与三源一起并发搜索、统一打分去重排序。
+   启用的插件与启用的内置源一起并发搜索、统一打分去重排序。
+   内置 AvGood / JavDB / SkrBT 可分别开关（设置 → 数据源 → 资源站，默认全开）：
+   装了同名插件时关掉对应内置源即可避免同一站重复搜索，关掉的源不搜、
+   也不出现在搜索记录里；改开关后磁力缓存按新源组合自动重搜。
+   三个内置源全关且无启用插件时，详情页会提示未启用任何资源源。
 4. **下载到 115**：详情一键离线、首页勾选批量离线（每部取最佳资源）。
    115 登录支持**粘贴 Cookie** 或**扫码（网页/安卓/iOS/iPad/电视等终端）**。
    多个下载目录（浏览 115 文件夹添加）+ 自定义规则
    （片商/标题/番号/标签/演员/分辨率/中字/来源，优先级命中）。
 5. **缓存**：影片数据不缓存，直连 TPDB API；图片直接用 TPDB CDN 地址由浏览器缓存；
    只有磁力资源链接缓存在 Postgres（永久缓存，详情页显示「缓存」标记，
-   「重新搜索资源」强制刷新）。
+   「重新搜索资源」强制刷新）。新增/启停插件、开关内置源后，
+   缓存按新源组合自动失效重搜，不会误用旧源组合的结果。
 6. **网络**：设置页「网络」可填代理（http/socks5，含用户名密码）、
    trawl 与 FlareSolverr 地址。资源搜索与 TPDB API 走代理
    （图片 CDN 浏览器直连）；搜索遇 Cloudflare 拦截自动先 trawl
@@ -54,6 +59,11 @@ ThePornDB 镜像站（Go + Postgres）：数据直连 ThePornDB API，
 扫码或粘贴 Cookie 登录 115，添加下载目录和规则，即可使用。
 
 镜像：`ghcr.io/herman98521/tps:latest`
+
+容器图标：TPS 在容器端口免登录提供 `/favicon.ico`、`/favicon.png`、
+`/apple-touch-icon.png`（TPS logo），镜像也带
+`org.opencontainers.image.logo`（https://raw.githubusercontent.com/Herman98521/tps/main/assets/logo.png）等 OCI 标签；Docker Copilot 等面板
+更新/重建容器后即可探测并显示 TPS logo，不再是默认方块图标。
 
 ## 配置
 

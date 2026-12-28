@@ -1699,3 +1699,96 @@ func TestStitchPagesPerPage(t *testing.T) {
 		t.Fatalf("duplicate fill wrong: len=%d items=%v err=%v", len(items), items, err)
 	}
 }
+
+// Docker Copilot probes /favicon.ico on the container port for the
+// icon: favicon routes must answer without login (even with
+// APP_PASSWORD set) and return the embedded TPS logo.
+func TestFaviconUnauthenticated(t *testing.T) {
+	old := appPassword
+	appPassword = "secret"
+	defer func() { appPassword = old }()
+	for _, path := range []string{"/favicon.ico", "/favicon.png",
+		"/apple-touch-icon.png", "/apple-touch-icon-precomposed.png", "/logo.png"} {
+		rec := httptest.NewRecorder()
+		handle(rec, httptest.NewRequest("GET", path, nil))
+		if rec.Code != 200 {
+			t.Fatalf("%s status=%d want 200", path, rec.Code)
+		}
+		if ct := rec.Header().Get("Content-Type"); ct != "image/png" {
+			t.Fatalf("%s content-type=%q", path, ct)
+		}
+		if rec.Body.Len() != len(logoPNG) || len(logoPNG) == 0 {
+			t.Fatalf("%s body=%d logo=%d", path, rec.Body.Len(), len(logoPNG))
+		}
+	}
+	// sanity: API still requires login
+	rec := httptest.NewRecorder()
+	handle(rec, httptest.NewRequest("GET", "/api/scenes", nil))
+	if rec.Code != 401 {
+		t.Fatalf("api unauth status=%d want 401", rec.Code)
+	}
+	if !strings.Contains(loginHTML, `href="/favicon.png"`) {
+		t.Fatal("login page favicon must point to /favicon.png")
+	}
+}
+
+// 2000 UI: no in-panel collapse button (top Filters button only), no
+// big page titles, Card/Sort beside the top pager's Go button, and
+// the image carries the OCI logo label for Docker Copilot.
+func TestUI2000LogoCollapseTitleSort(t *testing.T) {
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(html)
+	for _, gone := range []string{"« 收起", "collapsebtn",
+		`<h1 class="pagetitle">Scenes</h1>`, "${tabTitles[tab]}</h1>"} {
+		if strings.Contains(s, gone) {
+			t.Fatalf("frontend still contains %q", gone)
+		}
+	}
+	for _, want := range []string{
+		`<link rel="icon" type="image/png" href="/favicon.png">`,
+		`<link rel="apple-touch-icon" href="/apple-touch-icon.png">`,
+		`id="filterbtn" onclick="toggleFilter()"`,
+		"function toggleFilter()",
+		"tps_filter_collapsed",
+		`<span class="pagerwrap"><span id="pager1"></span>${sortHTML()}</span>`,
+	} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("frontend missing %q", want)
+		}
+	}
+	// Card/Sort rendered once (top pager only, no duplicate sortmenu id),
+	// after pager1 (whose Go button ends the pager) and before pager2.
+	if n := strings.Count(s, "${sortHTML()}"); n != 1 {
+		t.Fatalf("sortHTML used %d times, want 1", n)
+	}
+	i1, iSort, i2 := strings.Index(s, `id="pager1"`),
+		strings.Index(s, "${sortHTML()}"), strings.Index(s, `id="pager2"`)
+	if !(i1 >= 0 && i1 < iSort && iSort < i2) {
+		t.Fatalf("sort position wrong: pager1=%d sort=%d pager2=%d", i1, iSort, i2)
+	}
+	logo := "org.opencontainers.image.logo"
+	raw := "https://raw.githubusercontent.com/Herman98521/tps/main/assets/logo.png"
+	for _, f := range []string{"Dockerfile", ".github/workflows/docker.yml",
+		"docker-compose.yml", "README.md"} {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(b), logo) || !strings.Contains(string(b), raw) {
+			t.Fatalf("%s missing OCI logo label/url", f)
+		}
+	}
+	for _, f := range []string{"Dockerfile", ".github/workflows/docker.yml"} {
+		b, _ := os.ReadFile(f)
+		for _, k := range []string{"org.opencontainers.image.title",
+			"org.opencontainers.image.description",
+			"org.opencontainers.image.source"} {
+			if !strings.Contains(string(b), k) {
+				t.Fatalf("%s missing %s", f, k)
+			}
+		}
+	}
+}

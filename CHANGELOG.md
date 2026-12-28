@@ -3,6 +3,21 @@
 版本号为日期+时间（无 v 前缀），更新只需拉 `latest` 镜像重建 tps 容器，
 compose 不用改。每一版的更新点记录在此，同步发到 GitHub Release。
 
+## 2026.12.28-2000
+
+- Docker Copilot 等面板可显示 TPS logo：容器端口免登录提供
+  `/favicon.ico`、`/favicon.png`、`/apple-touch-icon.png`
+  （现有 TPS logo），页面 favicon 改指 `/favicon.png`；镜像加
+  OCI 标签 `org.opencontainers.image.logo`（指向仓库
+  `assets/logo.png`）及 title/description/source，README 与
+  compose 示例注明。更新容器后 Copilot 探测 favicon 即可展示，
+  不再是默认方块图标。
+- 去掉筛选栏内「« 收起」按钮，统一用顶部 Filters 按钮控制
+  筛选栏收起/展开（状态持久化不变）。
+- 去掉页面大标题（Scenes 及 Performers / Performer-Sites /
+  Sites / Tags 浏览页一致）；Card 开关和 Sort 从标题行挪到
+  上分页栏 Go 按钮旁边，功能不变。
+
 ## 2026.12.28-1955
 
 - 修 AvGood 搜到错片：场景日期 2020-05-16 的番号是

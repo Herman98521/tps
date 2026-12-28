@@ -3,6 +3,11 @@ services:
     image: ghcr.io/herman98521/tps:latest
     pull_policy: always
     container_name: tps
+    # Docker Copilot 等面板靠容器端口的 /favicon.ico 探测图标，镜像也带
+    # org.opencontainers.image.logo 标签，更新容器后即可显示 TPS logo；
+    # 下面 labels 是给只认标签的面板的兜底，可删。
+    labels:
+      - "org.opencontainers.image.logo=https://raw.githubusercontent.com/Herman98521/tps/main/assets/logo.png"
     restart: unless-stopped
     # 用 root 运行以保证能写 NAS 上的 cache 卷目录（威联通新建目录默认 root 所有）
     user: "0:0"

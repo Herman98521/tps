@@ -28,7 +28,7 @@ import (
 //go:embed assets/logo.png
 var logoPNG []byte
 
-const version = "2026.12.28-1955"
+const version = "2026.12.28-2000"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -270,9 +270,10 @@ func bodyJSON(r *http.Request, v any) error {
 }
 
 const loginHTML = `<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><title>TPS 登录</title>
-<link rel="icon" href="/logo.png">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <body style="background:#14161a;color:#eee;font-family:sans-serif;display:grid;place-items:center;height:100vh">
-<form method="post" action="/login"><img src="/logo.png" style="width:72px;border-radius:16px"><h2 style="margin-bottom:2px">TPS</h2><div style="color:#9ca3af;font-size:12px;margin-bottom:12px">2026.12.28-1955</div>
+<form method="post" action="/login"><img src="/logo.png" style="width:72px;border-radius:16px"><h2 style="margin-bottom:2px">TPS</h2><div style="color:#9ca3af;font-size:12px;margin-bottom:12px">2026.12.28-2000</div>
 <input type="password" name="password" placeholder="访问密码" style="padding:10px;border-radius:8px">
 <button style="padding:10px 18px;border-radius:8px">登录</button></form></body></html>`
 
@@ -282,8 +283,12 @@ func handle(w http.ResponseWriter, r *http.Request) {
 	case path == "/healthz":
 		sendJSON(w, 200, map[string]any{"ok": true, "version": version})
 		return
-	case path == "/logo.png" || path == "/favicon.ico":
+	case path == "/logo.png" || path == "/favicon.ico" || path == "/favicon.png" ||
+		path == "/apple-touch-icon.png" || path == "/apple-touch-icon-precomposed.png":
+		// Unauthenticated on purpose: Docker Copilot and browsers probe
+		// /favicon.ico on the container port to show the TPS logo.
 		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Cache-Control", "public, max-age=86400")
 		_, _ = w.Write(logoPNG)
 		return
 	case path == "/login" && r.Method == "POST":
