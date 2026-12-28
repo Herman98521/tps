@@ -8,7 +8,7 @@ services:
     container_name: tps
     restart: unless-stopped
     ports:
-      - "18080:8080"
+      - "19090:8080"
     volumes:
       # 威联通数据目录：设置、115 Cookie、目录/规则、缓存都在这里，备份这个目录即可
       - /share/Container/tps/data:/data
