@@ -133,8 +133,9 @@ label{font-size:13px;color:#4b5563}
 .endpoint a{background:#16a34a;color:#fff;text-decoration:none;padding:10px 18px;border-radius:0 8px 8px 0;display:flex;align-items:center;font-size:14px}
 .rescard{background:#fff;border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,.08);padding:16px 18px;margin-bottom:16px}
 .rescard h3{margin:0 0 6px;font-size:19px;color:#111827}
-.res{border:1px solid #e5e7eb;border-radius:8px;padding:7px 10px;margin:5px 0;display:flex;gap:9px;align-items:center;background:#fff;transition:border-color .15s,box-shadow .15s}
-.res:hover{border-color:#f97316;box-shadow:0 1px 6px rgba(249,115,22,.15)}
+.res{border:1px solid #e5e7eb;border-radius:8px;padding:7px 10px;margin:5px 0;display:flex;gap:9px;align-items:center;background:#fff;transition:border-color .15s,box-shadow .15s,transform .18s}
+.res:hover,.res:focus-within{border-color:#f97316;box-shadow:0 1px 6px rgba(249,115,22,.15);transform:translateX(6px)}
+.res:hover .resname,.res:focus-within .resname{color:#ea580c}
 .res .magicon{color:#f97316;font-size:16px;font-weight:700;flex:none;line-height:1}
 .res .resmain{flex:1;min-width:0}
 .res .resname{font-size:14px;color:#111827;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -224,7 +225,7 @@ body.listview .card{display:flex}body.listview .card .thumb{width:320px;flex:non
 .gchecks label{display:flex;gap:8px;align-items:center;padding:5px 2px;font-size:14px;color:#374151;cursor:pointer}
 .savebtn{background:#e6f4ea;color:#1e7d46;border:1px solid #b7dfc2;border-radius:12px;padding:12px 28px;font-size:15px}
 </style></head><body>
-<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-2035</div></div>
+<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-2040</div></div>
 <nav class="tabs" id="tabs"></nav>
 <button class="ghost" id="filterbtn" onclick="toggleFilter()">Filters</button>
 <span style="flex:1"></span>
