@@ -28,19 +28,19 @@ body.filter-collapsed .fpanel{display:none}
 .fbody input:focus,.fbody select:focus{border-color:#22c55e;outline:2px solid rgba(34,197,94,.35)}
 #clearFilters{width:100%;margin-top:10px;background:#4b5563;color:#fff}
 .collapsebtn{background:#f3f4f6;color:#374151;padding:4px 10px;font-size:13px}
-.showing{background:#fff;border-radius:8px;box-shadow:0 1px 2px rgba(0,0,0,.06);padding:12px 16px;margin:0 0 14px;color:#374151;font-size:15px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
-.pager{display:inline-flex;gap:2px;align-items:center;flex-wrap:wrap}
-.pager .pgnav{background:#fff;color:#374151;border:1px solid #e5e7eb;border-radius:6px;width:34px;height:34px;padding:0;font-size:18px;line-height:1;display:inline-flex;align-items:center;justify-content:center}
+.showing{background:#fff;border-radius:8px;box-shadow:0 1px 2px rgba(0,0,0,.06);padding:7px 12px;margin:0 0 12px;color:#374151;font-size:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.pager{display:inline-flex;gap:1px;align-items:center;flex-wrap:wrap}
+.pager .pgnav{background:#fff;color:#374151;border:1px solid #e5e7eb;border-radius:5px;width:27px;height:27px;padding:0;font-size:16px;line-height:1;display:inline-flex;align-items:center;justify-content:center}
 .pager .pgnav:disabled{color:#d1d5db;cursor:default}
-.pager .pgnum{background:transparent;color:#374151;border:1px solid transparent;border-radius:6px;min-width:34px;height:34px;padding:0 7px;font-size:15px}
+.pager .pgnum{background:transparent;color:#374151;border:1px solid transparent;border-radius:5px;min-width:27px;height:27px;padding:0 4px;font-size:13.5px}
 .pager .pgnum:hover{background:#f3f4f6}
 .pager .pgnum.cur{background:#fff;color:#16a34a;border-color:#22c55e;font-weight:600}
-.pager .pgellipsis{color:#6b7280;padding:0 5px;font-size:15px}
-.pager .perpage{margin-left:10px;border:1px solid #e5e7eb;border-radius:6px;padding:7px 8px;font-size:14px;color:#374151;background:#fff}
-.pager .jumpwrap{display:inline-flex;gap:5px;align-items:center;margin-left:10px}
-.pager .jumpwrap input{width:58px;height:34px;padding:5px 8px;text-align:center;border:1px solid #e5e7eb;border-radius:6px;font-size:14px}
+.pager .pgellipsis{color:#6b7280;padding:0 2px;font-size:13px}
+.pager .perpage{margin-left:6px;border:1px solid #e5e7eb;border-radius:5px;padding:3px 5px;height:27px;font-size:13px;color:#374151;background:#fff}
+.pager .jumpwrap{display:inline-flex;gap:4px;align-items:center;margin-left:6px}
+.pager .jumpwrap input{width:46px;height:27px;padding:3px 5px;text-align:center;border:1px solid #e5e7eb;border-radius:5px;font-size:13px}
 .pager .jumpwrap input:focus{border-color:#22c55e;outline:2px solid rgba(34,197,94,.35)}
-.pager .jumpgo{background:#374151;color:#fff;border-radius:6px;height:34px;padding:0 13px;font-size:14px}
+.pager .jumpgo{background:#374151;color:#fff;border-radius:5px;height:27px;padding:0 9px;font-size:13px}
 .bar{display:flex;gap:10px;align-items:center;margin:0 0 14px;flex-wrap:wrap}
 #batchbar{display:none;gap:10px;align-items:center;flex-wrap:wrap}
 body.multi #batchbar{display:flex}
@@ -208,9 +208,12 @@ label{font-size:13px;color:#4b5563}
 .applybtn{background:#374151;color:#fff;border-radius:6px;padding:9px 20px;font-size:14px;white-space:nowrap}
 .applybtn:hover{background:#1f2937}
 .sortwrap{position:relative;display:flex;align-items:center;gap:10px}
-.cardtoggle{display:flex;align-items:center;gap:7px;background:#22c55e;color:#fff;border-radius:14px;padding:4px 6px 4px 12px;font-size:13px;cursor:pointer;user-select:none}
-.cardtoggle .knob{width:20px;height:20px;background:#fff;border-radius:50%}
+.cardtoggle{position:relative;width:78px;height:28px;background:#22c55e;color:#fff;border-radius:14px;font-size:13px;cursor:pointer;user-select:none;flex:none;transition:background .18s}
+.cardtoggle .ctlabel{position:absolute;top:50%;left:12px;transform:translateY(-50%);transition:left .18s}
+.cardtoggle .knob{position:absolute;top:4px;left:4px;width:20px;height:20px;background:#fff;border-radius:50%;transform:translateX(50px);transition:transform .18s}
 .cardtoggle.off{background:#9ca3af}
+.cardtoggle.off .ctlabel{left:38px}
+.cardtoggle.off .knob{transform:translateX(0)}
 .sortbtn{background:transparent;color:#374151;font-size:15px;padding:6px 4px}
 .sortmenu{position:absolute;right:0;top:calc(100% + 6px);background:#fff;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.18);z-index:46;min-width:220px;padding:6px 0;display:none}
 .sortmenu.open{display:block}
@@ -221,7 +224,7 @@ body.listview .card{display:flex}body.listview .card .thumb{width:320px;flex:non
 .gchecks label{display:flex;gap:8px;align-items:center;padding:5px 2px;font-size:14px;color:#374151;cursor:pointer}
 .savebtn{background:#e6f4ea;color:#1e7d46;border:1px solid #b7dfc2;border-radius:12px;padding:12px 28px;font-size:15px}
 </style></head><body>
-<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-1942</div></div>
+<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-1955</div></div>
 <nav class="tabs" id="tabs"></nav>
 <button class="ghost" id="filterbtn" onclick="toggleFilter()">Filters</button>
 <span style="flex:1"></span>
@@ -357,6 +360,22 @@ function filterPanelHTML(){const genders=['Female','Male','Transgender Female','
  ${fitem('Collected','<select id="f_collected"><option value="">All</option><option value="1">Collected only</option><option value="0">Not collected</option></select><small>本地标记，过滤当前页</small>')}
  <button onclick="applyFilters()" style="width:100%;margin-top:14px">Apply Filters</button>
  <button id="clearFilters" onclick="clearFilters()">Clear Filters</button></aside>`}
+// Page size: 25 (TPDB single-request max, default) / 50 / 100,
+// remembered in localStorage and carried in the URL as per_page
+// (omitted when 25).
+let perPage=25;
+function normPerPage(v){v=+v;return [25,50,100].includes(v)?v:25}
+function initPerPage(q){const fromURL=q.get('per_page');
+ if(fromURL)perPage=normPerPage(fromURL);
+ else{try{perPage=normPerPage(localStorage.getItem('tps_per_page'))}catch(e){perPage=25}}
+ try{localStorage.setItem('tps_per_page',perPage)}catch(e){}
+ if(perPage!==25&&!fromURL){const u=new URLSearchParams(location.search);
+  u.set('per_page',perPage);
+  history.replaceState(null,'',location.pathname+'?'+u.toString())}
+ return perPage}
+function setPerPage(fn,v){perPage=normPerPage(v);
+ try{localStorage.setItem('tps_per_page',perPage)}catch(e){}
+ window[fn](1)}
 // TPDB pagination window: first page 1..7 … last, middle
 // 1 … cur-3..cur+3 … last, last page 1 … last-6..last.
 function pageWindow(cur,last){cur=Math.min(Math.max(1,cur),Math.max(1,last));
@@ -374,7 +393,7 @@ function pagerHTML(fn,cur,last,uid){const nums=pageWindow(cur,last).map(n=>
  const jid='jump_'+fn+(uid||'');
  return `<span class="pager"><button class="pgnav" ${cur<=1?'disabled':''} onclick="${fn}(${cur-1})">‹</button>${nums}
  <button class="pgnav" ${cur>=last?'disabled':''} onclick="${fn}(${cur+1})">›</button>
- <select class="perpage" title="每页数量"><option selected>20 / page</option></select>
+ <select class="perpage" title="每页数量" onchange="setPerPage('${fn}',this.value)">${[25,50,100].map(n=>`<option value="${n}"${n===perPage?' selected':''}>${n} / page</option>`).join('')}</select>
  <span class="jumpwrap"><input id="${jid}" type="number" min="1" max="${last}" placeholder="页码" title="手动输入页数跳转"
   onkeydown="if(event.key==='Enter')jumpPage('${fn}',this.value,${last})">
  <button class="jumpgo" onclick="jumpPage('${fn}',document.getElementById('${jid}').value,${last})">Go</button></span></span>`}
@@ -429,7 +448,7 @@ function bindDatePicker(){const inp=$('f_date');if(!inp)return;
    if(w&&!w.contains(e.target))closeCal()})}
  syncDateUI()}
 function sortHTML(){return `<span class="sortwrap">
- <span class="cardtoggle ${cardView?'':'off'}" title="Card / List" onclick="toggleCardView()">Card <span class="knob"></span></span>
+ <span class="cardtoggle ${cardView?'':'off'}" title="Card / List" onclick="toggleCardView()"><span class="ctlabel">Card</span><span class="knob"></span></span>
  <button class="sortbtn" onclick="document.getElementById('sortmenu').classList.toggle('open')">Sort ⌄</button>
  <span class="sortmenu" id="sortmenu">${SORTS.map(([v,label])=>
   `<div class="${sortVal===v?'on':''}" onclick="setSort('${v}')">${label}</div>`).join('')}</span></span>`}
@@ -437,7 +456,7 @@ function toggleCardView(){cardView=!cardView;document.body.classList.toggle('lis
  document.querySelectorAll('.cardtoggle').forEach(el=>el.classList.toggle('off',!cardView))}
 function setSort(v){sortVal=v;page=1;syncScenesURL();load(1)}
 function scenesPage(){renderTabs('scenes');document.title='Scenes - TPS';$('filterbtn').style.display='';
- const q=new URLSearchParams(location.search);
+ const q=new URLSearchParams(location.search);initPerPage(q);
  const _sv=q.get('orderBy')||q.get('sort');
  sortVal=SORTS.some(([v])=>v===_sv)?_sv:'most_relevant';
  $('app').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center">
@@ -527,7 +546,7 @@ function filterParams(){const p=new URLSearchParams();
  if(selected.site){p.set('site_id',selected.site.id);p.set('site',selected.site.name)}
  return p}
 function tpdbQuery(p){return p.toString().replace(/%5B/g,'[').replace(/%5D/g,']')}
-function syncScenesURL(){const p=filterParams();if(page>1)p.set('page',page);
+function syncScenesURL(){const p=filterParams();if(page>1)p.set('page',page);if(perPage!==25)p.set('per_page',perPage);
  history.replaceState(null,'','/scenes'+(p.toString()?'?'+tpdbQuery(p):''))}
 function applyFilters(){const dv=$('f_date')?$('f_date').value.trim():'';
  if(dv&&!validDateStr(dv)){toast('日期格式不对，请用 yyyy-mm-dd，如 2026-12-28');
@@ -570,12 +589,12 @@ function sceneCard(s,i,pick){return `<div class="card" onclick="navTo('/scenes/$
  <div class="divider"></div><div class="pills">${performerPills(s)}</div></div></div>`}
 async function load(p,keepURL,force){if(p<1||(p>lastPage&&p>1))return;page=p;
  $('err').style.color='#6b7280';$('err').textContent='加载中…';
- try{const params=filterParams();params.set('page',page);params.set('orderBy',sortVal);if(force)params.set('force','1');
+ try{const params=filterParams();params.set('page',page);params.set('per_page',perPage);params.set('orderBy',sortVal);if(force)params.set('force','1');
   const d=await api('/api/scenes?'+params.toString());
   if(d.errors&&d.errors.length&&!(d.items||[]).length)throw new Error(d.errors.join('；'));
   scenes=d.items||[];lastPage=d.last_page||1;
   $('err').style.color='#b91c1c';$('err').textContent=(d.errors||[]).join('；');
-  const from=scenes.length?(page-1)*20+1:0,to=(page-1)*20+scenes.length;
+  const from=scenes.length?(page-1)*perPage+1:0,to=(page-1)*perPage+scenes.length;
   const txt=`Showing ${fmtNum(from)} to ${fmtNum(to)} of ${fmtNum(d.total||to)} results`;
   $('showing').textContent=txt;$('showing2').textContent=txt;
   $('pager1').innerHTML=pagerHTML('load',page,lastPage,'1');
@@ -602,7 +621,7 @@ async function batchDownload(){const idx=[...document.querySelectorAll('.pick:ch
 let curTab='scenes',bpage=1,blast=1,bq='',bgender='',bletter='',bitems=[],bsort='';
 const tabTitles={performers:'Performers','performer-sites':'Performer-Sites',sites:'Sites',tags:'Tags'};
 function browsePage(tab){curTab=tab;renderTabs(tab);document.title=tabTitles[tab]+' - TPS';$('filterbtn').style.display='';
- const q=new URLSearchParams(location.search);
+ const q=new URLSearchParams(location.search);initPerPage(q);
  bq=q.get('q')||'';bgender=q.get('gender')||'';bletter=q.get('letter')||'';bsort=q.get('sort')||'';
  let panel=`<aside class="fpanel"><div class="row" style="justify-content:space-between;margin:10px 0 0"><b>Filters</b>
  <button class="collapsebtn" title="收起筛选栏" onclick="setFilterCollapsed(true)">« 收起</button></div>
@@ -629,12 +648,12 @@ function browsePage(tab){curTab=tab;renderTabs(tab);document.title=tabTitles[tab
  loadBrowse(Math.max(1,+q.get('page')||1),true)}
 async function loadBrowse(p,keepURL){if(p<1||(p>blast&&p>1))return;bpage=p;
  $('berr').style.color='#6b7280';$('berr').textContent='加载中…';
- try{const params=new URLSearchParams({type:curTab,page:bpage});
+ try{const params=new URLSearchParams({type:curTab,page:bpage,per_page:perPage});
   if(bq)params.set('q',bq);if(bgender)params.set('gender',bgender);if(bletter)params.set('letter',bletter);if(bsort)params.set('sort',bsort);
   const d=await api('/api/browse?'+params.toString());
   blast=d.last_page||1;bitems=d.items||[];
-  $('berr').textContent='';
-  const from=bitems.length?(bpage-1)*20+1:0,to=(bpage-1)*20+bitems.length;
+  $('berr').style.color='#b91c1c';$('berr').textContent=d.warning||'';
+  const from=bitems.length?(bpage-1)*perPage+1:0,to=(bpage-1)*perPage+bitems.length;
   const txt=`Showing ${fmtNum(from)} to ${fmtNum(to)} of ${fmtNum(d.total||to)} results`;
   $('bshowing').textContent=txt;$('bshowing2').textContent=txt;
   $('bpager1').innerHTML=pagerHTML('loadBrowse',bpage,blast,'1');
@@ -642,7 +661,7 @@ async function loadBrowse(p,keepURL){if(p<1||(p>blast&&p>1))return;bpage=p;
   if($('bfetched'))$('bfetched').innerHTML='<small>拉取于 '+(d.fetched_at||'')+'</small>';
   if(!keepURL){const u=new URLSearchParams();
    if(bq)u.set('q',bq);if(bgender)u.set('gender',bgender);if(bletter)u.set('letter',bletter);if(bsort)u.set('sort',bsort);
-   if(bpage>1)u.set('page',bpage);
+   if(bpage>1)u.set('page',bpage);if(perPage!==25)u.set('per_page',perPage);
    history.replaceState(null,'','/'+curTab+(u.toString()?'?'+u.toString():''))}
   $('bgrid').innerHTML=bitems.map((it,i)=>{
    if(curTab==='tags')return `<div class="bcard tagcard" onclick="browsePick(${i})"><span>${esc(it.name)}</span></div>`;
@@ -668,7 +687,7 @@ async function performerPage(slug){renderTabs('performers');$('filterbtn').style
  try{await loadDirs().catch(()=>{});
   perf=await api('/api/performer?slug='+encodeURIComponent(slug));
   document.title=perf.name+' - TPS';
-  const q=new URLSearchParams(location.search);
+  const q=new URLSearchParams(location.search);initPerPage(q);
   psort=SORTS.some(([v])=>v===q.get('orderBy'))?q.get('orderBy'):'most_relevant';
   renderPerformer();loadPerfScenes(Math.max(1,+q.get('page')||1),true);
  }catch(e){$('app').innerHTML=`<div class="detail"><button class="ghost" onclick="history.back()">‹ Back</button>
@@ -719,14 +738,14 @@ function renderPerformer(){const x=perf,ex=x.extras||{};
  </div></div>`}
 async function loadPerfScenes(p,keepURL,force){if(p<1||(p>plast&&p>1))return;ppage=p;
  $('perr').style.color='#6b7280';$('perr').textContent='加载中…';
- try{const params=new URLSearchParams({page:ppage,orderBy:psort});if(force)params.set('force','1');
+ try{const params=new URLSearchParams({page:ppage,per_page:perPage,orderBy:psort});if(force)params.set('force','1');
   if(perf.id)params.set(`performers[${perf.id}]`,perf.name);
   else params.set('q',perf.name);
   const d=await api('/api/scenes?'+params.toString());
   if(d.errors&&d.errors.length&&!(d.items||[]).length)throw new Error(d.errors.join('；'));
   scenes=d.items||[];plast=d.last_page||1;
   $('perr').style.color='#b91c1c';$('perr').textContent=(d.errors||[]).join('；');
-  const from=scenes.length?(ppage-1)*20+1:0,to=(ppage-1)*20+scenes.length;
+  const from=scenes.length?(ppage-1)*perPage+1:0,to=(ppage-1)*perPage+scenes.length;
   const txt=`Showing ${fmtNum(from)} to ${fmtNum(to)} of ${fmtNum(d.total||to)} results`;
   $('pshowing').textContent=txt;$('pshowing2').textContent=txt;
   $('ppager1').innerHTML=pagerHTML('loadPerfScenes',ppage,plast,'1');
@@ -736,7 +755,7 @@ async function loadPerfScenes(p,keepURL,force){if(p<1||(p>plast&&p>1))return;ppa
   const menu=$('psortmenu');if(menu)menu.classList.remove('open');
   if(!keepURL){const u=new URLSearchParams();
    if(psort!=='most_relevant')u.set('orderBy',psort);
-   if(ppage>1)u.set('page',ppage);
+   if(ppage>1)u.set('page',ppage);if(perPage!==25)u.set('per_page',perPage);
    history.replaceState(null,'',location.pathname+(u.toString()?'?'+u.toString():''))}
   $('pgrid').innerHTML=scenes.map((sc,i)=>sceneCard(sc,i,true)).join('')||'No scenes';
   selInfo();
