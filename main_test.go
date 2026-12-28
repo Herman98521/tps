@@ -1979,9 +1979,9 @@ func TestResourceRowHoverShift(t *testing.T) {
 	s := string(html)
 	for _, want := range []string{
 		"transition:border-color .15s,box-shadow .15s,transform .18s",
-		".res:hover,.res:focus-within{border-color:#f97316;",
+		".res:hover,.res:focus-within{border-color:var(--accent);",
 		"transform:translateX(6px)",
-		".res:hover .resname,.res:focus-within .resname{color:#ea580c}",
+		".res:hover .resname,.res:focus-within .resname{color:var(--accent-dark)}",
 		".res .resbtns a:hover,.res .resbtns button:hover{transform:scale(1.05);filter:brightness(1.08);box-shadow:0 2px 8px rgba(0,0,0,.15)}",
 		"transition:transform .15s,filter .15s,box-shadow .15s",
 	} {
@@ -2354,8 +2354,8 @@ func TestPreviewFrontend(t *testing.T) {
 	// small box), smaller lighter file list text
 	for _, want := range []string{
 		`<div class="resrow">`,
-		`.preview{border:1px solid #fed7aa;background:#fffaf5;border-radius:6px;padding:7px 10px;margin-top:7px;font-size:12.5px;color:#6b7280}`,
-		`.preview .pvrow{display:flex;gap:12px;align-items:center;padding:3px 2px;border-bottom:1px solid #f7ead9;color:#6b7280;font-size:12.5px}`,
+		`.preview{border:1px solid var(--accent-border);background:var(--accent-bg);border-radius:6px;padding:7px 10px;margin-top:7px;font-size:12.5px;color:var(--muted)}`,
+		`.preview .pvrow{display:flex;gap:12px;align-items:center;padding:3px 2px;border-bottom:1px solid var(--border);color:var(--muted);font-size:12.5px}`,
 		`.res.mismatch .preview{border-color:#fecaca;background:#fff5f5}`,
 	} {
 		if !strings.Contains(s, want) {
@@ -2670,6 +2670,324 @@ func TestSocksUDPRelayDHT(t *testing.T) {
 	for _, want := range []string{"预览 UDP 经代理中继", "testNet('udp_relay')", "preview_udp_relay:sw(",
 		"class=\"qtip\"", "data-tip="} {
 		if !strings.Contains(string(html), want) {
+			t.Fatalf("frontend missing %q", want)
+		}
+	}
+}
+
+func TestThemesAndFestivalFrontend(t *testing.T) {
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(html)
+	// 4 themes x day/night variable blocks, orange default
+	for _, want := range []string{
+		`html[data-theme="orange"][data-mode="night"]`,
+		`html[data-theme="blue"]`, `html[data-theme="blue"][data-mode="night"]`,
+		`html[data-theme="deep"]`, `html[data-theme="deep"][data-mode="night"]`,
+		`html[data-theme="green"]`, `html[data-theme="green"][data-mode="night"]`,
+		"--accent:#f97316", "--accent:#2563eb", "--accent:#38bdf8", "--accent:#22c55e",
+		"桔红活力", "Yori 蓝白", "暗夜深蓝", "草绿清新",
+		"tps_theme", "tps_mode", "tps_festival",
+		`id="themebtn"`, `id="modebtn"`, "cycleTheme()", "cycleMode()",
+		"setTheme('${k}')", "setMode(this.value)", "setFestival(!festPref())",
+		// multi-place original decorations
+		`id="logodeco"`, `id="garland"`, `id="festbanner"`, `id="festfoot"`,
+		"garlandSVG", "sceneSVG", "ornament", "applyFestival",
+		"clamp(220px,34vh,280px)", "#festbanner .festscene{position:absolute;inset:0", "mask-composite:intersect", "translate(-46%,-72%) rotate(13deg)", "#logodeco.hat{left:50%",
+		"logo-s", "snowflake", "twinkle", "'hat'", "clayHouse", "giftBox", "dusk", "magpieFlock", "osmanthus", "firecrackers", "spring?", "#c93b32",
+		"春节", "元宵", "清明", "端午", "七夕", "中秋", "国庆", "圣诞",
+	} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("frontend missing theme/festival %q", want)
+		}
+	}
+	// festival window +-2 days and auto day/night logic under node
+	extract := func(start, end string) string {
+		i := strings.Index(s, start)
+		if i < 0 {
+			t.Fatalf("extract start %q not found", start)
+		}
+		j := strings.Index(s[i:], end)
+		if j < 0 {
+			t.Fatalf("extract end %q not found", end)
+		}
+		return s[i : i+j]
+	}
+	js := extract("function resolveMode", "// one hanging ornament") + `
+const assert=(c,m)=>{if(!c)throw new Error(m)};
+assert(resolveMode('auto',6)==='night'&&resolveMode('auto',7)==='day'&&
+ resolveMode('auto',18)==='day'&&resolveMode('auto',19)==='night','auto window');
+assert(resolveMode('day',23)==='day'&&resolveMode('night',12)==='night','manual');
+let f=festivalOn(new Date(2026,1,17));assert(f&&f.name==='春节'&&f.diff===0,'spring day');
+f=festivalOn(new Date(2026,1,15));assert(f&&f.name==='春节'&&f.diff===-2,'spring -2');
+f=festivalOn(new Date(2026,1,19));assert(f&&f.name==='春节'&&f.diff===2,'spring +2');
+assert(!festivalOn(new Date(2026,1,20)),'spring +3 none');
+f=festivalOn(new Date(2026,11,27));assert(f&&f.name==='圣诞','christmas +2');
+f=festivalOn(new Date(2026,11,30));assert(f&&f.name==='元旦'&&f.diff===-2,'newyear cross-year -2');
+f=festivalOn(new Date(2027,0,2));assert(f&&f.name==='元旦'&&f.diff===1,'newyear +1');
+f=festivalOn(new Date(2026,8,25));assert(f&&f.name==='中秋'&&f.kind==='moon','midautumn');
+assert(!festivalOn(new Date(2026,6,15)),'ordinary day none');
+console.log('theme/festival js ok');`
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not available")
+	}
+
+	// match highlighting chips in resource names + preview filenames
+	for _, want := range []string{
+		"highlightMatch(r.name)", "highlightMatch(f.path)",
+		".hl-site{", ".hl-date{", ".hl-perf{", ".hl-title{", ".hl-res{",
+		`html[data-mode="night"] .hl-site{`,
+	} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("frontend missing highlight %q", want)
+		}
+	}
+	hlJS := extract("function hlFlex", "// ---- themes") + `
+var cur={title:'Jumping for Jizz',site_short:'BrazzersExxtra',date:'2020-05-16',
+ performers:['Valentina Nappi']};
+const h=highlightMatch('BrazzersExxtra.20.05.16.Valentina.Nappi.Jumping.For.Jizz.XXX.1080p.MP4-KTR');
+for(const c of ['hl-site','hl-date','hl-perf','hl-title','hl-res'])
+ if(!h.includes(c))throw new Error('highlight missing '+c+' in '+h);
+if((h.match(/hl-title/g)||[]).length!==2)throw new Error('title words: '+h);
+const h2=highlightMatch('Karissa Shannon - X Marks The Spot 16.05.2019 mp4');
+if(h2.includes('hl-perf')||h2.includes('hl-date'))throw new Error('wrong film highlighted: '+h2);
+console.log('highlight ok');`
+	// esc + cur stub for extracted code
+	hlJS = "const esc=s=>String(s??'').replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));\n" + hlJS
+	out2, err := exec.Command(node, "-e", hlJS).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node highlight: %v\n%s", err, out2)
+	}
+	out, err := exec.Command(node, "-e", js).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node theme/festival: %v\n%s", err, out)
+	}
+}
+
+// fake qBittorrent Web API: login (SID cookie + Referer check),
+// paused add with tps-preview tag, files appear after one empty
+// poll, delete must carry deleteFiles=false.
+func TestQBPreviewFallback(t *testing.T) {
+	oldPoll := qbPollInterval
+	qbPollInterval = time.Millisecond
+	defer func() { qbPollInterval = oldPoll }()
+
+	hash := strings.Repeat("ab", 20)
+	pm := &parsedMagnet{InfoHash: bytes.Repeat([]byte{0xab}, 20), Hex: hash, Name: "Movie"}
+	added, deleted, filesCalls := false, false, 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Referer") == "" {
+			http.Error(w, "no referer", 403)
+			return
+		}
+		switch r.URL.Path {
+		case "/api/v2/auth/login":
+			_ = r.ParseForm()
+			if r.Form.Get("username") != "admin" || r.Form.Get("password") != "secret1" {
+				http.Error(w, "Fails.", 403)
+				return
+			}
+			http.SetCookie(w, &http.Cookie{Name: "SID", Value: "sid123", Path: "/"})
+			_, _ = w.Write([]byte("Ok."))
+		case "/api/v2/app/version":
+			if !strings.Contains(r.Header.Get("Cookie"), "SID=sid123") {
+				http.Error(w, "Forbidden", 403)
+				return
+			}
+			_, _ = w.Write([]byte("v5.0.0"))
+		case "/api/v2/torrents/info":
+			if !added {
+				_, _ = w.Write([]byte("[]"))
+				return
+			}
+			fmt.Fprintf(w, `[{"hash":%q,"name":"Movie 1080p","total_size":350,"state":"pausedDL","tags":"tps-preview"}]`, hash)
+		case "/api/v2/torrents/add":
+			_ = r.ParseForm()
+			if r.Form.Get("paused") != "true" || r.Form.Get("stopped") != "true" ||
+				r.Form.Get("tags") != "tps-preview" ||
+				!strings.Contains(r.Form.Get("urls"), "urn:btih:"+strings.ToUpper(hash)) {
+				t.Errorf("add form: %v", r.Form)
+			}
+			added = true
+			_, _ = w.Write([]byte("Ok."))
+		case "/api/v2/torrents/files":
+			filesCalls++
+			if filesCalls < 2 {
+				_, _ = w.Write([]byte("[]")) // metadata not there yet
+				return
+			}
+			_, _ = w.Write([]byte(`[{"name":"movie.mp4","size":300},{"name":"subs/movie.srt","size":50}]`))
+		case "/api/v2/torrents/delete":
+			_ = r.ParseForm()
+			if r.Form.Get("deleteFiles") != "false" || r.Form.Get("hashes") != hash {
+				t.Errorf("delete form: %v", r.Form)
+			}
+			deleted = true
+			_, _ = w.Write([]byte("Ok."))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	cfg := netConfig{QBURL: srv.URL, QBUser: "admin", QBPass: "secret1"}
+
+	if ok, msg := testNetwork("qbittorrent", cfg); !ok || !strings.Contains(msg, "v5.0.0") {
+		t.Fatalf("test qb: ok=%v msg=%q", ok, msg)
+	}
+	res, err := fetchPreviewViaQB(context.Background(), cfg, pm)
+	if err != nil {
+		t.Fatalf("qb preview: %v", err)
+	}
+	if res.Name != "Movie 1080p" || res.FileCount != 2 || res.TotalSize != 350 ||
+		res.Files[0].Path != "movie.mp4" || res.Files[1].Size != 50 {
+		t.Fatalf("qb result: %+v", res)
+	}
+	if !added || !deleted {
+		t.Fatalf("added=%v deleted=%v", added, deleted)
+	}
+
+	// wrong password: clear login failure, test says 不通
+	bad := cfg
+	bad.QBPass = "wrong"
+	if _, err := fetchPreviewViaQB(context.Background(), bad, pm); err == nil ||
+		!strings.Contains(err.Error(), "登录被拒") {
+		t.Fatalf("bad login err=%v", err)
+	}
+	if ok, msg := testNetwork("qbittorrent", bad); ok || !strings.Contains(msg, "不通") {
+		t.Fatalf("bad test: ok=%v msg=%q", ok, msg)
+	}
+	if ok, msg := testNetwork("qbittorrent", netConfig{}); ok || !strings.Contains(msg, "未填写") {
+		t.Fatalf("empty test: ok=%v msg=%q", ok, msg)
+	}
+}
+
+// A torrent the user already had in qB (no tps-preview tag) is read
+// but never deleted, and never re-added.
+func TestQBPreviewExistingTorrentKept(t *testing.T) {
+	hash := strings.Repeat("cd", 20)
+	pm := &parsedMagnet{InfoHash: bytes.Repeat([]byte{0xcd}, 20), Hex: hash}
+	addCalls, deleteCalls := 0, 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v2/torrents/info":
+			fmt.Fprintf(w, `[{"hash":%q,"name":"Mine","total_size":10,"state":"downloading","tags":""}]`, hash)
+		case "/api/v2/torrents/files":
+			_, _ = w.Write([]byte(`[{"name":"mine.mkv","size":10}]`))
+		case "/api/v2/torrents/add":
+			addCalls++
+			_, _ = w.Write([]byte("Ok."))
+		case "/api/v2/torrents/delete":
+			deleteCalls++
+			_, _ = w.Write([]byte("Ok."))
+		}
+	}))
+	defer srv.Close()
+	res, err := fetchPreviewViaQB(context.Background(), netConfig{QBURL: srv.URL}, pm)
+	if err != nil || res.FileCount != 1 {
+		t.Fatalf("existing: res=%+v err=%v", res, err)
+	}
+	if addCalls != 0 || deleteCalls != 0 {
+		t.Fatalf("user torrent touched: add=%d delete=%d", addCalls, deleteCalls)
+	}
+}
+
+// Metadata never arrives: timeout error names the qB task state and
+// the task we added is still cleaned up.
+func TestQBPreviewMetadataTimeout(t *testing.T) {
+	oldPoll := qbPollInterval
+	qbPollInterval = time.Millisecond
+	defer func() { qbPollInterval = oldPoll }()
+	hash := strings.Repeat("ef", 20)
+	pm := &parsedMagnet{InfoHash: bytes.Repeat([]byte{0xef}, 20), Hex: hash}
+	added, deleted := false, false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v2/torrents/info":
+			if !added {
+				_, _ = w.Write([]byte("[]"))
+				return
+			}
+			fmt.Fprintf(w, `[{"hash":%q,"name":"","total_size":0,"state":"metaDL","tags":"tps-preview"}]`, hash)
+		case "/api/v2/torrents/add":
+			added = true
+			_, _ = w.Write([]byte("Ok."))
+		case "/api/v2/torrents/files":
+			_, _ = w.Write([]byte("[]"))
+		case "/api/v2/torrents/delete":
+			deleted = true
+			_, _ = w.Write([]byte("Ok."))
+		}
+	}))
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	_, err := fetchPreviewViaQB(ctx, netConfig{QBURL: srv.URL}, pm)
+	if err == nil || !strings.Contains(err.Error(), "metaDL") {
+		t.Fatalf("timeout err=%v", err)
+	}
+	if !deleted {
+		t.Fatal("added task not cleaned up on timeout")
+	}
+}
+
+// Preview mode orchestration: auto falls back to qB only after the
+// classic chain fails; qb tries qB first; noqb never touches qB.
+func TestPreviewModeOrchestration(t *testing.T) {
+	oldClassic, oldQB := previewClassicFetch, fetchPreviewViaQB
+	defer func() { previewClassicFetch, fetchPreviewViaQB = oldClassic, oldQB }()
+	defer invalidateNetConfig()
+	pm := &parsedMagnet{Hex: strings.Repeat("ab", 20)}
+	order := []string{}
+	previewClassicFetch = func(ctx context.Context, pm *parsedMagnet, cfg netConfig) (*previewResult, error) {
+		order = append(order, "classic")
+		return nil, &previewError{"no_peers", "没找到 peer"}
+	}
+	fetchPreviewViaQB = func(ctx context.Context, cfg netConfig, pm *parsedMagnet) (*previewResult, error) {
+		order = append(order, "qb")
+		return &previewResult{InfoHash: pm.Hex, FileCount: 1}, nil
+	}
+	t.Setenv("QBITTORRENT_URL", "http://127.0.0.1:8080")
+
+	run := func(mode string) (*previewResult, error) {
+		order = nil
+		t.Setenv("PREVIEW_MODE", mode)
+		invalidateNetConfig()
+		return fetchPreviewNetwork(context.Background(), pm)
+	}
+	if res, err := run("auto"); err != nil || res.FileCount != 1 ||
+		len(order) != 2 || order[0] != "classic" || order[1] != "qb" {
+		t.Fatalf("auto: res=%+v err=%v order=%v", res, err, order)
+	}
+	if res, err := run("qb"); err != nil || res.FileCount != 1 ||
+		len(order) != 1 || order[0] != "qb" {
+		t.Fatalf("qb first: res=%+v err=%v order=%v", res, err, order)
+	}
+	if _, err := run("noqb"); err == nil || len(order) != 1 || order[0] != "classic" {
+		t.Fatalf("noqb: err=%v order=%v", err, order)
+	}
+	// qB also fails in auto: both reasons surface
+	fetchPreviewViaQB = func(ctx context.Context, cfg netConfig, pm *parsedMagnet) (*previewResult, error) {
+		return nil, fmt.Errorf("qBittorrent 登录被拒（HTTP 403）")
+	}
+	if _, err := run("auto"); err == nil ||
+		!strings.Contains(err.Error(), "没找到 peer") ||
+		!strings.Contains(err.Error(), "qBittorrent 兜底也失败") {
+		t.Fatalf("auto both fail: err=%v", err)
+	}
+	if normalizePreviewMode("") != "auto" || normalizePreviewMode("QB") != "qb" ||
+		normalizePreviewMode("junk") != "auto" {
+		t.Fatal("normalizePreviewMode")
+	}
+	if base, err := normalizeQBBase("10.10.10.10:8080/"); err != nil || base != "http://10.10.10.10:8080" {
+		t.Fatalf("normalizeQBBase: %q %v", base, err)
+	}
+	// frontend: qb settings card + mode select + test button
+	for _, want := range []string{"qb_url", "qb_user", "qb_pass", "preview_mode",
+		"优先 qB 解包预览", "不用 qB", "testNet('qbittorrent')", "tps-preview"} {
+		if !strings.Contains(indexHTML, want) {
 			t.Fatalf("frontend missing %q", want)
 		}
 	}

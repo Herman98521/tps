@@ -63,7 +63,7 @@ const (
 	previewMaxMetadata = 16 << 20 // 16 MiB info dict cap
 	previewMaxFiles    = 5000
 	previewPieceSize   = 16384 // BEP9 metadata piece
-	previewFetchBudget = 100 * time.Second
+	previewFetchBudget = 150 * time.Second
 )
 
 // ---------- magnet parsing ----------
@@ -945,12 +945,66 @@ func fetchTorrentCache(ctx context.Context, pm *parsedMagnet) (*previewResult, b
 // previewFetch is a var so tests can stub the network part.
 var previewFetch = fetchPreviewNetwork
 
+// fetchPreviewNetwork applies the preview mode setting:
+//   - auto: relay DHT -> direct DHT -> HTTPS cache, qBittorrent last
+//   - qb:   qBittorrent first, then the auto chain
+//   - noqb: never hand the magnet to qBittorrent
+//
+// Successful results are cached permanently by the job runner
+// (preview_cache), whichever channel produced them.
 func fetchPreviewNetwork(ctx context.Context, pm *parsedMagnet) (*previewResult, error) {
+	cfg := loadNetConfig()
+	mode := normalizePreviewMode(cfg.PreviewMode)
+	qbConfigured := strings.TrimSpace(cfg.QBURL) != ""
+	var qbFirstErr string
+	if mode == "qb" {
+		if !qbConfigured {
+			qbFirstErr = "未填写 qBittorrent 地址"
+		} else if res, err := fetchPreviewViaQB(ctx, cfg, pm); err == nil {
+			return res, nil
+		} else {
+			qbFirstErr = err.Error()
+			logWarn("磁力预览优先 qB 失败，回退中继/缓存: %s", qbFirstErr)
+		}
+	}
+	res, err := previewClassicFetch(ctx, pm, cfg)
+	if err == nil {
+		return res, nil
+	}
+	if mode == "auto" && qbConfigured {
+		// Fresh budget: the classic chain may have burned the job
+		// context on discovery/metadata timeouts.
+		qbCtx, cancel := context.WithTimeout(context.Background(), 70*time.Second)
+		res, qbErr := fetchPreviewViaQB(qbCtx, cfg, pm)
+		cancel()
+		if qbErr == nil {
+			return res, nil
+		}
+		return nil, &previewError{previewErrCode(err),
+			err.Error() + "；qBittorrent 兜底也失败：" + qbErr.Error()}
+	}
+	if qbFirstErr != "" {
+		return nil, &previewError{previewErrCode(err),
+			"优先 qB 失败：" + qbFirstErr + "；" + err.Error()}
+	}
+	return nil, err
+}
+
+func previewErrCode(err error) string {
+	if pe, ok := err.(*previewError); ok {
+		return pe.Code
+	}
+	return "metadata_failed"
+}
+
+// previewClassicFetch is a var so mode tests can stub the DHT chain.
+var previewClassicFetch = fetchPreviewClassic
+
+func fetchPreviewClassic(ctx context.Context, pm *parsedMagnet, cfg netConfig) (*previewResult, error) {
 	// Discovery channels in order: SOCKS5 UDP relay through the
 	// configured proxy (when enabled, for NASes whose direct UDP
 	// egress is blocked), then direct UDP. HTTPS torrent cache is
 	// the last fallback below.
-	cfg := loadNetConfig()
 	var attempts []previewDiscovery
 	var peers *peerSet
 	if cfg.PreviewUDPRelay && cfg.ProxyURL != "" {

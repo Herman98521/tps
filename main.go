@@ -28,7 +28,7 @@ import (
 //go:embed assets/logo.png
 var logoPNG []byte
 
-const version = "2026.12.28-2140"
+const version = "2026.12.28-2155"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -274,7 +274,7 @@ const loginHTML = `<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><titl
 <link rel="icon" type="image/png" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <body style="background:#14161a;color:#eee;font-family:sans-serif;display:grid;place-items:center;height:100vh">
-<form method="post" action="/login"><img src="/logo.png" style="width:72px;border-radius:16px"><h2 style="margin-bottom:2px">TPS</h2><div style="color:#9ca3af;font-size:12px;margin-bottom:12px">2026.12.28-2140</div>
+<form method="post" action="/login"><img src="/logo.png" style="width:72px;border-radius:16px"><h2 style="margin-bottom:2px">TPS</h2><div style="color:#9ca3af;font-size:12px;margin-bottom:12px">2026.12.28-2155</div>
 <input type="password" name="password" placeholder="访问密码" style="padding:10px;border-radius:8px">
 <button style="padding:10px 18px;border-radius:8px">登录</button></form></body></html>`
 
@@ -393,6 +393,10 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			"flaresolverr_url":       loadNetConfig().FlareURL,
 			"trawl_url":              loadNetConfig().TrawlURL,
 			"preview_udp_relay":      loadNetConfig().PreviewUDPRelay,
+			"qb_url":                 loadNetConfig().QBURL,
+			"qb_user":                loadNetConfig().QBUser,
+			"qb_pass_set":            loadNetConfig().QBPass != "",
+			"preview_mode":           loadNetConfig().PreviewMode,
 		})
 	case path == "/api/settings" && r.Method == "POST":
 		var d map[string]string
@@ -439,6 +443,32 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		if strings.TrimSpace(d["proxy_pass"]) != "" {
 			setSetting("proxy_pass", d["proxy_pass"])
 		}
+		// qBittorrent preview fallback: qb_pass 留空不改、不回显;
+		// present-but-empty qb_url/qb_user clears.
+		if v, ok := d["qb_url"]; ok {
+			if strings.TrimSpace(v) != "" {
+				if _, err := normalizeQBBase(v); err != nil {
+					sendErr(w, err)
+					return
+				}
+			}
+			setSetting("qb_url", strings.TrimRight(strings.TrimSpace(v), "/"))
+		}
+		if v, ok := d["qb_user"]; ok {
+			setSetting("qb_user", strings.TrimSpace(v))
+		}
+		if d["qb_pass"] != "" {
+			setSetting("qb_pass", d["qb_pass"])
+		}
+		if v, ok := d["preview_mode"]; ok {
+			switch strings.ToLower(strings.TrimSpace(v)) {
+			case "auto", "qb", "noqb":
+				setSetting("preview_mode", strings.ToLower(strings.TrimSpace(v)))
+			default:
+				sendErr(w, fmt.Errorf("preview_mode 只能是 auto/qb/noqb"))
+				return
+			}
+		}
 		invalidateNetConfig()
 		sendJSON(w, 200, map[string]any{"ok": true})
 	case path == "/api/settings/test" && r.Method == "POST":
@@ -462,6 +492,15 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		}
 		if v, ok := d["trawl_url"]; ok && strings.TrimSpace(v) != "" {
 			cfg.TrawlURL = strings.TrimRight(strings.TrimSpace(v), "/")
+		}
+		if v, ok := d["qb_url"]; ok && strings.TrimSpace(v) != "" {
+			cfg.QBURL = strings.TrimRight(strings.TrimSpace(v), "/")
+		}
+		if v, ok := d["qb_user"]; ok {
+			cfg.QBUser = strings.TrimSpace(v)
+		}
+		if v := d["qb_pass"]; v != "" {
+			cfg.QBPass = v
 		}
 		ok, msg := testNetwork(d["kind"], cfg)
 		sendJSON(w, 200, map[string]any{"ok": ok, "message": msg})

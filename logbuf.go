@@ -32,13 +32,13 @@ func sanitizeLog(s string) string {
 	s = secretParamRe.ReplaceAllString(s, "$1=***")
 	s = bearerRe.ReplaceAllString(s, "$1 ***")
 	s = urlCredRe.ReplaceAllString(s, "$1:***@")
-	for _, v := range []string{appPassword, os.Getenv("TPDB_API_KEY"), os.Getenv("PROXY_PASSWORD")} {
+	for _, v := range []string{appPassword, os.Getenv("TPDB_API_KEY"), os.Getenv("PROXY_PASSWORD"), os.Getenv("QBITTORRENT_PASSWORD")} {
 		if len(v) >= 6 {
 			s = strings.ReplaceAll(s, v, "***")
 		}
 	}
 	if pool != nil {
-		for _, v := range []string{getSetting("tpdb_key", ""), cookie115(), getSettingDB("proxy_pass")} {
+		for _, v := range []string{getSetting("tpdb_key", ""), cookie115(), getSettingDB("proxy_pass"), getSettingDB("qb_pass")} {
 			if len(v) >= 6 {
 				s = strings.ReplaceAll(s, v, "***")
 			}

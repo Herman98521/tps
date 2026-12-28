@@ -39,6 +39,11 @@ type netConfig struct {
 	// PreviewUDPRelay: magnet preview DHT/tracker UDP goes through
 	// the proxy's SOCKS5 UDP ASSOCIATE first (default on).
 	PreviewUDPRelay bool
+	// qBittorrent preview fallback (see qbittorrent.go).
+	QBURL       string // Web UI base, e.g. http://10.10.10.10:8080
+	QBUser      string
+	QBPass      string
+	PreviewMode string // auto | qb | noqb
 }
 
 func getSettingDB(k string) string {
@@ -91,6 +96,10 @@ func loadNetConfig() netConfig {
 		FlareURL:        strings.TrimRight(settingDBFirst("flaresolverr_url", "FLARESOLVERR_URL"), "/"),
 		TrawlURL:        strings.TrimRight(settingDBFirst("trawl_url", "TRAWL_URL"), "/"),
 		PreviewUDPRelay: getSettingDB("preview_udp_relay") != "0",
+		QBURL:           strings.TrimRight(settingDBFirst("qb_url", "QBITTORRENT_URL", "QB_URL"), "/"),
+		QBUser:          settingDBFirst("qb_user", "QBITTORRENT_USERNAME", "QB_USERNAME"),
+		QBPass:          settingDBFirst("qb_pass", "QBITTORRENT_PASSWORD", "QB_PASSWORD"),
+		PreviewMode:     normalizePreviewMode(settingDBFirst("preview_mode", "PREVIEW_MODE")),
 	}
 	netCfgAt = time.Now()
 	return netCfgCache
@@ -700,6 +709,8 @@ func testNetwork(kind string, cfg netConfig) (bool, string) {
 		return false, fmt.Sprintf("不通: FlareSolverr 响应无法解析（HTTP %d，耗时 %s）", resp.StatusCode, elapsed())
 	case "udp_relay":
 		return testUDPRelay(cfg)
+	case "qbittorrent":
+		return testQB(cfg)
 	}
 	return false, "未知测试类型"
 }

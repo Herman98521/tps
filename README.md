@@ -44,7 +44,9 @@ ThePornDB 镜像站（Go + Postgres）：数据直连 ThePornDB API，
    trawl 与 FlareSolverr 地址。资源搜索与 TPDB API 走代理
    （图片 CDN 浏览器直连）；搜索遇 Cloudflare 拦截自动先 trawl
    后 FlareSolverr 过墙，SkrBT 配了过墙通道直接首抓。
-   compose 的 `HTTP_PROXY` 作默认，设置页优先。
+   compose 的 `HTTP_PROXY` 作默认，设置页优先。磁力预览可配
+   qBittorrent 兜底（设置 → 网络 → qBittorrent）：暂停添加只读
+   文件清单、读完删任务不删文件；优先方式自动/优先 qB/不用 qB。
 7. **日志**：顶栏「日志」查看最近日志（自动刷新），可导出 `.txt` 发给开发者排查；
    API Key、Cookie、密码、sign/token 等敏感值自动打码。
 
