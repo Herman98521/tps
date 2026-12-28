@@ -63,7 +63,7 @@ const (
 	previewMaxMetadata = 16 << 20 // 16 MiB info dict cap
 	previewMaxFiles    = 5000
 	previewPieceSize   = 16384 // BEP9 metadata piece
-	previewFetchBudget = 55 * time.Second
+	previewFetchBudget = 100 * time.Second
 )
 
 // ---------- magnet parsing ----------
@@ -843,6 +843,97 @@ func readPeerMsg(conn net.Conn) (byte, []byte, error) {
 	return buf[0], buf[1:], nil
 }
 
+// ---------- HTTPS torrent-cache fallback ----------
+// When DHT/tracker find no peers (e.g. NAS UDP outbound blocked),
+// pull the .torrent from public metadata caches over HTTPS through
+// the configured proxy (outboundClient). Binary payload, so the
+// HTML bypass channels (trawl/FlareSolverr) do not apply here.
+var previewCacheSources = []string{
+	"https://itorrents.org/torrent/%s.torrent",
+	"https://torrage.info/torrent.php?h=%s",
+	"https://btcache.me/torrent/%s",
+}
+
+// parseTorrentFile extracts the raw info dict from a .torrent file,
+// verifies its sha1 equals the magnet infohash, and lists files.
+func parseTorrentFile(data []byte, pm *parsedMagnet) (*previewResult, error) {
+	if len(data) == 0 || data[0] != 'd' {
+		return nil, fmt.Errorf("不是 torrent 文件")
+	}
+	pos := 1
+	for pos < len(data) && data[pos] != 'e' {
+		kv, next, err := bdecodeAt(data, pos, 0)
+		if err != nil {
+			return nil, err
+		}
+		key, _ := kv.([]byte)
+		_, vend, err := bdecodeAt(data, next, 0)
+		if err != nil {
+			return nil, err
+		}
+		if string(key) == "info" {
+			raw := data[next:vend]
+			sum := sha1.Sum(raw)
+			if !bytes.Equal(sum[:], pm.InfoHash) {
+				return nil, fmt.Errorf("torrent infohash 与磁力不一致")
+			}
+			return parseInfoFiles(raw, pm)
+		}
+		pos = vend
+	}
+	return nil, fmt.Errorf("torrent 文件里没有 info")
+}
+
+// fetchTorrentCache tries each cache source in order. found=false
+// with a detail distinguishing "cache has no such torrent" (404)
+// from network/parse failures.
+func fetchTorrentCache(ctx context.Context, pm *parsedMagnet) (*previewResult, bool, string) {
+	hash := strings.ToUpper(pm.Hex)
+	notFound, failed := 0, []string{}
+	for _, tmpl := range previewCacheSources {
+		target := fmt.Sprintf(tmpl, hash)
+		reqCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		req, err := http.NewRequestWithContext(reqCtx, "GET", target, nil)
+		if err != nil {
+			cancel()
+			continue
+		}
+		req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36")
+		resp, err := outboundClient(target).Do(req)
+		if err != nil {
+			if msg, ok := classifyNetError(err); ok {
+				failed = append(failed, msg)
+			} else {
+				failed = append(failed, "网络错误")
+			}
+			cancel()
+			continue
+		}
+		body, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+		resp.Body.Close()
+		cancel()
+		if resp.StatusCode == 404 {
+			notFound++
+			continue
+		}
+		if err != nil || resp.StatusCode != 200 {
+			failed = append(failed, fmt.Sprintf("HTTP %d", resp.StatusCode))
+			continue
+		}
+		res, err := parseTorrentFile(body, pm)
+		if err != nil {
+			failed = append(failed, err.Error())
+			continue
+		}
+		logInfo("磁力预览 %s 经 HTTPS 缓存源拿到元数据：%s", pm.Hex[:8], target)
+		return res, true, ""
+	}
+	if notFound > 0 && len(failed) == 0 {
+		return nil, false, "公开 torrent 缓存服务里没有这个种子"
+	}
+	return nil, false, "torrent 缓存服务拉取失败：" + strings.Join(failed, "；")
+}
+
 // ---------- fetch orchestration ----------
 
 // previewFetch is a var so tests can stub the network part.
@@ -879,12 +970,16 @@ discover:
 
 	list := peers.list()
 	if len(list) == 0 {
-		if ctx.Err() != nil {
-			return nil, &previewError{"timeout", "预览超时：找 peer 用太久了，稍后重试"}
+		// HTTPS metadata-cache fallback (works when UDP is blocked)
+		fbCtx, fbCancel := context.WithTimeout(context.Background(), 45*time.Second)
+		res, found, detail := fetchTorrentCache(fbCtx, pm)
+		fbCancel()
+		if found {
+			return res, nil
 		}
-		msg := "没找到 peer：DHT 和磁力自带 Tracker 都没返回做种者，可能这个种子现在无人做种"
+		msg := "没找到 peer：DHT 和磁力自带 Tracker 都没返回做种者，可能这个种子现在无人做种；" + detail
 		if dhtResponded == 0 {
-			msg = "没找到 peer：DHT 节点一个都没回应，NAS 的 UDP 出站可能被拦（路由器/运营商），或种子无人做种"
+			msg = "DHT 节点一个都没回应（NAS UDP 出站可能被拦），已改走 HTTPS torrent 缓存：" + detail
 		}
 		return nil, &previewError{"no_peers", msg}
 	}
@@ -921,8 +1016,14 @@ discover:
 			return nil, &previewError{"timeout", fmt.Sprintf("预览超时：已试 %d/%d 个 peer 还没拉到元数据，稍后重试", tried, len(list))}
 		}
 	}
+	fbCtx, fbCancel := context.WithTimeout(context.Background(), 45*time.Second)
+	res, found, detail := fetchTorrentCache(fbCtx, pm)
+	fbCancel()
+	if found {
+		return res, nil
+	}
 	return nil, &previewError{"metadata_failed",
-		fmt.Sprintf("元数据拉取失败：%d 个 peer 都没给（最后错误：%v），可能对方不支持 ut_metadata 或连接被拦", len(list), lastErr)}
+		fmt.Sprintf("元数据拉取失败：%d 个 peer 都没给（最后错误：%v），HTTPS torrent 缓存也未拿到：%s", len(list), lastErr, detail)}
 }
 
 // ---------- permanent cache (preview_cache) ----------
@@ -1041,9 +1142,19 @@ func applyPreviewVerify(res *previewResult, q map[string][]string) *previewResul
 	if res == nil || get("v_title") == "" && get("v_date") == "" {
 		return res
 	}
-	sc := Scene{Title: get("v_title"), Site: get("v_site"), SiteShort: get("v_site"), Date: get("v_date")}
+	sc := Scene{Title: get("v_title"), Site: get("v_site"), SiteShort: get("v_site"), Date: get("v_date"),
+		Code: get("v_sku"), ExternalID: get("v_ext"), Slug: get("v_slug")}
 	if p := get("v_perf"); p != "" {
 		sc.Performers = strings.Split(p, "|")
+	}
+	if p := get("v_dir"); p != "" {
+		sc.Directors = strings.Split(p, "|")
+	}
+	if p := get("v_hashes"); p != "" {
+		sc.Hashes = strings.Split(p, "|")
+	}
+	if p := get("v_dur"); p != "" {
+		sc.Duration = atoi2(p)
 	}
 	codes := []string{}
 	if c := get("v_codes"); c != "" {
@@ -1055,6 +1166,9 @@ func applyPreviewVerify(res *previewResult, q map[string][]string) *previewResul
 	}
 	for _, f := range res.Files {
 		names = append(names, f.Path)
+	}
+	if res.InfoHash != "" {
+		names = append(names, res.InfoHash)
 	}
 	cp := *res
 	cp.MatchStatus, cp.MismatchReasons = verifyMatch(sc, codes, names)

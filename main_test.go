@@ -1226,8 +1226,8 @@ func TestBuiltinFingerprintAndCacheKey(t *testing.T) {
 	all := builtinSources{AvGood: true, JavDB: true, SkrBT: true}
 	sc := Scene{Title: "Some Title"}
 	codes := []string{"vixen.26.09.29"}
-	// v11: AvGood magnet-item class size parse + detail-table all-kept; old caches re-search.
-	if got, want := resourceCacheKey(sc, codes, nil, all), "v11:"+normKey(codes[0]); got != want {
+	// v12: strong-combination verify; old caches re-search. v11: AvGood magnet-item class size parse + detail-table all-kept; old caches re-search.
+	if got, want := resourceCacheKey(sc, codes, nil, all), "v12:"+normKey(codes[0]); got != want {
 		t.Fatalf("all-on cache key=%q want %q", got, want)
 	}
 	off := all
@@ -2050,6 +2050,53 @@ func TestParseInfoFilesMultiAndSingle(t *testing.T) {
 	}
 }
 
+func TestTorrentCacheFallback(t *testing.T) {
+	info := bencode(map[string]any{
+		"name": []byte("Movie 1080p"),
+		"files": []any{
+			map[string]any{"length": int64(1234), "path": []any{[]byte("movie.mp4")}},
+		},
+	})
+	sum := sha1.Sum(info)
+	pm := &parsedMagnet{InfoHash: sum[:], Hex: fmt.Sprintf("%x", sum)}
+	torrent := bencode(map[string]any{
+		"announce": []byte("udp://tracker.example:80"),
+		"info":     info,
+	})
+	// bencode of nested raw info: rebuild manually so info bytes are raw
+	torrent = append([]byte("d8:announce24:udp://tracker.example:804:info"), info...)
+	torrent = append(torrent, 'e')
+	res, err := parseTorrentFile(torrent, pm)
+	if err != nil || res.FileCount != 1 || res.Files[0].Path != "movie.mp4" || res.TotalSize != 1234 {
+		t.Fatalf("parseTorrentFile: %v %+v", err, res)
+	}
+	bad := &parsedMagnet{InfoHash: make([]byte, 20), Hex: strings.Repeat("0", 40)}
+	if _, err := parseTorrentFile(torrent, bad); err == nil {
+		t.Fatal("hash mismatch must fail")
+	}
+	// fetch: first source 404, second serves the torrent
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "missing") {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write(torrent)
+	}))
+	defer srv.Close()
+	old := previewCacheSources
+	defer func() { previewCacheSources = old }()
+	previewCacheSources = []string{srv.URL + "/missing/%s.torrent", srv.URL + "/torrent/%s.torrent"}
+	res, found, detail := fetchTorrentCache(context.Background(), pm)
+	if !found || res.FileCount != 1 {
+		t.Fatalf("fetchTorrentCache: found=%v detail=%q res=%+v", found, detail, res)
+	}
+	previewCacheSources = []string{srv.URL + "/missing/%s.torrent"}
+	_, found, detail = fetchTorrentCache(context.Background(), pm)
+	if found || !strings.Contains(detail, "没有这个种子") {
+		t.Fatalf("404 detail: found=%v detail=%q", found, detail)
+	}
+}
+
 func TestCompactPeersNodes(t *testing.T) {
 	peers := parseCompactPeers([]byte{1, 2, 3, 4, 0x1a, 0xe1, 5, 6, 7, 8, 0, 0})
 	if len(peers) != 1 || peers[0] != "1.2.3.4:6881" {
@@ -2342,13 +2389,81 @@ func TestVerifyMatchEightRows(t *testing.T) {
 	if st != "ok" {
 		t.Fatalf("preview ok verify %s", st)
 	}
+	// strong combinations: any one exact combo is the same scene
+	for _, tc := range []struct{ name, why string }{
+		{"Jumping.For.Jizz.1080p.mp4", "纯片名全等"},
+		{"Jumping for Jizz", "纯片名空格全等"},
+		{"BrazzersExxtra.20.05.16.1080p.mp4", "纯片商+日期"},
+		{"BrazzersExxtra 16.05.2020 mp4", "片商+DD.MM.YYYY日期"},
+		{"Valentina Nappi - Jumping For Jizz mp4", "演员+片名"},
+		{"Valentina.Nappi.BrazzersExxtra.20.05.16.1080p.mp4", "演员+片商+日期"},
+		{"BrazzersExxtra.20.05.16.Jumping.For.Jizz.1080p.mp4", "无演员片商日期片名"},
+	} {
+		st, reasons := verifyMatch(sc, codes, []string{tc.name})
+		if st != "ok" {
+			t.Fatalf("%s: %q want ok got %s %v", tc.why, tc.name, st, reasons)
+		}
+	}
+	// permuted date still mismatches even with site present
+	st, reasons = verifyMatch(sc, codes, []string{"BrazzersExxtra.16.05.20.Storm.Of.Kings.1080p.mp4"})
+	if st != "mismatch" || !strings.Contains(strings.Join(reasons, "、"), "日期不一致") {
+		t.Fatalf("permuted date %s %v", st, reasons)
+	}
+	// identity tokens are strong alone; aux signals only add points
+	sc2 := sc
+	sc2.Hashes = []string{"0123456789abcdef"}
+	sc2.Code = "8097330"
+	sc2.ExternalID = "ext-98765"
+	sc2.Slug = "brazzersexxtra-jumping-for-jizz"
+	sc2.Directors = []string{"John Director"}
+	sc2.Duration = 1800
+	for _, tc := range []struct {
+		name  string
+		names []string
+	}{
+		{"hash", []string{"release 0123456789abcdef mp4"}},
+		{"sku", []string{"BrazzersExxtra 8097330 mp4"}},
+		{"external_id", []string{"scene ext-98765 mp4"}},
+		{"slug", []string{"brazzersexxtra-jumping-for-jizz.mp4"}},
+	} {
+		if st, reasons := verifyMatch(sc2, codes, tc.names); st != "ok" {
+			t.Fatalf("%s strong: %s %v", tc.name, st, reasons)
+		}
+	}
+	// partial title + director + close duration + single video -> ok
+	st, _ = verifyMatch(sc2, codes, []string{"Jumping John Director 30min",
+		"Jumping.mp4"})
+	if st != "ok" {
+		t.Fatalf("aux confirm want ok got %s", st)
+	}
+	// aux alone never mismatches: far duration with no other signal
+	sc3 := Scene{Duration: 1800}
+	st, reasons = verifyMatch(sc3, nil, []string{"some release 5min"})
+	if st == "mismatch" {
+		t.Fatalf("aux alone must not mismatch: %s %v", st, reasons)
+	}
+	// far duration noted alongside other mismatch reasons
+	st, reasons = verifyMatch(sc2, codes, []string{"BrazzersExxtra - Karissa Shannon - X Marks The Spot 16.05.2019 5min mp4"})
+	if st != "mismatch" || !strings.Contains(strings.Join(reasons, "、"), "时长不一致") {
+		t.Fatalf("duration reason %s %v", st, reasons)
+	}
+	// structure: many images no video = image pack; 3+ videos = pack
+	st, reasons = verifyMatch(sc2, codes, []string{"Jumping For Jizz", "a.jpg", "b.jpg", "c.jpg"})
+	if st != "mismatch" || !strings.Contains(strings.Join(reasons, "、"), "图片包") {
+		t.Fatalf("image structure %s %v", st, reasons)
+	}
+	st, reasons = verifyMatch(sc2, codes, []string{"Jumping For Jizz", "a.mp4", "b.mp4", "c.mp4"})
+	if st != "mismatch" || !strings.Contains(strings.Join(reasons, "、"), "合集/打包") {
+		t.Fatalf("multi-video structure %s %v", st, reasons)
+	}
 	// frontend red marking
 	html, err := os.ReadFile("web/index.html")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{".res.mismatch{border-color:#dc2626", "badge mismatch",
-		"与本片不一致", "applyMatchMark", "v_title="} {
+		"与本片不一致", "applyMatchMark", "v_title=", "v_hashes=",
+		"资源匹配逻辑", "演员缺失不单独判不一致", "置换日期"} {
 		if !strings.Contains(string(html), want) {
 			t.Fatalf("frontend missing %q", want)
 		}

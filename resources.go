@@ -1040,7 +1040,7 @@ func (b builtinSources) fingerprint() string {
 	return ":builtin-" + string([]byte{bit(b.AvGood), bit(b.JavDB), bit(b.SkrBT)})
 }
 
-// resourceCacheKey: v11 match verification status/reasons; v10 AvGood magnet-item class parse for size
+// resourceCacheKey: v12 strong-combination verify; v11 match verification status/reasons; v10 AvGood magnet-item class parse for size
 // (v9 rows had names but no size); v9 AvGood row name/size + detail-table all-kept
 // (v8 cached 3-of-8 rows with generic names); v8 strict date-order
 // permuted-date wrong scene, must re-search); v7 real resource
@@ -1053,7 +1053,7 @@ func resourceCacheKey(sc Scene, codes []string, plugins []Plugin, builtin builti
 	if len(codes) > 0 {
 		key = normKey(codes[0])
 	}
-	return "v11" + pluginFingerprint(plugins) + builtin.fingerprint() + ":" + key
+	return "v12" + pluginFingerprint(plugins) + builtin.fingerprint() + ":" + key
 }
 
 // sourceJob is one resource source to search (built-in or plugin).

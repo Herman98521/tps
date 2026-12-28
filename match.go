@@ -805,8 +805,28 @@ func titleCoverage(title, hay string) float64 {
 }
 
 // verifyMatch: names is resource name plus (after preview) file
-// names. Any name matching exactly makes it ok; otherwise explicit
-// conflicts make it mismatch with reasons.
+// names. TPDB scene identity is site+date+title+performers jointly;
+// any one strong combination matching exactly is enough to call it
+// the same scene:
+//   - title alone, fully matching (Jumping.For.Jizz = Jumping for
+//     Jizz: compact title contained, or every meaningful title
+//     keyword present after stopword removal);
+//   - site + date alone, both exact (correct date order);
+//   - performer + title; performer + site + date;
+//   - exact derived code (site alias + accepted-order date / JP code).
+//
+// A missing performer never mismatches by itself (site+date+title
+// names are common); 演员不一致 is only noted when the title also
+// fails. Title coverage <50% only counts as 片名不一致 when no
+// strong combination hits. Explicit conflicts (permuted/other date,
+// other JP code, collection/image pack) still mark mismatch.
+//
+// More identity signals: a TPDB scene hash, sku, external_id or
+// origin slug appearing in the name/file list is strong on its own.
+// Director name, filename duration close to the scene duration, and
+// single-main-video preview structure are auxiliary only: they add
+// points toward ok but never mismatch alone (a wildly different
+// duration is noted as 时长不一致 only alongside other reasons).
 func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 	joined := strings.Join(names, " ")
 	hay := normKey(joined)
@@ -853,16 +873,85 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 	}
 	cov := titleCoverage(sc.Title, hay)
 	perf := performerScore(sc.Performers, hay)
-	if codeOK && len(reasons) == 0 {
+	// strong-combination signals
+	titleExact := cov == 1 || (len(normKey(sc.Title)) >= 6 && strings.Contains(hay, normKey(sc.Title)))
+	siteOK := false
+	for _, a := range siteAliases(sc) {
+		if len(a) >= 4 && strings.Contains(hay, a) {
+			siteOK = true
+		}
+	}
+	if !dateOK && siteOK {
+		// compact accepted-order date glued to the site code,
+		// e.g. BrazzersExxtra200516 / brazzersexxtra.20.05.16
+		for _, dv := range dateVariants(sc.Date) {
+			if strings.Contains(hay, dv) {
+				dateOK = true
+			}
+		}
+	}
+	perfOK := perf >= 22 // full name or reversed, not surname-only
+	// strong identity tokens: scene hash / sku / external_id / slug
+	idStrong := false
+	for _, h := range append([]string{sc.Hash}, sc.Hashes...) {
+		if hk := normKey(h); len(hk) >= 8 && strings.Contains(hay, hk) {
+			idStrong = true
+		}
+	}
+	for _, id := range []string{sc.Code, sc.ExternalID} {
+		// sku/external_id may be glued to the site name
+		// (BrazzersExxtra8097330); only digit neighbours disqualify,
+		// so it is not a substring of a longer number.
+		if ik := normKey(id); len(ik) >= 5 && containsIDToken(hay, ik) {
+			idStrong = true
+		}
+	}
+	if sk := normKey(sc.Slug); len(sk) >= 8 && strings.Contains(hay, sk) {
+		idStrong = true
+	}
+	// auxiliary signals (points only, never mismatch alone)
+	aux := 0
+	if performerScore(sc.Directors, hay) >= 22 {
+		aux++ // director name matches
+	}
+	durFar := false
+	if sc.Duration > 0 {
+		if d := nameDurationSec(joined); d > 0 {
+			ratio := float64(d) / float64(sc.Duration)
+			if ratio >= 0.85 && ratio <= 1.15 {
+				aux++
+			} else if ratio < 0.5 || ratio > 2 {
+				durFar = true
+			}
+		}
+	}
+	videos, images := fileStructure(names)
+	if videos >= 1 && videos <= 2 && images <= 2 && len(names) > 1 {
+		aux++ // single main video structure (name + its file)
+	}
+	if videos >= 3 {
+		addReason("合集/打包")
+	}
+	if videos == 0 && images >= 3 {
+		addReason("图片包")
+	}
+	strong := codeOK || titleExact || idStrong ||
+		(siteOK && dateOK) ||
+		(perfOK && cov >= 0.5) ||
+		(perfOK && siteOK && dateOK)
+	// explicit conflicts override a strong hit: a name carrying a
+	// different/permuted date is a different scene even if the
+	// title words coincide.
+	if strong && len(reasons) == 0 && !(dateBad && !dateOK) {
 		return "ok", nil
 	}
 	if dateBad && !dateOK {
 		addReason("日期不一致")
 	}
-	if cov >= 0 && cov < 0.4 && !codeOK {
+	if cov >= 0 && cov < 0.5 && !strong {
 		addReason("片名不一致")
 	}
-	if len(sc.Performers) > 0 && perf == 0 && cov >= 0 && cov < 0.4 && !codeOK {
+	if len(sc.Performers) > 0 && perf == 0 && cov >= 0 && cov < 0.5 && !strong {
 		addReason("演员不一致")
 	}
 	// different JP-style code in name
@@ -881,9 +970,12 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 			}
 		}
 	}
+	if durFar && len(reasons) > 0 && !strong {
+		addReason("时长不一致")
+	}
 	if len(reasons) > 0 {
-		// order: 番号/日期/片名/演员/合集/图片包
-		order := map[string]int{"番号不一致": 0, "日期不一致": 1, "片名不一致": 2, "演员不一致": 3, "合集/打包": 4, "图片包": 5}
+		// order: 番号/日期/片名/演员/时长/合集/图片包
+		order := map[string]int{"番号不一致": 0, "日期不一致": 1, "片名不一致": 2, "演员不一致": 3, "时长不一致": 4, "合集/打包": 5, "图片包": 6}
 		for i := 0; i < len(reasons); i++ {
 			for j := i + 1; j < len(reasons); j++ {
 				if order[reasons[j]] < order[reasons[i]] {
@@ -893,10 +985,68 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 		}
 		return "mismatch", reasons
 	}
-	if codeOK || cov >= 0.6 || (cov >= 0.4 && perf > 0) {
+	if strong {
+		return "ok", nil
+	}
+	// auxiliary points can confirm a partial match, never create one
+	// from nothing and never mismatch alone.
+	if aux >= 2 && (cov >= 0.5 || siteOK || perfOK) {
+		return "ok", nil
+	}
+	if aux >= 1 && cov >= 0.5 && perf > 0 {
 		return "ok", nil
 	}
 	return "unknown", nil
+}
+
+var (
+	nameDurHMSRe = regexp.MustCompile(`\b(\d{1,2}):(\d{2}):(\d{2})\b`)
+	nameDurMinRe = regexp.MustCompile(`(?i)\b(\d{1,3})\s*(?:min|mins|minutes|分钟)\b`)
+	videoExtRe   = regexp.MustCompile(`(?i)\.(mp4|mkv|avi|wmv|mov|ts|m4v|webm)(\s|$)`)
+	imageExtRe   = regexp.MustCompile(`(?i)\.(jpg|jpeg|png|webp|gif|bmp)(\s|$)`)
+)
+
+// nameDurationSec extracts an explicit duration from a name
+// (hh:mm:ss or NNmin/分钟); 0 when absent.
+func nameDurationSec(s string) int {
+	if m := nameDurHMSRe.FindStringSubmatch(s); m != nil {
+		return atoi2(m[1])*3600 + atoi2(m[2])*60 + atoi2(m[3])
+	}
+	if m := nameDurMinRe.FindStringSubmatch(s); m != nil {
+		return atoi2(m[1]) * 60
+	}
+	return 0
+}
+
+// containsIDToken: id occurs in hay not flanked by digits.
+func containsIDToken(hay, id string) bool {
+	for from := 0; ; {
+		i := strings.Index(hay[from:], id)
+		if i < 0 {
+			return false
+		}
+		i += from
+		beforeOK := i == 0 || hay[i-1] < '0' || hay[i-1] > '9'
+		after := i + len(id)
+		afterOK := after >= len(hay) || hay[after] < '0' || hay[after] > '9'
+		if beforeOK && afterOK {
+			return true
+		}
+		from = i + 1
+	}
+}
+
+// fileStructure counts video/image files among preview names.
+func fileStructure(names []string) (videos, images int) {
+	for _, n := range names {
+		if videoExtRe.MatchString(n) {
+			videos++
+		}
+		if imageExtRe.MatchString(n) {
+			images++
+		}
+	}
+	return
 }
 
 func verifyResource(sc Scene, codes []string, r *Resource) {
