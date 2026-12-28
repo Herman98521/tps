@@ -492,8 +492,8 @@ function closeM(id){$(id).classList.remove('open')}
 document.querySelectorAll('.modal').forEach(m=>m.onclick=e=>{if(e.target===m)m.classList.remove('open')});
 $('q').addEventListener('keydown',e=>{if(e.key==='Enter')load(1)});
 $('source').onchange=()=>load(1);
-async function openSettings(){const s=await api('/api/settings');const rules=await api('/api/rules');await loadDirs();
- $('settings').classList.add('open');
+async function openSettings(){$('settings').classList.add('open');$('settingsbody').innerHTML='加载中…';
+ let s,rules;try{s=await api('/api/settings');rules=await api('/api/rules');await loadDirs()}catch(e){$('settingsbody').innerHTML=`<button class="ghost" onclick="closeM('settings')">关闭</button><p style="color:#ffb3c0">设置加载失败：${esc(e.message)}</p><p><small>请刷新页面重新登录后再试；仍失败请看容器日志。</small></p>`;return}
  $('settingsbody').innerHTML=`<button class="ghost" onclick="closeM('settings')">关闭</button><h2>数据源</h2>
  <label>ThePornDB API Key ${s.tpdb_key_set?'（已设置）':''}</label><input id="tpdb_key" style="width:100%" placeholder="留空不改">
  <label>StashDB API Key ${s.stashdb_key_set?'（已设置）':''}</label><input id="stashdb_key" style="width:100%" placeholder="留空不改">
