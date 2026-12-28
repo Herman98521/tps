@@ -213,7 +213,7 @@ body.listview .card{display:flex}body.listview .card .thumb{width:320px;flex:non
 .gchecks label{display:flex;gap:8px;align-items:center;padding:5px 2px;font-size:14px;color:#374151;cursor:pointer}
 .savebtn{background:#e6f4ea;color:#1e7d46;border:1px solid #b7dfc2;border-radius:12px;padding:12px 28px;font-size:15px}
 </style></head><body>
-<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-1750</div></div>
+<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-1756</div></div>
 <nav class="tabs" id="tabs"></nav>
 <button class="ghost" id="filterbtn" onclick="toggleFilter()">Filters</button>
 <span style="flex:1"></span>
@@ -818,7 +818,7 @@ function attemptsHTML(d){
  if(!at.length)return d.cached?'<div class="attempts"><small>旧缓存无搜索记录，点「重新搜索资源」查看每站搜索情况。</small></div>':'';
  const rows=at.map(a=>`<tr><td style="white-space:nowrap">${esc(a.source)}</td>
  <td>${esc(a.keyword)}</td>
- <td class="st-${esc(a.status)}">${esc(a.reason)}${a.via&&a.via!=='direct'?` <span class="via">（${esc(VIA_LABEL[a.via]||a.via)}）</span>`:''}</td></tr>`).join('');
+ <td class="st-${esc(a.status)}">${esc(a.reason)}${a.via&&a.via!=='direct'?` <span class="via">（${esc(VIA_LABEL[a.via]||a.via)}${a.elapsed_ms?`，耗时 ${a.elapsed_ms>=1000?(a.elapsed_ms/1000).toFixed(1)+'s':a.elapsed_ms+'ms'}`:''}）</span>`:''}</td></tr>`).join('');
  const open=(d.items&&d.items.length)?'':' open';
  return `<details class="attempts"${open}><summary>搜索记录（${at.length} 次）</summary>
  <table><thead><tr><th>资源站</th><th>关键词</th><th>结果 / 失败原因</th></tr></thead>
@@ -895,11 +895,11 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <p><small>资源搜索遇 CF 拦截时自动过墙：先 trawl 后 FlareSolverr。SkrBT 这类已知 CF 站配了过墙通道直接首抓，省一次 403。</small></p>
   <div class="setrow"><div class="lab"><b>trawl 地址</b><small>作代理重试同一网址，如 http://10.10.10.10:8192</small></div>
   <div class="ctl"><input id="trawl_url" value="${esc(s.trawl_url||'')}" placeholder="http://10.10.10.10:8192"></div></div>
-  <div class="setrow"><div class="lab"><b>测试 trawl</b><small>经 trawl 连 TPDB API</small></div>
+  <div class="setrow"><div class="lab"><b>测试 trawl</b><small>先探 trawl 健康接口，必要时经 trawl 打开简单 HTTPS 页；过墙较慢，最长等 75 秒</small></div>
   <div class="ctl"><button class="ghost" onclick="testNet('trawl')">测试 trawl</button><span id="test-trawl"></span></div></div>
   <div class="setrow"><div class="lab"><b>FlareSolverr 地址</b><small>request.get 取过墙后 HTML，如 http://10.10.10.10:8191</small></div>
   <div class="ctl"><input id="flaresolverr_url" value="${esc(s.flaresolverr_url||'')}" placeholder="http://10.10.10.10:8191"></div></div>
-  <div class="setrow"><div class="lab"><b>测试 FlareSolverr</b><small>调用 sessions.list</small></div>
+  <div class="setrow"><div class="lab"><b>测试 FlareSolverr</b><small>调用 sessions.list，最长等 75 秒</small></div>
   <div class="ctl"><button class="ghost" onclick="testNet('flaresolverr')">测试 FlareSolverr</button><span id="test-flaresolverr"></span></div></div></div>
   <div class="savebar"><button class="savebtn" onclick="saveSettings()">保存修改</button></div>`;
  else if(setTab==='download'&&setSub==='login')body=`<div class="setcard"><h2>115 登录</h2>
@@ -978,11 +978,14 @@ async function saveSettings(){const v=id=>$(id)?$(id).value:'';
  flaresolverr_url:$('flaresolverr_url')?v('flaresolverr_url'):window._set.flaresolverr_url,trawl_url:$('trawl_url')?v('trawl_url'):window._set.trawl_url})});
  toast('已保存');settingsPage(setTab)}catch(e){toast(e.message)}}
 async function testNet(kind){const v=id=>$(id)?$(id).value:'';const box=$('test-'+kind);
- if(box)box.textContent='测试中…';
+ const t0=Date.now();let timer=null;
+ const waitMsg=()=>{if(box){box.style.color='#6b7280';box.textContent=`测试中… 已等 ${Math.floor((Date.now()-t0)/1000)}s${kind==='trawl'||kind==='flaresolverr'?'（过墙较慢，最长等 75 秒）':''}`}};
+ waitMsg();timer=setInterval(waitMsg,1000);
  try{const d=await api('/api/settings/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,
  proxy_url:v('proxy_url'),proxy_user:v('proxy_user'),proxy_pass:v('proxy_pass'),
  flaresolverr_url:v('flaresolverr_url'),trawl_url:v('trawl_url')})});
- if(box){box.textContent=d.message;box.style.color=d.ok?'#16a34a':'#b91c1c'}}catch(e){if(box){box.textContent=e.message;box.style.color='#b91c1c'}}}
+ clearInterval(timer);
+ if(box){box.textContent=d.message;box.style.color=d.ok?'#16a34a':'#b91c1c'}}catch(e){clearInterval(timer);if(box){box.textContent=e.message;box.style.color='#b91c1c'}}}
 async function qrLogin(){try{const app=$('qrapp').value;
  const d=await api('/api/115/qr/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({app})});
  $('qrbox').innerHTML=`<img src="${d.image}" style="width:180px;background:#fff;padding:6px;border-radius:8px"><br><small>用 115 App 扫码确认（${app} 端）…</small>`;
