@@ -1,6 +1,6 @@
 # TPS 插件开发文档
 
-TPS 支持**声明式资源站插件**：一个 JSON 文件描述「怎么搜一个站、怎么从结果页提取磁力链接」，
+TPS 支持**声明式资源站插件**：一个 JSON 文件描述「怎么搜一个站、怎么从结果页/详情页提取磁力链接」，
 上传到后台即可新增资源站，和内置的 AvGood / JavDB / SkrBT 一起并发搜索。
 
 插件**不执行任何代码**——没有脚本、没有表达式求值。TPS 只会按插件声明的
@@ -35,6 +35,8 @@ TPS 支持**声明式资源站插件**：一个 JSON 文件描述「怎么搜一
     "{site} {title_keywords}"
   ],
   "magnet_regex": "magnet:\\?xt=urn:btih:([A-Fa-f0-9]{40})",
+  "detail_regex": "/detail/\\d+\\.html",
+  "max_detail_pages": 3,
   "title_regex": "<h3>([^<]+)</h3>",
   "size_regex": "([0-9.]+\\s*(?:GB|MB))",
   "headers": {
@@ -59,6 +61,8 @@ TPS 支持**声明式资源站插件**：一个 JSON 文件描述「怎么搜一
 | `result_regex` | 否 | 同 `magnet_regex`，二者填一个即可；都填时用 `magnet_regex` |
 | `title_regex` | 否 | 在每条磁力附近文本里提取资源名（捕获组 1）；不填则用 magnet 的 `dn` 参数 |
 | `size_regex` | 否 | 在每条磁力附近文本里提取大小，如 `4.2 GB`；不填则自动扫描附近文本 |
+| `detail_regex` | 否 | 从搜索页提取详情页链接的正则；捕获组 1（或整匹配）为 href，相对链接按 `search_url` 域名补全。配了就进详情页抓磁力，见下「详情页抓取」 |
+| `max_detail_pages` | 否 | 每词最多进几个详情页，默认 3，上限 5（填 1–5，超范围上传时报错） |
 | `headers` | 否 | 额外请求头，如 `Referer`、`Cookie`；最多 20 个 |
 | `use_bypass` | 否 | `true` 时遇 Cloudflare 拦截自动走设置里配置的 trawl / FlareSolverr 过墙重试 |
 | `enabled` | 否 | 是否启用，默认 `true`；也可在列表里开关 |
@@ -91,6 +95,21 @@ TPS 支持**声明式资源站插件**：一个 JSON 文件描述「怎么搜一
 `"{site_compact} {date_compact}"`。变量为空时该词会被跳过/合并空格，
 重复的搜索词只搜一次，每插件最多搜 4 个词。
 
+## 详情页抓取
+
+很多站搜索页只有标题、磁力在详情页里。插件填 `detail_regex` 后，
+TPS 会先搜搜索页提取磁力，再按与内置源相同的链接打分
+（番号/标题/演员/片商）挑最多 `max_detail_pages` 个详情页
+（默认 3、上限 5）逐个抓取提取磁力合并：
+
+- `detail_regex` 捕获组 1（没有捕获组时整匹配）是详情页 href；
+  相对链接（如 `/c/123.html`）按 `search_url` 域名补全，
+  只进与 `search_url` 同域名的链接。
+- 详情页遇 Cloudflare 拦截同样按 `use_bypass` 走 trawl / FlareSolverr。
+- 搜索记录每行会注明「进详情页 N 个」；测试搜索也会进详情页。
+- 示例：AvGood `"/c/\\d+\\.html"`、JavDB `"/v/[^\"' ]+"`；
+  仓库 `plugins/` 目录有 AvGood / JavDB / SkrBT 三个现成插件可直接上传。
+
 ## 匹配与排序
 
 插件搜到的磁力与三源走同一套规则：
@@ -109,7 +128,7 @@ TPS 支持**声明式资源站插件**：一个 JSON 文件描述「怎么搜一
 - 插件是纯声明式 JSON，**不执行任意代码**，没有脚本引擎。
 - 限制：文件 ≤ 256KB；`search_url` 必须是 http/https 且含 `{keyword}`；
   所有正则上传时编译校验；`headers` 字段名/长度校验、禁止换行注入。
-- 插件只能让 TPS 请求它声明的搜索网址（经你配置的代理/过墙通道），
+- 插件只能让 TPS 请求它声明的搜索网址及同域名详情页（经你配置的代理/过墙通道），
   响应只被正则提取磁力链接，不会被当作页面执行。
 - `headers` 里如果填了 Cookie 等凭据，会存在 Postgres 里，
   只发给该插件声明的站点；不要上传来源不明的插件。
@@ -118,8 +137,8 @@ TPS 支持**声明式资源站插件**：一个 JSON 文件描述「怎么搜一
 ## 常见问题
 
 - **测试搜索 0 条**：先在浏览器打开 `search_url` 把 `{keyword}` 换成测试词，
-  确认结果页 HTML 里有 magnet 链接；有的话检查 `magnet_regex` 是否写对
-  （或删掉正则用自动扫描）。
+  确认结果页 HTML 里有 magnet 链接；磁力在详情页的话填 `detail_regex`
+  进详情页抓；有的话检查 `magnet_regex` 是否写对（或删掉正则用自动扫描）。
 - **被 Cloudflare 拦截**：插件里设 `"use_bypass": true`，并在
   设置 → 网络里填好 trawl / FlareSolverr 地址。
 - **搜到了但详情页不显示**：匹配分低于阈值被过滤，看详情页搜索记录的

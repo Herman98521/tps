@@ -34,6 +34,8 @@ type Plugin struct {
 	MagnetRegex      string            `json:"magnet_regex,omitempty"`
 	TitleRegex       string            `json:"title_regex,omitempty"`
 	SizeRegex        string            `json:"size_regex,omitempty"`
+	DetailRegex      string            `json:"detail_regex,omitempty"`
+	MaxDetailPages   int               `json:"max_detail_pages,omitempty"`
 	Headers          map[string]string `json:"headers,omitempty"`
 	UseBypass        bool              `json:"use_bypass,omitempty"`
 	Enabled          bool              `json:"enabled"`
@@ -144,12 +146,19 @@ func parsePlugin(raw []byte) (Plugin, error) {
 	for field, pattern := range map[string]string{
 		"result_regex": p.ResultRegex, "magnet_regex": p.MagnetRegex,
 		"title_regex": p.TitleRegex, "size_regex": p.SizeRegex,
+		"detail_regex": p.DetailRegex,
 	} {
 		if pattern != "" {
 			if _, err := regexp.Compile(pattern); err != nil {
 				return p, fmt.Errorf("%s 正则不合法: %v", field, err)
 			}
 		}
+	}
+	if p.MaxDetailPages < 0 || p.MaxDetailPages > 5 {
+		return p, fmt.Errorf("max_detail_pages 只能是 1-5（不填默认 3），当前是 %d", p.MaxDetailPages)
+	}
+	if p.DetailRegex != "" && p.MaxDetailPages == 0 {
+		p.MaxDetailPages = 3
 	}
 	if len(p.Headers) > 20 {
 		return p, fmt.Errorf("headers 最多 20 个")
@@ -228,7 +237,7 @@ func pluginFingerprint(plugins []Plugin) string {
 	}
 	parts := []string{}
 	for _, p := range plugins {
-		parts = append(parts, p.Name+"@"+p.Version)
+		parts = append(parts, fmt.Sprintf("%s@%s:%s:%s:%d", p.Name, p.Version, p.SearchURL, p.DetailRegex, p.MaxDetailPages))
 	}
 	sort.Strings(parts)
 	sum := sha256.Sum256([]byte(strings.Join(parts, ",")))
@@ -343,6 +352,140 @@ func extractPluginMagnets(p Plugin, page, pageURL string) []Resource {
 	return out
 }
 
+// pluginDetailLinks extracts detail-page links from a search page via
+// the plugin's detail_regex (capture group 1, or the whole match, is
+// the href; relative links resolve against the search URL). Links are
+// restricted to the search_url host, scored with the same anchor
+// scoring as the built-in sources (code/title/performer/site), and
+// the best max_detail_pages (default 3, cap 5) are returned.
+func pluginDetailLinks(p Plugin, sc Scene, codes []string, page, searchURL string) []string {
+	if p.DetailRegex == "" {
+		return nil
+	}
+	re, err := regexp.Compile(p.DetailRegex)
+	if err != nil {
+		return nil
+	}
+	maxPages := p.MaxDetailPages
+	if maxPages <= 0 {
+		maxPages = 3
+	}
+	if maxPages > 5 {
+		maxPages = 5
+	}
+	base, err := url.Parse(searchURL)
+	if err != nil {
+		return nil
+	}
+	// Anchor text by resolved URL, for scoring like pickDetailLinks.
+	textByURL := map[string]string{}
+	for _, a := range anchors(page, searchURL) {
+		if _, ok := textByURL[a.URL]; !ok {
+			textByURL[a.URL] = a.Text
+		}
+	}
+	type cand struct {
+		url   string
+		score int
+	}
+	cands := []cand{}
+	seen := map[string]bool{}
+	for _, loc := range re.FindAllStringSubmatchIndex(page, -1) {
+		raw := page[loc[0]:loc[1]]
+		if len(loc) >= 4 && loc[2] >= 0 {
+			raw = page[loc[2]:loc[3]]
+		}
+		raw = strings.Trim(html.UnescapeString(strings.TrimSpace(raw)), `"'`)
+		if raw == "" || strings.HasPrefix(raw, "magnet:") ||
+			strings.HasPrefix(raw, "javascript:") || strings.HasPrefix(raw, "#") {
+			continue
+		}
+		ref, err := url.Parse(raw)
+		if err != nil {
+			continue
+		}
+		u := base.ResolveReference(ref)
+		if (u.Scheme != "http" && u.Scheme != "https") ||
+			!strings.EqualFold(u.Host, base.Host) {
+			continue
+		}
+		link := u.String()
+		if seen[link] || link == searchURL {
+			continue
+		}
+		seen[link] = true
+		text := textByURL[link]
+		if text == "" {
+			ctx := page[max(0, loc[0]-200):min(len(page), loc[1]+200)]
+			text = strings.TrimSpace(html.UnescapeString(
+				spaceRe.ReplaceAllString(tagRe.ReplaceAllString(ctx, " "), " ")))
+		}
+		if score := anchorScore(sc, codes, anchor{URL: link, Text: text}); score >= 0 {
+			cands = append(cands, cand{link, score})
+		}
+	}
+	sort.SliceStable(cands, func(i, j int) bool { return cands[i].score > cands[j].score })
+	out := []string{}
+	for _, c := range cands {
+		out = append(out, c.url)
+		if len(out) >= maxPages {
+			break
+		}
+	}
+	return out
+}
+
+type pluginPageResult struct {
+	items       []Resource
+	detailCount int // detail pages entered
+	via         string
+	blockedErr  error
+	detailErr   string
+}
+
+// pluginPageItems extracts magnets from a search page and, when the
+// plugin declares detail_regex, from the best-scoring detail pages
+// too. Detail fetches use the same fetcher, so use_bypass plugins get
+// trawl/FlareSolverr retries on detail pages as well.
+func pluginPageItems(p Plugin, sc Scene, codes []string, page, searchURL string,
+	headers map[string]string, fetch pageFetcher) pluginPageResult {
+	res := pluginPageResult{items: extractPluginMagnets(p, page, searchURL)}
+	links := pluginDetailLinks(p, sc, codes, page, searchURL)
+	seen := map[string]bool{}
+	for _, r := range res.items {
+		seen[r.Hash] = true
+	}
+	for _, link := range links {
+		res.detailCount++
+		h := map[string]string{}
+		for k, v := range headers {
+			h[k] = v
+		}
+		h["Referer"] = searchURL
+		dp, dvia, err := fetch(link, h)
+		if dvia == "trawl" || dvia == "flaresolverr" {
+			res.via = dvia
+		}
+		if err != nil || isBlocked(err, dp) {
+			if isBlocked(err, dp) {
+				res.blockedErr = err
+				return res
+			}
+			if res.detailErr == "" {
+				res.detailErr = strings.TrimPrefix(shortSourceError(p.Name, err), p.Name+": ")
+			}
+			continue
+		}
+		for _, r := range extractPluginMagnets(p, dp, link) {
+			if !seen[r.Hash] {
+				seen[r.Hash] = true
+				res.items = append(res.items, r)
+			}
+		}
+	}
+	return res
+}
+
 // searchPlugin runs one plugin like a built-in source: every keyword
 // (max 4) tried, attempts recorded line by line, CF block stops it.
 func searchPlugin(p Plugin, sc Scene, codes []string, fetch pageFetcher) sourceHit {
@@ -375,13 +518,40 @@ func searchPlugin(p Plugin, sc Scene, codes []string, fetch pageFetcher) sourceH
 			}
 			continue
 		}
-		items := extractPluginMagnets(p, page, u)
+		pr := pluginPageItems(p, sc, codes, page, u, headers, fetch)
+		items := pr.items
+		if pr.via != "" {
+			via = pr.via
+		}
+		detailNote := ""
+		if p.DetailRegex != "" {
+			detailNote = fmt.Sprintf("（进详情页 %d 个）", pr.detailCount)
+		}
+		if pr.blockedErr != nil || isBlocked(pr.blockedErr, "") {
+			recordAttempt(&hit, p.Name, term, "blocked", "", 0, 0, pr.blockedErr, via, time.Since(termStart))
+			if detailNote != "" && len(hit.attempts) > 0 {
+				hit.attempts[len(hit.attempts)-1].Reason += detailNote
+			}
+			hit.items = append(hit.items, items...)
+			hit.errs = []string{shortSourceError(p.Name, pr.blockedErr)}
+			return hit
+		}
 		kept := keptCount(sc, codes, items)
 		status := "miss"
 		if kept > 0 {
 			status = "hit"
 		}
-		recordAttempt(&hit, p.Name, term, status, "无结果", kept, len(items), nil, via, time.Since(termStart))
+		miss := "无结果"
+		if pr.detailCount > 0 && len(items) == 0 {
+			miss = "详情页无磁力链接"
+		}
+		if pr.detailErr != "" && len(items) == 0 {
+			miss = "详情页打开失败：" + pr.detailErr
+		}
+		recordAttempt(&hit, p.Name, term, status, miss, kept, len(items), nil, via, time.Since(termStart))
+		if detailNote != "" && len(hit.attempts) > 0 {
+			hit.attempts[len(hit.attempts)-1].Reason += detailNote
+		}
 		hit.items = append(hit.items, items...)
 	}
 	if len(hit.items) == 0 {
@@ -421,7 +591,17 @@ func testPluginSearch(p Plugin, keyword string, fetch pageFetcher) map[string]an
 		}
 		return map[string]any{"ok": false, "message": msg, "via": via, "url": u}
 	}
-	items := extractPluginMagnets(p, page, u)
+	pr := pluginPageItems(p, Scene{}, nil, page, u, headers, fetch)
+	items := pr.items
+	if pr.via != "" {
+		via = pr.via
+	}
+	if pr.blockedErr != nil {
+		msg := p.Name + ": 详情页被 Cloudflare 拦截" +
+			map[bool]string{true: "（已尝试 trawl/FlareSolverr 过墙）", false: "（插件未开 use_bypass）"}[p.UseBypass]
+		return map[string]any{"ok": false, "message": msg, "via": via, "url": u,
+			"detail_pages": pr.detailCount}
+	}
 	samples := []map[string]any{}
 	for i, r := range items {
 		if i >= 5 {
@@ -430,7 +610,11 @@ func testPluginSearch(p Plugin, keyword string, fetch pageFetcher) map[string]an
 		samples = append(samples, map[string]any{
 			"name": r.Name, "hash": r.Hash, "size_bytes": r.SizeBytes})
 	}
+	msg := fmt.Sprintf("命中 %d 条磁力（经 %s）", len(items), via)
+	if p.DetailRegex != "" {
+		msg += fmt.Sprintf("，进详情页 %d 个", pr.detailCount)
+	}
 	return map[string]any{"ok": true, "count": len(items), "samples": samples,
-		"via": via, "url": u,
-		"message": fmt.Sprintf("命中 %d 条磁力（经 %s）", len(items), via)}
+		"via": via, "url": u, "detail_pages": pr.detailCount,
+		"message": msg}
 }

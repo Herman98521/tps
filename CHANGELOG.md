@@ -3,6 +3,19 @@
 版本号为日期+时间（无 v 前缀），更新只需拉 `latest` 镜像重建 tps 容器，
 compose 不用改。每一版的更新点记录在此，同步发到 GitHub Release。
 
+## 2026.12.28-1809
+
+- 插件系统支持进详情页抓磁力：新增 `detail_regex`（从搜索页提取
+  详情页链接，捕获组 1 或整匹配为 href，相对链接按 search_url 域名
+  补全，只进同域名链接）和 `max_detail_pages`（默认 3、上限 5）。
+  插件搜索先提取搜索页磁力，再按与内置源相同的链接打分
+  （番号/标题/演员/片商）挑详情页逐个抓取合并；详情页遇 CF
+  同样按 use_bypass 走 trawl/FlareSolverr；搜索记录注明进详情页数量，
+  测试搜索也进详情页。
+- 仓库新增 `plugins/` 目录：AvGood（detail_regex `/c/\d+\.html`）、
+  JavDB（`/v/[^"' ]+`）、SkrBT（通用 href 模式）三个现成插件，
+  可直接在设置 → 插件页上传。PLUGIN.md 更新字段表与详情页说明。
+
 ## 2026.12.28-1756
 
 - 修 trawl 测试误报不通：trawl 过墙抓取本身慢（日志 tier=3 成功

@@ -894,6 +894,85 @@ func TestPluginSearchAndExtract(t *testing.T) {
 	}
 }
 
+func TestPluginDetailPages(t *testing.T) {
+	// validation: bad detail_regex / max_detail_pages out of range
+	for name, raw := range map[string]string{
+		"bad detail regex": `{"name":"x","search_url":"https://example.com/?q={keyword}","keyword_templates":["{code}"],"detail_regex":"(["}`,
+		"max too big":      `{"name":"x","search_url":"https://example.com/?q={keyword}","keyword_templates":["{code}"],"detail_regex":"/v/\\S+","max_detail_pages":6}`,
+		"max negative":     `{"name":"x","search_url":"https://example.com/?q={keyword}","keyword_templates":["{code}"],"detail_regex":"/v/\\S+","max_detail_pages":-1}`,
+	} {
+		if _, err := parsePlugin([]byte(raw)); err == nil {
+			t.Fatalf("%s should fail validation", name)
+		}
+	}
+	p, err := parsePlugin([]byte(`{"name":"详情站","version":"1.0.0",
+	 "search_url":"https://example.com/search?q={keyword}",
+	 "keyword_templates":["{code}"],
+	 "detail_regex":"/c/\\d+\\.html","use_bypass":true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.MaxDetailPages != 3 {
+		t.Fatalf("default max_detail_pages=%d want 3", p.MaxDetailPages)
+	}
+	sc := Scene{Title: "Horny Babe Needs Cum", Date: "2026-09-29", Site: "Vixen",
+		SiteShort: "vixen", Performers: []string{"Haley Spades"}}
+	codes := deriveCodes(sc)
+	searchPage := `<a href="/c/111.html">vixen.26.09.29 horny babe needs cum</a>
+	<a href="/c/222.html">unrelated other title xyz</a>
+	<a href="https://other.example/c/333.html">vixen.26.09.29 horny babe</a>`
+	detailPage := `<a href="magnet:?xt=urn:btih:ABCDEF0123456789ABCDEF0123456789ABCDEF01&dn=vixen.26.09.29.horny.babe.needs.cum.2160p">dl</a> 4.2 GB`
+	fetched := []string{}
+	fetch := func(u string, h map[string]string) (string, string, error) {
+		fetched = append(fetched, u)
+		if strings.Contains(u, "/search?") {
+			return searchPage, "direct", nil
+		}
+		if u == "https://example.com/c/111.html" {
+			return detailPage, "trawl", nil
+		}
+		return "<html>no magnet</html>", "direct", nil
+	}
+	hit := searchPlugin(p, sc, codes, fetch)
+	if len(hit.items) != 1 || hit.items[0].Page != "https://example.com/c/111.html" {
+		t.Fatalf("detail hit items=%+v fetched=%v", hit.items, fetched)
+	}
+	for _, u := range fetched {
+		if strings.Contains(u, "other.example") {
+			t.Fatalf("detail link left search host: %v", fetched)
+		}
+	}
+	if len(hit.attempts) != 1 || hit.attempts[0].Status != "hit" ||
+		!strings.Contains(hit.attempts[0].Reason, "进详情页") ||
+		hit.attempts[0].Via != "trawl" {
+		t.Fatalf("detail attempt=%+v", hit.attempts)
+	}
+	// test-search also follows detail pages
+	res := testPluginSearch(p, "vixen.26.09.29", fetch)
+	if res["ok"] != true || res["count"] != 1 {
+		t.Fatalf("plugin detail test=%v", res)
+	}
+	// max_detail_pages caps how many detail pages are entered
+	p.MaxDetailPages = 1
+	links := pluginDetailLinks(p, sc, codes, searchPage, "https://example.com/search?q=x")
+	if len(links) != 1 || links[0] != "https://example.com/c/111.html" {
+		t.Fatalf("detail links=%v", links)
+	}
+}
+
+func TestBundledPluginsParse(t *testing.T) {
+	for _, name := range []string{"avgood", "javdb", "skrbt"} {
+		raw, err := os.ReadFile("plugins/" + name + ".json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := parsePlugin(raw)
+		if err != nil || p.DetailRegex == "" || p.MaxDetailPages != 3 {
+			t.Fatalf("bundled plugin %s p=%+v err=%v", name, p, err)
+		}
+	}
+}
+
 func TestBypassTimeoutAndClassify(t *testing.T) {
 	if bypassTimeout != 75*time.Second {
 		t.Fatalf("bypassTimeout=%s want 75s", bypassTimeout)

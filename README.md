@@ -6,7 +6,8 @@ ThePornDB 镜像站（Go + Postgres）：数据直连 ThePornDB API，
 磁力资源聚合与 115 离线下载。
 
 每版更新点见 [CHANGELOG.md](CHANGELOG.md)（同步发 GitHub Release）。
-新增资源站插件见 [PLUGIN.md](PLUGIN.md)（声明式 JSON 插件，后台上传）。
+新增资源站插件见 [PLUGIN.md](PLUGIN.md)（声明式 JSON 插件，后台上传；
+仓库 `plugins/` 有 AvGood / JavDB / SkrBT 现成插件，支持进详情页抓磁力）。
 
 ## 功能
 
