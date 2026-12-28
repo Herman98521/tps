@@ -2356,7 +2356,7 @@ func TestPreviewFrontend(t *testing.T) {
 		`<div class="resrow">`,
 		`.preview{border:1px solid var(--accent-border);background:var(--accent-bg);border-radius:6px;padding:7px 10px;margin-top:7px;font-size:12.5px;color:var(--muted)}`,
 		`.preview .pvrow{display:flex;gap:12px;align-items:center;padding:3px 2px;border-bottom:1px solid var(--border);color:var(--muted);font-size:12.5px}`,
-		`.res.mismatch .preview{border-color:#fecaca;background:#fff5f5}`,
+		`.res.mismatch .preview{border-color:var(--accent-border);background:var(--card)}`,
 	} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("frontend missing nested preview style %q", want)
@@ -2498,7 +2498,7 @@ func TestVerifyMatchEightRows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{".res.mismatch{border-color:#dc2626", "badge mismatch",
+	for _, want := range []string{".res.mismatch{border-color:#a93226", "badge mismatch",
 		"与本片不一致", "applyMatchMark", "v_title=", "v_hashes=",
 		"资源匹配逻辑", "演员缺失不单独判不一致", "置换日期"} {
 		if !strings.Contains(string(html), want) {
@@ -2687,7 +2687,7 @@ func TestThemesAndFestivalFrontend(t *testing.T) {
 		`html[data-theme="blue"]`, `html[data-theme="blue"][data-mode="night"]`,
 		`html[data-theme="deep"]`, `html[data-theme="deep"][data-mode="night"]`,
 		`html[data-theme="green"]`, `html[data-theme="green"][data-mode="night"]`,
-		"--accent:#f97316", "--accent:#3a6db5", "--accent:#3d7ea6", "--accent:#2e7d5b", "--accent:#2f7d5f",
+		"--accent:#f97316", "--accent:#33649f", "--accent:#35639c", "--accent:#2b617f", "--accent:#2f6585", "--accent:#27684f", "--accent:#1e5f47", "--danger:", "var(--ok)", "var(--muted)",
 		"桔红活力", "Yori 蓝白", "暗夜深蓝", "草绿清新",
 		"tps_theme", "tps_mode", "tps_festival",
 		`id="themebtn"`, `id="themepanel"`, "toggleThemePanel(event)", "renderThemePanel()", "明亮", "暗黑", "#themebtn{width:40px", "tb.title='主题 · '",
@@ -2740,8 +2740,8 @@ console.log('theme/festival js ok');`
 		"highlightMatch(r.name)", "highlightMatch(f.path)",
 		".hl-site{", ".hl-date{", ".hl-perf{", ".hl-title{", ".hl-res{",
 		`html[data-mode="night"] .hl-site{background:#7c2d12;color:#ffedd5}`,
-		`html[data-mode="night"] .res.mismatch{border-color:#ef4444;background:#2a1414}`,
-		`html[data-mode="night"] .res.mismatch .preview{border-color:#7f1d1d;background:#1f0f0f}`,
+		`html[data-theme="green"][data-mode="night"] .res.mismatch{background:#0e2a1c}`,
+		`html[data-theme="green"][data-mode="night"] .res.mismatch .preview{background:#091f14}`, ".endpoint .epurl{flex:1;min-width:240px;background:#1f2937;color:#e5e7eb;", ".pill.m{background:var(--accent-soft);color:var(--heading)",
 	} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("frontend missing highlight %q", want)
