@@ -22,5 +22,5 @@ jobs:
           push: true
           tags: |
             ghcr.io/herman98521/tps:latest
-            ghcr.io/herman98521/tps:2026.12.28-1723
+            ghcr.io/herman98521/tps:2026.12.28-1737
             ghcr.io/herman98521/tps:${{ github.sha }}
