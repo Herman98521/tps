@@ -1,5 +1,5 @@
 <!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>TPS</title><link rel="icon" href="/logo.png">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>TPS</title><link rel="icon" type="image/png" href="/favicon.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f3f4f6;color:#1f2937;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
 header{position:sticky;top:0;background:#1f2937;color:#fff;padding:8px 16px;display:flex;gap:10px;align-items:center;z-index:30;flex-wrap:wrap}
@@ -27,8 +27,8 @@ body.filter-collapsed .fpanel{display:none}
 .fbody input,.fbody select{width:100%;margin:4px 0;border-radius:6px;padding:9px 12px;font-size:14px}
 .fbody input:focus,.fbody select:focus{border-color:#22c55e;outline:2px solid rgba(34,197,94,.35)}
 #clearFilters{width:100%;margin-top:10px;background:#4b5563;color:#fff}
-.collapsebtn{background:#f3f4f6;color:#374151;padding:4px 10px;font-size:13px}
 .showing{background:#fff;border-radius:8px;box-shadow:0 1px 2px rgba(0,0,0,.06);padding:7px 12px;margin:0 0 12px;color:#374151;font-size:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.pagerwrap{display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap}
 .pager{display:inline-flex;gap:1px;align-items:center;flex-wrap:wrap}
 .pager .pgnav{background:#fff;color:#374151;border:1px solid #e5e7eb;border-radius:5px;width:27px;height:27px;padding:0;font-size:16px;line-height:1;display:inline-flex;align-items:center;justify-content:center}
 .pager .pgnav:disabled{color:#d1d5db;cursor:default}
@@ -224,7 +224,7 @@ body.listview .card{display:flex}body.listview .card .thumb{width:320px;flex:non
 .gchecks label{display:flex;gap:8px;align-items:center;padding:5px 2px;font-size:14px;color:#374151;cursor:pointer}
 .savebtn{background:#e6f4ea;color:#1e7d46;border:1px solid #b7dfc2;border-radius:12px;padding:12px 28px;font-size:15px}
 </style></head><body>
-<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-1955</div></div>
+<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-2000</div></div>
 <nav class="tabs" id="tabs"></nav>
 <button class="ghost" id="filterbtn" onclick="toggleFilter()">Filters</button>
 <span style="flex:1"></span>
@@ -326,8 +326,7 @@ function toggleAnd(kind){andFlags[kind]=!andFlags[kind];
  $('and_'+kind).classList.toggle('on',andFlags[kind])}
 function filterPanelHTML(){const genders=['Female','Male','Transgender Female','Transgender Male','Intersex','Non-Binary'];
  return `<aside class="fpanel">
- <div class="row" style="justify-content:space-between;margin:10px 0 0"><b>Filters</b>
- <button class="collapsebtn" title="收起筛选栏" onclick="setFilterCollapsed(true)">« 收起</button></div>
+ <div class="row" style="margin:10px 0 0"><b>Filters</b></div>
  ${fitem('Search',`<input id="f_q" placeholder="Search...">
  <div style="display:flex;gap:8px"><select id="f_search_type" style="flex:1">
  <option value="">Please Select</option><option value="title">Title</option>
@@ -459,9 +458,7 @@ function scenesPage(){renderTabs('scenes');document.title='Scenes - TPS';$('filt
  const q=new URLSearchParams(location.search);initPerPage(q);
  const _sv=q.get('orderBy')||q.get('sort');
  sortVal=SORTS.some(([v])=>v===_sv)?_sv:'most_relevant';
- $('app').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center">
- <h1 class="pagetitle">Scenes</h1>${sortHTML()}</div>
- <div class="layout">${filterPanelHTML()}
+ $('app').innerHTML=`<div class="layout">${filterPanelHTML()}
  <div class="content">
  <div class="bar"><button class="ghost" id="multibtn" onclick="toggleMulti()">多选</button>
  <span id="batchbar"><label><input type="checkbox" id="all" onchange="toggleAll(this)"> 全选</label>
@@ -469,7 +466,7 @@ function scenesPage(){renderTabs('scenes');document.title='Scenes - TPS';$('filt
  <button onclick="batchDownload()">批量下载</button></span>
  <span style="flex:1"></span><span id="fetched"><small></small></span>
  <button class="ghost" onclick="load(page,false,true)">↻ 刷新</button></div>
- <div class="showing"><span id="showing">Showing …</span><span id="pager1"></span></div>
+ <div class="showing"><span id="showing">Showing …</span><span class="pagerwrap"><span id="pager1"></span>${sortHTML()}</span></div>
  <div class="err" id="err"></div><div class="grid" id="grid"></div>
  <div class="showing" style="margin-top:14px"><span id="showing2"></span><span id="pager2"></span></div>
  </div></div>`;
@@ -623,8 +620,7 @@ const tabTitles={performers:'Performers','performer-sites':'Performer-Sites',sit
 function browsePage(tab){curTab=tab;renderTabs(tab);document.title=tabTitles[tab]+' - TPS';$('filterbtn').style.display='';
  const q=new URLSearchParams(location.search);initPerPage(q);
  bq=q.get('q')||'';bgender=q.get('gender')||'';bletter=q.get('letter')||'';bsort=q.get('sort')||'';
- let panel=`<aside class="fpanel"><div class="row" style="justify-content:space-between;margin:10px 0 0"><b>Filters</b>
- <button class="collapsebtn" title="收起筛选栏" onclick="setFilterCollapsed(true)">« 收起</button></div>
+ let panel=`<aside class="fpanel"><div class="row" style="margin:10px 0 0"><b>Filters</b></div>
  ${fitem('Search',`<input id="b_q" placeholder="Search…" value="${esc(bq)}">
  <button onclick="bq=document.getElementById('b_q').value.trim();loadBrowse(1)" style="width:100%;margin-top:6px">Search</button>`,true)}`;
  if(tab==='performers'){
@@ -638,7 +634,7 @@ function browsePage(tab){curTab=tab;renderTabs(tab);document.title=tabTitles[tab
   panel+=fitem('Letter','<div class="letters">'+'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(L=>
    `<button class="${bletter===L?'on':''}" onclick="bletter=bletter==='${L}'?'':'${L}';browsePage(curTab)">${L}</button>`).join('')+'</div>',true)}
  panel+='</aside>';
- $('app').innerHTML=`<h1 class="pagetitle">${tabTitles[tab]}</h1><div class="layout">${panel}
+ $('app').innerHTML=`<div class="layout">${panel}
  <div class="content"><div class="bar"><span style="flex:1"></span><span id="bfetched"></span>
  <button class="ghost" onclick="loadBrowse(bpage)">↻ 刷新</button></div>
  <div class="showing"><span id="bshowing">Showing …</span><span id="bpager1"></span></div>
