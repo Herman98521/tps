@@ -1227,9 +1227,29 @@ func TestBuiltinFingerprintAndCacheKey(t *testing.T) {
 	all := builtinSources{AvGood: true, JavDB: true, SkrBT: true}
 	sc := Scene{Title: "Some Title"}
 	codes := []string{"vixen.26.09.29"}
-	// v12: strong-combination verify; old caches re-search. v11: AvGood magnet-item class size parse + detail-table all-kept; old caches re-search.
+	// Cache key stays v12 across releases (2140): updates must not
+	// force re-search; legacy keys fall back + migrate instead.
 	if got, want := resourceCacheKey(sc, codes, nil, all), "v12:"+normKey(codes[0]); got != want {
 		t.Fatalf("all-on cache key=%q want %q", got, want)
+	}
+	legacy := legacyResourceCacheKeys(resourceCacheKey(sc, codes, nil, all))
+	if len(legacy) != 11 || legacy[0] != "v11:"+normKey(codes[0]) || legacy[10] != "v1:"+normKey(codes[0]) {
+		t.Fatalf("legacy keys = %v", legacy)
+	}
+	if legacyResourceCacheKeys("bogus") != nil {
+		t.Fatal("non-versioned key must have no legacy fallback")
+	}
+	// Migrated legacy rows get match marks recomputed + re-sorted.
+	osc := Scene{Title: "Jumping for Jizz", Date: "2020-05-16", Site: "Brazzers Exxtra",
+		Performers: []string{"Valentina Nappi"}}
+	ocodes := deriveCodes(osc)
+	d := resourceResult{Items: []Resource{
+		{Name: "BrazzersExxtra - Karissa Shannon - X Marks The Spot 16.05.2019 mp4", Resolution: "1080p"},
+		{Name: "BrazzersExxtra.20.05.16.Valentina.Nappi.Jumping.For.Jizz.XXX.1080p.MP4-KTR", Resolution: "1080p"},
+	}}
+	migrateCachedResult(&d, osc, ocodes)
+	if d.Items[0].MatchStatus != "ok" || d.Items[1].MatchStatus != "mismatch" || len(d.Items[1].MismatchReasons) == 0 {
+		t.Fatalf("migrated marks = %+v", d.Items)
 	}
 	off := all
 	off.AvGood = false
@@ -2329,6 +2349,22 @@ func TestPreviewFrontend(t *testing.T) {
 	// preview button sits before 原站 in the button row
 	if strings.Index(s, ">预览</button>") > strings.Index(s, ">原站</a>") {
 		t.Fatal("preview button must be left of 原站")
+	}
+	// 2140: preview panel nested inside the resource row (big box wraps
+	// small box), smaller lighter file list text
+	for _, want := range []string{
+		`<div class="resrow">`,
+		`.preview{border:1px solid #fed7aa;background:#fffaf5;border-radius:6px;padding:7px 10px;margin-top:7px;font-size:12.5px;color:#6b7280}`,
+		`.preview .pvrow{display:flex;gap:12px;align-items:center;padding:3px 2px;border-bottom:1px solid #f7ead9;color:#6b7280;font-size:12.5px}`,
+		`.res.mismatch .preview{border-color:#fecaca;background:#fff5f5}`,
+	} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("frontend missing nested preview style %q", want)
+		}
+	}
+	// preview div closes inside .res: template ends pv div then res div
+	if !strings.Contains(s, `<div class="preview" id="pv${i}" hidden></div></div>`) {
+		t.Fatal("preview panel must be nested inside resource row")
 	}
 }
 

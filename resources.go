@@ -1040,20 +1040,49 @@ func (b builtinSources) fingerprint() string {
 	return ":builtin-" + string([]byte{bit(b.AvGood), bit(b.JavDB), bit(b.SkrBT)})
 }
 
-// resourceCacheKey: v12 strong-combination verify; v11 match verification status/reasons; v10 AvGood magnet-item class parse for size
-// (v9 rows had names but no size); v9 AvGood row name/size + detail-table all-kept
-// (v8 cached 3-of-8 rows with generic names); v8 strict date-order
-// permuted-date wrong scene, must re-search); v7 real resource
-// names/sizes/page_url; normalized matching + per-source terms +
-// plugin sources + built-in source switches. Both fingerprints are
-// in the key, so adding/enabling a plugin or flipping a built-in
-// switch re-searches instead of serving a stale source mix.
+// resourceCacheVersion is STABLE across releases: do not bump it
+// just because the app version changed, or users re-search every
+// scene after each update. Only bump when extraction logic truly
+// changes what a cached row contains (v12 strong-combination
+// verify; v11 match status/reasons; v10 AvGood magnet-item size;
+// v9 row name/size + detail-table all-kept; v8 strict date order;
+// v7 real names/sizes/page_url). Even then, legacy keys are read
+// as fallback and migrated (see legacyResourceCacheKeys), with
+// match status re-verified locally, so old caches keep serving.
+const resourceCacheVersion = "v12"
+
 func resourceCacheKey(sc Scene, codes []string, plugins []Plugin, builtin builtinSources) string {
 	key := normKey(sc.Title)
 	if len(codes) > 0 {
 		key = normKey(codes[0])
 	}
-	return "v12" + pluginFingerprint(plugins) + builtin.fingerprint() + ":" + key
+	return resourceCacheVersion + pluginFingerprint(plugins) + builtin.fingerprint() + ":" + key
+}
+
+// legacyResourceCacheKeys returns the same key under older cache
+// versions, newest first, for fallback read + migration. The
+// plugin/builtin fingerprints stay identical, so a changed source
+// mix still re-searches instead of serving stale sources.
+func legacyResourceCacheKeys(cacheKey string) []string {
+	if !strings.HasPrefix(cacheKey, resourceCacheVersion) {
+		return nil
+	}
+	suffix := strings.TrimPrefix(cacheKey, resourceCacheVersion)
+	keys := []string{}
+	for v := 11; v >= 1; v-- {
+		keys = append(keys, "v"+strconv.Itoa(v)+suffix)
+	}
+	return keys
+}
+
+// migrateCachedResult refreshes fields newer logic can recompute
+// locally (match status/reasons, ordering) on a legacy cache hit,
+// so migrated rows look exactly like a fresh search result.
+func migrateCachedResult(d *resourceResult, sc Scene, codes []string) {
+	for i := range d.Items {
+		verifyResource(sc, codes, &d.Items[i])
+	}
+	sortResources(d.Items)
 }
 
 // sourceJob is one resource source to search (built-in or plugin).
@@ -1091,19 +1120,37 @@ func fetchResources(sc Scene, force bool) resourceResult {
 	builtin := loadBuiltinSources()
 	cacheKey := resourceCacheKey(sc, codes, plugins, builtin)
 	if !force && cacheKey != "" {
-		var b []byte
-		var created int64
-		err := pool.QueryRow(context.Background(),
-			`SELECT data,created FROM resource_cache WHERE code=$1`, cacheKey).Scan(&b, &created)
-		if err == nil {
-			var d resourceResult
-			if json.Unmarshal(b, &d) == nil && resourceCacheFresh(len(d.Items), created, time.Now().Unix()) {
-				d.Cached = true
-				d.CachedAt = created
-				d.Notice = notice
-				logInfo("磁力资源命中缓存 code=%s 条数=%d", cacheKey, len(d.Items))
-				return d
+		// Current key first, then legacy v* keys: an app update must
+		// not force a re-search when local cache already has the rows.
+		for _, k := range append([]string{cacheKey}, legacyResourceCacheKeys(cacheKey)...) {
+			var b []byte
+			var created int64
+			err := pool.QueryRow(context.Background(),
+				`SELECT data,created FROM resource_cache WHERE code=$1`, k).Scan(&b, &created)
+			if err != nil {
+				continue
 			}
+			var d resourceResult
+			if json.Unmarshal(b, &d) != nil || !resourceCacheFresh(len(d.Items), created, time.Now().Unix()) {
+				continue
+			}
+			if k != cacheKey {
+				// Migrate: recompute match marks locally, store under
+				// the current key, keep original cached-at time.
+				migrateCachedResult(&d, sc, codes)
+				if mb, merr := json.Marshal(d); merr == nil {
+					_, _ = pool.Exec(context.Background(),
+						`INSERT INTO resource_cache(code,data,created) VALUES($1,$2,$3)
+						 ON CONFLICT(code) DO UPDATE SET data=excluded.data,created=excluded.created`,
+						cacheKey, mb, created)
+				}
+				logInfo("磁力资源旧缓存迁移 %s -> %s 条数=%d", k, cacheKey, len(d.Items))
+			}
+			d.Cached = true
+			d.CachedAt = created
+			d.Notice = notice
+			logInfo("磁力资源命中缓存 code=%s 条数=%d", k, len(d.Items))
+			return d
 		}
 	}
 	avgood := strings.TrimRight(settingOr("avgood_base", "AVGOOD_BASE", "https://avgood.com"), "/")
