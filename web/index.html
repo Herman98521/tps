@@ -150,7 +150,7 @@ label{font-size:13px;color:#4b5563}
 /* ---- Yori-style settings ---- */
 .settingswrap{max-width:1180px;margin:0 auto}
 .settabs{background:#fff;border-radius:18px;box-shadow:0 2px 10px rgba(0,0,0,.06);padding:14px;margin-bottom:18px}
-.settabs .row1{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.settabs .row1{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
 .settabs .row1 button{background:transparent;color:#1f2937;border-radius:12px;padding:14px 8px;font-size:16px}
 .settabs .row1 button.on{background:#2f5fd0;color:#fff}
 .settabs .row2{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;border-top:1px solid #eef0f3;margin-top:12px;padding-top:12px}
@@ -213,7 +213,7 @@ body.listview .card{display:flex}body.listview .card .thumb{width:320px;flex:non
 .gchecks label{display:flex;gap:8px;align-items:center;padding:5px 2px;font-size:14px;color:#374151;cursor:pointer}
 .savebtn{background:#e6f4ea;color:#1e7d46;border:1px solid #b7dfc2;border-radius:12px;padding:12px 28px;font-size:15px}
 </style></head><body>
-<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-1737</div></div>
+<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-1750</div></div>
 <nav class="tabs" id="tabs"></nav>
 <button class="ghost" id="filterbtn" onclick="toggleFilter()">Filters</button>
 <span style="flex:1"></span>
@@ -843,11 +843,12 @@ async function downloadOne(i){toast('正在添加 115 离线任务…');
  toast(d.status==='ok'?`已添加 → ${d.dir}${d.rule?'（规则：'+d.rule+'）':''}`:'失败：'+d.message)}catch(e){toast(e.message)}}
 // ---- settings page (Yori style) ----
 let setTab='source';
-const SET_TABS=[['source','🗄 数据源'],['network','🌐 网络'],['download','⬇ 115下载'],['rules','📁 目录规则'],['system','⚙ 系统']];
+const SET_TABS=[['source','🗄 数据源'],['network','🌐 网络'],['download','⬇ 115下载'],['rules','📁 目录规则'],['plugins','🧩 插件'],['system','⚙ 系统']];
 const SET_SUB={source:[['source','数据源'],['resource','资源站']],
  network:[['proxy','代理'],['bypass','过 CF']],
  download:[['login','115 登录'],['dirs','下载目录']],
  rules:[['rules','规则']],
+ plugins:[['plugins','资源站插件']],
  system:[['system','系统'],['logs','日志']]};
 let setSub='';
 async function settingsPage(tab,sub){renderTabs('');$('filterbtn').style.display='none';
@@ -856,7 +857,7 @@ async function settingsPage(tab,sub){renderTabs('');$('filterbtn').style.display
  setTab=tab;setSub=(sub&&SET_SUB[tab].some(([k])=>k===sub))?sub:SET_SUB[tab][0][0];
  $('app').innerHTML='<div class="settingswrap">加载中…</div>';
  let s,rules;
- try{s=await api('/api/settings');rules=await api('/api/rules');await loadDirs()}
+ try{s=await api('/api/settings');rules=await api('/api/rules');await loadDirs();window._plugins=tab==='plugins'?await api('/api/plugins'):[]}
  catch(e){$('app').innerHTML=`<div class="settingswrap"><div class="setcard">
  <p class="err">设置加载失败：${esc(e.message)}</p>
  <button class="ghost" onclick="settingsPage('${tab}')">重试</button></div></div>`;return}
@@ -939,6 +940,23 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <select id="ruleop"><option value="contains">包含</option><option value="equals">等于</option></select>
   <input id="rulevalue" placeholder="值"><select id="ruledir">${dirs.map(d=>`<option value="${d.id}">${esc(d.name)}</option>`).join('')}</select>
   <input id="ruleprio" type="number" value="100" style="max-width:90px"><button onclick="addRule()">添加规则</button></div></div></div>`;
+ else if(setTab==='plugins')body=`<div class="setcard"><h2>资源站插件</h2>
+  <p><small>声明式 JSON 插件（不执行代码）：上传后启用的插件会与 AvGood/JavDB/SkrBT 一起并发搜索。格式见仓库 PLUGIN.md。文件上限 256KB，同名插件上传会覆盖更新。</small></p>
+  ${(window._plugins||[]).map(p=>`<div class="setrow"><div class="lab"><b>${esc(p.name)} <small>v${esc(p.version)}</small></b>
+  <small>${esc(p.description||'')} · ${esc(p.search_url)}</small></div>
+  <div class="ctl"><span class="switch ${p.enabled?'on':''}" title="启用/停用" onclick="togglePlugin(${p.id},${p.enabled?'false':'true'})"></span>
+  <input id="plugkw-${p.id}" placeholder="测试关键词" style="max-width:170px">
+  <button class="ghost" onclick="testPlugin(${p.id})">测试搜索</button>
+  <button class="ghost" onclick="delPlugin(${p.id})">删除</button>
+  <span id="plugtest-${p.id}" style="flex-basis:100%"></span></div></div>`).join('')
+  ||'<p><small>暂无插件，上传或粘贴一个 JSON 插件开始。</small></p>'}
+  <div class="setrow"><div class="lab"><b>上传插件文件</b><small>.json 文件，校验通过后保存</small></div>
+  <div class="ctl"><input type="file" id="plugfile" accept=".json,application/json" onchange="uploadPluginFile(this)"></div></div>
+  <div class="setrow"><div class="lab"><b>粘贴插件 JSON</b><small>粘贴完整插件 JSON 后点保存</small></div>
+  <div class="ctl"><textarea id="plugjson" rows="8" placeholder='{"name":"示例站","version":"1.0.0","search_url":"https://example.com/search?q={keyword}","keyword_templates":["{code}","{site} {performer}"]}'></textarea>
+  <button onclick="pastePlugin()">保存插件</button></div></div>
+  <div class="setrow"><div class="lab"><b>校验结果</b><small>上传/粘贴的校验错误显示在这里</small></div>
+  <div class="ctl"><span id="plugmsg"></span></div></div></div>`;
  else if(setTab==='system'&&setSub==='logs')body=`<div class="setcard"><h2>日志</h2>
   <div class="setrow"><div class="lab"><b>查看 / 导出日志</b><small>敏感信息自动打码，可导出发给开发者排查</small></div>
   <div class="ctl"><button class="ghost" onclick="openLogs()">查看日志</button>
@@ -986,6 +1004,25 @@ async function addRule(){await api('/api/rules',{method:'POST',headers:{'Content
  name:$('rulename').value,field:$('rulefield').value,operator:$('ruleop').value,value:$('rulevalue').value,
  dir_id:+$('ruledir').value,priority:+$('ruleprio').value})});settingsPage('rules')}
 async function delRule(id){await api('/api/rules?id='+id,{method:'DELETE'});settingsPage('rules')}
+async function savePluginJSON(text){const msg=$('plugmsg');
+ try{const p=await api('/api/plugins',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({content:text})});
+ toast('插件已保存：'+p.name+' v'+p.version);settingsPage('plugins')}
+ catch(e){if(msg){msg.textContent='校验失败：'+e.message;msg.style.color='#b91c1c'}toast(e.message)}}
+async function uploadPluginFile(input){const f=input.files&&input.files[0];if(!f)return;
+ if(f.size>256*1024){const m=$('plugmsg');if(m){m.textContent='校验失败：插件文件超过 256KB 上限';m.style.color='#b91c1c'}return}
+ savePluginJSON(await f.text())}
+async function pastePlugin(){const t=$('plugjson').value.trim();
+ if(!t){toast('请先粘贴插件 JSON');return}savePluginJSON(t)}
+async function togglePlugin(id,enabled){try{await api('/api/plugins/toggle',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,enabled})});
+ settingsPage('plugins')}catch(e){toast(e.message)}}
+async function delPlugin(id){if(!confirm('删除这个插件？'))return;
+ try{await api('/api/plugins?id='+id,{method:'DELETE'});settingsPage('plugins')}catch(e){toast(e.message)}}
+async function testPlugin(id){const box=$('plugtest-'+id);const kw=($('plugkw-'+id)||{}).value||'';
+ if(box)box.textContent='测试中…';
+ try{const d=await api('/api/plugins/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,keyword:kw})});
+ if(box){box.style.color=d.ok?'#16a34a':'#b91c1c';
+ box.textContent=d.message+((d.samples||[]).length?' 样例：'+d.samples.map(x=>x.name).join('；'):'')}}
+ catch(e){if(box){box.textContent=e.message;box.style.color='#b91c1c'}}}
 // ---- logs ----
 let logTimer=null;
 async function loadLogs(){try{const d=await api('/api/logs');
