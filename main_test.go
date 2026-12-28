@@ -1946,3 +1946,21 @@ func TestResourceTagsHideUnknown(t *testing.T) {
 		}
 	}
 }
+
+func TestResourceRowHoverShift(t *testing.T) {
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(html)
+	for _, want := range []string{
+		"transition:border-color .15s,box-shadow .15s,transform .18s",
+		".res:hover,.res:focus-within{border-color:#f97316;",
+		"transform:translateX(6px)",
+		".res:hover .resname,.res:focus-within .resname{color:#ea580c}",
+	} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("frontend missing hover shift %q", want)
+		}
+	}
+}

@@ -3,7 +3,7 @@
 版本号为日期+时间（无 v 前缀），更新只需拉 `latest` 镜像重建 tps 容器，
 compose 不用改。每一版的更新点记录在此，同步发到 GitHub Release。
 
-## 2026.12.28-2035
+## 2026.12.28-2040
 
 - 修 AvGood 大小仍提取不到：按实机 markup 的 class 精确解析
   `div.magnet-item` 块，名称取 `magnet-name` 内磁力锚文本，
@@ -12,6 +12,8 @@ compose 不用改。每一版的更新点记录在此，同步发到 GitHub Rele
   行段在大小栏之前被截断，8 条名称对但大小全无。插件版
   AvGood（含 size_regex）同步走 class 精确解析。磁力缓存
   key 升 v10，旧缓存自动重搜。
+- 资源行悬停/选中时整条往右挪一点（translateX 6px，带
+  transition），像 AvGood 选中行；桔红边框、名称变桔红保留。
 
 ## 2026.12.28-2020
 
