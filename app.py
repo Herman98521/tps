@@ -427,7 +427,7 @@ label{font-size:13px;color:#c6ccd8}textarea{width:100%}h2{margin:18px 0 8px}
 <header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="logo">TPS</div>
 <select id="source"><option value="tpdb">ThePornDB</option><option value="stash">StashDB</option><option value="all">合并</option></select>
 <input id="q" placeholder="搜索标题 / 演员 / 片商 / 番号…">
-<button onclick="load(1)">搜索</button><button class="ghost" onclick="openSettings()">设置 / 115 / 目录规则</button></header>
+<button onclick="load(1)">搜索</button><button class="ghost" onclick="openSettings()">设置</button></header>
 <main>
 <div class="bar"><label><input type="checkbox" id="all" onchange="toggleAll(this)"> 全选本页</label>
 <span id="selinfo">已选 0</span>
@@ -446,7 +446,7 @@ let page=1,lastPage=1,scenes=[],dirs=[],cur=null,curRes=[];
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',4500)}
-async function api(url,opt){const r=await fetch(url,opt);const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||r.status);return d}
+async function api(url,opt){const r=await fetch(url,opt);const d=await r.json().catch(()=>({}));if(r.status===401){location.reload();throw new Error('未登录，请刷新重新登录')}if(!r.ok)throw new Error(d.error||r.status);return d}
 async function loadDirs(){dirs=await api('/api/dirs');$('batchdir').innerHTML='<option value="">批量目录：按规则/默认</option>'+dirs.map(d=>`<option value="${d.id}">${esc(d.name)}${d.is_default?'（默认）':''}</option>`).join('')}
 async function load(p){if(p<1||p>lastPage&&p>1)return;page=p;$('err').textContent='加载中…';
  try{const d=await api(`/api/scenes?source=${$('source').value}&q=${encodeURIComponent($('q').value)}&page=${page}`);
@@ -543,7 +543,7 @@ async function addRule(){await api('/api/rules',{method:'POST',headers:{'Content
  name:$('rulename').value,field:$('rulefield').value,operator:$('ruleop').value,value:$('rulevalue').value,
  dir_id:+$('ruledir').value,priority:+$('ruleprio').value})});openSettings()}
 async function delRule(id){await api('/api/rules?id='+id,{method:'DELETE'});openSettings()}
-loadDirs().then(()=>load(1));
+loadDirs().catch(e=>{$('err').textContent='目录加载失败：'+e.message}).finally(()=>load(1));
 </script></body></html>"""
 
 LOGIN = """<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><title>TPS 登录</title>
