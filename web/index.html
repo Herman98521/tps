@@ -66,6 +66,79 @@ html[data-mode="night"] .hl-res{background:#713f12;color:#fef9c3}
 
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);transition:background .3s,color .3s;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
 header{position:sticky;top:0;background:var(--bar);color:var(--bar-text);padding:8px 16px;display:flex;gap:10px;align-items:center;z-index:30;flex-wrap:wrap}
+.brandrow{display:flex;align-items:center;gap:10px}
+.tools{display:flex;gap:10px;align-items:center}
+/* thin theme-tinted scrollbars, both nav layouts */
+*{scrollbar-width:thin;scrollbar-color:var(--accent-border) transparent}
+*::-webkit-scrollbar{width:6px;height:6px}
+*::-webkit-scrollbar-track{background:transparent}
+*::-webkit-scrollbar-thumb{background:var(--accent-border);border-radius:3px}
+*::-webkit-scrollbar-thumb:hover{background:var(--accent)}
+/* ---- side navigation layout (settings -> system, default top) ---- */
+html[data-navpos="side"] header{position:fixed;left:0;top:0;bottom:0;width:234px;flex-direction:column;align-items:stretch;flex-wrap:nowrap;padding:16px 14px;overflow-y:auto}
+html[data-navpos="side"] body.fest header{padding-top:48px}
+html[data-navpos="side"] .brandrow{padding:2px 4px 14px;border-bottom:1px solid var(--bar-btn)}
+html[data-navpos="side"] nav.tabs{flex-direction:column;flex-wrap:nowrap;gap:2px;margin-top:14px}
+html[data-navpos="side"] nav.tabs a{padding:10px 12px;border-left:3px solid transparent;border-radius:8px}
+html[data-navpos="side"] nav.tabs a.on{border-left-color:var(--accent);font-weight:700}
+html[data-navpos="side"] #filterbtn{margin-top:14px}
+html[data-navpos="side"] .headspacer{flex:1}
+html[data-navpos="side"] .tools{display:grid;grid-template-columns:1fr 1fr;gap:8px;border-top:1px solid var(--bar-btn);padding-top:14px}
+html[data-navpos="side"] .tools button{width:100%}
+html[data-navpos="side"] #maskbtn,html[data-navpos="side"] #themebtn{width:100%;border-radius:8px}
+html[data-navpos="side"] main{margin-left:234px}
+html[data-navpos="side"] #festfoot{margin-left:234px;width:calc(100% - 234px)}
+html[data-navpos="side"] .fpanel{top:16px;max-height:calc(100vh - 32px)}
+html[data-navpos="side"] #themepanel{left:248px;right:auto;top:auto;bottom:16px}
+nav.tabs .navicon{display:none}
+#navcollapse{display:none}
+html[data-navpos="side"] nav.tabs a{display:flex;align-items:center;gap:10px}
+html[data-navpos="side"] nav.tabs .navicon{display:inline-flex;flex:none}
+html[data-navpos="side"] nav.tabs .navicon svg{width:19px;height:19px}
+html[data-navpos="side"] #navcollapse{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:14px;background:var(--bar-btn);color:var(--bar-text);border-radius:8px;padding:9px}
+html[data-navpos="side"] #navcollapse svg{width:17px;height:17px;flex:none}
+.tools .toolicon{display:none}
+html[data-navpos="side"] .tools .toolicon{display:inline-flex;vertical-align:-3px;margin-right:6px}
+html[data-navpos="side"] .tools .toolicon svg{width:17px;height:17px}
+/* collapsed sidebar: narrow, icons only, tooltips via title */
+html[data-navpos="side"][data-navcollapsed="1"] header{width:66px;padding:16px 9px}
+html[data-navpos="side"][data-navcollapsed="1"] main{margin-left:66px}
+html[data-navpos="side"][data-navcollapsed="1"] #festfoot{margin-left:66px;width:calc(100% - 66px)}
+html[data-navpos="side"][data-navcollapsed="1"] #themepanel{left:80px}
+html[data-navpos="side"][data-navcollapsed="1"] .brand{display:none}
+html[data-navpos="side"][data-navcollapsed="1"] .brandrow{justify-content:center;padding:2px 0 14px}
+html[data-navpos="side"][data-navcollapsed="1"] nav.tabs a{justify-content:center;padding:11px 0}
+html[data-navpos="side"][data-navcollapsed="1"] nav.tabs .navlabel{display:none}
+html[data-navpos="side"][data-navcollapsed="1"] #filterbtn{font-size:0;padding:10px 0}
+html[data-navpos="side"][data-navcollapsed="1"] #filterbtn::before{content:'⧩';font-size:17px}
+html[data-navpos="side"][data-navcollapsed="1"] .tools{grid-template-columns:1fr}
+html[data-navpos="side"][data-navcollapsed="1"] .tools .toolabel{display:none}
+html[data-navpos="side"][data-navcollapsed="1"] .tools .toolicon{margin-right:0}
+html[data-navpos="side"][data-navcollapsed="1"] #navcollapse .toolabel{display:none}
+html[data-navpos="side"][data-navcollapsed="1"] #navcollapse svg{transform:rotate(180deg)}
+@media(max-width:900px){
+ html[data-navpos="side"] #navcollapse{display:none}
+ html[data-navpos="side"] nav.tabs .navicon{display:none}
+ html[data-navpos="side"][data-navcollapsed="1"] header{width:auto;padding:8px 16px}
+ html[data-navpos="side"][data-navcollapsed="1"] main{margin-left:0}
+ html[data-navpos="side"][data-navcollapsed="1"] #festfoot{margin-left:0;width:100%}
+ html[data-navpos="side"][data-navcollapsed="1"] .brand{display:flex}
+ html[data-navpos="side"][data-navcollapsed="1"] nav.tabs .navlabel{display:inline}
+ html[data-navpos="side"][data-navcollapsed="1"] #filterbtn{font-size:14px;padding:8px 14px}
+ html[data-navpos="side"][data-navcollapsed="1"] #filterbtn::before{content:''}
+ html[data-navpos="side"][data-navcollapsed="1"] .tools{grid-template-columns:none}
+ html[data-navpos="side"][data-navcollapsed="1"] .tools .toolabel{display:inline}
+ html[data-navpos="side"] header{position:sticky;width:auto;flex-direction:row;align-items:center;flex-wrap:wrap;padding:8px 16px;overflow:visible}
+ html[data-navpos="side"] .brandrow{padding:0;border-bottom:0}
+ html[data-navpos="side"] nav.tabs{flex-direction:row;flex-wrap:wrap;margin-top:0}
+ html[data-navpos="side"] nav.tabs a{padding:7px 13px;border-left:0}
+ html[data-navpos="side"] #filterbtn{margin-top:0}
+ html[data-navpos="side"] .tools{display:flex;border-top:0;padding-top:0}
+ html[data-navpos="side"] .tools button{width:auto}
+ html[data-navpos="side"] #maskbtn,html[data-navpos="side"] #themebtn{width:40px;border-radius:50%}
+ html[data-navpos="side"] main{margin-left:0}
+ html[data-navpos="side"] #festfoot{margin-left:0;width:100%}
+ html[data-navpos="side"] #themepanel{left:auto;right:16px;top:64px;bottom:auto}}
 .brand{display:flex;flex-direction:column;line-height:1.05}.logo{font-weight:800;font-size:20px;color:var(--accent)}.version{font-size:11px;color:var(--faint);margin-top:2px}
 input,select,textarea{background:var(--card);border:1px solid var(--input-border);color:var(--text);border-radius:8px;padding:8px 10px}
 button{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:8px 14px;cursor:pointer;font-size:14px}
@@ -337,15 +410,18 @@ body.listview .card{display:flex}body.listview .card .thumb{width:320px;flex:non
 .savebtn{background:var(--accent-soft);color:var(--accent-dark);border:1px solid var(--accent-border);border-radius:12px;padding:12px 28px;font-size:15px}
 </style><script>try{var _t=localStorage.getItem('tps_theme')||'orange',_m=localStorage.getItem('tps_mode')||'auto';
 var _h=new Date().getHours();document.documentElement.dataset.theme=_t;
+document.documentElement.dataset.navpos=localStorage.getItem('tps_navpos')==='side'?'side':'top';
+document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_collapsed')==='1'?'1':'0';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
-<header><div id="garland"></div><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.28-2349</div></div>
+<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.29-0017</div></div></div>
 <nav class="tabs" id="tabs"></nav>
-<button class="ghost" id="filterbtn" onclick="toggleFilter()">Filters</button>
-<span style="flex:1"></span>
-<button class="ghost" id="maskbtn" title="遮罩模式：模糊封面" onclick="toggleMask()"></button>
+<button class="ghost" id="filterbtn" onclick="toggleFilter()" title="Filters 筛选">Filters</button>
+<button id="navcollapse" title="折叠侧栏" onclick="toggleNavCollapse()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg><span class="toolabel">折叠</span></button>
+<span class="headspacer" style="flex:1"></span>
+<div class="tools"><button class="ghost" id="maskbtn" title="遮罩模式：模糊封面" onclick="toggleMask()"></button>
 <button class="ghost" id="themebtn" title="主题" aria-label="主题" onclick="toggleThemePanel(event)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21a9 9 0 1 1 9-9c0 2-1.6 3-3.6 3H15a2.6 2.6 0 0 0-2.1 4.1c.3.6-.4 1.9-.9 1.9z"/><circle cx="7.5" cy="10.5" r="1.3" fill="#f97316" stroke="none"/><circle cx="12" cy="7.5" r="1.3" fill="#33649f" stroke="none"/><circle cx="16.5" cy="10.5" r="1.3" fill="#27684f" stroke="none"/><circle cx="9" cy="15" r="1.3" fill="#c2708f" stroke="none"/></svg></button>
-<button class="ghost" onclick="openLogs()">日志</button>
-<button class="ghost" onclick="navTo('/settings/source')">设置</button></header>
+<button class="ghost" title="日志" onclick="openLogs()"><span class="toolicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 3h9l4 4v14H6z"/><path d="M9 9h7M9 13h7M9 17h4"/></svg></span><span class="toolabel">日志</span></button>
+<button class="ghost" title="设置" onclick="navTo('/settings/source')"><span class="toolicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></span><span class="toolabel">设置</span></button></div></header>
 <div id="themepanel"></div><main><div id="festbanner"></div><div id="app"></div></main><footer id="festfoot"></footer>
 <div class="modal" id="logs"><div class="sheet">
  <div class="row"><button class="ghost" onclick="closeLogs()">关闭</button>
@@ -426,6 +502,14 @@ const MODES=[['auto','◐ 自动'],['day','☀ 白天'],['night','☾ 黑夜']];
 function themePref(){try{return localStorage.getItem('tps_theme')||'orange'}catch(e){return 'orange'}}
 function modePref(){try{return localStorage.getItem('tps_mode')||'auto'}catch(e){return 'auto'}}
 function festPref(){try{return localStorage.getItem('tps_festival')!=='0'}catch(e){return true}}
+function navPref(){try{return localStorage.getItem('tps_navpos')==='side'?'side':'top'}catch(e){return 'top'}}
+function applyNav(){document.documentElement.dataset.navpos=navPref()}
+function setNavPos(v){try{localStorage.setItem('tps_navpos',v==='side'?'side':'top')}catch(e){}applyNav();
+ if(setTab==='system')renderSettings()}
+function navCollapsed(){try{return localStorage.getItem('tps_nav_collapsed')==='1'}catch(e){return false}}
+function applyNavCollapse(){document.documentElement.dataset.navcollapsed=navCollapsed()?'1':'0';
+ const b=$('navcollapse');if(b)b.title=navCollapsed()?'展开侧栏':'折叠侧栏'}
+function toggleNavCollapse(){try{localStorage.setItem('tps_nav_collapsed',navCollapsed()?'0':'1')}catch(e){}applyNavCollapse()}
 function resolveMode(m,hour){return m==='auto'?((hour>=7&&hour<19)?'day':'night'):m}
 // Lunar festival dates (approx. table 2026-2028): [春节,元宵,端午,七夕,中秋]
 const FEST_LUNAR={2026:['02-17','03-03','06-19','08-19','09-25'],
@@ -693,11 +777,17 @@ function setFilterCollapsed(on){document.body.classList.toggle('filter-collapsed
  try{localStorage.setItem('tps_filter_collapsed',on?'1':'0')}catch(e){}}
 function toggleFilter(){setFilterCollapsed(!document.body.classList.contains('filter-collapsed'))}
 // ---- router ----
+const NAVICONS={
+ scenes:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M7 5v14M17 5v14"/>',
+ performers:'<circle cx="9" cy="8" r="3.4"/><path d="M3.5 20c.6-3.4 2.8-5 5.5-5s4.9 1.6 5.5 5M16 5.4a3.4 3.4 0 0 1 0 5.9M17.6 15.4c1.7.7 2.7 2.2 3 4.6"/>',
+ 'performer-sites':'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/>',
+ sites:'<rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/>',
+ tags:'<path d="M3.5 3.5H12l8.5 8.5-8.5 8.5L3.5 12z"/><circle cx="8" cy="8" r="1.6"/>'};
 const TABS=[['scenes','Scenes','/scenes'],['performers','Performers','/performers'],
  ['performer-sites','Performer-Sites','/performer-sites'],['sites','Sites','/sites'],['tags','Tags','/tags']];
 function navTo(path){history.pushState(null,'',path);route()}
 function renderTabs(active){$('tabs').innerHTML=TABS.map(([k,label,path])=>
- `<a href="${path}" class="${k===active?'on':''}" onclick="event.preventDefault();navTo('${path}')">${label}</a>`).join('')}
+ `<a href="${path}" title="${label}" class="${k===active?'on':''}" onclick="event.preventDefault();navTo('${path}')"><span class="navicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${NAVICONS[k]||''}</svg></span><span class="navlabel">${label}</span></a>`).join('')}
 window.addEventListener('popstate',route);
 let dirs=[];
 async function loadDirs(){dirs=await api('/api/dirs');return dirs}
@@ -1486,6 +1576,8 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <div class="ctl"><select onchange="setMode(this.value)">${MODES.map(([k,label])=>`<option value="${k}" ${modePref()===k?'selected':''}>${label}</option>`).join('')}</select></div></div>
   <div class="setrow"><div class="lab"><b>节日装饰</b><small>元旦/春节/元宵/清明/劳动节/端午/七夕/中秋/国庆/圣诞，前后 2 天和当天多处点缀，颜色跟随主题</small></div>
   <div class="ctl"><span class="switch ${festPref()?'on':''}" title="节日装饰开关" onclick="setFestival(!festPref())"></span></div></div>
+  <div class="setrow"><div class="lab"><b>导航位置</b><small>顶部横排或左侧边栏（logo、导航、遮罩/主题/日志/设置在侧栏），即时生效，保存在本机浏览器；窄屏自动回到顶部</small></div>
+  <div class="ctl"><select onchange="setNavPos(this.value)">${[['top','顶部'],['side','侧边']].map(([k,label])=>`<option value="${k}" ${navPref()===k?'selected':''}>${label}</option>`).join('')}</select></div></div>
   <div class="setrow"><div class="lab"><b>版本号</b><small>日期+时间，拉 latest 更新</small></div>
   <div class="ctl"><span>${esc(s.version||'')}</span></div></div>
   <div class="setrow"><div class="lab"><b>访问密码 APP_PASSWORD</b><small>在 compose 环境变量里设置，改后重启容器</small></div>
@@ -1649,5 +1741,6 @@ $('logs').onclick=e=>{if(e.target===$('logs'))closeLogs()};
 try{setMask(localStorage.getItem('tps_masked')==='1')}catch(e){setMask(false)}
 try{setFilterCollapsed(localStorage.getItem('tps_filter_collapsed')==='1')}catch(e){}
 applyTheme();
+applyNav();applyNavCollapse();
 route();
 </script></body></html>
