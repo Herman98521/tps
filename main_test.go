@@ -2687,10 +2687,10 @@ func TestThemesAndFestivalFrontend(t *testing.T) {
 		`html[data-theme="blue"]`, `html[data-theme="blue"][data-mode="night"]`,
 		`html[data-theme="deep"]`, `html[data-theme="deep"][data-mode="night"]`,
 		`html[data-theme="green"]`, `html[data-theme="green"][data-mode="night"]`,
-		"--accent:#f97316", "--accent:#2563eb", "--accent:#38bdf8", "--accent:#22c55e",
+		"--accent:#f97316", "--accent:#3a6db5", "--accent:#3d7ea6", "--accent:#2e7d5b", "--accent:#2f7d5f",
 		"桔红活力", "Yori 蓝白", "暗夜深蓝", "草绿清新",
 		"tps_theme", "tps_mode", "tps_festival",
-		`id="themebtn"`, `id="themepanel"`, "toggleThemePanel(event)", "renderThemePanel()", "seasonSVG", "樱粉", "晴空", "枫红", "雪夜", "明亮", "暗黑",
+		`id="themebtn"`, `id="themepanel"`, "toggleThemePanel(event)", "renderThemePanel()", "明亮", "暗黑", "#themebtn{width:40px", "tb.title='主题 · '",
 		"setTheme('${k}')", "setMode(this.value)", "setFestival(!festPref())",
 		// multi-place original decorations
 		`id="logodeco"`, `id="garland"`, `id="festbanner"`, `id="festfoot"`,
