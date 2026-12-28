@@ -221,8 +221,8 @@ func genderTitle(g string) string {
 // buildTPDBParams maps Filters onto TPDB /scenes query params, mirroring
 // the TPDB filter panel. orderBy is always sent explicitly (default
 // most_relevant = TPDB homepage order).
-func buildTPDBParams(f Filters, page int) url.Values {
-	v := url.Values{"page": {strconv.Itoa(page)}, "per_page": {"20"},
+func buildTPDBParams(f Filters, page, perPage int) url.Values {
+	v := url.Values{"page": {strconv.Itoa(page)}, "per_page": {strconv.Itoa(perPage)},
 		"orderBy": {f.sortOrder()}}
 	if f.Q != "" {
 		switch f.SearchType {
@@ -790,21 +790,22 @@ func ensureSlices(sc *Scene) {
 	}
 }
 
-// tpdbScenes pulls one /scenes page with all filters applied upstream.
-// Degradation: read-only tokens 401 on q/filter params, so retry with
-// progressively simpler params. Returns warning when degraded.
-func tpdbScenes(f Filters, page int, force bool) (items []Scene, lastPage, total int, warning string, err error) {
+// tpdbScenesChunk pulls one upstream /scenes page (<=25 items) with all
+// filters applied upstream. Degradation: read-only tokens 401 on
+// q/filter params, so retry with progressively simpler params (same
+// page/per_page, so stitching stays aligned). Returns warning when
+// degraded. Every attempt cache-busts (TPDB CDN caches by exact URL).
+func tpdbScenesChunk(f Filters, page, perPage int, force bool) (items []Scene, total int, warning string, err error) {
 	key := getSetting("tpdb_key", "TPDB_API_KEY")
 	if key == "" {
-		return nil, 1, 0, "", fmt.Errorf("未设置 ThePornDB API Key（设置页或 TPDB_API_KEY）")
+		return nil, 0, "", fmt.Errorf("未设置 ThePornDB API Key（设置页或 TPDB_API_KEY）")
 	}
-	resolveEntityNames(&f)
-	full := buildTPDBParams(f, page)
-	noSort := buildTPDBParams(f, page)
+	full := buildTPDBParams(f, page, perPage)
+	noSort := buildTPDBParams(f, page, perPage)
 	noSort.Del("orderBy")
 	attempts := []url.Values{
 		full, noSort,
-		url.Values{"page": {strconv.Itoa(page)}, "per_page": {"20"}},
+		url.Values{"page": {strconv.Itoa(page)}, "per_page": {strconv.Itoa(perPage)}},
 		url.Values{"page": {strconv.Itoa(page)}},
 	}
 	var lastErr error
@@ -825,10 +826,6 @@ func tpdbScenes(f Filters, page int, force bool) (items []Scene, lastPage, total
 				sc := normTPDB(s)
 				items = append(items, sc)
 			}
-			lastPage = d.Meta.LastPage
-			if lastPage == 0 {
-				lastPage = page
-			}
 			first := ""
 			if len(items) > 0 {
 				first = fmt.Sprintf(" 首条 created=%s title=%s", items[0].Created, truncate(items[0].Title, 60))
@@ -840,7 +837,7 @@ func tpdbScenes(f Filters, page int, force bool) (items []Scene, lastPage, total
 			} else if i > 1 {
 				warning = "ThePornDB 只读 Token 不支持搜索/筛选参数，已降级为基础列表"
 			}
-			return items, lastPage, d.Meta.Total, warning, nil
+			return items, d.Meta.Total, warning, nil
 		}
 		lastErr = err
 		if he, ok := err.(*httpError); ok && (he.Status == 401 || he.Status == 403) {
@@ -850,7 +847,23 @@ func tpdbScenes(f Filters, page int, force bool) (items []Scene, lastPage, total
 		logError("TPDB 请求失败: %v", err)
 		break
 	}
-	return nil, 1, 0, "", fmt.Errorf("ThePornDB 请求失败: %w", lastErr)
+	return nil, 0, "", fmt.Errorf("ThePornDB 请求失败: %w", lastErr)
+}
+
+// tpdbScenes assembles one UI page (25/50/100) by stitching upstream
+// pages of 25 with identical filter/sort params. Entity names are
+// resolved once so every chunk filters the same way.
+func tpdbScenes(f Filters, page, perPage int, force bool) ([]Scene, int, int, string, error) {
+	resolveEntityNames(&f)
+	key := func(sc Scene) string {
+		if sc.ID != "" {
+			return "id:" + sc.ID
+		}
+		return "slug:" + sc.Slug
+	}
+	return stitchPages(page, perPage, key, func(up, upp int) ([]Scene, int, string, error) {
+		return tpdbScenesChunk(f, up, upp, force)
+	})
 }
 
 // sceneDetail pulls one scene straight from TPDB (no cache):
@@ -886,7 +899,7 @@ func similarScenes(sc Scene) []Scene {
 	} else {
 		return []Scene{}
 	}
-	items, _, _, _, err := tpdbScenes(f, 1, false)
+	items, _, _, _, err := tpdbScenes(f, 1, 25, false)
 	if err != nil {
 		logWarn("Similar Scenes 拉取失败: %v", err)
 		return []Scene{}
@@ -919,8 +932,9 @@ func formatCreated(s string) string {
 // listScenes pulls the page straight from TPDB every time (no list cache),
 // in TPDB's default /scenes order. Local-only criteria (duration,
 // favourite/collected, date-range end) filter the returned page.
-func listScenes(page int, f Filters, force bool) map[string]any {
-	items, lastPage, total, warning, err := tpdbScenes(f, page, force)
+func listScenes(page, perPage int, f Filters, force bool) map[string]any {
+	perPage = normalizePerPage(perPage)
+	items, lastPage, total, warning, err := tpdbScenes(f, page, perPage, force)
 	errors := []string{}
 	if err != nil {
 		errors = append(errors, err.Error())
@@ -939,7 +953,7 @@ func listScenes(page int, f Filters, force bool) map[string]any {
 	}
 	return map[string]any{
 		"items": filtered, "last_page": lastPage, "total": total,
-		"errors": errors, "page": page, "unfiltered": len(items),
+		"errors": errors, "page": page, "per_page": perPage, "unfiltered": len(items),
 		"sort": f.sortOrder(), "fetched_at": time.Now().Format("15:04:05"),
 		"first_created": firstCreated,
 	}

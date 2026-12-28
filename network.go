@@ -331,8 +331,10 @@ func bypassFailDetail(name string, err error, elapsed time.Duration) string {
 		reason = fmt.Sprintf("仍是 CF 挑战页（HTTP %d）", he.Status)
 	case errors.As(err, &he):
 		reason = fmt.Sprintf("HTTP %d", he.Status)
-	case err != nil && strings.Contains(err.Error(), "仍是 CF 挑战页"):
-		reason = "仍是 CF 挑战页"
+	case err != nil && (strings.Contains(err.Error(), "返回页无磁力") ||
+		strings.Contains(err.Error(), "返回的仍是 CF 挑战页")):
+		// keep the returned-page diagnosis (title + bytes)
+		reason = err.Error()
 	default:
 		reason = strings.TrimPrefix(shortSourceError(name, err), name+": ")
 	}
@@ -429,6 +431,15 @@ func fetchWithClient(c *http.Client, target string, headers map[string]string, t
 	return string(b), nil
 }
 
+// bypassPageError describes a bypass channel returning a page that
+// is not a usable result page, with its title and size for diagnosis.
+func bypassPageError(page string) error {
+	if isBlocked(nil, page) {
+		return fmt.Errorf("返回的仍是 CF 挑战页（%s）", pageDiag(page))
+	}
+	return fmt.Errorf("返回页无磁力/详情链接，疑似挑战/中间页（%s）", pageDiag(page))
+}
+
 // bypassFetch tries trawl, then FlareSolverr, for the same URL.
 // Returns the channel that worked; on failure a *bypassError lists
 // BOTH channels item by item (result + elapsed, or 未配置), for the
@@ -441,12 +452,12 @@ func bypassFetch(cfg netConfig, label, target string, headers map[string]string)
 		logInfo("%s 尝试 trawl 过墙（最长 %s）", label, bypassTimeout)
 		start := time.Now()
 		page, err := fetchViaTrawl(cfg, target, headers)
-		if err == nil && !isBlocked(nil, page) {
+		if err == nil && bypassPageOK(page) {
 			logInfo("%s trawl 过墙成功，耗时 %s", label, fmtElapsed(time.Since(start)))
 			return page, "trawl", nil
 		}
 		if err == nil {
-			err = fmt.Errorf("返回的仍是 CF 挑战页")
+			err = bypassPageError(page)
 		}
 		detail := bypassFailDetail("trawl", err, time.Since(start))
 		fails = append(fails, detail)
@@ -458,12 +469,12 @@ func bypassFetch(cfg netConfig, label, target string, headers map[string]string)
 		logInfo("%s 尝试 FlareSolverr 过墙（最长 %s）", label, bypassTimeout)
 		start := time.Now()
 		page, err := fetchViaFlareSolverr(cfg, target)
-		if err == nil && !isBlocked(nil, page) {
+		if err == nil && bypassPageOK(page) {
 			logInfo("%s FlareSolverr 过墙成功，耗时 %s", label, fmtElapsed(time.Since(start)))
 			return page, "flaresolverr", nil
 		}
 		if err == nil {
-			err = fmt.Errorf("返回的仍是 CF 挑战页")
+			err = bypassPageError(page)
 		}
 		detail := bypassFailDetail("FlareSolverr", err, time.Since(start))
 		fails = append(fails, detail)

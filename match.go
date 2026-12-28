@@ -640,3 +640,86 @@ func skrbtTerms(sc Scene, codes, terms []string) []string {
 func isWesternScene(sc Scene, codes []string) bool {
 	return findCode(codes, jpCodeOnly) == "" && findCode(codes, dotCodeRe) != ""
 }
+
+// ---------- exact detail-page matching ----------
+// Detail pages are entered only when the result name matches this
+// scene exactly (normalized comparison): the scene code in correct
+// date order, or the full title. Every exact match is entered (cap
+// maxExactDetailPages); merely similar results are not entered at
+// all, so a search page listing several copies of the same scene
+// yields magnets from each of them.
+const maxExactDetailPages = 10
+
+// containsExactCode: compact code inside compact haystack, not as
+// part of a longer code: a digit right after means a different code
+// (ABC123 vs ABC1234), a letter/digit right before means the match
+// is the tail of another word/code (SIS123 inside SSIS123). A letter
+// right after is fine: resource names glue performer/title straight
+// onto the code (BrazzersExxtra200516Valentina...).
+func containsExactCode(hay, code string) bool {
+	if len(code) < 5 {
+		return false
+	}
+	for from := 0; ; {
+		i := strings.Index(hay[from:], code)
+		if i < 0 {
+			return false
+		}
+		i += from
+		beforeOK := i == 0 || hay[i-1] < 'a' || hay[i-1] > 'z'
+		// normKey output is [a-z0-9] only, so "before" is a letter
+		// exactly when it is in a-z; digits before are also a tail.
+		if i > 0 && hay[i-1] >= '0' && hay[i-1] <= '9' {
+			beforeOK = false
+		}
+		after := i + len(code)
+		afterOK := after >= len(hay) || hay[after] < '0' || hay[after] > '9'
+		if beforeOK && afterOK {
+			return true
+		}
+		from = i + 1
+	}
+}
+
+// exactDetailMatch reports whether a search-result name is this
+// scene, exactly: code hit in correct date order (full derived code
+// or site alias + accepted-order date), or the full title (compact
+// title contained, or every meaningful title token present).
+// Permuted dates, collection packs and other-code names never match.
+func exactDetailMatch(sc Scene, codes []string, name string) bool {
+	if name == "" || dateOrderConflict(sc, name) || collectionRe.MatchString(name) {
+		return false
+	}
+	hay := normKey(name)
+	if hay == "" {
+		return false
+	}
+	for _, c := range codes {
+		if containsExactCode(hay, normKey(c)) {
+			return true
+		}
+	}
+	for _, a := range siteAliases(sc) {
+		if len(a) < 3 {
+			continue
+		}
+		for _, dv := range dateVariants(sc.Date) {
+			if containsExactCode(hay, a+dv) {
+				return true
+			}
+		}
+	}
+	if tk := normKey(sc.Title); len(tk) >= 6 && strings.Contains(hay, tk) {
+		return true
+	}
+	tokens := titleTokens(sc.Title)
+	if len(tokens) >= 2 {
+		for _, t := range tokens {
+			if !strings.Contains(hay, t) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}

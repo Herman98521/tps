@@ -103,6 +103,7 @@ var (
 	hashNameRe  = regexp.MustCompile(`(?i)^[a-f0-9]{32,40}$`)
 	headingRe   = regexp.MustCompile(`(?is)<h[1-3][^>]*>(.*?)</h[1-3]>`)
 	titleAttrRe = regexp.MustCompile(`(?is)\btitle=["']([^"']{4,})["']`)
+	altAttrRe   = regexp.MustCompile(`(?is)\balt=["']([^"']{4,})["']`)
 	rowOpenRe   = regexp.MustCompile(`(?i)<(tr|li)[\s>]`)
 )
 
@@ -272,6 +273,13 @@ func anchors(pageHTML, base string) []anchor {
 	for _, m := range anchorRe.FindAllStringSubmatch(pageHTML, -1) {
 		href := html.UnescapeString(m[1])
 		txt := spaceRe.ReplaceAllString(html.UnescapeString(tagRe.ReplaceAllString(m[2], " ")), " ")
+		// image-only result links carry the name in title/alt instead
+		for _, am := range titleAttrRe.FindAllStringSubmatch(m[0], -1) {
+			txt += " " + html.UnescapeString(am[1])
+		}
+		for _, am := range altAttrRe.FindAllStringSubmatch(m[0], -1) {
+			txt += " " + html.UnescapeString(am[1])
+		}
 		u := href
 		if baseURL != nil {
 			if ref, err := url.Parse(href); err == nil {
@@ -434,24 +442,64 @@ func hasChallengeTitle(page string) bool {
 		strings.HasPrefix(t, "Attention Required")
 }
 
-var detailLinkRe = regexp.MustCompile(`(?i)href=["'][^"']*(?:/v/[^"']+|/c/\d+\.html|/detail/|/torrent/|/search[/?])`)
+var detailLinkRe = regexp.MustCompile(`(?i)href=["'][^"']*(?:/v/[^"']+|/c/\d+\.html|/detail/|/torrent/)`)
 
-// hasActualContent: magnet links, result/detail links, or a page full
-// of ordinary links — a real page, whatever CF scripts it embeds.
+// hasActualContent: magnet links or result/detail links — a real
+// result page, whatever CF scripts it embeds. Ordinary navigation
+// links do NOT count: a challenge/interstitial page full of nav
+// links was accepted as a successful bypass page (SkrBT via trawl
+// returned 0 magnets / 0 detail links yet counted as success).
 func hasActualContent(page string) bool {
-	if magnetRe.MatchString(page) || detailLinkRe.MatchString(page) {
+	return magnetRe.MatchString(page) || detailLinkRe.MatchString(page)
+}
+
+var (
+	searchFormRe   = regexp.MustCompile(`(?is)<form[^>]+action=["'][^"']*search|<input[^>]+(?:name|id)=["'](?:q|keyword|query|search)["']|type=["']search["']`)
+	noResultRe     = regexp.MustCompile(`(?i)无结果|没有找到|未找到|找不到|没有相关|暂无|0\s*条结果|找到约?\s*0\s*条|no results|not found|no matches`)
+	resultCountRe  = regexp.MustCompile(`(?i)找到约?\s*[\d,]+\s*条|共\s*[\d,]+\s*条|条结果|[\d,]+\s*results`)
+	detailPageMark = regexp.MustCompile(`(?i)文件大小|档案大小|磁力链接|番号|識別碼|识别码|演员|片商|时长|file size|magnet link`)
+)
+
+// bypassPageOK validates a page returned by a bypass channel
+// (trawl / FlareSolverr): it must look like a real search/detail
+// page — magnet links, detail/result links, a genuine empty-result
+// page (search box + no-result / result-count wording), or a detail
+// page with its usual fields. A challenge/interstitial page with
+// only ordinary links is a bypass failure, so the next channel is
+// tried instead of reporting a 0-magnet success.
+func bypassPageOK(page string) bool {
+	if page == "" || isChallengePage(page) {
+		return false
+	}
+	if hasActualContent(page) {
 		return true
 	}
-	links := 0
-	for _, m := range anchorRe.FindAllStringSubmatch(page, -1) {
-		if !strings.Contains(m[1], "cloudflare.com") {
-			links++
-			if links >= 5 {
-				return true
-			}
-		}
+	if noResultRe.MatchString(page) {
+		return true
+	}
+	if searchFormRe.MatchString(page) && resultCountRe.MatchString(page) {
+		return true
+	}
+	// detail page without magnets: heading + detail fields
+	if headingRe.MatchString(page) && detailPageMark.MatchString(page) {
+		return true
 	}
 	return false
+}
+
+// pageDiag renders 返回页标题 + 字节数 for failure messages, so a
+// bypass page that is not a result page can be identified at once.
+func pageDiag(page string) string {
+	title := "无标题"
+	if m := titleRe.FindStringSubmatch(page); m != nil {
+		if t := stripTags(m[1]); t != "" {
+			if r := []rune(t); len(r) > 40 {
+				t = string(r[:40]) + "…"
+			}
+			title = t
+		}
+	}
+	return fmt.Sprintf("返回页标题「%s」，%d 字节", title, len(page))
 }
 
 // isChallengePage: challenge title / strong markers and no actual
@@ -558,32 +606,46 @@ func futureNotice(sc Scene, now time.Time) string {
 	return ""
 }
 
+// pickDetailLinks returns every detail link whose result name
+// matches this scene exactly (exactDetailMatch), in page order, up
+// to maxExactDetailPages; non-exact results are never entered. The
+// second return is the total exact count, so callers can note in
+// 搜索记录 when more exact pages exist than were entered.
 func pickDetailLinks(sc Scene, codes []string, page, base string,
-	urlOK func(string) bool, minScore, max int) []string {
-	type cand struct {
-		url   string
-		score int
-	}
-	cands := []cand{}
+	urlOK func(string) bool) ([]string, int) {
+	out := []string{}
 	seen := map[string]bool{}
+	total := 0
 	for _, a := range anchors(page, base) {
 		if seen[a.URL] || !urlOK(a.URL) {
 			continue
 		}
 		seen[a.URL] = true
-		if s := anchorScore(sc, codes, a); s >= minScore {
-			cands = append(cands, cand{a.URL, s})
+		if !exactDetailMatch(sc, codes, a.Text) {
+			continue
+		}
+		total++
+		if len(out) < maxExactDetailPages {
+			out = append(out, a.URL)
 		}
 	}
-	sort.SliceStable(cands, func(i, j int) bool { return cands[i].score > cands[j].score })
-	out := []string{}
-	for _, c := range cands {
-		out = append(out, c.url)
-		if len(out) >= max {
-			break
-		}
+	return out, total
+}
+
+// detailOverflowNote is appended to a 搜索记录 reason when exact
+// detail pages exceeded the enter cap.
+func detailOverflowNote(entered, total int) string {
+	if total <= entered {
+		return ""
 	}
-	return out
+	return fmt.Sprintf("（精确匹配详情页共 %d 个，进前 %d 个，超出 %d 个未进）",
+		total, entered, total-entered)
+}
+
+func appendAttemptNote(hit *sourceHit, note string) {
+	if note != "" && len(hit.attempts) > 0 {
+		hit.attempts[len(hit.attempts)-1].Reason += note
+	}
 }
 
 func searchJavDB(base, cookie string, terms []string, sc Scene, codes []string, fetch pageFetcher) sourceHit {
@@ -613,8 +675,8 @@ func searchJavDB(base, cookie string, terms []string, sc Scene, codes []string, 
 			continue
 		}
 		items := extractMagnets(page, "javdb", searchURL)
-		detail := pickDetailLinks(sc, codes, page, base,
-			func(u string) bool { return strings.Contains(u, "/v/") }, 0, 3)
+		detail, detailTotal := pickDetailLinks(sc, codes, page, base,
+			func(u string) bool { return strings.Contains(u, "/v/") })
 		detailErr := ""
 		for _, u := range detail {
 			dp, dvia, err := fetch(u, h)
@@ -641,6 +703,7 @@ func searchJavDB(base, cookie string, terms []string, sc Scene, codes []string, 
 			status = "hit"
 		}
 		recordAttempt(&hit, "JavDB", term, status, miss, kept, len(items), nil, via, time.Since(termStart))
+		appendAttemptNote(&hit, detailOverflowNote(len(detail), detailTotal))
 		hit.items = append(hit.items, items...)
 	}
 	if len(hit.items) == 0 && firstErr != "" {
@@ -664,7 +727,7 @@ func searchAvGood(base string, terms []string, sc Scene, codes []string, fetch p
 			base + "/search?q=" + url.QueryEscape(term), // mirror fallback on HTTP error
 		}
 		items := []Resource{}
-		loaded, linksFound := false, 0
+		loaded, linksFound, linksTotal := false, 0, 0
 		termVia, termErr := "direct", error(nil)
 		for _, u := range urls {
 			page, via, err := fetch(u, map[string]string{"Referer": base + "/c/513/"})
@@ -683,10 +746,10 @@ func searchAvGood(base string, terms []string, sc Scene, codes []string, fetch p
 			}
 			loaded = true
 			items = append(items, extractMagnets(page, "avgood", u)...)
-			links := pickDetailLinks(sc, codes, page, base, func(x string) bool {
+			links, total := pickDetailLinks(sc, codes, page, base, func(x string) bool {
 				return strings.HasPrefix(x, base) && avgoodDetailRe.MatchString(x)
-			}, 30, 3)
-			linksFound = len(links)
+			})
+			linksFound, linksTotal = len(links), total
 			for _, link := range links {
 				dp, dvia, err := fetch(link, map[string]string{"Referer": u})
 				if err != nil || isBlocked(err, dp) {
@@ -715,6 +778,7 @@ func searchAvGood(base string, terms []string, sc Scene, codes []string, fetch p
 			status = "hit"
 		}
 		recordAttempt(&hit, "AvGood", term, status, miss, kept, len(items), nil, termVia, time.Since(termStart))
+		appendAttemptNote(&hit, detailOverflowNote(linksFound, linksTotal))
 		hit.items = append(hit.items, items...)
 	}
 	if len(hit.items) == 0 {
@@ -753,23 +817,21 @@ func searchSkrBT(base string, terms []string, sc Scene, codes []string, fetch pa
 			continue
 		}
 		items := extractMagnets(page, "skrbt", u)
-		if len(items) == 0 {
-			links := pickDetailLinks(sc, codes, page, base, func(x string) bool {
-				return strings.HasPrefix(x, base) && !strings.Contains(x, "/search")
-			}, 30, 3)
-			for _, link := range links {
-				dp, dvia, err := fetch(link, map[string]string{"Referer": u})
-				if err != nil || isBlocked(err, dp) {
-					if isBlocked(err, dp) {
-						recordAttempt(&hit, "SkrBT", term, "blocked", "", 0, 0, err, dvia, time.Since(termStart))
-						hit.errs = []string{shortSourceError("SkrBT", err)}
-						logWarn("SkrBT: 被 Cloudflare 拦截，已跳过该源")
-						return hit
-					}
-					continue
+		links, linksTotal := pickDetailLinks(sc, codes, page, base, func(x string) bool {
+			return strings.HasPrefix(x, base) && strings.Contains(x, "/detail/")
+		})
+		for _, link := range links {
+			dp, dvia, err := fetch(link, map[string]string{"Referer": u})
+			if err != nil || isBlocked(err, dp) {
+				if isBlocked(err, dp) {
+					recordAttempt(&hit, "SkrBT", term, "blocked", "", 0, 0, err, dvia, time.Since(termStart))
+					hit.errs = []string{shortSourceError("SkrBT", err)}
+					logWarn("SkrBT: 被 Cloudflare 拦截，已跳过该源")
+					return hit
 				}
-				items = append(items, extractMagnets(dp, "skrbt", link)...)
+				continue
 			}
+			items = append(items, extractMagnets(dp, "skrbt", link)...)
 		}
 		kept := keptCount(sc, codes, items)
 		status := "miss"
@@ -777,6 +839,7 @@ func searchSkrBT(base string, terms []string, sc Scene, codes []string, fetch pa
 			status = "hit"
 		}
 		recordAttempt(&hit, "SkrBT", term, status, "无结果", kept, len(items), nil, via, time.Since(termStart))
+		appendAttemptNote(&hit, detailOverflowNote(len(links), linksTotal))
 		hit.items = append(hit.items, items...)
 	}
 	if len(hit.items) == 0 {

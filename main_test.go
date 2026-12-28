@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
@@ -125,9 +126,9 @@ func TestBuildTPDBParams(t *testing.T) {
 		Directors:  []string{"Bob", "Ann"}, DirectorAnd: true,
 		Genders: []string{"Female", "Male"}, TagAnd: true,
 		Date: "2020-05-16", DateOp: "=", DurationMin: 30, DurationOp: ">="}
-	v := buildTPDBParams(f, 2)
+	v := buildTPDBParams(f, 2, 25)
 	want := map[string]string{
-		"page": "2", "per_page": "20", "q": "rocco", "exclude": "vr", "hash": "abc",
+		"page": "2", "per_page": "25", "q": "rocco", "exclude": "vr", "hash": "abc",
 		"orderBy": "most_relevant", // explicit default = TPDB homepage order
 		"site_id": "3372", "tags[70]": "Anal", "tags[29]": "Blowjob", "tag_and": "true",
 		"performers[95967]":         "Rocco Siffredi",
@@ -144,17 +145,17 @@ func TestBuildTPDBParams(t *testing.T) {
 		t.Fatalf("directors[]=%v", got)
 	}
 	// explicit sort passes through; bogus sort falls back to most_relevant
-	if buildTPDBParams(Filters{Sort: "recently_released"}, 1).Get("orderBy") != "recently_released" {
+	if buildTPDBParams(Filters{Sort: "recently_released"}, 1, 25).Get("orderBy") != "recently_released" {
 		t.Fatal("sort not passed")
 	}
-	if buildTPDBParams(Filters{Sort: "bogus"}, 1).Get("orderBy") != "most_relevant" {
+	if buildTPDBParams(Filters{Sort: "bogus"}, 1, 25).Get("orderBy") != "most_relevant" {
 		t.Fatal("bogus sort must fall back")
 	}
 	// search types
-	if buildTPDBParams(Filters{Q: "x", SearchType: "title"}, 1).Get("title") != "x" {
+	if buildTPDBParams(Filters{Q: "x", SearchType: "title"}, 1, 25).Get("title") != "x" {
 		t.Fatal("title search type")
 	}
-	if buildTPDBParams(Filters{Q: "ABC-123", SearchType: "code"}, 1).Get("sku") != "ABC-123" {
+	if buildTPDBParams(Filters{Q: "ABC-123", SearchType: "code"}, 1, 25).Get("sku") != "ABC-123" {
 		t.Fatal("code search type")
 	}
 	if genderTitle("TRANSGENDER_FEMALE") != "Transgender Female" ||
@@ -169,7 +170,7 @@ func TestParseFiltersLegacyDate(t *testing.T) {
 	if f.Date != "2020-05-16" || f.DateOp != "=" {
 		t.Fatalf("legacy same-day date wrong: %+v", f)
 	}
-	v := buildTPDBParams(f, 1)
+	v := buildTPDBParams(f, 1, 25)
 	if v.Get("date") != "2020-05-16" || v.Get("date_operation") != "=" {
 		t.Fatalf("legacy date params wrong: %v", v)
 	}
@@ -292,7 +293,7 @@ func TestParseFiltersTPDBFormat(t *testing.T) {
 		f.sortOrder() != "recently_released" {
 		t.Fatalf("filters wrong: %+v", f)
 	}
-	v := buildTPDBParams(f, 3)
+	v := buildTPDBParams(f, 3, 25)
 	for k, w := range map[string]string{
 		"tags[222]": "Rimming", "performers[84060]": "Mia Malkova",
 		"performer_genders[Female]": "Female", "performer_genders[Male]": "Male",
@@ -389,7 +390,7 @@ func TestPageWindowAndDatePickerJS(t *testing.T) {
 		t.Fatalf("%s not terminated", name)
 		return ""
 	}
-	script := extract("pageWindow") + "\n" + extract("validDateStr") + `
+	script := "let perPage=50;\n" + extract("normPerPage") + "\n" + extract("pageWindow") + "\n" + extract("pagerHTML") + "\n" + extract("validDateStr") + `
 const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const cases=[
  [[1,500],[1,2,3,4,5,6,7,'…',500]],
@@ -412,6 +413,11 @@ for(const [s,want] of [['2026-12-28',true],['2020-05-16',true],['2024-02-29',tru
  ['2026/12/28',false],['28-12-2026',false],['',false],['2026-12-8',false]]){
  if(validDateStr(s)!==want)throw new Error('validDateStr('+s+') want '+want);
 }
+const pager=pagerHTML('load',2,200,'1');
+for(const want of ['value="25"','value="50" selected','value="100"','25 / page','50 / page','100 / page',"setPerPage('load',this.value)"])
+ if(!pager.includes(want))throw new Error('pager missing '+want+' in '+pager);
+if(normPerPage(20)!==25||normPerPage(50)!==50||normPerPage(100)!==100||normPerPage('x')!==25)
+ throw new Error('normPerPage wrong');
 console.log('ok');`
 	out, err := exec.Command(node, "-e", script).CombinedOutput()
 	if err != nil {
@@ -424,7 +430,8 @@ console.log('ok');`
 	if strings.Contains(string(html), `type="date"`) {
 		t.Fatal("native date input still present")
 	}
-	for _, want := range []string{`id="f_date_clear"`, "Please Select", "20 / page", "pgnum", "calday"} {
+	for _, want := range []string{`id="f_date_clear"`, "Please Select", "[25,50,100]", "${n} / page",
+		"pgnum", "calday", "tps_per_page", "per_page", "width:27px;height:27px", "min-width:27px;height:27px"} {
 		if !strings.Contains(string(html), want) {
 			t.Fatalf("web/index.html missing %q", want)
 		}
@@ -550,12 +557,12 @@ func TestAvGoodDetailLinkPicking(t *testing.T) {
 		SiteShort: "vixen", Performers: []string{"Haley Spades"}}
 	codes := deriveCodes(sc)
 	page := `<a href="/c/513/">欧美</a>
-	<a href="/c/111111.html">vixen- haley.spades.horny.babe 2160p</a>
+	<a href="/c/111111.html">vixen.26.09.29.haley.spades.horny.babe.needs.cum.2160p</a>
 	<a href="/c/222222.html">Only Tarts - Haley Spades</a>`
-	links := pickDetailLinks(sc, codes, page, "https://avgood.com", func(x string) bool {
+	links, total := pickDetailLinks(sc, codes, page, "https://avgood.com", func(x string) bool {
 		return strings.HasPrefix(x, "https://avgood.com") && avgoodDetailRe.MatchString(x)
-	}, 30, 3)
-	if len(links) != 1 || links[0] != "https://avgood.com/c/111111.html" {
+	})
+	if len(links) != 1 || total != 1 || links[0] != "https://avgood.com/c/111111.html" {
 		t.Fatalf("links=%v", links)
 	}
 }
@@ -590,7 +597,7 @@ func TestCFBypassFetcherOrder(t *testing.T) {
 	defer trawl.Close()
 	flare := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		flareHits++
-		_, _ = w.Write([]byte(`{"status":"ok","solution":{"response":"<html>flare</html>","status":200}}`))
+		_, _ = w.Write([]byte(`{"status":"ok","solution":{"response":"<html><a href=\"/v/flare1\">flare detail</a></html>","status":200}}`))
 	}))
 	defer flare.Close()
 	t.Setenv("TRAWL_URL", trawl.URL)
@@ -619,7 +626,7 @@ func TestCFBypassFetcherOrder(t *testing.T) {
 	t.Setenv("TRAWL_URL", "http://127.0.0.1:1")
 	invalidateNetConfig()
 	page, via, err = cfBypassFetcher("JavDB", false, blocked)("https://javdb.com/search?q=x", nil)
-	if err != nil || !strings.Contains(page, "flare") || flareHits != 1 || via != "flaresolverr" {
+	if err != nil || !strings.Contains(page, "/v/flare1") || flareHits != 1 || via != "flaresolverr" {
 		t.Fatalf("flare fallback page=%q via=%q err=%v flare=%d", page, via, err, flareHits)
 	}
 }
@@ -794,10 +801,10 @@ func TestMatchDateOrderPermutation(t *testing.T) {
 	// 16.05.20 detail page must not be entered.
 	page := `<a href="/c/19213.html">BrazzersExxtra.16.05.20 Storm of Kings XXX Parody</a>
 	<a href="/c/200516.html">BrazzersExxtra.20.05.16 Valentina Nappi Jumping for Jizz</a>`
-	links := pickDetailLinks(sc, codes, page, "https://avgood.com", func(x string) bool {
+	links, total := pickDetailLinks(sc, codes, page, "https://avgood.com", func(x string) bool {
 		return strings.HasPrefix(x, "https://avgood.com") && avgoodDetailRe.MatchString(x)
-	}, 30, 3)
-	if len(links) != 1 || links[0] != "https://avgood.com/c/200516.html" {
+	})
+	if len(links) != 1 || total != 1 || links[0] != "https://avgood.com/c/200516.html" {
 		t.Fatalf("AvGood links=%v, want only correct-date detail", links)
 	}
 }
@@ -937,7 +944,7 @@ func TestPluginDetailPages(t *testing.T) {
 	// validation: bad detail_regex / max_detail_pages out of range
 	for name, raw := range map[string]string{
 		"bad detail regex": `{"name":"x","search_url":"https://example.com/?q={keyword}","keyword_templates":["{code}"],"detail_regex":"(["}`,
-		"max too big":      `{"name":"x","search_url":"https://example.com/?q={keyword}","keyword_templates":["{code}"],"detail_regex":"/v/\\S+","max_detail_pages":6}`,
+		"max too big":      `{"name":"x","search_url":"https://example.com/?q={keyword}","keyword_templates":["{code}"],"detail_regex":"/v/\\S+","max_detail_pages":11}`,
 		"max negative":     `{"name":"x","search_url":"https://example.com/?q={keyword}","keyword_templates":["{code}"],"detail_regex":"/v/\\S+","max_detail_pages":-1}`,
 	} {
 		if _, err := parsePlugin([]byte(raw)); err == nil {
@@ -951,8 +958,8 @@ func TestPluginDetailPages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.MaxDetailPages != 3 {
-		t.Fatalf("default max_detail_pages=%d want 3", p.MaxDetailPages)
+	if p.MaxDetailPages != 10 {
+		t.Fatalf("default max_detail_pages=%d want 10", p.MaxDetailPages)
 	}
 	sc := Scene{Title: "Horny Babe Needs Cum", Date: "2026-09-29", Site: "Vixen",
 		SiteShort: "vixen", Performers: []string{"Haley Spades"}}
@@ -993,9 +1000,9 @@ func TestPluginDetailPages(t *testing.T) {
 	}
 	// max_detail_pages caps how many detail pages are entered
 	p.MaxDetailPages = 1
-	links := pluginDetailLinks(p, sc, codes, searchPage, "https://example.com/search?q=x")
-	if len(links) != 1 || links[0] != "https://example.com/c/111.html" {
-		t.Fatalf("detail links=%v", links)
+	links, total := pluginDetailLinks(p, sc, codes, searchPage, "https://example.com/search?q=x")
+	if len(links) != 1 || total != 1 || links[0] != "https://example.com/c/111.html" {
+		t.Fatalf("detail links=%v total=%d", links, total)
 	}
 }
 
@@ -1072,7 +1079,7 @@ func TestBundledPluginsParse(t *testing.T) {
 			t.Fatal(err)
 		}
 		p, err := parsePlugin(raw)
-		if err != nil || p.DetailRegex == "" || p.MaxDetailPages != 3 {
+		if err != nil || p.DetailRegex == "" || p.MaxDetailPages != 10 {
 			t.Fatalf("bundled plugin %s p=%+v err=%v", name, p, err)
 		}
 	}
@@ -1422,5 +1429,273 @@ func TestExtractResourceNameSizePageURL(t *testing.T) {
 	if len(pi) != 3 || pi[0].PageURL != "https://avgood.com/c/999.html" ||
 		hashNameRe.MatchString(pi[0].Name) || pi[0].SizeBytes == 0 {
 		t.Fatalf("plugin extraction: %+v", pi)
+	}
+}
+
+// Bypass channels must return a real result page: an interstitial
+// with only ordinary nav links (SkrBT via trawl: 0 magnets, 0 detail
+// links, yet counted success) is a bypass failure and the next
+// channel is tried; a genuine empty-result page is not a challenge.
+func TestBypassPageValidation(t *testing.T) {
+	intermediate := `<html><head><title>SkrBT</title></head><body>` +
+		`<a href="/">首页</a><a href="/hot">热门</a><a href="/new">最新</a>` +
+		`<a href="/top">排行</a><a href="/help">帮助</a><a href="/about">关于</a>` +
+		`</body></html>`
+	if bypassPageOK(intermediate) {
+		t.Fatal("interstitial with only nav links must not pass bypass validation")
+	}
+	empty := `<html><head><title>Search - SkrBT</title></head><body>` +
+		`<form action="/search"><input name="keyword" value="x"></form>` +
+		`<p>没有找到相关结果</p></body></html>`
+	if !bypassPageOK(empty) {
+		t.Fatal("genuine empty-result page misjudged as challenge")
+	}
+	emptyCount := `<html><body><form action="/search"><input name="keyword"></form>找到约 0 条结果</body></html>`
+	if !bypassPageOK(emptyCount) {
+		t.Fatal("empty-result page with result count misjudged")
+	}
+	detail := `<html><body><h1>BrazzersExxtra.20.05.16 Jumping For Jizz</h1>文件大小: 411 MB</body></html>`
+	if !bypassPageOK(detail) {
+		t.Fatal("detail page without magnets must pass")
+	}
+
+	trawlHits, flareHits := 0, 0
+	flarePage := `<html><a href="/detail/ABC">BrazzersExxtra.20.05.16 Jumping For Jizz</a></html>`
+	trawl := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		trawlHits++
+		_, _ = w.Write([]byte(intermediate))
+	}))
+	defer trawl.Close()
+	flare := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		flareHits++
+		body, _ := json.Marshal(map[string]any{"status": "ok",
+			"solution": map[string]any{"response": flarePage, "status": 200}})
+		_, _ = w.Write(body)
+	}))
+	defer flare.Close()
+	t.Setenv("TRAWL_URL", trawl.URL)
+	t.Setenv("FLARESOLVERR_URL", flare.URL)
+	invalidateNetConfig()
+	defer invalidateNetConfig()
+	base := func(u string, h map[string]string) (string, string, error) {
+		return "", "direct", &httpError{Status: 403, URL: u, Body: "Just a moment..."}
+	}
+	// trawl interstitial -> FlareSolverr next, real page accepted
+	page, via, err := cfBypassFetcher("SkrBT", true, base)(
+		"http://skrbtso.cc/search?keyword=BrazzersExxtra.20.05.16", nil)
+	if err != nil || via != "flaresolverr" || !strings.Contains(page, "/detail/ABC") ||
+		trawlHits != 1 || flareHits != 1 {
+		t.Fatalf("page=%q via=%q err=%v trawl=%d flare=%d", page, via, err, trawlHits, flareHits)
+	}
+	// both channels interstitial -> failure itemizes title + bytes
+	flarePage = intermediate
+	_, _, err = cfBypassFetcher("SkrBT", true, base)(
+		"http://skrbtso.cc/search?keyword=x", nil)
+	if err == nil {
+		t.Fatal("both interstitials must fail bypass")
+	}
+	for _, want := range []string{
+		"trawl 过墙失败：返回页无磁力/详情链接",
+		"FlareSolverr 过墙失败：返回页无磁力/详情链接",
+		"返回页标题「SkrBT」", "字节",
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("err=%q missing %q", err, want)
+		}
+	}
+	// plugin test failure shows returned page title + bytes
+	p := Plugin{Name: "SkrBT", SearchURL: "https://skrbtso.cc/search?keyword={keyword}",
+		KeywordTemplates: []string{"{code}"}, UseBypass: true}
+	res := testPluginSearch(p, "x", func(u string, h map[string]string) (string, string, error) {
+		return `<html><head><title>Just a moment...</title></head><body>challenge-platform</body></html>`,
+			"trawl", nil
+	})
+	msg, _ := res["message"].(string)
+	if res["ok"] != false || !strings.Contains(msg, "返回页标题「Just a moment...」") ||
+		!strings.Contains(msg, "字节") {
+		t.Fatalf("plugin test diag msg=%q res=%v", msg, res)
+	}
+}
+
+// Exact-match detail pages are ALL entered (3 copies = 3 pages),
+// non-exact / permuted-date results are not entered, cap 10 with
+// the overflow noted for 搜索记录.
+func TestExactDetailPagesAllEntered(t *testing.T) {
+	sc := Scene{Title: "Jumping for Jizz", Date: "2020-05-16",
+		Site: "Brazzers Exxtra", SiteShort: "BrazzersExxtra",
+		Performers: []string{"Valentina Nappi"}}
+	codes := deriveCodes(sc)
+	searchPage := `<html><body>
+	<a href="/detail/AAA">BrazzersExxtra.20.05.16.Valentina.Nappi.Jumping.For.Jizz.XXX.1080p</a>
+	<a href="/detail/BBB">BrazzersExxtra.20.05.16.Valentina.Nappi.Jumping.For.Jizz.XXX.720p</a>
+	<a href="/detail/CCC">BrazzersExxtra.20.05.16.Valentina.Nappi.Jumping.For.Jizz.XXX.SD</a>
+	<a href="/detail/DDD">BrazzersExxtra.16.05.20 Storm of Kings XXX Parody</a>
+	<a href="/detail/EEE">BrazzersExxtra Jumping Behind the Scenes</a>
+	</body></html>`
+	fetched := []string{}
+	fetch := func(u string, h map[string]string) (string, string, error) {
+		fetched = append(fetched, u)
+		if strings.Contains(u, "/search?") {
+			return searchPage, "trawl", nil
+		}
+		n := map[string]int{"AAA": 1, "BBB": 2, "CCC": 3}[u[len(u)-3:]]
+		return fmt.Sprintf(`<a href="magnet:?xt=urn:btih:%040x&dn=BrazzersExxtra.20.05.16.Jumping.For.Jizz">磁力链接</a> 411 MB`, n),
+			"trawl", nil
+	}
+	hit := searchSkrBT("https://skrbtso.cc", []string{"BrazzersExxtra.20.05.16"}, sc, codes, fetch)
+	if len(hit.items) != 3 {
+		t.Fatalf("want magnets from all 3 exact detail pages, items=%+v fetched=%v", hit.items, fetched)
+	}
+	for _, u := range fetched {
+		if strings.Contains(u, "/detail/DDD") || strings.Contains(u, "/detail/EEE") {
+			t.Fatalf("non-exact detail page entered: %v", fetched)
+		}
+	}
+	if len(hit.attempts) != 1 || hit.attempts[0].Status != "hit" || hit.attempts[0].Count != 3 {
+		t.Fatalf("attempts=%+v", hit.attempts)
+	}
+	// plugin path: same exact-all-entered rule
+	p, err := parsePlugin([]byte(`{"name":"SkrBT","version":"1.3.0",
+	 "search_url":"https://skrbtso.cc/search?keyword={keyword}",
+	 "keyword_templates":["{code}"],"detail_regex":"/detail/[^\"' ]+",
+	 "max_detail_pages":10,"use_bypass":true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fetched = nil
+	phit := searchPlugin(p, sc, codes, fetch)
+	if len(phit.items) != 3 || len(phit.attempts) != 1 ||
+		!strings.Contains(phit.attempts[0].Reason, "进详情页 3 个") {
+		t.Fatalf("plugin exact detail hit=%+v fetched=%v", phit, fetched)
+	}
+	// overflow: 12 exact -> enter 10, total 12, note says so
+	var b strings.Builder
+	for i := 0; i < 12; i++ {
+		fmt.Fprintf(&b, `<a href="/detail/X%02d">BrazzersExxtra.20.05.16 Jumping For Jizz %d</a>`, i, i)
+	}
+	links, total := pickDetailLinks(sc, codes, b.String(), "https://skrbtso.cc",
+		func(x string) bool { return strings.Contains(x, "/detail/") })
+	if len(links) != 10 || total != 12 {
+		t.Fatalf("overflow links=%d total=%d", len(links), total)
+	}
+	if note := detailOverflowNote(len(links), total); !strings.Contains(note, "共 12 个") ||
+		!strings.Contains(note, "超出 2 个未进") {
+		t.Fatalf("overflow note=%q", note)
+	}
+}
+
+// Card/List toggle knob: left when off, slides right when on, with
+// a transition; the toggle function itself is unchanged.
+func TestCardToggleKnobSlides(t *testing.T) {
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		".cardtoggle .knob{position:absolute;top:4px;left:4px",
+		"transform:translateX(50px);transition:transform .18s}",
+		".cardtoggle.off .knob{transform:translateX(0)}",
+		".cardtoggle.off .ctlabel{left:38px}",
+		`<span class="ctlabel">Card</span><span class="knob"></span>`,
+		"function toggleCardView()",
+		"document.body.classList.toggle('listview',!cardView)",
+	} {
+		if !strings.Contains(string(html), want) {
+			t.Fatalf("frontend missing %q", want)
+		}
+	}
+}
+
+// TestStitchPagesPerPage covers 25/50/100 page sizes stitched from
+// upstream pages of 25: chunk counts, last-page-short handling, total
+// page conversion, partial-failure degradation and duplicate fill.
+func TestStitchPagesPerPage(t *testing.T) {
+	if normalizePerPage(20) != 25 || normalizePerPage(50) != 50 ||
+		normalizePerPage(100) != 100 || normalizePerPage(0) != 25 {
+		t.Fatal("normalizePerPage wrong")
+	}
+	for total, want := range map[int][3]int{
+		10000: {400, 200, 100}, 123: {5, 3, 2}, 25: {1, 1, 1}, 0: {1, 1, 1},
+	} {
+		for i, pp := range []int{25, 50, 100} {
+			if got := lastPageFor(total, pp); got != want[i] {
+				t.Fatalf("lastPageFor(%d,%d)=%d want %d", total, pp, got, want[i])
+			}
+		}
+	}
+	// fake upstream: total 123, ids 1..123 in order
+	mkFetch := func(calls *[][2]int, failFrom int) func(int, int) ([]int, int, string, error) {
+		return func(up, upp int) ([]int, int, string, error) {
+			*calls = append(*calls, [2]int{up, upp})
+			if failFrom > 0 && up >= failFrom {
+				return nil, 0, "", fmt.Errorf("upstream boom")
+			}
+			out := []int{}
+			for id := (up-1)*upp + 1; id <= up*upp && id <= 123; id++ {
+				out = append(out, id)
+			}
+			return out, 123, "", nil
+		}
+	}
+	key := func(id int) string { return fmt.Sprint(id) }
+	// 25: one chunk
+	var calls [][2]int
+	items, last, total, _, err := stitchPages(2, 25, key, mkFetch(&calls, 0))
+	if err != nil || len(items) != 25 || items[0] != 26 || last != 5 || total != 123 ||
+		len(calls) != 1 || calls[0] != [2]int{2, 25} {
+		t.Fatalf("25 stitch wrong: items=%v last=%d total=%d calls=%v err=%v", items, last, total, calls, err)
+	}
+	// 50: two chunks; last page short (23)
+	calls = nil
+	items, last, _, _, err = stitchPages(3, 50, key, mkFetch(&calls, 0))
+	if err != nil || len(items) != 23 || items[0] != 101 || items[22] != 123 || last != 3 ||
+		len(calls) != 1 || calls[0] != [2]int{5, 25} {
+		t.Fatalf("50 last page wrong: len=%d last=%d calls=%v err=%v", len(items), last, calls, err)
+	}
+	calls = nil
+	items, _, _, _, _ = stitchPages(1, 50, key, mkFetch(&calls, 0))
+	if len(items) != 50 || len(calls) != 2 || calls[0][0] != 1 || calls[1][0] != 2 {
+		t.Fatalf("50 stitch wrong: len=%d calls=%v", len(items), calls)
+	}
+	// 100: four chunks; page 2 short (23)
+	calls = nil
+	items, last, _, _, _ = stitchPages(1, 100, key, mkFetch(&calls, 0))
+	if len(items) != 100 || len(calls) != 4 || last != 2 {
+		t.Fatalf("100 stitch wrong: len=%d calls=%v last=%d", len(items), calls, last)
+	}
+	items, _, _, _, _ = stitchPages(2, 100, key, mkFetch(&calls, 0))
+	if len(items) != 23 || items[0] != 101 {
+		t.Fatalf("100 last page wrong: len=%d", len(items))
+	}
+	// beyond end: empty, no error, correct last page
+	items, last, _, _, err = stitchPages(9, 50, key, mkFetch(&calls, 0))
+	if err != nil || len(items) != 0 || last != 3 {
+		t.Fatalf("beyond end wrong: len=%d last=%d err=%v", len(items), last, err)
+	}
+	// partial failure: second chunk fails -> first 25 + warning, no error
+	calls = nil
+	items, last, _, warn, err := stitchPages(1, 50, key, mkFetch(&calls, 2))
+	if err != nil || len(items) != 25 || last != 3 || !strings.Contains(warn, "已显示先拉到的 25 条") {
+		t.Fatalf("partial failure wrong: len=%d last=%d warn=%q err=%v", len(items), last, warn, err)
+	}
+	// first chunk failure: hard error
+	if _, _, _, _, err = stitchPages(1, 50, key, mkFetch(&calls, 1)); err == nil {
+		t.Fatal("first chunk failure must error")
+	}
+	// duplicates across chunks are dropped and filled from the next chunk
+	dupFetch := func(up, upp int) ([]int, int, string, error) {
+		out := []int{}
+		start := (up-1)*upp + 1
+		if up == 2 {
+			start = 25 // upstream shifted: id 25 repeats
+		}
+		for id := start; id < start+upp && id <= 123; id++ {
+			out = append(out, id)
+		}
+		return out, 123, "", nil
+	}
+	items, _, _, _, err = stitchPages(1, 50, key, dupFetch)
+	if err != nil || len(items) != 50 || items[24] != 25 || items[25] != 26 || items[49] != 51 { // upstream shift skipped 50; page filled from next chunk
+		t.Fatalf("duplicate fill wrong: len=%d items=%v err=%v", len(items), items, err)
 	}
 }

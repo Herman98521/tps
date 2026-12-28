@@ -232,49 +232,73 @@ type browseResult struct {
 	LastPage  int         `json:"last_page"`
 	Total     int         `json:"total"`
 	Page      int         `json:"page"`
+	PerPage   int         `json:"per_page"`
+	Warning   string      `json:"warning,omitempty"`
 	FetchedAt string      `json:"fetched_at"`
 }
 
-func fetchBrowse(kind string, page int, q, gender, letter, sort string) (browseResult, error) {
+func fetchBrowse(kind string, page, perPage int, q, gender, letter, sort string) (browseResult, error) {
 	path, ok := browsePaths[kind]
 	if !ok {
 		return browseResult{}, fmt.Errorf("未知浏览类型 %s", kind)
 	}
-	params := url.Values{"page": {strconv.Itoa(page)}, "per_page": {"20"}}
-	if strings.TrimSpace(q) != "" {
-		params.Set("q", strings.TrimSpace(q))
-	}
-	if sort != "" {
-		params.Set("orderBy", sort)
-	}
-	if kind == "performers" {
-		if gender != "" {
-			params.Set("gender", gender) // FEMALE / MALE / ... enum
-		}
-		if letter != "" {
-			params.Set("letter", letter)
-		}
-	}
-	rows, last, total, err := tpdbGET(path, params, 15*time.Second)
-	if err != nil {
-		return browseResult{}, err
-	}
+	perPage = normalizePerPage(perPage)
 	singular := strings.TrimSuffix(kind, "s") // performers->performer, sites->site, tags->tag
 	if kind == "performer-sites" {
 		singular = "performer-site"
 	}
-	items := []IndexItem{}
-	for _, r := range rows {
-		if it := normIndexItem(singular, r); it.Name != "" {
-			items = append(items, it)
+	// Stitch upstream pages of 25 (TPDB max) into one 25/50/100 page;
+	// q/gender/letter/sort params are identical for every chunk and
+	// tpdbGET cache-busts each request.
+	key := func(it IndexItem) string {
+		if it.ID != 0 {
+			return kind + ":" + strconv.FormatInt(it.ID, 10)
 		}
+		return kind + ":" + it.Slug + "|" + it.Name
 	}
-	return browseResult{Items: items, LastPage: last, Total: total, Page: page, FetchedAt: time.Now().Format("15:04:05")}, nil
+	items, last, total, warning, err := stitchPages(page, perPage, key,
+		func(up, upp int) ([]IndexItem, int, string, error) {
+			params := url.Values{"page": {strconv.Itoa(up)}, "per_page": {strconv.Itoa(upp)}}
+			if strings.TrimSpace(q) != "" {
+				params.Set("q", strings.TrimSpace(q))
+			}
+			if sort != "" {
+				params.Set("orderBy", sort)
+			}
+			if kind == "performers" {
+				if gender != "" {
+					params.Set("gender", gender) // FEMALE / MALE / ... enum
+				}
+				if letter != "" {
+					params.Set("letter", letter)
+				}
+			}
+			rows, _, tot, err := tpdbGET(path, params, 15*time.Second)
+			if err != nil {
+				return nil, 0, "", err
+			}
+			out := []IndexItem{}
+			for _, r := range rows {
+				if it := normIndexItem(singular, r); it.Name != "" {
+					out = append(out, it)
+				}
+			}
+			return out, tot, "", nil
+		})
+	if err != nil {
+		return browseResult{}, err
+	}
+	if items == nil {
+		items = []IndexItem{}
+	}
+	return browseResult{Items: items, LastPage: last, Total: total, Page: page,
+		PerPage: perPage, Warning: warning, FetchedAt: time.Now().Format("15:04:05")}, nil
 }
 
-// browsePage pulls one browse page straight from TPDB (no cache).
-func browsePage(kind string, page int, q, gender, letter, sort string) (browseResult, error) {
-	return fetchBrowse(kind, page, q, gender, letter, sort)
+// browsePage pulls one browse page straight from TPDB (no cache),
+// stitching upstream 25-item pages for 50/100 page sizes.
+func browsePage(kind string, page, perPage int, q, gender, letter, sort string) (browseResult, error) {
+	return fetchBrowse(kind, page, perPage, q, gender, letter, sort)
 }
 
 // ---------- performer detail page (/performers/<slug>) ----------

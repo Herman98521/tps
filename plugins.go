@@ -155,11 +155,12 @@ func parsePlugin(raw []byte) (Plugin, error) {
 			}
 		}
 	}
-	if p.MaxDetailPages < 0 || p.MaxDetailPages > 5 {
-		return p, fmt.Errorf("max_detail_pages 只能是 1-5（不填默认 3），当前是 %d", p.MaxDetailPages)
+	if p.MaxDetailPages < 0 || p.MaxDetailPages > maxExactDetailPages {
+		return p, fmt.Errorf("max_detail_pages 只能是 1-%d（不填默认 %d），当前是 %d",
+			maxExactDetailPages, maxExactDetailPages, p.MaxDetailPages)
 	}
 	if p.DetailRegex != "" && p.MaxDetailPages == 0 {
-		p.MaxDetailPages = 3
+		p.MaxDetailPages = maxExactDetailPages
 	}
 	if len(p.Headers) > 20 {
 		return p, fmt.Errorf("headers 最多 20 个")
@@ -366,45 +367,47 @@ func extractPluginMagnets(p Plugin, page, pageURL string) []Resource {
 // pluginDetailLinks extracts detail-page links from a search page via
 // the plugin's detail_regex (capture group 1, or the whole match, is
 // the href; relative links resolve against the search URL). Links are
-// restricted to the search_url host, scored with the same anchor
-// scoring as the built-in sources (code/title/performer/site), and
-// the best max_detail_pages (default 3, cap 5) are returned.
-func pluginDetailLinks(p Plugin, sc Scene, codes []string, page, searchURL string) []string {
+// restricted to the search_url host and entered only when the result
+// name matches this scene exactly (exactDetailMatch): every exact
+// match is entered, up to max_detail_pages (default/cap 10);
+// non-exact results are never entered. The second return is the
+// total exact count, for the 搜索记录 overflow note.
+func pluginDetailLinks(p Plugin, sc Scene, codes []string, page, searchURL string) ([]string, int) {
 	if p.DetailRegex == "" {
-		return nil
+		return nil, 0
 	}
 	re, err := regexp.Compile(p.DetailRegex)
 	if err != nil {
-		return nil
+		return nil, 0
 	}
 	maxPages := p.MaxDetailPages
-	if maxPages <= 0 {
-		maxPages = 3
-	}
-	if maxPages > 5 {
-		maxPages = 5
+	if maxPages <= 0 || maxPages > maxExactDetailPages {
+		maxPages = maxExactDetailPages
 	}
 	base, err := url.Parse(searchURL)
 	if err != nil {
-		return nil
+		return nil, 0
 	}
-	// Anchor text by resolved URL, for scoring like pickDetailLinks.
+	// Anchor text by resolved URL, for exact matching like pickDetailLinks.
 	textByURL := map[string]string{}
 	for _, a := range anchors(page, searchURL) {
 		if _, ok := textByURL[a.URL]; !ok {
 			textByURL[a.URL] = a.Text
 		}
 	}
-	type cand struct {
-		url   string
-		score int
-	}
-	cands := []cand{}
+	out := []string{}
 	seen := map[string]bool{}
+	total := 0
 	for _, loc := range re.FindAllStringSubmatchIndex(page, -1) {
 		raw := page[loc[0]:loc[1]]
 		if len(loc) >= 4 && loc[2] >= 0 {
 			raw = page[loc[2]:loc[3]]
+		}
+		// A detail_regex like /c/\d+\.html also matches inside an
+		// absolute href on another host; recover the full href so
+		// the same-host check and anchor text use the real link.
+		if href := enclosingHref(page, loc[0]); href != "" {
+			raw = href
 		}
 		raw = strings.Trim(html.UnescapeString(strings.TrimSpace(raw)), `"'`)
 		if raw == "" || strings.HasPrefix(raw, "magnet:") ||
@@ -431,24 +434,45 @@ func pluginDetailLinks(p Plugin, sc Scene, codes []string, page, searchURL strin
 			text = strings.TrimSpace(html.UnescapeString(
 				spaceRe.ReplaceAllString(tagRe.ReplaceAllString(ctx, " "), " ")))
 		}
-		if score := anchorScore(sc, codes, anchor{URL: link, Text: text}); score >= 0 {
-			cands = append(cands, cand{link, score})
+		if !exactDetailMatch(sc, codes, text) {
+			continue
+		}
+		total++
+		if len(out) < maxPages {
+			out = append(out, link)
 		}
 	}
-	sort.SliceStable(cands, func(i, j int) bool { return cands[i].score > cands[j].score })
-	out := []string{}
-	for _, c := range cands {
-		out = append(out, c.url)
-		if len(out) >= maxPages {
-			break
-		}
+	return out, total
+}
+
+// enclosingHref returns the href attribute value containing byte
+// offset pos in page, or "" when pos is not inside an href value.
+func enclosingHref(page string, pos int) string {
+	head := strings.ToLower(page[:pos])
+	i := strings.LastIndex(head, "href=")
+	if i < 0 || pos-i > 512 {
+		return ""
 	}
-	return out
+	j := i + len("href=")
+	for j < len(page) && (page[j] == ' ' || page[j] == '\t') {
+		j++
+	}
+	if j >= len(page) || (page[j] != '"' && page[j] != '\'') {
+		return ""
+	}
+	quote := page[j]
+	valueStart := j + 1
+	end := strings.IndexByte(page[valueStart:], quote)
+	if end < 0 || pos >= valueStart+end {
+		return ""
+	}
+	return page[valueStart : valueStart+end]
 }
 
 type pluginPageResult struct {
 	items       []Resource
 	detailCount int // detail pages entered
+	detailTotal int // exact-match detail pages found (may exceed entered)
 	via         string
 	blockedErr  error
 	detailErr   string
@@ -461,7 +485,8 @@ type pluginPageResult struct {
 func pluginPageItems(p Plugin, sc Scene, codes []string, page, searchURL string,
 	headers map[string]string, fetch pageFetcher) pluginPageResult {
 	res := pluginPageResult{items: extractPluginMagnets(p, page, searchURL)}
-	links := pluginDetailLinks(p, sc, codes, page, searchURL)
+	links, total := pluginDetailLinks(p, sc, codes, page, searchURL)
+	res.detailTotal = total
 	seen := map[string]bool{}
 	for _, r := range res.items {
 		seen[r.Hash] = true
@@ -541,6 +566,9 @@ func searchPlugin(p Plugin, sc Scene, codes []string, fetch pageFetcher) sourceH
 		detailNote := ""
 		if p.DetailRegex != "" {
 			detailNote = fmt.Sprintf("（进详情页 %d 个）", pr.detailCount)
+			if note := detailOverflowNote(pr.detailCount, pr.detailTotal); note != "" {
+				detailNote = note
+			}
 		}
 		if pr.blockedErr != nil || isBlocked(pr.blockedErr, "") {
 			note := ""
@@ -606,13 +634,18 @@ func testPluginSearch(p Plugin, keyword string, fetch pageFetcher) map[string]an
 		// shortSourceError keeps the per-channel bypass detail
 		// (trawl result + FlareSolverr result) when present.
 		msg := shortSourceError(p.Name, err)
+		if page != "" && !strings.Contains(msg, "返回页标题") {
+			msg += "（" + pageDiag(page) + "）"
+		}
 		if isBlocked(err, page) && !p.UseBypass {
 			msg += "（插件未开 use_bypass，未走 trawl/FlareSolverr）"
 		}
 		logWarn("插件 %s 测试搜索失败: %s", p.Name, msg)
 		return map[string]any{"ok": false, "message": msg, "via": via, "url": u}
 	}
-	pr := pluginPageItems(p, Scene{}, nil, page, u, headers, fetch)
+	// The test keyword itself is the exact-match target: detail
+	// pages whose result name contains it exactly are all entered.
+	pr := pluginPageItems(p, Scene{Title: keyword}, []string{keyword}, page, u, headers, fetch)
 	items := pr.items
 	if pr.via != "" {
 		via = pr.via
@@ -638,6 +671,12 @@ func testPluginSearch(p Plugin, keyword string, fetch pageFetcher) map[string]an
 	msg := fmt.Sprintf("命中 %d 条磁力（经 %s）", len(items), via)
 	if p.DetailRegex != "" {
 		msg += fmt.Sprintf("，进详情页 %d 个", pr.detailCount)
+		if note := detailOverflowNote(pr.detailCount, pr.detailTotal); note != "" {
+			msg += note
+		}
+	}
+	if len(items) == 0 {
+		msg += "（" + pageDiag(page) + "）"
 	}
 	return map[string]any{"ok": true, "count": len(items), "samples": samples,
 		"via": via, "url": u, "detail_pages": pr.detailCount,
