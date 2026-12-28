@@ -275,6 +275,16 @@ var hashOnlyRe = regexp.MustCompile(`(?i)^[a-f0-9]{40}$|^[a-z2-7]{32}$`)
 // magnet link or a bare btih hash; title/size regexes are applied to
 // the text around each match. Without a regex, plain magnet scanning.
 func extractPluginMagnets(p Plugin, page, pageURL string) []Resource {
+	// AvGood magnet-item markup: class-exact parse (name/size/date)
+	// beats custom title/size regexes over a ±400 window, which can
+	// pick a neighbouring row's size or miss it entirely.
+	if magnetItemRe.MatchString(page) {
+		items := extractMagnets(page, p.Name, pageURL)
+		for i := range items {
+			items[i].Source = p.Name
+		}
+		return items
+	}
 	pattern := p.MagnetRegex
 	if pattern == "" {
 		pattern = p.ResultRegex

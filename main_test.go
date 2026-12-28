@@ -1223,8 +1223,8 @@ func TestBuiltinFingerprintAndCacheKey(t *testing.T) {
 	all := builtinSources{AvGood: true, JavDB: true, SkrBT: true}
 	sc := Scene{Title: "Some Title"}
 	codes := []string{"vixen.26.09.29"}
-	// v9: AvGood row name/size + detail-table all-kept; old caches re-search.
-	if got, want := resourceCacheKey(sc, codes, nil, all), "v9:"+normKey(codes[0]); got != want {
+	// v10: AvGood magnet-item class size parse + detail-table all-kept; old caches re-search.
+	if got, want := resourceCacheKey(sc, codes, nil, all), "v10:"+normKey(codes[0]); got != want {
 		t.Fatalf("all-on cache key=%q want %q", got, want)
 	}
 	off := all
@@ -1500,6 +1500,63 @@ func TestAvGoodDetailTableAllRows(t *testing.T) {
 	pi := extractPluginMagnets(p, page, "https://avgood.com/c/40899.html")
 	if len(pi) != 8 || pi[2].Name != rows[2].name || pi[2].SizeBytes != parseSize("1.29GB") {
 		t.Fatalf("plugin AvGood rows: %+v", pi)
+	}
+}
+
+// Real AvGood markup (DevTools): div.magnet-list > div.magnet-item >
+// div.magnet-info > div.magnet-name + div.magnet-meta >
+// span.magnet-size + span.magnet-date. The copy button repeats the
+// same magnet link, which used to cut the generic row segment before
+// the size column (2020: 8 rows, names right, no sizes).
+func TestAvGoodMagnetItemClassParse(t *testing.T) {
+	rows := []struct{ name, size, date string }{
+		{"BrazzersExxtra - Valentina Nappi - Jumping For Jizz 16.05.2020 mp4", "264.94MB", "2020-05-16"},
+		{"BrazzersExxtra.20.05.16.Valentina.Nappi.Jumping.For.Jizz.XXX.SD.MP4-KLEENEX", "259.39MB", "2020-05-16"},
+		{"BrazzersExxtra.20.05.16.Valentina.Nappi.Jumping.For.Jizz.XXX.1080p.MP4-KTR", "1.29GB", "2020-05-16"},
+		{"BrazzersExxtra - Katana Kombat - Tap Her Tactically 16.05.2019 mp4", "284.14MB", "2019-07-16"},
+		{"BrazzersExxtra - Karissa Shannon - X Marks The Spot 16.05.2019 mp4", "255.91MB", "2019-07-16"},
+		{"BrazzersExxtra - Julie Kay - Penetrate My Pantyhose 16.05.2019 mp4", "328.88MB", "2019-05-16"},
+		{"BrazzersExxtra.com_16.05.20.Storm.Of.Kings.BTS.XXX.iMAGESET-YAPG", "184.80MB", "2016-08-10"},
+		{"BrazzersExxtra.16.05.20.Storm.Of.Kings.BTS.XXX.1080p.MP4-KTR", "2.16GB", "2016-05-20"},
+	}
+	page := `<html><head><title>BrazzersExxtra.20.05.16 - AvGood</title></head><body><h4>下载信息</h4><div class="magnet-list">`
+	for i, r := range rows {
+		mag := fmt.Sprintf("magnet:?xt=urn:btih:%040d", i+1)
+		page += fmt.Sprintf(`<div class="magnet-item"><div class="magnet-info"><div class="magnet-name"><a href="%s" title="滑鼠右键点击并选择【复制连结网址】">%s</a><a class="copy-btn" href="%s">复制</a></div><div class="magnet-meta"><span class="magnet-size">%s</span><span class="magnet-date">%s</span></div></div></div>`,
+			mag, r.name, mag, r.size, r.date)
+	}
+	page += `</div></body></html>`
+	items := markDetail(extractMagnets(page, "avgood", "https://avgood.com/c/40899.html"))
+	if len(items) != 8 {
+		t.Fatalf("want 8 rows, got %d: %+v", len(items), items)
+	}
+	for i, r := range items {
+		if r.Name != rows[i].name {
+			t.Fatalf("row %d name %q want %q", i, r.Name, rows[i].name)
+		}
+		if want := parseSize(rows[i].size); r.SizeBytes != want {
+			t.Fatalf("row %d size %d want %d (%s)", i, r.SizeBytes, want, rows[i].size)
+		}
+		if !strings.Contains(r.Context, rows[i].date) {
+			t.Fatalf("row %d context missing date %s: %q", i, rows[i].date, r.Context)
+		}
+	}
+	sortResources(items)
+	if items[0].Resolution != "1080p" || items[0].SizeBytes != parseSize("2.16GB") {
+		t.Fatalf("1080p largest first: %+v", items[0])
+	}
+	// Plugin AvGood with size_regex also uses class-exact parse.
+	p := Plugin{Name: "AvGood", SearchURL: "https://avgood.com/c/s/?q={keyword}",
+		MagnetRegex: `magnet:\?xt=urn:btih:([A-Fa-f0-9]{40})`,
+		SizeRegex:   `([0-9.]+\s*(?:GB|MB))`}
+	pi := extractPluginMagnets(p, page, "https://avgood.com/c/40899.html")
+	if len(pi) != 8 {
+		t.Fatalf("plugin rows %d want 8: %+v", len(pi), pi)
+	}
+	for i, r := range pi {
+		if r.Name != rows[i].name || r.SizeBytes != parseSize(rows[i].size) {
+			t.Fatalf("plugin row %d %q %d want %q %s", i, r.Name, r.SizeBytes, rows[i].name, rows[i].size)
+		}
 	}
 }
 

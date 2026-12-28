@@ -54,6 +54,13 @@ var (
 	tagRe    = regexp.MustCompile(`<[^>]+>`)
 	anchorRe = regexp.MustCompile(`(?is)<a[^>]+href=["']([^"']+)["'][^>]*>(.*?)</a>`)
 	spaceRe  = regexp.MustCompile(`\s+`)
+	// AvGood detail download table (real markup): div.magnet-list >
+	// div.magnet-item > div.magnet-info > div.magnet-name +
+	// div.magnet-meta > span.magnet-size + span.magnet-date.
+	magnetItemRe = regexp.MustCompile(`(?is)<div[^>]+class=["'][^"']*\bmagnet-item\b[^"']*["'][^>]*>`)
+	magnetNameRe = regexp.MustCompile(`(?is)<div[^>]+class=["'][^"']*\bmagnet-name\b[^"']*["'][^>]*>(.*?)</div>`)
+	magnetSizeRe = regexp.MustCompile(`(?is)<span[^>]+class=["'][^"']*\bmagnet-size\b[^"']*["'][^>]*>(.*?)</span>`)
+	magnetDateRe = regexp.MustCompile(`(?is)<span[^>]+class=["'][^"']*\bmagnet-date\b[^"']*["'][^>]*>(.*?)</span>`)
 )
 
 // rankResource: 4K中字>4K>1080p中字>1080p>720p>未知中字>未知, same tier size desc.
@@ -216,12 +223,67 @@ func nameFromWindow(window, hash string) string {
 	return best
 }
 
+type magnetItemInfo struct {
+	name string
+	size int64
+	date string
+}
+
+// parseMagnetItems parses AvGood magnet-item blocks by class: name
+// from the magnet-name anchor, size from span.magnet-size, date from
+// span.magnet-date. This is authoritative when present — the generic
+// row segment is bounded by neighbouring magnets, and a row whose
+// copy button repeats the same magnet link cuts the segment before
+// the size column, losing the size.
+func parseMagnetItems(page string) map[string]magnetItemInfo {
+	starts := magnetItemRe.FindAllStringIndex(page, -1)
+	if len(starts) == 0 {
+		return nil
+	}
+	out := map[string]magnetItemInfo{}
+	for i, st := range starts {
+		end := len(page)
+		if i+1 < len(starts) {
+			end = starts[i+1][0]
+		}
+		block := page[st[0]:end]
+		m := magnetRe.FindStringSubmatch(block)
+		if m == nil {
+			continue
+		}
+		h := strings.ToLower(m[1])
+		info := magnetItemInfo{}
+		if nm := magnetNameRe.FindStringSubmatch(block); nm != nil {
+			for _, a := range anchorRe.FindAllStringSubmatch(nm[1], -1) {
+				if t := cleanResourceName(a[2], h); t != "" {
+					info.name = t
+					break
+				}
+			}
+			if info.name == "" {
+				info.name = cleanResourceName(strings.ReplaceAll(stripTags(nm[1]), "复制", " "), h)
+			}
+		}
+		if sm := magnetSizeRe.FindStringSubmatch(block); sm != nil {
+			info.size = parseSize(stripTags(sm[1]))
+		}
+		if dm := magnetDateRe.FindStringSubmatch(block); dm != nil {
+			info.date = strings.TrimSpace(stripTags(dm[1]))
+		}
+		if _, dup := out[h]; !dup {
+			out[h] = info
+		}
+	}
+	return out
+}
+
 func extractMagnets(pageHTML, source, pageURL string) []Resource {
 	out := []Resource{}
 	seen := map[string]bool{}
 	page := html.UnescapeString(pageHTML)
 	heading := pageHeading(page)
 	locs := magnetRe.FindAllStringSubmatchIndex(page, -1)
+	items := parseMagnetItems(page)
 	for i, loc := range locs {
 		magnet := strings.TrimRight(page[loc[0]:loc[1]], ").,")
 		h := strings.ToLower(page[loc[2]:loc[3]])
@@ -283,6 +345,18 @@ func extractMagnets(pageHTML, source, pageURL string) []Resource {
 		}
 		if size == 0 {
 			size = parseSize(dn)
+		}
+		// Class-exact magnet-item data wins over generic row parsing.
+		if info, ok := items[h]; ok {
+			if info.name != "" {
+				name = info.name
+			}
+			if info.size > 0 {
+				size = info.size
+			}
+			if info.date != "" {
+				ctx += " " + info.date
+			}
 		}
 		out = append(out, Resource{Magnet: magnet, Hash: h, Name: name,
 			Source: source, Page: pageURL, PageURL: pageURL,
@@ -957,7 +1031,8 @@ func (b builtinSources) fingerprint() string {
 	return ":builtin-" + string([]byte{bit(b.AvGood), bit(b.JavDB), bit(b.SkrBT)})
 }
 
-// resourceCacheKey: v9 AvGood row name/size + detail-table all-kept
+// resourceCacheKey: v10 AvGood magnet-item class parse for size
+// (v9 rows had names but no size); v9 AvGood row name/size + detail-table all-kept
 // (v8 cached 3-of-8 rows with generic names); v8 strict date-order
 // permuted-date wrong scene, must re-search); v7 real resource
 // names/sizes/page_url; normalized matching + per-source terms +
@@ -969,7 +1044,7 @@ func resourceCacheKey(sc Scene, codes []string, plugins []Plugin, builtin builti
 	if len(codes) > 0 {
 		key = normKey(codes[0])
 	}
-	return "v9" + pluginFingerprint(plugins) + builtin.fingerprint() + ":" + key
+	return "v10" + pluginFingerprint(plugins) + builtin.fingerprint() + ":" + key
 }
 
 // sourceJob is one resource source to search (built-in or plugin).
