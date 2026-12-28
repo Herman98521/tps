@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestMergeTPDBPriority(t *testing.T) {
 	tp := []Scene{{Source: "tpdb", ID: "1", Title: "Hot Scene!", Date: "2026-12-28", Site: "Brazzers", SiteShort: "Brazzers"}}
@@ -66,8 +69,17 @@ func TestFilters(t *testing.T) {
 	if !(Filters{Tag: "milf", DateFrom: "2026-01-01", DurMin: 30, Favourite: "1"}).match(sc) {
 		t.Fatal("should match")
 	}
-	if (Filters{Exclude: "alpha"}).match(sc) {
-		t.Fatal("exclude failed")
+	// q/exclude/hash are upstream filters: never re-checked locally.
+	if !(Filters{Q: "zzz", Exclude: "alpha", Hash: "nope"}).match(sc) {
+		t.Fatal("upstream filters must not kill locally")
+	}
+	// Entity id filters are upstream too (the Vixen bug): a site_id filter
+	// must not be re-checked against the local site name.
+	if !(Filters{SiteID: 3372, Site: "Vixen", PerformerID: 95967, TagID: 70, Tag: "Anal"}).match(sc) {
+		t.Fatal("entity id filters must not kill locally")
+	}
+	if (Filters{DurMax: 30}).match(sc) {
+		t.Fatal("duration max failed")
 	}
 	if (Filters{Collected: "1"}).match(sc) {
 		t.Fatal("collected failed")
@@ -146,5 +158,72 @@ func TestMergeKeepsTPDBDefaultOrder(t *testing.T) {
 		if out[i].Title != w {
 			t.Fatalf("order[%d]=%s want %s (%+v)", i, out[i].Title, w, out)
 		}
+	}
+}
+
+func TestBuildTPDBParams(t *testing.T) {
+	f := Filters{Q: "rocco", Exclude: "vr", Hash: "abc", SiteID: 3372, Site: "Vixen",
+		PerformerID: 95967, TagID: 70, Tag: "Anal", Director: "Bob",
+		Gender: "Female", DateFrom: "2026-01-01", DateTo: "2026-12-31"}
+	v := buildTPDBParams(f, 2)
+	want := map[string]string{
+		"page": "2", "per_page": "20", "q": "rocco", "exclude": "vr", "hash": "abc",
+		"site_id": "3372", "performer_id": "95967", "tags[70]": "Anal",
+		"performer_genders[Female]": "Female",
+		"date": "2026-01-01", "date_operation": ">=",
+	}
+	for k, w := range want {
+		if v.Get(k) != w {
+			t.Fatalf("param %s=%q want %q (all %v)", k, v.Get(k), w, v)
+		}
+	}
+	if got := v["directors[]"]; len(got) != 1 || got[0] != "Bob" {
+		t.Fatalf("directors[]=%v", got)
+	}
+	if v.Has("orderBy") {
+		t.Fatal("orderBy must not be sent (TPDB default order)")
+	}
+	// date_to only -> <= upstream
+	v2 := buildTPDBParams(Filters{DateTo: "2026-12-31"}, 1)
+	if v2.Get("date") != "2026-12-31" || v2.Get("date_operation") != "<=" {
+		t.Fatalf("date_to params wrong: %v", v2)
+	}
+	if genderTitle("TRANSGENDER_FEMALE") != "Transgender Female" ||
+		genderTitle("NON_BINARY") != "Non-Binary" || genderTitle("FEMALE") != "Female" {
+		t.Fatal("genderTitle wrong")
+	}
+}
+
+func TestFiltersCacheKeyCoversAllFilters(t *testing.T) {
+	a := Filters{SiteID: 3372, Site: "Vixen"}.cacheKey("all", 1)
+	b := Filters{SiteID: 123, Site: "Other"}.cacheKey("all", 1)
+	c := Filters{SiteID: 3372, Site: "Vixen", Gender: "Female"}.cacheKey("all", 1)
+	d := Filters{SiteID: 3372, Site: "Vixen"}.cacheKey("all", 2)
+	if a == b || a == c || a == d {
+		t.Fatalf("cache keys collide: %s %s %s %s", a, b, c, d)
+	}
+}
+
+func TestNormTPDBSlugAndDirectors(t *testing.T) {
+	sc := normTPDB(map[string]any{
+		"id": "x", "slug": "vixen-some-scene", "title": "T",
+		"directors": []any{map[string]any{"name": "Bob"}, map[string]any{"name": "Ann"}},
+	})
+	if sc.Slug != "vixen-some-scene" || sc.Director != "Bob, Ann" {
+		t.Fatalf("slug/director wrong: %+v", sc)
+	}
+}
+
+func TestImageNegativeCache(t *testing.T) {
+	now := time.Now()
+	if imgFailRecently("https://cdn.example.com/a.jpg", now) {
+		t.Fatal("unknown URL should not be negative-cached")
+	}
+	markImgFailed("https://cdn.example.com/a.jpg", now)
+	if !imgFailRecently("https://cdn.example.com/a.jpg", now.Add(9*time.Minute)) {
+		t.Fatal("failed URL should be suppressed for 10 minutes")
+	}
+	if imgFailRecently("https://cdn.example.com/a.jpg", now.Add(11*time.Minute)) {
+		t.Fatal("negative cache should expire after 10 minutes")
 	}
 }

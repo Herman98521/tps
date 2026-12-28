@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -105,7 +106,7 @@ func findCachedImage(dir, rawurl string) (string, bool) {
 }
 
 var imageClient = &http.Client{
-	Timeout: 35 * time.Second, // proxy via HTTP(S)_PROXY env, same as httpClient
+	Timeout: 8 * time.Second, // fail fast: a slow CDN must not drag the page
 	CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 5 {
 			return fmt.Errorf("图片重定向过多")
@@ -113,6 +114,33 @@ var imageClient = &http.Client{
 		_, err := validateImageURL(req.URL.String())
 		return err
 	},
+}
+
+// Negative cache: a URL that just failed (e.g. cdn.theporndb.net timeout)
+// is not retried for 10 minutes, so pages fail fast and logs stay clean.
+var (
+	imgFailMu sync.Mutex
+	imgFailed = map[string]time.Time{}
+)
+
+func markImgFailed(raw string, now time.Time) {
+	imgFailMu.Lock()
+	imgFailed[raw] = now.Add(10 * time.Minute)
+	imgFailMu.Unlock()
+}
+
+func imgFailRecently(raw string, now time.Time) bool {
+	imgFailMu.Lock()
+	defer imgFailMu.Unlock()
+	exp, ok := imgFailed[raw]
+	if !ok {
+		return false
+	}
+	if now.After(exp) {
+		delete(imgFailed, raw)
+		return false
+	}
+	return true
 }
 
 func serveCachedImage(w http.ResponseWriter, r *http.Request) {
@@ -130,7 +158,13 @@ func serveCachedImage(w http.ResponseWriter, r *http.Request) {
 		serveImageFile(w, r, path)
 		return
 	}
-	req, err := http.NewRequest("GET", raw, nil)
+	if imgFailRecently(raw, time.Now()) {
+		sendJSON(w, 404, map[string]any{"error": "图片暂时下载失败"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "GET", raw, nil)
 	if err != nil {
 		sendJSON(w, 400, map[string]any{"error": "图片地址无效"})
 		return
@@ -139,20 +173,23 @@ func serveCachedImage(w http.ResponseWriter, r *http.Request) {
 	req.Header.Set("Accept", "image/*,*/*;q=0.8")
 	resp, err := imageClient.Do(req)
 	if err != nil {
-		logWarn("海报下载失败: %v", err)
-		sendJSON(w, 502, map[string]any{"error": "海报下载失败"})
+		markImgFailed(raw, time.Now())
+		logWarn("海报下载失败（10分钟内不再重试）: %v", err)
+		sendJSON(w, 404, map[string]any{"error": "海报下载失败"})
 		return
 	}
 	defer resp.Body.Close()
 	ct := resp.Header.Get("Content-Type")
 	if resp.StatusCode != 200 || !strings.HasPrefix(ct, "image/") {
-		logWarn("海报下载失败 HTTP %d type=%s", resp.StatusCode, ct)
-		sendJSON(w, 502, map[string]any{"error": "海报下载失败"})
+		markImgFailed(raw, time.Now())
+		logWarn("海报下载失败 HTTP %d type=%s（10分钟内不再重试）", resp.StatusCode, ct)
+		sendJSON(w, 404, map[string]any{"error": "海报下载失败"})
 		return
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 15<<20))
 	if err != nil || len(data) == 0 {
-		sendJSON(w, 502, map[string]any{"error": "海报下载失败"})
+		markImgFailed(raw, time.Now())
+		sendJSON(w, 404, map[string]any{"error": "海报下载失败"})
 		return
 	}
 	path := filepath.Join(dir, imageCacheName(raw, ct))

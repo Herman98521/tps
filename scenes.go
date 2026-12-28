@@ -17,6 +17,7 @@ import (
 type Scene struct {
 	Source        string      `json:"source"`
 	ID            string      `json:"id"`
+	Slug          string      `json:"slug"`
 	Title         string      `json:"title"`
 	Date          string      `json:"date"`
 	Duration      int         `json:"duration"` // seconds, 0 = unknown
@@ -173,17 +174,141 @@ func firstNonEmpty(a, b string) string {
 type Filters struct {
 	Q, SearchType, Exclude, Hash, Tag, Performer, Gender string
 	DateFrom, DateTo, Site, Director                     string
-	DurMin, DurMax                                       int    // minutes, 0 = unset
-	Favourite, Collected                                 string // "", "1", "0"
+	// TPDB entity ids (site_id / performer_id / tags[id] / director_id).
+	// When an id is set the filter is applied upstream and must not be
+	// re-applied locally (that was the "Vixen finds nothing" bug).
+	SiteID, PerformerID, TagID, DirectorID int64
+	DurMin, DurMax                         int    // minutes, 0 = unset
+	Favourite, Collected                   string // "", "1", "0"
+}
+
+// hasEntityFilter: any site/performer/tag/director selection (id or name).
+// Such filters are TPDB-only; Stash supplement is skipped to avoid
+// polluting the result set.
+func (f Filters) hasEntityFilter() bool {
+	return f.SiteID != 0 || f.PerformerID != 0 || f.TagID != 0 || f.DirectorID != 0 ||
+		f.Site != "" || f.Performer != "" || f.Tag != "" || f.Director != ""
+}
+
+// cacheKey covers every filter field so different filters never share a
+// cached page.
+func (f Filters) cacheKey(source string, page int) string {
+	v := url.Values{}
+	set := func(k, val string) {
+		if val != "" {
+			v.Set(k, val)
+		}
+	}
+	set("q", f.Q)
+	set("search_type", f.SearchType)
+	set("exclude", f.Exclude)
+	set("hash", f.Hash)
+	set("tag", f.Tag)
+	set("performer", f.Performer)
+	set("gender", f.Gender)
+	set("date_from", f.DateFrom)
+	set("date_to", f.DateTo)
+	set("site", f.Site)
+	set("director", f.Director)
+	set("favourite", f.Favourite)
+	set("collected", f.Collected)
+	if f.SiteID != 0 {
+		v.Set("site_id", strconv.FormatInt(f.SiteID, 10))
+	}
+	if f.PerformerID != 0 {
+		v.Set("performer_id", strconv.FormatInt(f.PerformerID, 10))
+	}
+	if f.TagID != 0 {
+		v.Set("tag_id", strconv.FormatInt(f.TagID, 10))
+	}
+	if f.DirectorID != 0 {
+		v.Set("director_id", strconv.FormatInt(f.DirectorID, 10))
+	}
+	if f.DurMin != 0 {
+		v.Set("dur_min", strconv.Itoa(f.DurMin))
+	}
+	if f.DurMax != 0 {
+		v.Set("dur_max", strconv.Itoa(f.DurMax))
+	}
+	return source + "|" + strconv.Itoa(page) + "|" + v.Encode()
+}
+
+// genderTitle renders a gender filter the way TPDB expects it in
+// performer_genders[<Gender>]=<Gender> (e.g. FEMALE -> Female,
+// TRANSGENDER_FEMALE -> Transgender Female, NON_BINARY -> Non-Binary).
+func genderTitle(g string) string {
+	g = strings.TrimSpace(strings.ReplaceAll(g, "_", " "))
+	if g == "" {
+		return ""
+	}
+	words := strings.Fields(strings.ToLower(g))
+	for i, w := range words {
+		if w == "non" && i+1 < len(words) {
+			words[i] = "Non-" + strings.ToUpper(words[i+1][:1]) + words[i+1][1:]
+			words = append(words[:i+1], words[i+2:]...)
+			break
+		}
+		words[i] = strings.ToUpper(w[:1]) + w[1:]
+	}
+	return strings.Join(words, " ")
+}
+
+// buildTPDBParams maps Filters onto TPDB /scenes query params. No orderBy
+// is sent: TPDB's default (most_relevant) order is the homepage order.
+func buildTPDBParams(f Filters, page int) url.Values {
+	v := url.Values{"page": {strconv.Itoa(page)}, "per_page": {"20"}}
+	if f.Q != "" {
+		v.Set("q", f.Q)
+	}
+	if f.Exclude != "" {
+		v.Set("exclude", f.Exclude)
+	}
+	if f.Hash != "" {
+		v.Set("hash", f.Hash)
+	}
+	if f.SiteID != 0 {
+		v.Set("site_id", strconv.FormatInt(f.SiteID, 10))
+	}
+	if f.PerformerID != 0 {
+		v.Set("performer_id", strconv.FormatInt(f.PerformerID, 10))
+	}
+	if f.TagID != 0 {
+		name := f.Tag
+		if name == "" {
+			name = "tag"
+		}
+		v.Set(fmt.Sprintf("tags[%d]", f.TagID), name)
+	}
+	if f.Director != "" {
+		v.Add("directors[]", f.Director)
+	} else if f.DirectorID != 0 {
+		v.Set("director_id", strconv.FormatInt(f.DirectorID, 10))
+	}
+	if g := genderTitle(f.Gender); g != "" {
+		v.Set("performer_genders["+g+"]", g)
+	}
+	// One date bound goes upstream; the other (range end) is enforced
+	// locally in match().
+	if f.DateFrom != "" {
+		v.Set("date", f.DateFrom)
+		v.Set("date_operation", ">=")
+	} else if f.DateTo != "" {
+		v.Set("date", f.DateTo)
+		v.Set("date_operation", "<=")
+	}
+	return v
 }
 
 func parseFilters(q url.Values) Filters {
 	atoi := func(k string) int { n, _ := strconv.Atoi(q.Get(k)); return n }
+	atoi64 := func(k string) int64 { n, _ := strconv.ParseInt(q.Get(k), 10, 64); return n }
 	return Filters{
 		Q: q.Get("q"), SearchType: q.Get("search_type"), Exclude: q.Get("exclude"),
 		Hash: q.Get("hash"), Tag: q.Get("tag"), Performer: q.Get("performer"),
 		Gender: q.Get("gender"), DateFrom: q.Get("date_from"), DateTo: q.Get("date_to"),
 		Site: q.Get("site"), Director: q.Get("director"),
+		SiteID: atoi64("site_id"), PerformerID: atoi64("performer_id"),
+		TagID: atoi64("tag_id"), DirectorID: atoi64("director_id"),
 		DurMin: atoi("dur_min"), DurMax: atoi("dur_max"),
 		Favourite: q.Get("favourite"), Collected: q.Get("collected"),
 	}
@@ -202,44 +327,21 @@ func anyContains(list []string, sub string) bool {
 	return false
 }
 
+// match applies only the criteria TPDB cannot (duration, favourite,
+// collected, date-range end) plus name-only entity fallbacks when no id
+// was resolved. q/exclude/hash/gender and id-based entity filters are
+// applied upstream and deliberately not re-checked here.
 func (f Filters) match(sc Scene) bool {
-	if f.Q != "" {
-		switch f.SearchType {
-		case "title":
-			if !containsFold(sc.Title, f.Q) {
-				return false
-			}
-		case "performer":
-			if !anyContains(sc.Performers, f.Q) {
-				return false
-			}
-		case "site":
-			if !containsFold(sc.Site, f.Q) {
-				return false
-			}
-		case "code":
-			if !anyContains(deriveCodes(sc), f.Q) {
-				return false
-			}
-		default:
-			if !containsFold(sc.Title+" "+sc.Site+" "+strings.Join(sc.Performers, " ")+" "+strings.Join(deriveCodes(sc), " "), f.Q) {
-				return false
-			}
-		}
-	}
-	if f.Exclude != "" && containsFold(sc.Title+" "+sc.Site+" "+strings.Join(sc.Performers, " ")+" "+strings.Join(sc.Tags, " "), f.Exclude) {
+	if f.TagID == 0 && f.Tag != "" && !anyContains(sc.Tags, f.Tag) {
 		return false
 	}
-	if f.Hash != "" && !containsFold(sc.Hash, f.Hash) {
+	if f.PerformerID == 0 && f.Performer != "" && !anyContains(sc.Performers, f.Performer) {
 		return false
 	}
-	if f.Tag != "" && !anyContains(sc.Tags, f.Tag) {
+	if f.SiteID == 0 && f.Site != "" && !containsFold(sc.Site, f.Site) {
 		return false
 	}
-	if f.Performer != "" && !anyContains(sc.Performers, f.Performer) {
-		return false
-	}
-	if f.Gender != "" && !anyContains(sc.Genders, f.Gender) {
+	if f.DirectorID == 0 && f.Director != "" && !containsFold(sc.Director, f.Director) {
 		return false
 	}
 	d := dateOnly(sc.Date)
@@ -247,12 +349,6 @@ func (f Filters) match(sc Scene) bool {
 		return false
 	}
 	if f.DateTo != "" && (d == "" || d > f.DateTo) {
-		return false
-	}
-	if f.Site != "" && !containsFold(sc.Site, f.Site) {
-		return false
-	}
-	if f.Director != "" && !containsFold(sc.Director, f.Director) {
 		return false
 	}
 	if f.DurMin > 0 && sc.Duration < f.DurMin*60 {
@@ -380,7 +476,7 @@ func normTPDB(s map[string]any) Scene {
 	}
 	poster = firstNonEmpty(poster, firstNonEmpty(get("image"),
 		firstNonEmpty(get("back_image"), firstNonEmpty(get("poster_image"), get("poster")))))
-	sc := Scene{Source: "tpdb", Title: get("title"), Date: get("date"), Poster: poster,
+	sc := Scene{Source: "tpdb", Slug: get("slug"), Title: get("title"), Date: get("date"), Poster: poster,
 		Code: get("sku"), Description: get("description"), URL: get("url"), Director: get("director")}
 	sc.ID = fmt.Sprint(s["id"])
 	if s["id"] == nil {
@@ -425,6 +521,22 @@ func normTPDB(s map[string]any) Scene {
 			}
 		}
 	}
+	if sc.Director == "" {
+		names := []string{}
+		for _, d := range anyList(s["directors"]) {
+			switch dv := d.(type) {
+			case map[string]any:
+				if n, _ := dv["name"].(string); n != "" {
+					names = append(names, n)
+				}
+			case string:
+				if dv != "" {
+					names = append(names, dv)
+				}
+			}
+		}
+		sc.Director = strings.Join(names, ", ")
+	}
 	ensureSlices(&sc)
 	return sc
 }
@@ -456,22 +568,20 @@ func ensureSlices(sc *Scene) {
 	}
 }
 
-// tpdbScenes with degradation: read-only tokens 401 on q/per_page>1/page>3.
-// No orderBy is sent, so TPDB returns its default /scenes order.
-// so retry with progressively simpler params. Returns warning when degraded.
-func tpdbScenes(q string, page int) (items []Scene, lastPage, total int, warning string, err error) {
+// tpdbScenes pulls one /scenes page with all filters applied upstream.
+// Degradation: read-only tokens 401 on q/filter params, so retry with
+// progressively simpler params. Returns warning when degraded.
+func tpdbScenes(f Filters, page int) (items []Scene, lastPage, total int, warning string, err error) {
 	key := getSetting("tpdb_key", "TPDB_API_KEY")
 	if key == "" {
 		return nil, 1, 0, "", fmt.Errorf("未设置 ThePornDB API Key（设置页或 TPDB_API_KEY）")
 	}
-	attempts := []url.Values{}
-	full := url.Values{"page": {strconv.Itoa(page)}, "per_page": {"20"}}
-	if q != "" {
-		full.Set("q", q)
-	}
-	attempts = append(attempts, full,
+	resolveEntityNames(&f)
+	attempts := []url.Values{
+		buildTPDBParams(f, page),
 		url.Values{"page": {strconv.Itoa(page)}, "per_page": {"20"}},
-		url.Values{"page": {strconv.Itoa(page)}})
+		url.Values{"page": {strconv.Itoa(page)}},
+	}
 	var lastErr error
 	for i, params := range attempts {
 		var d struct {
@@ -495,7 +605,7 @@ func tpdbScenes(q string, page int) (items []Scene, lastPage, total int, warning
 			}
 			logInfo("TPDB 列表成功 page=%d 条数=%d 尝试=%d", page, len(items), i+1)
 			if i > 0 {
-				warning = "ThePornDB 只读 Token 不支持搜索参数，已降级为基础列表（搜索词改为本地过滤）"
+				warning = "ThePornDB 只读 Token 不支持搜索/筛选参数，已降级为基础列表"
 			}
 			return items, lastPage, d.Meta.Total, warning, nil
 		}
@@ -543,7 +653,7 @@ func stashGraphQLTimeout(query string, variables map[string]any, timeout time.Du
 
 func normStash(s map[string]any) Scene {
 	get := func(k string) string { v, _ := s[k].(string); return v }
-	sc := Scene{Source: "stash", ID: get("id"), Title: get("title"), Date: get("release_date"),
+	sc := Scene{Source: "stash", ID: get("id"), Slug: get("id"), Title: get("title"), Date: get("release_date"),
 		Code: get("code"), Description: get("details"), Director: get("director")}
 	if d, ok := s["duration"].(float64); ok {
 		sc.Duration = int(d)
@@ -627,10 +737,39 @@ func stashScenes(q string, page int) (items []Scene, lastPage, total int, err er
 	return items, lastPage, total, nil
 }
 
+func cachedSceneBySlug(slug string) (Scene, bool) {
+	var b []byte
+	err := pool.QueryRow(context.Background(),
+		`SELECT data FROM scene_cache WHERE data->>'slug'=$1 OR sid=$1 LIMIT 1`, slug).Scan(&b)
+	if err != nil {
+		return Scene{}, false
+	}
+	var sc Scene
+	if json.Unmarshal(b, &sc) != nil || sc.Title == "" {
+		return Scene{}, false
+	}
+	return sc, true
+}
+
+// sceneDetailBySlug resolves a /scenes/<slug> detail URL: DB cache first,
+// then TPDB GET /scenes/<slug>, then Stash by id.
+func sceneDetailBySlug(slug string) (Scene, error) {
+	if sc, ok := cachedSceneBySlug(slug); ok {
+		return sc, nil
+	}
+	if sc, err := sceneDetail("tpdb", slug); err == nil {
+		return sc, nil
+	}
+	return sceneDetail("stash", slug)
+}
+
 func sceneDetail(source, sid string) (Scene, error) {
 	// DB cache first: list pages already cached every scene, so opening a
 	// detail / searching resources does not re-hit the upstream API.
 	if sc, ok := cachedScene(source, sid); ok && sc.Title != "" {
+		return sc, nil
+	}
+	if sc, ok := cachedSceneBySlug(sid); ok && sc.Source == source {
 		return sc, nil
 	}
 	if source == "tpdb" {
@@ -666,9 +805,12 @@ func sceneDetail(source, sid string) (Scene, error) {
 func fetchList(source string, page int, f Filters) (items []Scene, lastPage, total int, errors []string) {
 	errors = []string{}
 	lastPage, total = 1, 0
+	if f.hasEntityFilter() {
+		source = "tpdb" // entity ids are TPDB ids; Stash would pollute results
+	}
 	switch source {
 	case "tpdb":
-		it, lp, tot, warn, err := tpdbScenes(f.Q, page)
+		it, lp, tot, warn, err := tpdbScenes(f, page)
 		if err != nil {
 			errors = append(errors, err.Error())
 		} else {
@@ -698,7 +840,7 @@ func fetchList(source string, page int, f Filters) (items []Scene, lastPage, tot
 		}
 		tpCh := make(chan tpRes, 1)
 		stCh := make(chan stRes, 1)
-		go func() { it, lp, tot, warn, err := tpdbScenes(f.Q, page); tpCh <- tpRes{it, lp, tot, warn, err} }()
+		go func() { it, lp, tot, warn, err := tpdbScenes(f, page); tpCh <- tpRes{it, lp, tot, warn, err} }()
 		go func() { it, lp, tot, err := stashScenes(f.Q, page); stCh <- stRes{it, lp, tot, err} }()
 		tr, sr := <-tpCh, <-stCh
 		tp, lp, tot, warn, terr := tr.it, tr.lp, tr.tot, tr.warn, tr.err
@@ -754,7 +896,7 @@ func refreshListAsync(key, source string, page int, f Filters) {
 // refreshing in the background when the cache is over a minute old. Only a
 // cold cache (first visit / new search) waits for the upstream APIs.
 func listScenes(source string, page int, f Filters) map[string]any {
-	cacheKey := source + "|" + strconv.Itoa(page) + "|" + f.Q
+	cacheKey := f.cacheKey(source, page)
 	if cached, clp, ctot, age, ok := loadListCache(cacheKey); ok {
 		if age > 60 {
 			refreshListAsync(cacheKey, source, page, f)
