@@ -127,3 +127,24 @@ func TestNormTPDBPerformerGenderAndLogo(t *testing.T) {
 		t.Fatalf("norm wrong: %+v", sc)
 	}
 }
+
+func TestMergeKeepsTPDBDefaultOrder(t *testing.T) {
+	// TPDB default order is not pure date-desc; it must be preserved as-is,
+	// with Stash-only scenes appended after, never re-sorted by date.
+	tp := []Scene{
+		{Source: "tpdb", ID: "1", Title: "First", Date: "2026-12-25"},
+		{Source: "tpdb", ID: "2", Title: "Second", Date: "2026-12-27"},
+		{Source: "tpdb", ID: "3", Title: "Third", Date: "2026-12-26"},
+	}
+	st := []Scene{{Source: "stash", ID: "a", Title: "Stash Only", Date: "2026-12-28"}}
+	out := mergeScenes(tp, st)
+	want := []string{"First", "Second", "Third", "Stash Only"}
+	if len(out) != len(want) {
+		t.Fatalf("merge len wrong: %+v", out)
+	}
+	for i, w := range want {
+		if out[i].Title != w {
+			t.Fatalf("order[%d]=%s want %s (%+v)", i, out[i].Title, w, out)
+		}
+	}
+}

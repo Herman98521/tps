@@ -1,6 +1,7 @@
 services:
   tps:
     image: ghcr.io/herman98521/tps:latest
+    pull_policy: always
     container_name: tps
     restart: unless-stopped
     # 用 root 运行以保证能写 NAS 上的 cache 卷目录（威联通新建目录默认 root 所有）

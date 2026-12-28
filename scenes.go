@@ -91,7 +91,8 @@ func markKey(sc Scene) string {
 }
 
 // mergeScenes: TPDB primary, Stash supplements only scenes TPDB doesn't have.
-// Result sorted by date desc (TPDB first on ties).
+// Order follows the TPDB /scenes default order exactly (no orderBy param,
+// no local re-sort); Stash-only scenes follow in their returned order.
 func mergeScenes(tpdb, stash []Scene) []Scene {
 	seen := map[string]bool{}
 	out := []Scene{}
@@ -117,12 +118,6 @@ func mergeScenes(tpdb, stash []Scene) []Scene {
 			seen[k] = true
 		}
 	}
-	sort.SliceStable(out, func(i, j int) bool {
-		if out[i].Date != out[j].Date {
-			return out[i].Date > out[j].Date
-		}
-		return out[i].Source == "tpdb" && out[j].Source != "tpdb"
-	})
 	return out
 }
 
@@ -449,7 +444,8 @@ func ensureSlices(sc *Scene) {
 	}
 }
 
-// tpdbScenes with degradation: read-only tokens 401 on q/orderBy/per_page>1/page>3,
+// tpdbScenes with degradation: read-only tokens 401 on q/per_page>1/page>3.
+// No orderBy is sent, so TPDB returns its default /scenes order.
 // so retry with progressively simpler params. Returns warning when degraded.
 func tpdbScenes(q string, page int) (items []Scene, lastPage, total int, warning string, err error) {
 	key := getSetting("tpdb_key", "TPDB_API_KEY")
@@ -457,7 +453,7 @@ func tpdbScenes(q string, page int) (items []Scene, lastPage, total int, warning
 		return nil, 1, 0, "", fmt.Errorf("未设置 ThePornDB API Key（设置页或 TPDB_API_KEY）")
 	}
 	attempts := []url.Values{}
-	full := url.Values{"page": {strconv.Itoa(page)}, "per_page": {"24"}, "orderBy": {"recently_released"}}
+	full := url.Values{"page": {strconv.Itoa(page)}, "per_page": {"24"}}
 	if q != "" {
 		full.Set("q", q)
 	}
@@ -487,7 +483,7 @@ func tpdbScenes(q string, page int) (items []Scene, lastPage, total int, warning
 			}
 			logInfo("TPDB 列表成功 page=%d 条数=%d 尝试=%d", page, len(items), i+1)
 			if i > 0 {
-				warning = "ThePornDB 只读 Token 不支持搜索/排序参数，已降级为基础列表（搜索词改为本地过滤）"
+				warning = "ThePornDB 只读 Token 不支持搜索参数，已降级为基础列表（搜索词改为本地过滤）"
 			}
 			return items, lastPage, d.Meta.Total, warning, nil
 		}
