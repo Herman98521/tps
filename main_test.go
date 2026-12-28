@@ -103,14 +103,11 @@ func TestImageCacheGuards(t *testing.T) {
 
 func TestResourceCacheTTL(t *testing.T) {
 	now := int64(10_000_000)
-	if !resourceCacheFresh(3, now-6*24*3600, now) {
-		t.Fatal("results should be fresh within 7 days")
+	if !resourceCacheFresh(3, now-365*24*3600, now) {
+		t.Fatal("resource cache should be permanent")
 	}
-	if resourceCacheFresh(3, now-8*24*3600, now) {
-		t.Fatal("results should expire after 7 days")
-	}
-	if resourceCacheFresh(0, now-7*3600, now) {
-		t.Fatal("empty results should expire after 6 hours")
+	if !resourceCacheFresh(0, now-365*24*3600, now) {
+		t.Fatal("empty resource cache should be permanent too")
 	}
 }
 

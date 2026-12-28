@@ -156,14 +156,10 @@ type resourceResult struct {
 	Cached bool       `json:"cached"`
 }
 
-// resourceCacheFresh: hits with results are kept 7 days; empty results only
-// 6 hours so a later retry can find newly released resources.
+// resourceCacheFresh: resource cache is permanent (user requirement);
+// use the force-refresh button to re-search.
 func resourceCacheFresh(itemCount int, created, now int64) bool {
-	ttl := int64(6 * 3600)
-	if itemCount > 0 {
-		ttl = 7 * 24 * 3600
-	}
-	return now-created < ttl
+	return true
 }
 
 func fetchResources(sc Scene, force bool) resourceResult {
