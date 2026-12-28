@@ -9,12 +9,19 @@ button{background:#e11d48;color:#fff;border:0;border-radius:8px;padding:8px 14px
 button.ghost{background:#e5e7eb;color:#374151}
 button.ghost.on{background:#e11d48;color:#fff}
 main{padding:16px;max-width:1600px;margin:auto;transition:margin .3s}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px;align-items:start}
+.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;align-items:start}
+@media(max-width:1200px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:900px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:620px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* TPDB-style white card */
 .card{background:#fff;border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,.12),0 1px 2px rgba(0,0,0,.08);
  overflow:hidden;cursor:pointer;position:relative}
 .card .thumb{position:relative;background:#e5e7eb}
-.card img.poster{width:100%;height:auto;display:block}
+.card img.poster{width:100%;aspect-ratio:16/9;object-fit:cover;display:block}
+body.masked .card img.poster,body.masked .sheet img.hero{filter:blur(26px) saturate(.85);transform:scale(1.12)}
+#maskbtn{width:40px;height:38px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:50%}
+#maskbtn.on{background:#2563eb;color:#fff}
+#maskbtn svg{width:20px;height:20px}
 .card .overlay{position:absolute;left:0;right:0;bottom:0;background:rgba(17,24,39,.78);color:#fff;
  display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 10px;font-size:13px}
 .card .overlay .site{display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -49,7 +56,7 @@ label{font-size:13px;color:#4b5563}textarea{width:100%}h2{margin:18px 0 8px}
 #drawer.open{transform:translateX(0)}
 #scrim{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:35;display:none}
 #scrim.open{display:block}
-@media(min-width:1100px){body.pinned #drawer{transform:none;box-shadow:none;border-right:1px solid #e5e7eb}
+@media(min-width:860px){body.pinned #drawer{transform:none;box-shadow:none;border-right:1px solid #e5e7eb}
  body.pinned main{margin-left:300px}body.pinned #scrim{display:none}}
 .fcard{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:14px}
 .fcard h3{margin:0 0 10px;font-size:16px}
@@ -63,10 +70,11 @@ label{font-size:13px;color:#4b5563}textarea{width:100%}h2{margin:18px 0 8px}
 .chips button{background:#f3f4f6;color:#374151;padding:3px 9px;font-size:12px;border-radius:14px}
 #clearFilters{width:100%;margin-top:14px;background:#e5e7eb;color:#374151}
 </style></head><body>
-<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-1533</div></div>
+<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-1551</div></div>
 <button class="ghost" onclick="toggleDrawer()">筛选</button>
 <select id="source"><option value="all">TPDB + Stash</option><option value="tpdb">ThePornDB</option><option value="stash">StashDB</option></select>
 <span style="flex:1"></span>
+<button class="ghost" id="maskbtn" title="遮罩模式：模糊封面" onclick="toggleMask()"></button>
 <button class="ghost" onclick="openLogs()">日志</button>
 <button class="ghost" onclick="openSettings()">设置</button></header>
 
@@ -158,14 +166,14 @@ function fmtDur(sec){if(!sec)return'';sec=+sec;const h=String(Math.floor(sec/360
  m=String(Math.floor(sec%3600/60)).padStart(2,'0'),s=String(sec%60).padStart(2,'0');return `${h}:${m}:${s}`}
 function toggleDrawer(force){
  const open=force!==undefined?force:!$('drawer').classList.contains('open');
- if(window.innerWidth>=1100){document.body.classList.toggle('pinned',open)}
+ if(window.innerWidth>=860){document.body.classList.toggle('pinned',open)}
  $('drawer').classList.toggle('open',open);
- $('scrim').classList.toggle('open',open&&window.innerWidth<1100);
+ $('scrim').classList.toggle('open',open&&window.innerWidth<860);
 }
 const filterIds=['q','search_type','exclude','hash','tag','performer','gender','date_from','date_to','site','director','dur_min','dur_max','favourite','collected'];
 function filterParams(){const p=new URLSearchParams();
  for(const k of filterIds){const v=$('f_'+k).value.trim();if(v)p.set(k,v)}return p}
-function applyFilters(){if(window.innerWidth<1100)toggleDrawer(false);load(1)}
+function applyFilters(){if(window.innerWidth<860)toggleDrawer(false);load(1)}
 function clearFilters(){for(const k of filterIds)$('f_'+k).value='';load(1)}
 function setFacet(name,vals){
  const dl=$('dl_'+name);if(dl)dl.innerHTML=(vals||[]).map(v=>`<option value="${esc(v)}">`).join('');
@@ -177,11 +185,11 @@ function setFacet(name,vals){
 async function loadDirs(){dirs=await api('/api/dirs');
  $('batchdir').innerHTML='<option value="">目录：默认</option>'+
  dirs.map(d=>`<option value="${d.id}">${esc(d.name)}${d.is_default?'（默认）':''}</option>`).join('')}
-async function load(p){if(p<1||(p>lastPage&&p>1))return;page=p;$('err').textContent='加载中…';
+async function load(p,retried){if(p<1||(p>lastPage&&p>1))return;page=p;$('err').style.color='#6b7280';$('err').textContent='加载中…';
  try{const params=filterParams();params.set('source',$('source').value);params.set('page',page);
  const d=await api('/api/scenes?'+params.toString());
  scenes=d.items||[];lastPage=d.last_page||1;
- $('err').textContent=(d.errors&&d.errors.length)?d.errors.join('；'):'';
+ $('err').style.color='#b91c1c';$('err').textContent=(d.errors&&d.errors.length)?d.errors.join('；'):'';
  $('pageinfo').textContent=`第 ${page} / ${lastPage} 页`+(d.total?` · 共 ${d.total}`:'')+
   (d.unfiltered!==undefined&&scenes.length!==d.unfiltered?` · 本页筛选后 ${scenes.length}/${d.unfiltered}`:'');
  if(d.facets){setFacet('tags',d.facets.tags);setFacet('performers',d.facets.performers);
@@ -201,11 +209,18 @@ async function load(p){if(p<1||(p>lastPage&&p>1))return;page=p;$('err').textCont
   <div class="divider"></div>
   <div class="pills">${performerPills(s)}</div></div>
  </div>`).join('')||'没有结果（可清除筛选或翻页看看）';
- selInfo()}catch(e){$('err').textContent='加载失败：'+e.message;$('grid').innerHTML=''}}
+ selInfo()}catch(e){if(!retried&&(e.message==='504'||e.message==='502')){setTimeout(()=>load(page,true),800);return}$('err').style.color='#b91c1c';$('err').textContent='加载失败：'+e.message+'（可刷新重试，或点日志导出发给我）';$('grid').innerHTML=''}}
 async function toggleMark(i,field){const s=scenes[i];s[field]=!s[field];
  try{await api('/api/marks',{method:'POST',headers:{'Content-Type':'application/json'},
   body:JSON.stringify({scene:s,field:field,value:s[field]})});load(page)}
  catch(e){toast(e.message)}}
+const eyeOpen='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+const eyeOff='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+function setMask(on){document.body.classList.toggle('masked',on);const b=$('maskbtn');
+ b.classList.toggle('on',on);b.innerHTML=on?eyeOff:eyeOpen;
+ b.title=on?'遮罩模式已开：点眼睛显示封面':'遮罩模式：点眼睛模糊封面';
+ try{localStorage.setItem('tps_masked',on?'1':'0')}catch(e){}}
+function toggleMask(){setMask(!document.body.classList.contains('masked'))}
 function toggleMulti(){const on=document.body.classList.toggle('multi');
  $('multibtn').classList.toggle('on',on);$('multibtn').textContent=on?'取消多选':'多选';
  if(!on){document.querySelectorAll('.pick').forEach(x=>x.checked=false);$('all').checked=false;selInfo()}}
@@ -307,6 +322,7 @@ async function loadLogs(){try{const d=await api('/api/logs');
 function openLogs(){$('logs').classList.add('open');loadLogs();
  clearInterval(logTimer);logTimer=setInterval(loadLogs,5000)}
 function closeLogs(){$('logs').classList.remove('open');clearInterval(logTimer)}
-if(window.innerWidth>=1100)toggleDrawer(true);
+try{setMask(localStorage.getItem('tps_masked')==='1')}catch(e){setMask(false)}
+if(window.innerWidth>=860)toggleDrawer(true);
 loadDirs().catch(e=>{$('err').textContent='目录加载失败：'+e.message}).finally(()=>load(1));
 </script></body></html>
