@@ -22,7 +22,7 @@ jobs:
           push: true
           tags: |
             ghcr.io/herman98521/tps:latest
-            ghcr.io/herman98521/tps:2026.12.28-2130
+            ghcr.io/herman98521/tps:2026.12.28-2140
             ghcr.io/herman98521/tps:${{ github.sha }}
           labels: |
             org.opencontainers.image.title=TPS (ThePornStash)
