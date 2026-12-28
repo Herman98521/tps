@@ -279,6 +279,15 @@ func extractPluginMagnets(p Plugin, page, pageURL string) []Resource {
 	if pattern == "" {
 		pattern = p.ResultRegex
 	}
+	if p.TitleRegex == "" && p.SizeRegex == "" && strings.Contains(pattern, "magnet") {
+		// No custom name/size extraction: generic row parsing picks
+		// the real name/size and rejects generic title hints.
+		items := extractMagnets(page, p.Name, pageURL)
+		for i := range items {
+			items[i].Source = p.Name
+		}
+		return items
+	}
 	if pattern == "" {
 		items := extractMagnets(page, p.Name, pageURL)
 		for i := range items {
@@ -512,11 +521,25 @@ func pluginPageItems(p Plugin, sc Scene, codes []string, page, searchURL string,
 			}
 			continue
 		}
-		for _, r := range extractPluginMagnets(p, dp, link) {
-			if !seen[r.Hash] {
-				seen[r.Hash] = true
-				res.items = append(res.items, r)
+		for _, r := range markDetail(extractPluginMagnets(p, dp, link)) {
+			if seen[r.Hash] {
+				// Same hash already found on the search page: upgrade
+				// it to detail-kept with the detail row's name/size.
+				for i := range res.items {
+					if res.items[i].Hash == r.Hash {
+						res.items[i].Detail = true
+						if r.SizeBytes > 0 {
+							res.items[i].SizeBytes = r.SizeBytes
+						}
+						if !strings.HasPrefix(r.Name, "未命名资源") {
+							res.items[i].Name = r.Name
+						}
+					}
+				}
+				continue
 			}
+			seen[r.Hash] = true
+			res.items = append(res.items, r)
 		}
 	}
 	return res

@@ -28,7 +28,7 @@ func TestResourceRanking(t *testing.T) {
 		{Name: "x 1080p 中字 big", SizeBytes: 99},
 	}
 	sortResources(items)
-	want := []int{0, 1, 2, 2, 3, 4, 5, 6}
+	want := []int{0, 1, 2, 2, 3, 4, 7, 8}
 	for i, w := range want {
 		if items[i].Rank != w {
 			t.Fatalf("rank[%d]=%d want %d (%+v)", i, items[i].Rank, w, items)
@@ -1223,8 +1223,8 @@ func TestBuiltinFingerprintAndCacheKey(t *testing.T) {
 	all := builtinSources{AvGood: true, JavDB: true, SkrBT: true}
 	sc := Scene{Title: "Some Title"}
 	codes := []string{"vixen.26.09.29"}
-	// v8: strict date-order matching, old caches may hold wrong scenes.
-	if got, want := resourceCacheKey(sc, codes, nil, all), "v8:"+normKey(codes[0]); got != want {
+	// v9: AvGood row name/size + detail-table all-kept; old caches re-search.
+	if got, want := resourceCacheKey(sc, codes, nil, all), "v9:"+normKey(codes[0]); got != want {
 		t.Fatalf("all-on cache key=%q want %q", got, want)
 	}
 	off := all
@@ -1429,6 +1429,77 @@ func TestExtractResourceNameSizePageURL(t *testing.T) {
 	if len(pi) != 3 || pi[0].PageURL != "https://avgood.com/c/999.html" ||
 		hashNameRe.MatchString(pi[0].Name) || pi[0].SizeBytes == 0 {
 		t.Fatalf("plugin extraction: %+v", pi)
+	}
+}
+
+// AvGood detail download table (real page /c/40899.html): 8 rows of
+// 磁力名称 | 档案大小 | 分享日期, magnet anchor text is the name and
+// its title is the generic 滑鼠右键 hint. All 8 rows must be kept
+// with their own name/size/resolution (was: 3 kept, generic names,
+// size unknown).
+func TestAvGoodDetailTableAllRows(t *testing.T) {
+	rows := []struct{ name, size string }{
+		{"BrazzersExxtra - Valentina Nappi - Jumping For Jizz 16.05.2020 mp4", "264.94MB"},
+		{"BrazzersExxtra.20.05.16.Valentina.Nappi.Jumping.For.Jizz.XXX.SD.MP4-KLEENEX", "259.39MB"},
+		{"BrazzersExxtra.20.05.16.Valentina.Nappi.Jumping.For.Jizz.XXX.1080p.MP4-KTR", "1.29GB"},
+		{"BrazzersExxtra - Katana Kombat - Tap Her Tactically 16.05.2019 mp4", "284.14MB"},
+		{"BrazzersExxtra - Karissa Shannon - X Marks The Spot 16.05.2019 mp4", "255.91MB"},
+		{"BrazzersExxtra - Julie Kay - Penetrate My Pantyhose 16.05.2019 mp4", "328.88MB"},
+		{"BrazzersExxtra.com_16.05.20.Storm.Of.Kings.BTS.XXX.iMAGESET-YAPG", "184.80MB"},
+		{"BrazzersExxtra.16.05.20.Storm.Of.Kings.BTS.XXX.1080p.MP4-KTR", "2.16GB"},
+	}
+	page := `<html><head><title>BrazzersExxtra.20.05.16 - AvGood</title></head><body><h4>下载信息</h4><div>磁力名称 档案大小 分享日期</div>`
+	for i, r := range rows {
+		page += fmt.Sprintf(`<div class="row"><div><a href="magnet:?xt=urn:btih:%040d" title="滑鼠右键点击并选择【复制连结网址】">%s</a> <button>复制</button></div><div>%s</div><div>2020-05-16</div></div>`, i+1, r.name, r.size)
+	}
+	page += `</body></html>`
+	items := markDetail(extractMagnets(page, "avgood", "https://avgood.com/c/40899.html"))
+	if len(items) != 8 {
+		t.Fatalf("want 8 rows, got %d: %+v", len(items), items)
+	}
+	for i, r := range items {
+		if r.Name != rows[i].name {
+			t.Fatalf("row %d name %q want %q", i, r.Name, rows[i].name)
+		}
+		if want := parseSize(rows[i].size); r.SizeBytes != want {
+			t.Fatalf("row %d size %d want %d (%s)", i, r.SizeBytes, want, rows[i].size)
+		}
+		if !r.Detail {
+			t.Fatalf("row %d not detail-kept", i)
+		}
+	}
+	sortResources(items)
+	if items[0].Resolution != "1080p" || items[0].SizeBytes != parseSize("2.16GB") {
+		t.Fatalf("1080p largest first: %+v", items[0])
+	}
+	foundSD := false
+	for _, r := range items {
+		if strings.Contains(r.Name, ".SD.") && r.Resolution == "SD" {
+			foundSD = true
+		}
+	}
+	if !foundSD {
+		t.Fatalf("SD resolution not extracted from name: %+v", items)
+	}
+	// Detail rows are all kept even when score-filtered (other-scene
+	// rows on the same detail page); search-page items still filter.
+	sc := Scene{Title: "Jumping for Jizz", Date: "2020-05-16", Site: "Brazzers Exxtra"}
+	codes := deriveCodes(sc)
+	if kept := keptCount(sc, codes, items); kept != 8 {
+		t.Fatalf("detail keptCount %d want 8", kept)
+	}
+	// Generic hint alone never becomes a name.
+	g := extractMagnets(`<a href="magnet:?xt=urn:btih:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC" title="滑鼠右键点击并选择【复制连结网址】">复制</a>`,
+		"avgood", "https://avgood.com/c/1.html")
+	if len(g) != 1 || strings.Contains(g[0].Name, "滑鼠") {
+		t.Fatalf("generic hint leaked as name: %+v", g)
+	}
+	// Plugin AvGood (magnet_regex, no title/size regex) parses rows too.
+	p := Plugin{Name: "AvGood", SearchURL: "https://avgood.com/c/s/?q={keyword}",
+		MagnetRegex: `magnet:\?xt=urn:btih:([A-Fa-f0-9]{40})`}
+	pi := extractPluginMagnets(p, page, "https://avgood.com/c/40899.html")
+	if len(pi) != 8 || pi[2].Name != rows[2].name || pi[2].SizeBytes != parseSize("1.29GB") {
+		t.Fatalf("plugin AvGood rows: %+v", pi)
 	}
 }
 

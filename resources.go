@@ -28,7 +28,8 @@ type Resource struct {
 	Resolution string   `json:"resolution"`
 	Subtitle   bool     `json:"subtitle"`
 	Rank       int      `json:"rank"`
-	Score      int      `json:"score,omitempty"` // match score vs scene
+	Score      int      `json:"score,omitempty"`  // match score vs scene
+	Detail     bool     `json:"detail,omitempty"` // from an entered exact-match detail page: always kept
 }
 
 var sizeRe = regexp.MustCompile(`(?i)(\d+(?:\.\d+)?)\s*(TB|GB|MB|KB|G|M)\b`)
@@ -48,6 +49,7 @@ var (
 	r4kRe    = regexp.MustCompile(`(?i)2160|4k|uhd`)
 	r1080    = regexp.MustCompile(`(?i)1080|fhd|full\s*hd`)
 	r720     = regexp.MustCompile(`(?i)720|(?:^|[^a-z])hd(?:[^a-z]|$)`)
+	rSD      = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:sd|480p?|540p?|360p?)(?:[^a-z0-9]|$)`)
 	magnetRe = regexp.MustCompile(`(?i)magnet:\?xt=urn:btih:([A-Za-z0-9]{32,40})[^\s"'<>]*`)
 	tagRe    = regexp.MustCompile(`<[^>]+>`)
 	anchorRe = regexp.MustCompile(`(?is)<a[^>]+href=["']([^"']+)["'][^>]*>(.*?)</a>`)
@@ -66,6 +68,8 @@ func rankResource(r *Resource) {
 		res, r.Resolution = 1080, "1080p"
 	case r720.MatchString(t):
 		res, r.Resolution = 720, "720p"
+	case rSD.MatchString(t):
+		res, r.Resolution = 480, "SD"
 	default:
 		r.Resolution = "未知"
 	}
@@ -80,10 +84,14 @@ func rankResource(r *Resource) {
 		r.Rank = 3
 	case res == 720:
 		r.Rank = 4
-	case r.Subtitle:
+	case res == 480 && r.Subtitle:
 		r.Rank = 5
-	default:
+	case res == 480:
 		r.Rank = 6
+	case r.Subtitle:
+		r.Rank = 7
+	default:
+		r.Rank = 8
 	}
 }
 
@@ -104,7 +112,6 @@ var (
 	headingRe   = regexp.MustCompile(`(?is)<h[1-3][^>]*>(.*?)</h[1-3]>`)
 	titleAttrRe = regexp.MustCompile(`(?is)\btitle=["']([^"']{4,})["']`)
 	altAttrRe   = regexp.MustCompile(`(?is)\balt=["']([^"']{4,})["']`)
-	rowOpenRe   = regexp.MustCompile(`(?i)<(tr|li)[\s>]`)
 )
 
 // cleanResourceName rejects hash-only and generic link words so a
@@ -119,6 +126,12 @@ func cleanResourceName(name, hash string) string {
 	case "复制", "复制磁力", "复制磁链", "下载", "磁力", "磁力链接", "magnet",
 		"download", "copy", "点击下载", "立即下载", "详情", "查看详情":
 		return ""
+	}
+	for _, bad := range []string{"滑鼠", "鼠标", "右键", "复制连结", "复制链接", "复制連結",
+		"right click", "right-click"} {
+		if strings.Contains(strings.ToLower(name), bad) {
+			return ""
+		}
 	}
 	if strings.HasPrefix(strings.ToLower(name), "magnet:") ||
 		strings.HasPrefix(strings.ToLower(name), "http") {
@@ -165,34 +178,30 @@ func pageHeading(pageHTML string) string {
 	return ""
 }
 
-// magnetWindow returns the HTML around one magnet match: the
-// enclosing table row / list item when there is one (AvGood/JavDB
-// list magnets in rows with name+size beside them), else ±800 chars.
-func magnetWindow(page string, start, end int) (string, bool) {
-	lo := max(0, start-1500)
-	if idx := rowOpenRe.FindAllStringIndex(page[lo:start], -1); len(idx) > 0 {
-		rowStart := lo + idx[len(idx)-1][0]
-		rest := page[end:min(len(page), end+1500)]
-		if close := strings.Index(strings.ToLower(rest), "</tr>"); close >= 0 {
-			return page[rowStart : end+close+5], true
-		}
-		if close := strings.Index(strings.ToLower(rest), "</li>"); close >= 0 {
-			return page[rowStart : end+close+5], true
-		}
-	}
-	return page[max(0, start-800):min(len(page), end+800)], false
-}
-
-// nameFromWindow picks a display name from the magnet's row: anchor
-// text or title attribute first, then the longest meaningful text
-// segment of the row (size/date/copy words removed).
+// nameFromWindow picks a display name from the magnet's row segment:
+// anchor text first (AvGood's magnet anchor text IS the resource
+// name; its title attribute is the generic 滑鼠右键… hint, rejected
+// by cleanResourceName), then the longest meaningful text segment
+// (size/date/copy words removed). Title attributes are last resort.
 func nameFromWindow(window, hash string) string {
 	best := ""
 	for _, m := range anchorRe.FindAllStringSubmatch(window, -1) {
-		if strings.HasPrefix(strings.ToLower(html.UnescapeString(m[1])), "magnet:") {
-			continue
-		}
 		if t := cleanResourceName(m[2], hash); len([]rune(t)) > len([]rune(best)) {
+			best = t
+		}
+	}
+	if best != "" {
+		return best
+	}
+	text := stripTags(window)
+	text = sizeRe.ReplaceAllString(text, " ")
+	text = regexp.MustCompile(`\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b`).ReplaceAllString(text, " ")
+	for _, w := range []string{"复制", "下載", "下载", "磁力链接", "磁力連結", "磁力", "档案大小", "檔案大小", "文件大小", "分享日期", "磁力名称", "磁力名稱", "大小", "日期"} {
+		text = strings.ReplaceAll(text, w, " ")
+	}
+	for _, seg := range regexp.MustCompile(`[|｜·•]+`).Split(text, -1) {
+		if t := cleanResourceName(seg, hash); len([]rune(t)) > len([]rune(best)) &&
+			len([]rune(t)) <= 200 {
 			best = t
 		}
 	}
@@ -204,21 +213,6 @@ func nameFromWindow(window, hash string) string {
 			best = t
 		}
 	}
-	if best != "" {
-		return best
-	}
-	text := stripTags(window)
-	text = sizeRe.ReplaceAllString(text, " ")
-	text = regexp.MustCompile(`\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b`).ReplaceAllString(text, " ")
-	for _, w := range []string{"复制", "下载", "磁力链接", "磁力", "档案大小", "文件大小", "分享日期", "大小", "日期"} {
-		text = strings.ReplaceAll(text, w, " ")
-	}
-	for _, seg := range regexp.MustCompile(`[|｜·•]+`).Split(text, -1) {
-		if t := cleanResourceName(seg, hash); len([]rune(t)) > len([]rune(best)) &&
-			len([]rune(t)) <= 200 {
-			best = t
-		}
-	}
 	return best
 }
 
@@ -227,7 +221,8 @@ func extractMagnets(pageHTML, source, pageURL string) []Resource {
 	seen := map[string]bool{}
 	page := html.UnescapeString(pageHTML)
 	heading := pageHeading(page)
-	for _, loc := range magnetRe.FindAllStringSubmatchIndex(page, -1) {
+	locs := magnetRe.FindAllStringSubmatchIndex(page, -1)
+	for i, loc := range locs {
 		magnet := strings.TrimRight(page[loc[0]:loc[1]], ").,")
 		h := strings.ToLower(page[loc[2]:loc[3]])
 		if h == "" || seen[h] {
@@ -238,16 +233,25 @@ func extractMagnets(pageHTML, source, pageURL string) []Resource {
 		if u, err := url.Parse(magnet); err == nil {
 			dn = u.Query().Get("dn")
 		}
-		window, inRow := magnetWindow(page, loc[0], loc[1])
-		ctx := stripTags(window)
-		// name: magnet dn first, then row title/anchor, then the
-		// detail page heading; never the bare hash.
-		name := cleanResourceName(dn, h)
-		if name == "" && !inRow {
-			// loose magnet on a detail page: the page heading is
-			// this film; nearby rows may belong to other magnets.
-			name = cleanResourceName(heading, h)
+		// Row segment: bounded by the neighbouring magnets, so each
+		// download-table row (name | size | date, whatever the
+		// container markup) is parsed on its own — AvGood detail
+		// pages list 8 such rows and every row's own name/size must
+		// be picked, not the previous row's.
+		segLo, segHi := 0, len(page)
+		if i > 0 {
+			segLo = locs[i-1][1]
 		}
+		if i+1 < len(locs) {
+			segHi = locs[i+1][0]
+		}
+		// Cap the segment so page chrome far from the magnet (nav,
+		// headings) cannot win the longest-text name pick.
+		segLo = max(segLo, loc[0]-1200)
+		segHi = min(segHi, loc[1]+1200)
+		window := page[segLo:segHi]
+		ctx := stripTags(window)
+		name := cleanResourceName(dn, h)
 		if name == "" {
 			name = nameFromWindow(window, h)
 		}
@@ -257,12 +261,45 @@ func extractMagnets(pageHTML, source, pageURL string) []Resource {
 		if name == "" {
 			name = unnamedResource(h)
 		}
+		// Size side depends on the magnet anchor: AvGood's anchor
+		// text is the name and 档案大小 follows it; a generic 复制
+		// copy-link anchor has the size before it in the row.
+		size := int64(0)
+		anchorText := ""
+		if m := anchorRe.FindStringSubmatch(page[max(segLo, loc[0]-300):segHi]); m != nil {
+			anchorText = cleanResourceName(m[2], h)
+		}
+		if anchorText != "" {
+			size = parseSize(stripTags(page[loc[1]:segHi]))
+		}
+		if size == 0 {
+			before := stripTags(page[segLo:loc[0]])
+			if all := sizeRe.FindAllString(before, -1); len(all) > 0 {
+				size = parseSize(all[len(all)-1])
+			}
+		}
+		if size == 0 {
+			size = parseSize(stripTags(page[loc[1]:segHi]))
+		}
+		if size == 0 {
+			size = parseSize(dn)
+		}
 		out = append(out, Resource{Magnet: magnet, Hash: h, Name: name,
 			Source: source, Page: pageURL, PageURL: pageURL,
 			Context:   strings.TrimSpace(ctx + " " + heading),
-			SizeBytes: parseSize(ctx + " " + dn)})
+			SizeBytes: size})
 	}
 	return out
+}
+
+// markDetail flags magnets from an entered exact-match detail page:
+// the whole download table of that page is this scene's resources,
+// so every row is kept (score filter applies to search pages only).
+func markDetail(items []Resource) []Resource {
+	for i := range items {
+		items[i].Detail = true
+	}
+	return items
 }
 
 type anchor struct{ URL, Text string }
@@ -335,7 +372,7 @@ type sourceHit struct {
 func keptCount(sc Scene, codes []string, items []Resource) int {
 	n := 0
 	for _, r := range items {
-		if keepResource(scoreResource(sc, codes, r)) {
+		if r.Detail || keepResource(scoreResource(sc, codes, r)) {
 			n++
 		}
 	}
@@ -689,7 +726,7 @@ func searchJavDB(base, cookie string, terms []string, sc Scene, codes []string, 
 				detailErr = shortSourceError("JavDB", err)
 				continue
 			}
-			items = append(items, extractMagnets(dp, "javdb", u)...)
+			items = append(items, markDetail(extractMagnets(dp, "javdb", u))...)
 		}
 		kept := keptCount(sc, codes, items)
 		miss := "无结果"
@@ -760,7 +797,7 @@ func searchAvGood(base string, terms []string, sc Scene, codes []string, fetch p
 					}
 					continue
 				}
-				items = append(items, extractMagnets(dp, "avgood", link)...)
+				items = append(items, markDetail(extractMagnets(dp, "avgood", link))...)
 			}
 			break // search page loaded; no need for fallback URL
 		}
@@ -831,7 +868,7 @@ func searchSkrBT(base string, terms []string, sc Scene, codes []string, fetch pa
 				}
 				continue
 			}
-			items = append(items, extractMagnets(dp, "skrbt", link)...)
+			items = append(items, markDetail(extractMagnets(dp, "skrbt", link))...)
 		}
 		kept := keptCount(sc, codes, items)
 		status := "miss"
@@ -920,7 +957,8 @@ func (b builtinSources) fingerprint() string {
 	return ":builtin-" + string([]byte{bit(b.AvGood), bit(b.JavDB), bit(b.SkrBT)})
 }
 
-// resourceCacheKey: v8 strict date-order matching (v7 could cache a
+// resourceCacheKey: v9 AvGood row name/size + detail-table all-kept
+// (v8 cached 3-of-8 rows with generic names); v8 strict date-order
 // permuted-date wrong scene, must re-search); v7 real resource
 // names/sizes/page_url; normalized matching + per-source terms +
 // plugin sources + built-in source switches. Both fingerprints are
@@ -931,7 +969,7 @@ func resourceCacheKey(sc Scene, codes []string, plugins []Plugin, builtin builti
 	if len(codes) > 0 {
 		key = normKey(codes[0])
 	}
-	return "v8" + pluginFingerprint(plugins) + builtin.fingerprint() + ":" + key
+	return "v9" + pluginFingerprint(plugins) + builtin.fingerprint() + ":" + key
 }
 
 // sourceJob is one resource source to search (built-in or plugin).
@@ -1048,7 +1086,7 @@ func fetchResources(sc Scene, force bool) resourceResult {
 		attempts = append(attempts, h.attempts...)
 		for _, r := range h.items {
 			r.Score = scoreResource(sc, codes, r)
-			if !keepResource(r.Score) {
+			if !r.Detail && !keepResource(r.Score) {
 				continue
 			}
 			// dedupe by btih hash: keep the best-matching copy, but
@@ -1064,7 +1102,7 @@ func fetchResources(sc Scene, force bool) resourceResult {
 				if !seen {
 					srcs = append(srcs, r.Source)
 				}
-				if r.Score > old.Score {
+				if r.Score > old.Score || (r.Detail && !old.Detail) {
 					r.Sources = srcs
 					if r.SizeBytes == 0 {
 						r.SizeBytes = old.SizeBytes
