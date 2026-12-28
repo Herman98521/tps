@@ -1,0 +1,22 @@
+{
+  "name": "JavDB",
+  "version": "1.1.0",
+  "description": "JavDB 番号资源搜索（插件版）",
+  "type": "resource",
+  "search_url": "https://javdb.com/search?q={keyword}&f=all",
+  "keyword_templates": [
+    "{code_dash}",
+    "{code_compact}",
+    "{code}",
+    "{code_space}"
+  ],
+  "magnet_regex": "magnet:\\?xt=urn:btih:([A-Fa-f0-9]{40}|[A-Z2-7]{32})",
+  "size_regex": "([0-9.]+\\s*(?:GB|MB))",
+  "detail_regex": "/v/[^\\\"' ]+",
+  "max_detail_pages": 3,
+  "headers": {
+    "Referer": "https://javdb.com/"
+  },
+  "use_bypass": true,
+  "enabled": true
+}

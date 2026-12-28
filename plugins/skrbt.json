@@ -1,0 +1,22 @@
+{
+  "name": "SkrBT",
+  "version": "1.1.0",
+  "description": "SkrBT 磁力搜索（插件版，遇 CF 自动过墙）",
+  "type": "resource",
+  "search_url": "https://skrbtso.cc/search?keyword={keyword}",
+  "keyword_templates": [
+    "{site} {performer}",
+    "{site} {title_keywords}",
+    "{code}",
+    "{performer} {title_keywords}"
+  ],
+  "magnet_regex": "magnet:\\?xt=urn:btih:([A-Fa-f0-9]{40}|[A-Z2-7]{32})",
+  "size_regex": "([0-9.]+\\s*(?:GB|MB))",
+  "detail_regex": "href=\"((?:https://skrbtso\\.cc)?/[^\"#]+)\"",
+  "max_detail_pages": 3,
+  "headers": {
+    "Referer": "https://skrbtso.cc/"
+  },
+  "use_bypass": true,
+  "enabled": true
+}
