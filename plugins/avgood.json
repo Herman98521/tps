@@ -1,6 +1,6 @@
 {
   "name": "AvGood",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "AvGood 欧美资源搜索（插件版）",
   "type": "resource",
   "search_url": "https://avgood.com/c/s/?q={keyword}",
@@ -13,7 +13,7 @@
   "magnet_regex": "magnet:\\?xt=urn:btih:([A-Fa-f0-9]{40}|[A-Z2-7]{32})",
   "size_regex": "([0-9.]+\\s*(?:GB|MB))",
   "detail_regex": "/c/\\d+\\.html",
-  "max_detail_pages": 3,
+  "max_detail_pages": 10,
   "headers": {
     "Referer": "https://avgood.com/c/513/"
   },
