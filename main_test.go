@@ -1111,9 +1111,9 @@ func TestBuiltinFingerprintAndCacheKey(t *testing.T) {
 	all := builtinSources{AvGood: true, JavDB: true, SkrBT: true}
 	sc := Scene{Title: "Some Title"}
 	codes := []string{"vixen.26.09.29"}
-	// Default all-on keeps the legacy cache key (existing caches valid).
-	if got, want := resourceCacheKey(sc, codes, nil, all), "v6:"+normKey(codes[0]); got != want {
-		t.Fatalf("all-on cache key=%q want legacy %q", got, want)
+	// v7: name/size/page_url extraction changed, old caches re-search.
+	if got, want := resourceCacheKey(sc, codes, nil, all), "v7:"+normKey(codes[0]); got != want {
+		t.Fatalf("all-on cache key=%q want %q", got, want)
 	}
 	off := all
 	off.AvGood = false
@@ -1252,5 +1252,70 @@ func TestIsBlockedTightened(t *testing.T) {
 	}
 	if isBlocked(&httpError{Status: 403, Body: normal}, "") {
 		t.Fatal("403 carrying actual content must be accepted")
+	}
+}
+
+// Resource name/size/page_url extraction: AvGood-style rows carry the
+// real name and size beside a dn-less magnet; the hash must never be
+// the display name.
+func TestExtractResourceNameSizePageURL(t *testing.T) {
+	page := `<html><head><title>BrazzersExxtra Jumping For Jizz - AvGood</title></head><body>
+	<table>
+	<tr><td>BrazzersExxtra.20.05.16.Valentina.Nappi.Jumping.For.Jizz.XXX.1080p.MP4-KTR</td>
+	<td>1.29GB</td><td>2020-05-16</td>
+	<td><a href="magnet:?xt=urn:btih:4F4D4EFCD0D8BB1D0C053354285E46BE716A3C8B">复制</a></td></tr>
+	<tr><td><a href="/c/123.html" title="BrazzersExxtra.20.05.16 SD 版">详情</a> 259.39MB</td>
+	<td><a href="magnet:?xt=urn:btih:172006A6BD33420EE0E69ED0EFE76A97354DE262&dn=BrazzersExxtra.20.05.16.SD.MP4-KLEENEX">复制</a></td></tr>
+	</table>
+	<a href="magnet:?xt=urn:btih:1370A231EABC701F2534EE05D30DC92D6EA34692">复制</a>
+	</body></html>`
+	items := extractMagnets(page, "avgood", "https://avgood.com/c/999.html")
+	if len(items) != 3 {
+		t.Fatalf("want 3 magnets, got %d: %+v", len(items), items)
+	}
+	byHash := map[string]Resource{}
+	for _, r := range items {
+		byHash[r.Hash] = r
+		if hashNameRe.MatchString(r.Name) {
+			t.Fatalf("hash used as name: %+v", r)
+		}
+		if r.PageURL != "https://avgood.com/c/999.html" || r.Page != r.PageURL {
+			t.Fatalf("page_url not filled: %+v", r)
+		}
+	}
+	row := byHash["4f4d4efcd0d8bb1d0c053354285e46be716a3c8b"]
+	if !strings.Contains(row.Name, "Jumping.For.Jizz") || !strings.Contains(row.Name, "1080p") {
+		t.Fatalf("row name not extracted: %q", row.Name)
+	}
+	if row.SizeBytes < 1<<30 || row.SizeBytes > 3<<29 {
+		t.Fatalf("row size wrong: %d", row.SizeBytes)
+	}
+	dn := byHash["172006a6bd33420ee0e69ed0efe76a97354de262"]
+	if dn.Name != "BrazzersExxtra.20.05.16.SD.MP4-KLEENEX" {
+		t.Fatalf("dn name should win: %q", dn.Name)
+	}
+	if dn.SizeBytes == 0 {
+		t.Fatal("dn row size not extracted from nearby text")
+	}
+	bare := byHash["1370a231eabc701f2534ee05d30dc92d6ea34692"]
+	if bare.Name != "BrazzersExxtra Jumping For Jizz" {
+		t.Fatalf("heading fallback name: %q", bare.Name)
+	}
+	// No name anywhere -> 未命名资源 + hash tail, never the full hash.
+	none := extractMagnets(`<a href="magnet:?xt=urn:btih:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB">复制</a>`,
+		"skrbt", "https://skrbtso.cc/search?keyword=x")
+	if len(none) != 1 || none[0].Name != "未命名资源 · aaaaaaab" {
+		t.Fatalf("unnamed fallback: %+v", none)
+	}
+	if none[0].PageURL != "https://skrbtso.cc/search?keyword=x" {
+		t.Fatalf("search page_url: %+v", none[0])
+	}
+	// Plugin extraction fills page_url and real name too.
+	p := Plugin{Name: "AvGood", SearchURL: "https://avgood.com/c/s/?q={keyword}",
+		MagnetRegex: `magnet:\?xt=urn:btih:([A-Fa-f0-9]{40})`}
+	pi := extractPluginMagnets(p, page, "https://avgood.com/c/999.html")
+	if len(pi) != 3 || pi[0].PageURL != "https://avgood.com/c/999.html" ||
+		hashNameRe.MatchString(pi[0].Name) || pi[0].SizeBytes == 0 {
+		t.Fatalf("plugin extraction: %+v", pi)
 	}
 }

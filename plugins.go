@@ -321,7 +321,7 @@ func extractPluginMagnets(p Plugin, page, pageURL string) []Resource {
 		ctxText := html.UnescapeString(spaceRe.ReplaceAllString(tagRe.ReplaceAllString(ctx, " "), " "))
 		name := ""
 		if u, err := url.Parse(magnet); err == nil {
-			name = u.Query().Get("dn")
+			name = cleanResourceName(u.Query().Get("dn"), hash)
 		}
 		if titleRe != nil {
 			if m := titleRe.FindStringSubmatch(ctx); m != nil {
@@ -345,8 +345,18 @@ func extractPluginMagnets(p Plugin, page, pageURL string) []Resource {
 			}
 		}
 		_ = text
+		name = cleanResourceName(name, hash)
+		if name == "" {
+			name = nameFromWindow(ctx, hash)
+		}
+		if name == "" {
+			name = cleanResourceName(pageHeading(page), hash)
+		}
+		if name == "" {
+			name = unnamedResource(hash)
+		}
 		out = append(out, Resource{Magnet: magnet, Hash: hash,
-			Name: firstNonEmpty(name, hash), Source: p.Name, Page: pageURL,
+			Name: name, Source: p.Name, Page: pageURL, PageURL: pageURL,
 			Context: strings.TrimSpace(ctxText), SizeBytes: size})
 	}
 	return out
