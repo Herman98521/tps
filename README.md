@@ -19,18 +19,12 @@
 
 ## 安装（威联通 / 任意 Docker）
 
-```bash
-git clone https://github.com/Herman98521/tps.git
-cd tps
-# 改 docker-compose.yml 里的 APP_PASSWORD、数据目录、代理（需要时）
-docker compose up -d --build
-```
+把仓库里的 `docker-compose.yml` 复制到 NAS，改好 `APP_PASSWORD` 后执行 `docker compose up -d` 即可，不需要下载源码。
 
-打开 `http://NAS的IP:18080`，进「设置」填 ThePornDB / StashDB API Key，
+打开 `http://NAS的IP:19090`，进「设置」填 ThePornDB / StashDB API Key，
 扫码或粘贴 Cookie 登录 115，添加下载目录和规则，即可使用。
 
-仓库公开后也可直接用镜像（compose 里已注释好）：
-`ghcr.io/herman98521/tps:latest`
+镜像：`ghcr.io/herman98521/tps:latest`
 
 ## 配置
 
