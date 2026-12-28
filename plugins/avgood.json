@@ -1,6 +1,6 @@
 {
   "name": "AvGood",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "AvGood 欧美资源搜索（插件版）",
   "type": "resource",
   "search_url": "https://avgood.com/c/s/?q={keyword}",
@@ -8,6 +8,7 @@
     "{code}",
     "{code_space}",
     "{site} {title_keywords}",
+    "{title}",
     "{performer} {title_keywords}"
   ],
   "magnet_regex": "magnet:\\?xt=urn:btih:([A-Fa-f0-9]{40}|[A-Z2-7]{32})",
