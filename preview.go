@@ -414,7 +414,7 @@ func xorDist(a, b []byte) []byte {
 
 // dhtGetPeers runs iterative get_peers lookups. Returns peers found and how
 // many DHT nodes answered at all (0 usually means UDP egress is blocked).
-func dhtGetPeers(ctx context.Context, infoHash []byte, peers *peerSet) int {
+func dhtGetPeers(ctx context.Context, infoHash []byte, peers *peerSet, dial udpDialer, noteErr func(error)) int {
 	ownID := make([]byte, 20)
 	_, _ = rand.Read(ownID)
 	var nodes []dhtNode
@@ -458,7 +458,7 @@ func dhtGetPeers(ctx context.Context, infoHash []byte, peers *peerSet) int {
 			wg.Add(1)
 			go func(n dhtNode) {
 				defer wg.Done()
-				gotPeers, gotNodes, ok := dhtQuery(ctx, n.addr, ownID, infoHash)
+				gotPeers, gotNodes, ok := dhtQuery(ctx, n.addr, ownID, infoHash, dial, noteErr)
 				if !ok {
 					return
 				}
@@ -481,9 +481,12 @@ func dhtGetPeers(ctx context.Context, infoHash []byte, peers *peerSet) int {
 	return responded
 }
 
-func dhtQuery(ctx context.Context, addr *net.UDPAddr, ownID, infoHash []byte) ([]string, []dhtNode, bool) {
-	conn, err := net.DialUDP("udp", nil, addr)
+func dhtQuery(ctx context.Context, addr *net.UDPAddr, ownID, infoHash []byte, dial udpDialer, noteErr func(error)) ([]string, []dhtNode, bool) {
+	conn, err := dial(ctx, addr)
 	if err != nil {
+		if noteErr != nil {
+			noteErr(err)
+		}
 		return nil, nil, false
 	}
 	defer conn.Close()
@@ -536,7 +539,7 @@ func dhtQuery(ctx context.Context, addr *net.UDPAddr, ownID, infoHash []byte) ([
 }
 
 // trackerPeers asks the magnet's own trackers (best effort, parallel).
-func trackerPeers(ctx context.Context, pm *parsedMagnet, peers *peerSet) {
+func trackerPeers(ctx context.Context, pm *parsedMagnet, peers *peerSet, dial udpDialer, noteErr func(error)) {
 	var wg sync.WaitGroup
 	seen := map[string]bool{}
 	for _, tr := range pm.Trackers {
@@ -551,7 +554,7 @@ func trackerPeers(ctx context.Context, pm *parsedMagnet, peers *peerSet) {
 			var got []string
 			var err error
 			if strings.HasPrefix(strings.ToLower(tr), "udp://") {
-				got, err = udpTrackerAnnounce(ctx, tr, pm.InfoHash)
+				got, err = udpTrackerAnnounce(ctx, tr, pm.InfoHash, dial, noteErr)
 			} else if strings.HasPrefix(strings.ToLower(tr), "http") {
 				got, err = httpTrackerAnnounce(ctx, tr, pm.InfoHash)
 			}
@@ -573,7 +576,7 @@ func makePeerID() []byte {
 }
 
 // BEP15 UDP tracker announce.
-func udpTrackerAnnounce(ctx context.Context, raw string, infoHash []byte) ([]string, error) {
+func udpTrackerAnnounce(ctx context.Context, raw string, infoHash []byte, dial udpDialer, noteErr func(error)) ([]string, error) {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {
 		return nil, fmt.Errorf("tracker 地址不对")
@@ -582,8 +585,11 @@ func udpTrackerAnnounce(ctx context.Context, raw string, infoHash []byte) ([]str
 	if err != nil {
 		return nil, err
 	}
-	conn, err := net.DialUDP("udp", nil, addr)
+	conn, err := dial(ctx, addr)
 	if err != nil {
+		if noteErr != nil {
+			noteErr(err)
+		}
 		return nil, err
 	}
 	defer conn.Close()
@@ -940,33 +946,30 @@ func fetchTorrentCache(ctx context.Context, pm *parsedMagnet) (*previewResult, b
 var previewFetch = fetchPreviewNetwork
 
 func fetchPreviewNetwork(ctx context.Context, pm *parsedMagnet) (*previewResult, error) {
-	peers := &peerSet{}
-	discoverCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
-	var dhtResponded int
-	var wg sync.WaitGroup
-	wg.Add(2)
-	go func() { defer wg.Done(); dhtResponded = dhtGetPeers(discoverCtx, pm.InfoHash, peers) }()
-	go func() { defer wg.Done(); trackerPeers(discoverCtx, pm, peers) }()
-	// start trying peers as soon as some show up; don't wait the full
-	// discovery window when peers arrive early
-	discoverDone := make(chan struct{})
-	go func() { wg.Wait(); close(discoverDone) }()
-	tick := time.NewTicker(500 * time.Millisecond)
-discover:
-	for {
-		select {
-		case <-discoverDone:
-			break discover
-		case <-tick.C:
-			if peers.len() >= 12 {
-				break discover
+	// Discovery channels in order: SOCKS5 UDP relay through the
+	// configured proxy (when enabled, for NASes whose direct UDP
+	// egress is blocked), then direct UDP. HTTPS torrent cache is
+	// the last fallback below.
+	cfg := loadNetConfig()
+	var attempts []previewDiscovery
+	var peers *peerSet
+	if cfg.PreviewUDPRelay && cfg.ProxyURL != "" {
+		if proxy, err := relayProxyURL(cfg); err == nil {
+			d := discoverPeers(ctx, pm, "relay", socksUDPDialer(proxy), 15*time.Second)
+			attempts = append(attempts, d)
+			if d.peers.len() > 0 {
+				peers = d.peers
+				logInfo("磁力预览 %s 经代理 UDP 中继找到 %d 个 peer", pm.Hex[:8], d.peers.len())
+			} else if d.setupErr != "" {
+				logWarn("磁力预览 UDP 中继不通，回退直连: %s", d.setupErr)
 			}
-		case <-ctx.Done():
-			break discover
 		}
 	}
-	tick.Stop()
-	cancel()
+	if peers == nil {
+		d := discoverPeers(ctx, pm, "direct", directUDPDial, 15*time.Second)
+		attempts = append(attempts, d)
+		peers = d.peers
+	}
 
 	list := peers.list()
 	if len(list) == 0 {
@@ -977,10 +980,7 @@ discover:
 		if found {
 			return res, nil
 		}
-		msg := "没找到 peer：DHT 和磁力自带 Tracker 都没返回做种者，可能这个种子现在无人做种；" + detail
-		if dhtResponded == 0 {
-			msg = "DHT 节点一个都没回应（NAS UDP 出站可能被拦），已改走 HTTPS torrent 缓存：" + detail
-		}
+		msg := "没找到 peer：" + discoveryFailDetail(attempts) + "；已改走 HTTPS torrent 缓存：" + detail
 		return nil, &previewError{"no_peers", msg}
 	}
 	if len(list) > 40 {

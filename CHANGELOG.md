@@ -3,6 +3,23 @@
 版本号为日期+时间（无 v 前缀），更新只需拉 `latest` 镜像重建 tps 容器，
 compose 不用改。每一版的更新点记录在此，同步发到 GitHub Release。
 
+## 2026.12.28-2130
+
+- 磁力预览加 SOCKS5 UDP 中继：NAS 直连 UDP 被拦（DHT 节点
+  无回应）时，预览找 peer 的 DHT get_peers 与 UDP Tracker
+  announce 先经设置里的代理走 SOCKS5 UDP ASSOCIATE 中继
+  （代理填 socks5 直接用；填 http 按同地址同端口试 SOCKS5，
+  Clash 混合端口需开启 UDP 转发），中继不通回退直连 UDP，
+  再不行走 HTTPS torrent 缓存兜底。元数据仍从 peer 直连
+  TCP 拉取。
+- 设置 → 网络 → 代理新增「预览 UDP 经代理中继」开关（默认
+  开）与「测试 UDP 中继」按钮（经中继 ping DHT 节点）。
+- 复杂设置项（代理地址、UDP 中继、trawl、FlareSolverr、
+  插件 use_bypass）加 ? 悬停提示，深色气泡说明怎么用、
+  什么时候需要用；简单设置不加。
+- 预览失败原因区分：代理 UDP 中继不通 / 中继下 DHT 也无
+  回应 / 直连 UDP 被拦 / 缓存服务无此种子。
+
 ## 2026.12.28-2120
 
 - 资源核对改强组合逻辑（TPDB 场景由片商+日期+片名+演员共同

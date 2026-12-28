@@ -28,7 +28,7 @@ import (
 //go:embed assets/logo.png
 var logoPNG []byte
 
-const version = "2026.12.28-2120"
+const version = "2026.12.28-2130"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -274,7 +274,7 @@ const loginHTML = `<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><titl
 <link rel="icon" type="image/png" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <body style="background:#14161a;color:#eee;font-family:sans-serif;display:grid;place-items:center;height:100vh">
-<form method="post" action="/login"><img src="/logo.png" style="width:72px;border-radius:16px"><h2 style="margin-bottom:2px">TPS</h2><div style="color:#9ca3af;font-size:12px;margin-bottom:12px">2026.12.28-2120</div>
+<form method="post" action="/login"><img src="/logo.png" style="width:72px;border-radius:16px"><h2 style="margin-bottom:2px">TPS</h2><div style="color:#9ca3af;font-size:12px;margin-bottom:12px">2026.12.28-2130</div>
 <input type="password" name="password" placeholder="访问密码" style="padding:10px;border-radius:8px">
 <button style="padding:10px 18px;border-radius:8px">登录</button></form></body></html>`
 
@@ -392,6 +392,7 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			"proxy_pass_set":         loadNetConfig().ProxyPass != "",
 			"flaresolverr_url":       loadNetConfig().FlareURL,
 			"trawl_url":              loadNetConfig().TrawlURL,
+			"preview_udp_relay":      loadNetConfig().PreviewUDPRelay,
 		})
 	case path == "/api/settings" && r.Method == "POST":
 		var d map[string]string
@@ -402,7 +403,7 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		// built-in source switches: only touched when present, so
 		// saving from another settings tab never flips them; the
 		// stored value is canonical "1"/"0".
-		for _, k := range []string{"builtin_avgood_enabled", "builtin_javdb_enabled", "builtin_skrbt_enabled"} {
+		for _, k := range []string{"builtin_avgood_enabled", "builtin_javdb_enabled", "builtin_skrbt_enabled", "preview_udp_relay"} {
 			if v, ok := d[k]; ok {
 				n, valid := normalizeBuiltinSetting(v)
 				if !valid {

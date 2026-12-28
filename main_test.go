@@ -7,6 +7,7 @@ import (
 	"encoding/base32"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -2464,6 +2465,174 @@ func TestVerifyMatchEightRows(t *testing.T) {
 	for _, want := range []string{".res.mismatch{border-color:#dc2626", "badge mismatch",
 		"与本片不一致", "applyMatchMark", "v_title=", "v_hashes=",
 		"资源匹配逻辑", "演员缺失不单独判不一致", "置换日期"} {
+		if !strings.Contains(string(html), want) {
+			t.Fatalf("frontend missing %q", want)
+		}
+	}
+}
+
+// Fake SOCKS5 UDP relay: TCP control with UDP ASSOCIATE, forwards
+// datagrams to the real target and wraps replies, like Clash.
+func startFakeSocksRelay(t *testing.T) string {
+	t.Helper()
+	udp, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.ParseIP("127.0.0.1")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { udp.Close() })
+	go func() {
+		buf := make([]byte, 65536)
+		clients := map[string]*net.UDPAddr{} // dst -> client
+		for {
+			n, src, err := udp.ReadFromUDP(buf)
+			if err != nil {
+				return
+			}
+			if n >= 10 && buf[0] == 0 && buf[1] == 0 && buf[2] == 0 && buf[3] == 0x01 {
+				dst := &net.UDPAddr{IP: append(net.IP(nil), buf[4:8]...), Port: int(buf[8])<<8 | int(buf[9])}
+				payload := append([]byte(nil), buf[10:n]...)
+				client := src
+				go func() {
+					c, err := net.DialUDP("udp", nil, dst)
+					if err != nil {
+						return
+					}
+					defer c.Close()
+					_ = c.SetDeadline(time.Now().Add(3 * time.Second))
+					if _, err := c.Write(payload); err != nil {
+						return
+					}
+					rb := make([]byte, 65536)
+					rn, err := c.Read(rb)
+					if err != nil {
+						return
+					}
+					hdr := []byte{0, 0, 0, 0x01}
+					hdr = append(hdr, dst.IP.To4()...)
+					hdr = append(hdr, byte(dst.Port>>8), byte(dst.Port))
+					// sandbox blocks unconnected sendto; reply from the
+					// relay endpoint addr via a connected socket
+					relayAddr := udp.LocalAddr().(*net.UDPAddr)
+					udp.Close()
+					back, err := net.DialUDP("udp", relayAddr, client)
+					if err != nil {
+						return
+					}
+					defer back.Close()
+					_, _ = back.Write(append(hdr, rb[:rn]...))
+				}()
+				continue
+			}
+			if client, ok := clients[src.String()]; ok {
+				hdr := []byte{0, 0, 0, 0x01}
+				hdr = append(hdr, src.IP.To4()...)
+				hdr = append(hdr, byte(src.Port>>8), byte(src.Port))
+				_, _ = udp.WriteToUDP(append(hdr, buf[:n]...), client)
+			}
+		}
+	}()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(conn net.Conn) {
+				defer conn.Close()
+				buf := make([]byte, 512)
+				n, err := conn.Read(buf) // greeting
+				if err != nil || n < 2 {
+					return
+				}
+				if _, err := conn.Write([]byte{0x05, 0x00}); err != nil {
+					return
+				}
+				n, err = conn.Read(buf) // request
+				if err != nil || n < 4 || buf[1] != 0x03 {
+					return
+				}
+				relay := udp.LocalAddr().(*net.UDPAddr)
+				resp := []byte{0x05, 0x00, 0x00, 0x01, 127, 0, 0, 1, byte(relay.Port >> 8), byte(relay.Port)}
+				if _, err := conn.Write(resp); err != nil {
+					return
+				}
+				_, _ = io.Copy(io.Discard, conn) // hold association open
+			}(conn)
+		}
+	}()
+	return ln.Addr().String()
+}
+
+func TestSocksUDPRelayDHT(t *testing.T) {
+	node, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.ParseIP("127.0.0.1")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer node.Close()
+	go func() {
+		buf := make([]byte, 65536)
+		for {
+			n, src, err := node.ReadFromUDP(buf)
+			if err != nil {
+				return
+			}
+			v, _, err := bdecode(buf[:n])
+			if err != nil {
+				continue
+			}
+			d := bdict(v)
+			peer := []byte{1, 2, 3, 4, 0x1a, 0xe1} // 1.2.3.4:6881
+			resp := bencode(map[string]any{
+				"t": []byte(bstr(d["t"])), "y": "r",
+				"r": map[string]any{"id": make([]byte, 20), "values": []any{peer}},
+			})
+			nodeAddr := node.LocalAddr().(*net.UDPAddr)
+			node.Close()
+			if back, err := net.DialUDP("udp", nodeAddr, src); err == nil {
+				_, _ = back.Write(resp)
+				back.Close()
+			}
+		}
+	}()
+	proxyAddr := startFakeSocksRelay(t)
+	proxy, err := relayProxyURL(netConfig{ProxyURL: "http://" + proxyAddr})
+	if err != nil || proxy.Scheme != "socks5" || proxy.Host != proxyAddr {
+		t.Fatalf("relayProxyURL = %v %v", proxy, err)
+	}
+	dial := socksUDPDialer(proxy)
+	peers := &peerSet{}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var setupErr string
+	got, _, ok := dhtQuery(ctx, node.LocalAddr().(*net.UDPAddr), make([]byte, 20), make([]byte, 20), dial,
+		func(err error) { setupErr = err.Error() })
+	if !ok || setupErr != "" {
+		t.Fatalf("relayed dhtQuery ok=%v setupErr=%q", ok, setupErr)
+	}
+	for _, p := range got {
+		peers.add(p)
+	}
+	if peers.len() != 1 || peers.list()[0] != "1.2.3.4:6881" {
+		t.Fatalf("peers via relay = %v", peers.list())
+	}
+	detail := discoveryFailDetail([]previewDiscovery{
+		{via: "relay", setupErr: "代理不支持 UDP 中继"},
+		{via: "direct", responded: 0},
+	})
+	if !strings.Contains(detail, "中继不通") || !strings.Contains(detail, "直连") {
+		t.Fatalf("discoveryFailDetail = %q", detail)
+	}
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"预览 UDP 经代理中继", "testNet('udp_relay')", "preview_udp_relay:sw(",
+		"class=\"qtip\"", "data-tip="} {
 		if !strings.Contains(string(html), want) {
 			t.Fatalf("frontend missing %q", want)
 		}

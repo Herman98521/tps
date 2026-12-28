@@ -36,6 +36,9 @@ type netConfig struct {
 	ProxyPass string
 	FlareURL  string // FlareSolverr base, e.g. http://10.10.10.10:8191
 	TrawlURL  string // trawl MITM proxy, e.g. http://10.10.10.10:8192
+	// PreviewUDPRelay: magnet preview DHT/tracker UDP goes through
+	// the proxy's SOCKS5 UDP ASSOCIATE first (default on).
+	PreviewUDPRelay bool
 }
 
 func getSettingDB(k string) string {
@@ -82,11 +85,12 @@ func loadNetConfig() netConfig {
 		return netCfgCache
 	}
 	netCfgCache = netConfig{
-		ProxyURL:  settingDBFirst("proxy_url", "HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy"),
-		ProxyUser: settingDBFirst("proxy_user", "PROXY_USERNAME", "PROXY_USER"),
-		ProxyPass: settingDBFirst("proxy_pass", "PROXY_PASSWORD", "PROXY_PASS"),
-		FlareURL:  strings.TrimRight(settingDBFirst("flaresolverr_url", "FLARESOLVERR_URL"), "/"),
-		TrawlURL:  strings.TrimRight(settingDBFirst("trawl_url", "TRAWL_URL"), "/"),
+		ProxyURL:        settingDBFirst("proxy_url", "HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy"),
+		ProxyUser:       settingDBFirst("proxy_user", "PROXY_USERNAME", "PROXY_USER"),
+		ProxyPass:       settingDBFirst("proxy_pass", "PROXY_PASSWORD", "PROXY_PASS"),
+		FlareURL:        strings.TrimRight(settingDBFirst("flaresolverr_url", "FLARESOLVERR_URL"), "/"),
+		TrawlURL:        strings.TrimRight(settingDBFirst("trawl_url", "TRAWL_URL"), "/"),
+		PreviewUDPRelay: getSettingDB("preview_udp_relay") != "0",
 	}
 	netCfgAt = time.Now()
 	return netCfgCache
@@ -694,6 +698,8 @@ func testNetwork(kind string, cfg netConfig) (bool, string) {
 			return false, fmt.Sprintf("不通: FlareSolverr: %s（耗时 %s）", truncate(d.Message, 80), elapsed())
 		}
 		return false, fmt.Sprintf("不通: FlareSolverr 响应无法解析（HTTP %d，耗时 %s）", resp.StatusCode, elapsed())
+	case "udp_relay":
+		return testUDPRelay(cfg)
 	}
 	return false, "未知测试类型"
 }
