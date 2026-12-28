@@ -1,0 +1,505 @@
+package main
+
+// Network settings: outbound proxy + Cloudflare bypass (trawl /
+// FlareSolverr). Stored in the settings table (survives restarts);
+// HTTP_PROXY env is the default, the settings page wins.
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"encoding/binary"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+type netConfig struct {
+	ProxyURL  string
+	ProxyUser string
+	ProxyPass string
+	FlareURL  string // FlareSolverr base, e.g. http://10.10.10.10:8191
+	TrawlURL  string // trawl MITM proxy, e.g. http://10.10.10.10:8192
+}
+
+func getSettingDB(k string) string {
+	if pool == nil {
+		return ""
+	}
+	var v string
+	if err := pool.QueryRow(context.Background(),
+		`SELECT v FROM settings WHERE k=$1`, k).Scan(&v); err != nil {
+		return ""
+	}
+	return v
+}
+
+// settingDBFirst: settings page value wins, env is the default.
+func settingDBFirst(k string, envs ...string) string {
+	if v := strings.TrimSpace(getSettingDB(k)); v != "" {
+		return v
+	}
+	for _, e := range envs {
+		if v := strings.TrimSpace(os.Getenv(e)); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+var (
+	netCfgMu    sync.Mutex
+	netCfgCache netConfig
+	netCfgAt    time.Time
+)
+
+func invalidateNetConfig() {
+	netCfgMu.Lock()
+	netCfgAt = time.Time{}
+	netCfgMu.Unlock()
+}
+
+func loadNetConfig() netConfig {
+	netCfgMu.Lock()
+	defer netCfgMu.Unlock()
+	if time.Since(netCfgAt) < 5*time.Second {
+		return netCfgCache
+	}
+	netCfgCache = netConfig{
+		ProxyURL:  settingDBFirst("proxy_url", "HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy"),
+		ProxyUser: settingDBFirst("proxy_user", "PROXY_USERNAME", "PROXY_USER"),
+		ProxyPass: settingDBFirst("proxy_pass", "PROXY_PASSWORD", "PROXY_PASS"),
+		FlareURL:  strings.TrimRight(settingDBFirst("flaresolverr_url", "FLARESOLVERR_URL"), "/"),
+		TrawlURL:  strings.TrimRight(settingDBFirst("trawl_url", "TRAWL_URL"), "/"),
+	}
+	netCfgAt = time.Now()
+	return netCfgCache
+}
+
+func (c netConfig) hasBypass() bool { return c.TrawlURL != "" || c.FlareURL != "" }
+
+// parseProxyURL normalizes a proxy address and injects credentials.
+func parseProxyURL(raw, user, pass string) (*url.URL, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, fmt.Errorf("代理地址为空")
+	}
+	if !strings.Contains(raw, "://") {
+		raw = "http://" + raw
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return nil, fmt.Errorf("代理地址无效: %s", raw)
+	}
+	switch u.Scheme {
+	case "http", "https", "socks5", "socks5h":
+	default:
+		return nil, fmt.Errorf("不支持的代理协议 %s（用 http:// 或 socks5://）", u.Scheme)
+	}
+	if user != "" && u.User == nil {
+		if pass != "" {
+			u.User = url.UserPassword(user, pass)
+		} else {
+			u.User = url.User(user)
+		}
+	}
+	return u, nil
+}
+
+// redactProxy renders a proxy URL without its password, for logs/UI.
+func redactProxy(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.User == nil {
+		return raw
+	}
+	if _, hasPass := u.User.Password(); hasPass {
+		return u.Scheme + "://" + u.User.Username() + ":***@" + u.Host + u.Path
+	}
+	return raw
+}
+
+var clientCache sync.Map // proxy string -> *http.Client
+
+func clientForProxy(proxyRaw, user, pass string, insecure bool) (*http.Client, error) {
+	key := proxyRaw + "|" + user + "|" + pass + "|" + strconv.FormatBool(insecure)
+	if v, ok := clientCache.Load(key); ok {
+		return v.(*http.Client), nil
+	}
+	u, err := parseProxyURL(proxyRaw, user, pass)
+	if err != nil {
+		return nil, err
+	}
+	tr := &http.Transport{
+		Proxy:                 nil,
+		DialContext:           (&net.Dialer{Timeout: 15 * time.Second}).DialContext,
+		TLSHandshakeTimeout:   15 * time.Second,
+		ResponseHeaderTimeout: 60 * time.Second,
+		MaxIdleConnsPerHost:   4,
+	}
+	if insecure {
+		// trawl is a LAN MITM proxy with its own CA; the user configured
+		// it explicitly, so accept its certificates on that hop only.
+		tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec
+	}
+	if u.Scheme == "socks5" || u.Scheme == "socks5h" {
+		tr.DialContext = socks5DialContext(u)
+	} else {
+		tr.Proxy = http.ProxyURL(u)
+	}
+	c := &http.Client{Transport: tr, Timeout: 90 * time.Second}
+	clientCache.Store(key, c)
+	return c, nil
+}
+
+// socks5DialContext is a minimal SOCKS5 CONNECT dialer (no x/net dep).
+func socks5DialContext(proxy *url.URL) func(ctx context.Context, network, addr string) (net.Conn, error) {
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		d := net.Dialer{Timeout: 15 * time.Second}
+		conn, err := d.DialContext(ctx, "tcp", proxy.Host)
+		if err != nil {
+			return nil, err
+		}
+		fail := func(err error) (net.Conn, error) { conn.Close(); return nil, err }
+		user, pass := "", ""
+		if proxy.User != nil {
+			user = proxy.User.Username()
+			pass, _ = proxy.User.Password()
+		}
+		methods := []byte{0x00}
+		if user != "" {
+			methods = append(methods, 0x02)
+		}
+		if _, err := conn.Write(append([]byte{0x05, byte(len(methods))}, methods...)); err != nil {
+			return fail(err)
+		}
+		buf := make([]byte, 2)
+		if _, err := io.ReadFull(conn, buf); err != nil {
+			return fail(err)
+		}
+		if buf[0] != 0x05 || buf[1] == 0xFF {
+			return fail(fmt.Errorf("socks5 代理拒绝连接"))
+		}
+		if buf[1] == 0x02 {
+			req := []byte{0x01, byte(len(user))}
+			req = append(req, user...)
+			req = append(req, byte(len(pass)))
+			req = append(req, pass...)
+			if _, err := conn.Write(req); err != nil {
+				return fail(err)
+			}
+			if _, err := io.ReadFull(conn, buf); err != nil {
+				return fail(err)
+			}
+			if buf[1] != 0x00 {
+				return fail(fmt.Errorf("socks5 代理认证失败"))
+			}
+		}
+		host, portStr, err := net.SplitHostPort(addr)
+		if err != nil {
+			return fail(err)
+		}
+		port, _ := strconv.Atoi(portStr)
+		req := []byte{0x05, 0x01, 0x00}
+		if ip := net.ParseIP(host); ip != nil && ip.To4() != nil {
+			req = append(req, 0x01)
+			req = append(req, ip.To4()...)
+		} else if ip != nil {
+			req = append(req, 0x04)
+			req = append(req, ip.To16()...)
+		} else {
+			req = append(req, 0x03, byte(len(host)))
+			req = append(req, host...)
+		}
+		var pb [2]byte
+		binary.BigEndian.PutUint16(pb[:], uint16(port))
+		req = append(req, pb[:]...)
+		if _, err := conn.Write(req); err != nil {
+			return fail(err)
+		}
+		head := make([]byte, 4)
+		if _, err := io.ReadFull(conn, head); err != nil {
+			return fail(err)
+		}
+		if head[1] != 0x00 {
+			return fail(fmt.Errorf("socks5 连接失败 code=%d", head[1]))
+		}
+		// consume bound address
+		var skip int
+		switch head[3] {
+		case 0x01:
+			skip = 4
+		case 0x04:
+			skip = 16
+		case 0x03:
+			lb := make([]byte, 1)
+			if _, err := io.ReadFull(conn, lb); err != nil {
+				return fail(err)
+			}
+			skip = int(lb[0])
+		}
+		if _, err := io.ReadFull(conn, make([]byte, skip+2)); err != nil {
+			return fail(err)
+		}
+		return conn, nil
+	}
+}
+
+func isPrivateHost(host string) bool {
+	h := strings.ToLower(strings.TrimSpace(host))
+	if h == "localhost" || strings.HasSuffix(h, ".local") || strings.HasSuffix(h, ".lan") {
+		return true
+	}
+	if ip := net.ParseIP(h); ip != nil {
+		return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()
+	}
+	return false
+}
+
+func noProxyMatch(host string) bool {
+	for _, p := range strings.Split(os.Getenv("NO_PROXY")+","+os.Getenv("no_proxy"), ",") {
+		p = strings.ToLower(strings.TrimSpace(strings.TrimPrefix(p, ".")))
+		if p == "" {
+			continue
+		}
+		if p == "*" || host == p || strings.HasSuffix(host, "."+p) {
+			return true
+		}
+	}
+	return false
+}
+
+// outboundClient picks the client for a target URL: settings proxy for
+// public hosts (TPDB API, resource sites), direct for LAN/NO_PROXY
+// (FlareSolverr/trawl themselves, 115 when excluded). Image CDN is
+// fetched by the browser directly and never passes through here.
+func outboundClient(target string) *http.Client {
+	cfg := loadNetConfig()
+	if cfg.ProxyURL == "" {
+		return httpClient
+	}
+	u, err := url.Parse(target)
+	if err != nil {
+		return httpClient
+	}
+	host := strings.ToLower(u.Hostname())
+	if isPrivateHost(host) || noProxyMatch(host) {
+		return directClient
+	}
+	c, err := clientForProxy(cfg.ProxyURL, cfg.ProxyUser, cfg.ProxyPass, false)
+	if err != nil {
+		logWarn("代理配置无效 %s: %v（直连）", redactProxy(cfg.ProxyURL), err)
+		return httpClient
+	}
+	return c
+}
+
+var directClient = &http.Client{Transport: &http.Transport{Proxy: nil}, Timeout: 90 * time.Second}
+
+// ---------- Cloudflare bypass: trawl first, then FlareSolverr ----------
+
+func fetchViaTrawl(cfg netConfig, target string, headers map[string]string) (string, error) {
+	c, err := clientForProxy(cfg.TrawlURL, "", "", true)
+	if err != nil {
+		return "", err
+	}
+	return fetchWithClient(c, target, headers, 45*time.Second)
+}
+
+func fetchViaFlareSolverr(cfg netConfig, target string) (string, error) {
+	payload, _ := json.Marshal(map[string]any{
+		"cmd": "request.get", "url": target, "maxTimeout": 60000,
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 75*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "POST", cfg.FlareURL+"/v1", bytes.NewReader(payload))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := directClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	var d struct {
+		Status   string `json:"status"`
+		Message  string `json:"message"`
+		Solution struct {
+			Response string `json:"response"`
+			Status   int    `json:"status"`
+		} `json:"solution"`
+	}
+	if err := json.Unmarshal(b, &d); err != nil {
+		return "", fmt.Errorf("FlareSolverr 响应无法解析")
+	}
+	if d.Status != "ok" || d.Solution.Response == "" {
+		msg := d.Message
+		if msg == "" {
+			msg = d.Status
+		}
+		return "", fmt.Errorf("FlareSolverr 未过墙: %s", truncate(msg, 80))
+	}
+	return d.Solution.Response, nil
+}
+
+func fetchWithClient(c *http.Client, target string, headers map[string]string, timeout time.Duration) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "GET", target, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("User-Agent", userAgent)
+	req.Header.Set("Accept", "text/html,*/*")
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	resp, err := c.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	if err != nil {
+		return "", err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", &httpError{Status: resp.StatusCode, Body: string(b), URL: target}
+	}
+	return string(b), nil
+}
+
+// bypassFetch tries trawl, then FlareSolverr, for the same URL.
+func bypassFetch(cfg netConfig, label, target string, headers map[string]string) (string, error) {
+	var lastErr error
+	if cfg.TrawlURL != "" {
+		logInfo("%s 尝试 trawl 过墙", label)
+		page, err := fetchViaTrawl(cfg, target, headers)
+		if err == nil && !isBlocked(nil, page) {
+			return page, nil
+		}
+		lastErr = err
+		if err == nil {
+			lastErr = fmt.Errorf("trawl 返回的仍是 CF 挑战页")
+		}
+		logWarn("%s trawl 过墙失败: %s", label, shortSourceError("trawl", lastErr))
+	}
+	if cfg.FlareURL != "" {
+		logInfo("%s 尝试 FlareSolverr 过墙", label)
+		page, err := fetchViaFlareSolverr(cfg, target)
+		if err == nil && !isBlocked(nil, page) {
+			return page, nil
+		}
+		lastErr = err
+		if err == nil {
+			lastErr = fmt.Errorf("FlareSolverr 返回的仍是 CF 挑战页")
+		}
+		logWarn("%s FlareSolverr 过墙失败: %s", label, shortSourceError("FlareSolverr", lastErr))
+	}
+	if lastErr == nil {
+		lastErr = fmt.Errorf("未配置 trawl/FlareSolverr")
+	}
+	return "", lastErr
+}
+
+// cfBypassFetcher wraps a pageFetcher: on a Cloudflare challenge/403 it
+// immediately retries the same URL via trawl -> FlareSolverr instead of
+// giving up. With preferBypass (known-CF sites like SkrBT) and a bypass
+// configured, it goes through the bypass first and skips the 403.
+func cfBypassFetcher(label string, preferBypass bool, base pageFetcher) pageFetcher {
+	base = orFetcher(base)
+	return func(target string, headers map[string]string) (string, error) {
+		cfg := loadNetConfig()
+		if preferBypass && cfg.hasBypass() {
+			if page, err := bypassFetch(cfg, label, target, headers); err == nil {
+				return page, nil
+			}
+			// fall through to a normal fetch as last resort
+		}
+		page, err := base(target, headers)
+		if isBlocked(err, page) && cfg.hasBypass() {
+			logWarn("%s 被 Cloudflare 拦截，改走过墙通道", label)
+			if bp, berr := bypassFetch(cfg, label, target, headers); berr == nil {
+				return bp, nil
+			}
+			// both bypasses failed: report the original block, short
+			if err != nil {
+				return "", err
+			}
+			return page, nil // challenge page; caller renders short error
+		}
+		return page, err
+	}
+}
+
+// ---------- connectivity tests (settings page buttons) ----------
+
+func testNetwork(kind string, cfg netConfig) (bool, string) {
+	start := time.Now()
+	ms := func() int64 { return time.Since(start).Milliseconds() }
+	switch kind {
+	case "proxy":
+		if cfg.ProxyURL == "" {
+			return false, "未填写代理地址"
+		}
+		c, err := clientForProxy(cfg.ProxyURL, cfg.ProxyUser, cfg.ProxyPass, false)
+		if err != nil {
+			return false, err.Error()
+		}
+		_, err = fetchWithClient(c, "https://api.theporndb.net/scenes?per_page=1", nil, 20*time.Second)
+		if err != nil {
+			if he, ok := err.(*httpError); ok {
+				return true, fmt.Sprintf("通（TPDB 返回 HTTP %d，%dms）", he.Status, ms())
+			}
+			return false, "不通: " + shortSourceError("代理", err)
+		}
+		return true, fmt.Sprintf("通（%dms）", ms())
+	case "trawl":
+		if cfg.TrawlURL == "" {
+			return false, "未填写 trawl 地址"
+		}
+		_, err := fetchViaTrawl(cfg, "https://api.theporndb.net/scenes?per_page=1", nil)
+		if err != nil {
+			if he, ok := err.(*httpError); ok {
+				return true, fmt.Sprintf("通（TPDB 返回 HTTP %d，%dms）", he.Status, ms())
+			}
+			return false, "不通: " + shortSourceError("trawl", err)
+		}
+		return true, fmt.Sprintf("通（%dms）", ms())
+	case "flaresolverr":
+		if cfg.FlareURL == "" {
+			return false, "未填写 FlareSolverr 地址"
+		}
+		payload, _ := json.Marshal(map[string]any{"cmd": "sessions.list"})
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		req, err := http.NewRequestWithContext(ctx, "POST", cfg.FlareURL+"/v1", bytes.NewReader(payload))
+		if err != nil {
+			return false, err.Error()
+		}
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := directClient.Do(req)
+		if err != nil {
+			return false, "不通: " + shortSourceError("FlareSolverr", err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		var d struct {
+			Status string `json:"status"`
+		}
+		if json.Unmarshal(b, &d) == nil && d.Status == "ok" {
+			return true, fmt.Sprintf("通（%dms）", ms())
+		}
+		return false, fmt.Sprintf("不通: HTTP %d", resp.StatusCode)
+	}
+	return false, "未知测试类型"
+}

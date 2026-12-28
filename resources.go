@@ -2,8 +2,8 @@ package main
 
 import (
 	"context"
-	"sync"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"net/url"
@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -155,6 +156,8 @@ type resourceResult struct {
 	Codes  []string   `json:"codes"`
 	Items  []Resource `json:"items"`
 	Errors []string   `json:"errors"`
+	Notes  []string   `json:"notes,omitempty"`
+	Notice string     `json:"notice,omitempty"`
 	Cached bool       `json:"cached"`
 }
 
@@ -226,34 +229,317 @@ func keepResource(score int) bool { return score >= 40 }
 type sourceHit struct {
 	items []Resource
 	errs  []string
+	notes []string
 }
 
 const sourceTimeout = 12 * time.Second
 
-func searchJavDB(base, cookie string, terms []string) sourceHit {
+// pageFetcher is injectable for tests.
+type pageFetcher func(url string, headers map[string]string) (string, error)
+
+func defaultFetcher(u string, h map[string]string) (string, error) {
+	return httpTextTimeout(u, h, sourceTimeout)
+}
+
+func orFetcher(f pageFetcher) pageFetcher {
+	if f != nil {
+		return f
+	}
+	return defaultFetcher
+}
+
+var cfMarkers = []string{"Just a moment", "cf-chl", "challenge-platform", "Attention Required"}
+
+func hasCFMarker(s string) bool {
+	for _, m := range cfMarkers {
+		if strings.Contains(s, m) {
+			return true
+		}
+	}
+	return false
+}
+
+// isBlocked: Cloudflare challenge or any 403. A blocked source stops
+// immediately instead of retrying every search term.
+func isBlocked(err error, page string) bool {
+	if hasCFMarker(page) {
+		return true
+	}
+	var he *httpError
+	if errors.As(err, &he) {
+		if he.Status == 403 {
+			return true
+		}
+		if he.Status == 503 && hasCFMarker(he.Body) {
+			return true
+		}
+	}
+	return err != nil && hasCFMarker(err.Error())
+}
+
+var urlInTextRe = regexp.MustCompile(`https?://\S+`)
+
+// shortSourceError renders one short line per failure: no HTML, no URL.
+func shortSourceError(source string, err error) string {
+	if err == nil || isBlocked(err, "") {
+		return source + ": 被 Cloudflare 拦截"
+	}
+	var he *httpError
+	if errors.As(err, &he) {
+		return fmt.Sprintf("%s: HTTP %d", source, he.Status)
+	}
+	msg := err.Error()
+	if strings.Contains(msg, "deadline") || strings.Contains(strings.ToLower(msg), "timeout") {
+		return source + ": 请求超时"
+	}
+	msg = regexp.MustCompile(`(?i)^(get|post)\s+"[^"]*":\s*`).ReplaceAllString(msg, "")
+	msg = spaceRe.ReplaceAllString(tagRe.ReplaceAllString(urlInTextRe.ReplaceAllString(msg, ""), " "), " ")
+	msg = strings.Trim(msg, " \"")
+	msg = strings.TrimSpace(msg)
+	if r := []rune(msg); len(r) > 80 {
+		msg = string(r[:80]) + "…"
+	}
+	if msg == "" {
+		msg = "请求失败"
+	}
+	return source + ": " + msg
+}
+
+var termParenRe = regexp.MustCompile(`\([^)]*\)`)
+
+// dedupeErrors keeps the first of each distinct error, ignoring the
+// per-term "(term)" part so one source failure logs once.
+func dedupeErrors(in []string) []string {
+	seen := map[string]bool{}
+	out := []string{}
+	for _, e := range in {
+		e = strings.TrimSpace(e)
+		if e == "" {
+			continue
+		}
+		key := strings.TrimSpace(termParenRe.ReplaceAllString(e, ""))
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, e)
+	}
+	return out
+}
+
+// ---------- search terms ----------
+// Order: code (dot form) -> site+title -> performer+site -> other
+// variants. Each source tries at most 4 terms and stops on a hit.
+var (
+	dotCodeRe   = regexp.MustCompile(`^\S+\.\d{2}\.\d{2}\.\d{2}$`)
+	spaceCodeRe = regexp.MustCompile(`^\S+ \d{2} \d{2} \d{2}$`)
+	jpCodeOnly  = regexp.MustCompile(`^[A-Z]{2,10}-\d{2,5}$`)
+)
+
+func findCode(codes []string, re *regexp.Regexp) string {
+	for _, c := range codes {
+		if re.MatchString(c) {
+			return c
+		}
+	}
+	return ""
+}
+
+func titleKeywords(title string, n int) string {
+	toks := titleTokens(title)
+	if len(toks) > n {
+		toks = toks[:n]
+	}
+	return strings.Join(toks, " ")
+}
+
+func buildSearchTerms(sc Scene, codes []string) []string {
+	site := strings.TrimSpace(firstNonEmpty(sc.SiteShort, sc.Site))
+	perf := ""
+	if len(sc.Performers) > 0 {
+		perf = strings.TrimSpace(sc.Performers[0])
+	}
+	terms := []string{}
+	add := func(x string) {
+		x = strings.TrimSpace(x)
+		if x == "" {
+			return
+		}
+		for _, t := range terms {
+			if strings.EqualFold(t, x) {
+				return
+			}
+		}
+		terms = append(terms, x)
+	}
+	add(findCode(codes, jpCodeOnly)) // JP code first when present
+	add(findCode(codes, dotCodeRe))  // western Site.YY.MM.DD
+	if site != "" && sc.Title != "" {
+		add(site + " " + sc.Title)
+	}
+	if perf != "" && site != "" {
+		add(perf + " " + site)
+	}
+	add(findCode(codes, spaceCodeRe))
+	if perf != "" {
+		if kw := titleKeywords(sc.Title, 4); kw != "" {
+			add(perf + " " + kw)
+		}
+	}
+	for _, c := range codes { // remaining variants last
+		add(c)
+	}
+	add(sc.Title)
+	return terms
+}
+
+// avgoodTerms: only the two most promising code variants (dot + space),
+// then site+title and performer+title-keywords list searches.
+func avgoodTerms(sc Scene, codes, terms []string) []string {
+	site := strings.TrimSpace(firstNonEmpty(sc.SiteShort, sc.Site))
+	perf := ""
+	if len(sc.Performers) > 0 {
+		perf = strings.TrimSpace(sc.Performers[0])
+	}
+	out := []string{}
+	add := func(x string) {
+		x = strings.TrimSpace(x)
+		if x == "" {
+			return
+		}
+		for _, t := range out {
+			if strings.EqualFold(t, x) {
+				return
+			}
+		}
+		out = append(out, x)
+	}
+	add(findCode(codes, jpCodeOnly))
+	add(findCode(codes, dotCodeRe))
+	add(findCode(codes, spaceCodeRe))
+	// AvGood search ANDs every word and its titles are code-style, so
+	// keep title terms short: site+title keywords, performer+keywords.
+	if site != "" {
+		if kw := titleKeywords(sc.Title, 3); kw != "" {
+			add(site + " " + kw)
+		}
+	}
+	if perf != "" {
+		if kw := titleKeywords(sc.Title, 2); kw != "" {
+			add(perf + " " + kw)
+		}
+	}
+	for _, t := range terms {
+		add(t)
+	}
+	if len(out) > 4 {
+		out = out[:4]
+	}
+	return out
+}
+
+func isWesternScene(sc Scene, codes []string) bool {
+	return findCode(codes, jpCodeOnly) == "" && findCode(codes, dotCodeRe) != ""
+}
+
+// futureNotice flags unreleased scenes; they are still searched once.
+func futureNotice(sc Scene, now time.Time) string {
+	if d := dateOnly(sc.Date); d != "" && d > now.Format("2006-01-02") {
+		return "该场景日期为 " + d + "，未上映/预告，可能暂无资源"
+	}
+	return ""
+}
+
+// anchorScore ranks detail-page links by code/title/performer/site match.
+func anchorScore(sc Scene, codes []string, a anchor) int {
+	hay := normKey(a.Text + " " + a.URL)
+	score := 0
+	for _, c := range codes {
+		if k := normKey(c); len(k) >= 6 && strings.Contains(hay, k) {
+			score += 100
+			break
+		}
+	}
+	for _, t := range titleTokens(sc.Title) {
+		if strings.Contains(hay, t) {
+			score += 10
+		}
+	}
+	for _, p := range sc.Performers {
+		if k := normKey(p); len(k) >= 4 && strings.Contains(hay, k) {
+			score += 25
+			break
+		}
+	}
+	if site := normKey(firstNonEmpty(sc.SiteShort, sc.Site)); len(site) >= 4 && strings.Contains(hay, site) {
+		score += 15
+	}
+	if m := isoDateRe.FindStringSubmatch(sc.Date); m != nil &&
+		strings.Contains(hay, m[1][2:]+m[2]+m[3]) {
+		score += 20
+	}
+	return score
+}
+
+func pickDetailLinks(sc Scene, codes []string, page, base string,
+	urlOK func(string) bool, minScore, max int) []string {
+	type cand struct {
+		url   string
+		score int
+	}
+	cands := []cand{}
+	seen := map[string]bool{}
+	for _, a := range anchors(page, base) {
+		if seen[a.URL] || !urlOK(a.URL) {
+			continue
+		}
+		seen[a.URL] = true
+		if s := anchorScore(sc, codes, a); s >= minScore {
+			cands = append(cands, cand{a.URL, s})
+		}
+	}
+	sort.SliceStable(cands, func(i, j int) bool { return cands[i].score > cands[j].score })
+	out := []string{}
+	for _, c := range cands {
+		out = append(out, c.url)
+		if len(out) >= max {
+			break
+		}
+	}
+	return out
+}
+
+func searchJavDB(base, cookie string, terms []string, sc Scene, codes []string, fetch pageFetcher) sourceHit {
+	fetch = orFetcher(fetch)
 	h := map[string]string{"Referer": base + "/"}
 	if cookie != "" {
 		h["Cookie"] = cookie
 	}
 	hit := sourceHit{}
+	firstErr := ""
 	for _, term := range terms {
 		searchURL := base + "/search?q=" + url.QueryEscape(term) + "&f=all"
-		page, err := httpTextTimeout(searchURL, h, sourceTimeout)
-		if err != nil {
-			hit.errs = append(hit.errs, fmt.Sprintf("JavDB(%s): %v", term, err))
+		page, err := fetch(searchURL, h)
+		if err != nil || isBlocked(err, page) {
+			if isBlocked(err, page) {
+				hit.errs = []string{shortSourceError("JavDB", err)}
+				return hit
+			}
+			if firstErr == "" {
+				firstErr = shortSourceError("JavDB", err)
+			}
 			continue
 		}
 		hit.items = append(hit.items, extractMagnets(page, "javdb", searchURL)...)
-		detail, seenU := []string{}, map[string]bool{}
-		for _, a := range anchors(page, base) {
-			if strings.Contains(a.URL, "/v/") && !seenU[a.URL] {
-				seenU[a.URL] = true
-				detail = append(detail, a.URL)
-			}
-		}
-		for _, u := range firstN(detail, 3) {
-			dp, err := httpTextTimeout(u, h, sourceTimeout)
-			if err != nil {
+		detail := pickDetailLinks(sc, codes, page, base,
+			func(u string) bool { return strings.Contains(u, "/v/") }, 0, 3)
+		for _, u := range detail {
+			dp, err := fetch(u, h)
+			if err != nil || isBlocked(err, dp) {
+				if isBlocked(err, dp) {
+					hit.errs = []string{shortSourceError("JavDB", err)}
+					return hit
+				}
 				continue
 			}
 			ms := extractMagnets(dp, "javdb", u)
@@ -266,96 +552,105 @@ func searchJavDB(base, cookie string, terms []string) sourceHit {
 			break
 		}
 	}
+	if len(hit.items) == 0 && firstErr != "" {
+		hit.errs = []string{firstErr}
+	}
 	return hit
 }
 
-func searchAvGood(base string, terms []string) sourceHit {
+var avgoodDetailRe = regexp.MustCompile(`/c/\d+\.html`)
+
+// searchAvGood uses the site's real search endpoint /c/s/?q= (from its
+// homepage form; category 欧美 is /c/513/, detail pages /c/<id>.html).
+func searchAvGood(base string, terms []string, sc Scene, codes []string, fetch pageFetcher) sourceHit {
+	fetch = orFetcher(fetch)
 	hit := sourceHit{}
+	firstErr := ""
 	for _, term := range terms {
-		cands := []string{
-			base + "/search?q=" + url.QueryEscape(term),
-			base + "/search/?q=" + url.QueryEscape(term),
-			base + "/search/?keyword=" + url.QueryEscape(term),
-			base + "/c/513/?q=" + url.QueryEscape(term),
+		urls := []string{
+			base + "/c/s/?q=" + url.QueryEscape(term),
+			base + "/search?q=" + url.QueryEscape(term), // mirror fallback on HTTP error
 		}
-		got := false
-		for _, u := range cands {
-			page, err := httpTextTimeout(u, map[string]string{"Referer": base + "/c/513/"}, sourceTimeout)
-			if err != nil {
-				continue
-			}
-			ms := extractMagnets(page, "avgood", u)
-			hit.items = append(hit.items, ms...)
-			if len(ms) > 0 {
-				got = true
-				break
-			}
-			links := []string{}
-			for _, a := range anchors(page, base) {
-				if normKey(term) != "" && strings.Contains(normKey(a.Text+a.URL), normKey(term)) &&
-					strings.HasPrefix(a.URL, base) && !strings.Contains(a.URL, "/c/") {
-					links = append(links, a.URL)
+		for ui, u := range urls {
+			page, err := fetch(u, map[string]string{"Referer": base + "/c/513/"})
+			if err != nil || isBlocked(err, page) {
+				if isBlocked(err, page) {
+					hit.errs = []string{shortSourceError("AvGood", err)}
+					return hit
 				}
+				if firstErr == "" {
+					firstErr = shortSourceError("AvGood", err)
+				}
+				continue // try fallback URL
 			}
-			for _, link := range firstN(links, 3) {
-				dp, err := httpTextTimeout(link, map[string]string{"Referer": u}, sourceTimeout)
-				if err != nil {
+			hit.items = append(hit.items, extractMagnets(page, "avgood", u)...)
+			links := pickDetailLinks(sc, codes, page, base, func(x string) bool {
+				return strings.HasPrefix(x, base) && avgoodDetailRe.MatchString(x)
+			}, 30, 3)
+			for _, link := range links {
+				dp, err := fetch(link, map[string]string{"Referer": u})
+				if err != nil || isBlocked(err, dp) {
+					if isBlocked(err, dp) {
+						hit.errs = []string{shortSourceError("AvGood", err)}
+						return hit
+					}
 					continue
 				}
-				ms := extractMagnets(dp, "avgood", link)
-				hit.items = append(hit.items, ms...)
-				if len(ms) > 0 {
-					got = true
-				}
+				hit.items = append(hit.items, extractMagnets(dp, "avgood", link)...)
 			}
-			if got {
-				break
-			}
+			_ = ui
+			break // search page loaded; no need for fallback URL
 		}
 		if len(hit.items) > 0 {
 			break
 		}
-		hit.errs = append(hit.errs, fmt.Sprintf("AvGood(%s): 未找到匹配详情页", term))
+	}
+	if len(hit.items) == 0 {
+		if firstErr != "" {
+			hit.errs = []string{firstErr}
+		} else {
+			hit.notes = []string{"AvGood: 未找到匹配资源"}
+		}
 	}
 	return hit
 }
 
 // searchSkrBT: SkrBT magnet search. Path confirmed from the site's own
-// homepage form: GET /search?keyword=<term>. Cloudflare may block some
-// networks; failure is isolated and logged, other sources still return.
-func searchSkrBT(base string, terms []string) sourceHit {
+// homepage form: GET /search?keyword=<term>. Cloudflare blocks some
+// networks; on 403/challenge the source stops at once with one short
+// error, other sources still return.
+func searchSkrBT(base string, terms []string, sc Scene, codes []string, fetch pageFetcher) sourceHit {
+	fetch = orFetcher(fetch)
 	hit := sourceHit{}
+	firstErr := ""
 	for _, term := range terms {
 		u := base + "/search?keyword=" + url.QueryEscape(term)
-		page, err := httpTextTimeout(u, map[string]string{"Referer": base + "/"}, sourceTimeout)
-		if err != nil {
-			msg := err.Error()
-			if strings.Contains(msg, "403") || strings.Contains(msg, "503") {
-				msg += "（疑似 Cloudflare 拦截）"
+		page, err := fetch(u, map[string]string{"Referer": base + "/"})
+		if err != nil || isBlocked(err, page) {
+			if isBlocked(err, page) {
+				hit.errs = []string{shortSourceError("SkrBT", err)}
+				logWarn("SkrBT: 被 Cloudflare 拦截，已跳过该源")
+				return hit
 			}
-			hit.errs = append(hit.errs, fmt.Sprintf("SkrBT(%s): %s", term, msg))
-			logWarn("SkrBT 搜索失败 term=%s: %v", term, err)
-			continue
-		}
-		if strings.Contains(page, "Just a moment") || strings.Contains(page, "cf-chl") {
-			hit.errs = append(hit.errs, fmt.Sprintf("SkrBT(%s): 被 Cloudflare 拦截", term))
-			logWarn("SkrBT 被 Cloudflare 拦截 term=%s", term)
+			if firstErr == "" {
+				firstErr = shortSourceError("SkrBT", err)
+			}
 			continue
 		}
 		ms := extractMagnets(page, "skrbt", u)
 		hit.items = append(hit.items, ms...)
-		// follow detail links whose text matches the term
 		if len(ms) == 0 {
-			links := []string{}
-			for _, a := range anchors(page, base) {
-				if normKey(term) != "" && strings.Contains(normKey(a.Text), normKey(term)) &&
-					strings.HasPrefix(a.URL, base) && !strings.Contains(a.URL, "/search") {
-					links = append(links, a.URL)
-				}
-			}
-			for _, link := range firstN(links, 3) {
-				dp, err := httpTextTimeout(link, map[string]string{"Referer": u}, sourceTimeout)
-				if err != nil {
+			links := pickDetailLinks(sc, codes, page, base, func(x string) bool {
+				return strings.HasPrefix(x, base) && !strings.Contains(x, "/search")
+			}, 30, 3)
+			for _, link := range links {
+				dp, err := fetch(link, map[string]string{"Referer": u})
+				if err != nil || isBlocked(err, dp) {
+					if isBlocked(err, dp) {
+						hit.errs = []string{shortSourceError("SkrBT", err)}
+						logWarn("SkrBT: 被 Cloudflare 拦截，已跳过该源")
+						return hit
+					}
 					continue
 				}
 				hit.items = append(hit.items, extractMagnets(dp, "skrbt", link)...)
@@ -365,15 +660,23 @@ func searchSkrBT(base string, terms []string) sourceHit {
 			break
 		}
 	}
+	if len(hit.items) == 0 {
+		if firstErr != "" {
+			hit.errs = []string{firstErr}
+		} else {
+			hit.notes = []string{"SkrBT: 无结果"}
+		}
+	}
 	return hit
 }
 
 func fetchResources(sc Scene, force bool) resourceResult {
 	codes := deriveCodes(sc)
-	// v3: three sources incl. SkrBT; old cache (AvGood/JavDB only) misses.
-	cacheKey := "v3:" + normKey(sc.Title)
+	notice := futureNotice(sc, time.Now())
+	// v4: AvGood /c/s/ search + title/performer terms, CF stop-once.
+	cacheKey := "v4:" + normKey(sc.Title)
 	if len(codes) > 0 {
-		cacheKey = "v3:" + normKey(codes[0])
+		cacheKey = "v4:" + normKey(codes[0])
 	}
 	if !force && cacheKey != "" {
 		var b []byte
@@ -384,6 +687,7 @@ func fetchResources(sc Scene, force bool) resourceResult {
 			var d resourceResult
 			if json.Unmarshal(b, &d) == nil && resourceCacheFresh(len(d.Items), created, time.Now().Unix()) {
 				d.Cached = true
+				d.Notice = notice
 				logInfo("磁力资源命中缓存 code=%s 条数=%d", cacheKey, len(d.Items))
 				return d
 			}
@@ -393,20 +697,28 @@ func fetchResources(sc Scene, force bool) resourceResult {
 	javdb := strings.TrimRight(settingOr("javdb_base", "JAVDB_BASE", "https://javdb.com"), "/")
 	skrbt := strings.TrimRight(settingOr("skrbt_base", "SKRBT_BASE", "https://skrbtso.cc"), "/")
 	javdbCookie := getSetting("javdb_cookie", "JAVDB_COOKIE")
-	terms := codes
+	termsAll := buildSearchTerms(sc, codes)
+	terms := termsAll
 	if len(terms) > 4 {
 		terms = terms[:4]
 	}
-	if len(terms) == 0 && sc.Title != "" {
-		terms = []string{sc.Title}
-	}
+	avTerms := avgoodTerms(sc, codes, termsAll)
 	// three sources concurrently, failure-isolated
 	var wg sync.WaitGroup
 	hits := make([]sourceHit, 3)
+	// CF bypass: on challenge/403 retry via trawl -> FlareSolverr.
+	// SkrBT is a known-CF site: with a bypass configured it goes
+	// through the bypass first and skips the initial 403.
 	jobs := []func() sourceHit{
-		func() sourceHit { return searchJavDB(javdb, javdbCookie, terms) },
-		func() sourceHit { return searchAvGood(avgood, terms) },
-		func() sourceHit { return searchSkrBT(skrbt, terms) },
+		func() sourceHit {
+			return searchJavDB(javdb, javdbCookie, terms, sc, codes, cfBypassFetcher("JavDB", false, nil))
+		},
+		func() sourceHit {
+			return searchAvGood(avgood, avTerms, sc, codes, cfBypassFetcher("AvGood", false, nil))
+		},
+		func() sourceHit {
+			return searchSkrBT(skrbt, terms, sc, codes, cfBypassFetcher("SkrBT", true, nil))
+		},
 	}
 	for i, job := range jobs {
 		wg.Add(1)
@@ -416,10 +728,20 @@ func fetchResources(sc Scene, force bool) resourceResult {
 		}(i, job)
 	}
 	wg.Wait()
+	// JavDB no-result is expected for western codes: one short note.
+	if len(hits[0].items) == 0 && len(hits[0].errs) == 0 {
+		if isWesternScene(sc, codes) {
+			hits[0].notes = []string{"JavDB: 无结果（欧美番号通常不在 JavDB）"}
+		} else {
+			hits[0].notes = []string{"JavDB: 无结果"}
+		}
+	}
 	found := map[string]Resource{}
 	errors := []string{}
+	notes := []string{}
 	for _, h := range hits {
 		errors = append(errors, h.errs...)
+		notes = append(notes, h.notes...)
 		for _, r := range h.items {
 			r.Score = scoreResource(sc, codes, r)
 			if !keepResource(r.Score) {
@@ -430,6 +752,8 @@ func fetchResources(sc Scene, force bool) resourceResult {
 			}
 		}
 	}
+	errors = dedupeErrors(errors)
+	notes = dedupeErrors(notes)
 	items := []Resource{}
 	for _, r := range found {
 		if len(r.Context) > 300 {
@@ -440,17 +764,22 @@ func fetchResources(sc Scene, force bool) resourceResult {
 	sortResources(items)
 	if len(errors) > 0 {
 		logWarn("资源搜索 %v: 找到 %d 条，错误: %s", codes, len(items), strings.Join(errors, "；"))
+	} else if len(notes) > 0 {
+		logInfo("资源搜索 %v: 找到 %d 条（%s）", codes, len(items), strings.Join(notes, "；"))
 	} else {
 		logInfo("资源搜索 %v: 找到 %d 条", codes, len(items))
 	}
-	result := resourceResult{Codes: codes, Items: items, Errors: errors, Cached: false}
+	result := resourceResult{Codes: codes, Items: items, Errors: errors,
+		Notes: notes, Notice: notice, Cached: false}
 	if result.Items == nil {
 		result.Items = []Resource{}
 	}
 	if result.Errors == nil {
 		result.Errors = []string{}
 	}
-	if cacheKey != "" {
+	// Don't permanently cache an empty result for an unreleased scene:
+	// search again on next visit after it comes out.
+	if cacheKey != "" && !(notice != "" && len(items) == 0) {
 		b, _ := json.Marshal(result)
 		_, _ = pool.Exec(context.Background(),
 			`INSERT INTO resource_cache(code,data,created) VALUES($1,$2,$3)

@@ -1,0 +1,99 @@
+# 更新说明
+
+版本号为日期+时间（无 v 前缀），更新只需拉 `latest` 镜像重建 tps 容器，
+compose 不用改。每一版的更新点记录在此，同步发到 GitHub Release。
+
+## 2026.12.28-1711
+
+- 资源搜索优化：搜索词顺序改为番号点版 → 片商+标题 → 演员+片商 → 其余变体，
+  每源最多 4 词、命中即停；AvGood 只试点版+空格版两个番号变体，
+  并增加片商+标题关键词、演员+标题关键词的列表搜索。
+- AvGood 改用站点真实搜索入口 `/c/s/?q=`，详情页 `/c/<id>.html`
+  按番号/标题/演员/片商打分挑选（旧版猜错搜索路径且误杀详情链接）。
+- 任一源遇 Cloudflare 拦截/403 不再刷屏报错：立即用 trawl（作代理重试）
+  或 FlareSolverr（request.get 取 HTML）过墙重新抓取，先 trawl 后
+  FlareSolverr，都失败才报一条简短错误（不带 HTML/长链接）。
+- SkrBT 这类已知 CF 站，配了 trawl/FlareSolverr 时直接走过墙通道首抓。
+- JavDB 对欧美番号无结果时只记一条简短说明；各源错误去重、截断。
+- 未来日期场景在资源区提示「未上映/预告，可能暂无资源」，
+  仍搜一次，空结果不进永久缓存，上映后访问会自动重搜。
+- 设置新增「网络」页（`/settings/network`）：代理地址（http/socks5）、
+  代理用户名、代理密码（密码框，保存后不回显、日志脱敏）、
+  FlareSolverr 地址、trawl 地址；存数据库重启保留，
+  compose 的 HTTP_PROXY 作默认、设置页优先。
+- 资源搜索三源与 TPDB API 走代理（图片 CDN 浏览器直连不受影响）；
+  局域网地址与 NO_PROXY 不走代理。
+- 设置页加「测试代理 / 测试 trawl / 测试 FlareSolverr」按钮，
+  未保存也可测，显示通/不通与耗时。
+- 磁力缓存 key 升 v4，旧缓存自动失效重搜。
+
+## 2026.12.28-1704
+
+- 分页照 TPDB：`Showing 9,981 to 10,000 of 10,000 results`，
+  右侧 `< 1 … 494–499 [500] > 20 / page`，当前页绿框，上下两条一致；
+  保留手动输入页码跳转。
+- Date 筛选照 TPDB：绿框文本框显示 `2026-12-28`、框内 ⊗ 清除、
+  点开日历选日期、Please Select 操作符 + Apply；
+  去掉浏览器原生日期框，可手动输入并校验真实日期。
+- 筛选栏输入框/下拉/Apply 按钮风格统一到 TPDB。
+
+## 2026.12.28-1700
+
+- 筛选网址照抄 TPDB 格式：`/scenes?tags[222]=Rimming`、
+  `performers[<id>]=<Name>`、`site_id=`、`date=&date_operation=` 等，
+  刷新/分享保留筛选，旧格式网址仍兼容。
+- 详情页点标签跳带筛选的 Scenes 页，筛选栏自动展开显示已选 chip 可删。
+- 新增演员详情页 `/performers/<slug>`：演员信息卡（生日/出生地/身材/
+  别名/简介等）+ 下面列他参演的全部 Scenes，可排序、分页、跳页、多选下载。
+- Performers 页点卡片进演员详情；卡片演员药丸、Site 名也可点跳转。
+
+## 2026.12.28-1653
+
+- 首页排序照 TPDB Sort 菜单 9 项（Most Relevant / Recently Added /
+  Oldest Added / Recently updated / Former updated / Recently released /
+  Former released / Longest / Shortest），默认 Most Relevant 拉最新，
+  页面显示拉取时间与刷新按钮。
+- Showing 显示总场景数与总页数（最后一页即总页数），可手动输入页码跳转。
+- 筛选 1:1 照 TPDB 且可组合：Tags/Performers/Site/Directors 输入一半出
+  预选下拉，点选成 chip 可 × 去掉，AND 开关 + Apply；
+  Date 改单个日期+操作符（修复同日范围搜不到的 bug，旧链接自动修正）；
+  Duration 分钟+操作符；Search 带类型下拉。
+- 资源站新增 SkrBT（skrbtso.cc），与 AvGood/JavDB 三源并发搜索，
+  番号多变体、匹配打分过滤无关结果、按磁力 hash 去重，资源标来源。
+- 磁力缓存 key 升 v3。
+
+## 2026.12.28-1630
+
+- 纯 TPDB 镜像：去掉 StashDB，只用 ThePornDB 数据源。
+- 去掉列表/图片/联想缓存（只有磁力资源缓存），刷新即拉 TPDB 最新；
+  图片直连 TPDB CDN。
+- 每页独立网址后缀：`/scenes`、`/performers`、`/performer-sites`、
+  `/sites`、`/tags`、`/scenes/<slug>`、`/settings/<tab>`。
+- 去掉卡片右上角星标/勾选图标。
+- 场景详情整页 1:1 照 TPDB（信息齐全），资源链接放在 Similar Scenes 上方。
+- 设置页改 Yori 风格：分段 tab + 白卡表单 + 保存按钮。
+- 筛选栏 1:1 复刻 TPDB，并加收起/展开按钮。
+
+## 2026.12.28-1605
+
+- TPDB 镜像五页：Scenes / Performers / Performer-Sites / Sites / Tags
+  页面与 TPDB 一致，顶部导航切换。
+- 真实上游筛选：片商/演员/标签等选了就传 TPDB API 服务端查
+  （修复选 Vixen 搜不到的问题），联想索引走 API。
+- 详情页改独立整页 `/scenes/<slug>`，不再悬浮弹窗。
+- 图片优先 TPDB CDN（background 横图），拉到后缓存本地。
+
+## 2026.12.28-1553
+
+- 首页卡片改横版 16:9、一页 5 列 20 部，照 TPDB 卡片
+  （日期+时长、片商 logo、演员性别药丸）。
+- 新增遮罩模式：眼睛按钮模糊封面，状态记住。
+- 首页缓存优先秒开 + 后台更新；修复 504 加载失败自动重试。
+
+## 2026.12.28-1533
+
+- 左上角 TPS 下显示版本号（日期+时间，无 v 前缀），
+  更新只拉 `latest`，不用改 compose。
+- 首页排序按 TPDB Scenes 默认排序。
+- 补上筛选栏；设置按钮简化为「设置」，下载目录/按钮简化；
+  新增日志页可查看/导出。

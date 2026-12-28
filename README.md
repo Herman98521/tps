@@ -5,6 +5,8 @@
 ThePornDB 镜像站（Go + Postgres）：数据直连 ThePornDB API，
 磁力资源聚合与 115 离线下载。
 
+每版更新点见 [CHANGELOG.md](CHANGELOG.md)（同步发 GitHub Release）。
+
 ## 功能
 
 1. **数据来源**：只用 ThePornDB，列表/浏览/详情/筛选联想每次直连 TPDB API
@@ -29,7 +31,12 @@ ThePornDB 镜像站（Go + Postgres）：数据直连 ThePornDB API，
 5. **缓存**：影片数据不缓存，直连 TPDB API；图片直接用 TPDB CDN 地址由浏览器缓存；
    只有磁力资源链接缓存在 Postgres（永久缓存，详情页显示「缓存」标记，
    「重新搜索资源」强制刷新）。
-6. **日志**：顶栏「日志」查看最近日志（自动刷新），可导出 `.txt` 发给开发者排查；
+6. **网络**：设置页「网络」可填代理（http/socks5，含用户名密码）、
+   trawl 与 FlareSolverr 地址。资源搜索与 TPDB API 走代理
+   （图片 CDN 浏览器直连）；搜索遇 Cloudflare 拦截自动先 trawl
+   后 FlareSolverr 过墙，SkrBT 配了过墙通道直接首抓。
+   compose 的 `HTTP_PROXY` 作默认，设置页优先。
+7. **日志**：顶栏「日志」查看最近日志（自动刷新），可导出 `.txt` 发给开发者排查；
    API Key、Cookie、密码、sign/token 等敏感值自动打码。
 
 ## 安装（威联通 / 任意 Docker）

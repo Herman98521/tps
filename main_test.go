@@ -1,11 +1,14 @@
 package main
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestResourceRanking(t *testing.T) {
@@ -416,5 +419,166 @@ console.log('ok');`
 		if !strings.Contains(string(html), want) {
 			t.Fatalf("web/index.html missing %q", want)
 		}
+	}
+}
+
+func TestCloudflareStopsSourceOnce(t *testing.T) {
+	sc := Scene{Title: "Horny Babe Needs Cum", Date: "2026-09-29", Site: "Vixen",
+		SiteShort: "vixen", Performers: []string{"Haley Spades"}}
+	codes := deriveCodes(sc)
+	terms := []string{"vixen.26.09.29", "vixen 26 09 29", "vixen-26-09-29", "vixen260929"}
+	calls := 0
+	blocked := func(u string, h map[string]string) (string, error) {
+		calls++
+		return "", &httpError{Status: 403, URL: u,
+			Body: "<!DOCTYPE html><html><head><title>Just a moment...</title>"}
+	}
+	hit := searchSkrBT("https://skrbtso.cc", terms, sc, codes, blocked)
+	if calls != 1 {
+		t.Fatalf("SkrBT should stop after first 403, calls=%d", calls)
+	}
+	if len(hit.errs) != 1 || hit.errs[0] != "SkrBT: 被 Cloudflare 拦截" {
+		t.Fatalf("errs=%v", hit.errs)
+	}
+	calls = 0
+	hit = searchAvGood("https://avgood.com", terms, sc, codes, blocked)
+	if calls != 1 || len(hit.errs) != 1 || hit.errs[0] != "AvGood: 被 Cloudflare 拦截" {
+		t.Fatalf("AvGood calls=%d errs=%v", calls, hit.errs)
+	}
+	// 200 challenge page also stops the source
+	calls = 0
+	challenge := func(u string, h map[string]string) (string, error) {
+		calls++
+		return "<title>Just a moment...</title> cf-chl", nil
+	}
+	hit = searchSkrBT("https://skrbtso.cc", terms, sc, codes, challenge)
+	if calls != 1 || len(hit.errs) != 1 {
+		t.Fatalf("challenge page calls=%d errs=%v", calls, hit.errs)
+	}
+}
+
+func TestDedupeErrorsAndShortError(t *testing.T) {
+	in := []string{
+		"SkrBT(vixen.26.09.29): HTTP 403 (https://skrbtso.cc/search?keyword=x): <!DOCTYPE html>Just a moment",
+		"SkrBT(vixen 26 09 29): HTTP 403 (https://skrbtso.cc/search?keyword=y): <!DOCTYPE html>Just a moment",
+		"AvGood: 未找到匹配资源",
+		"AvGood: 未找到匹配资源",
+	}
+	if out := dedupeErrors(in); len(out) != 2 {
+		t.Fatalf("dedupe=%v", out)
+	}
+	short := shortSourceError("SkrBT", &httpError{Status: 403,
+		URL: "https://skrbtso.cc/search?keyword=x", Body: "<html>Just a moment</html>"})
+	if short != "SkrBT: 被 Cloudflare 拦截" {
+		t.Fatalf("short=%q", short)
+	}
+}
+
+func TestSearchTermsOrderAndAvGood(t *testing.T) {
+	sc := Scene{Title: "Horny Babe Needs Cum", Date: "2026-09-29", Site: "Vixen",
+		SiteShort: "vixen", Performers: []string{"Haley Spades"}}
+	codes := deriveCodes(sc)
+	terms := buildSearchTerms(sc, codes)
+	want := []string{"vixen.26.09.29", "vixen Horny Babe Needs Cum",
+		"Haley Spades vixen", "vixen 26 09 29"}
+	for i, w := range want {
+		if i >= len(terms) || terms[i] != w {
+			t.Fatalf("terms=%v want prefix %v", terms, want)
+		}
+	}
+	av := avgoodTerms(sc, codes, terms)
+	if len(av) != 4 || av[0] != "vixen.26.09.29" || av[1] != "vixen 26 09 29" ||
+		av[2] != "vixen horny babe needs" || av[3] != "Haley Spades horny babe" {
+		t.Fatalf("avgood terms=%v", av)
+	}
+	if !isWesternScene(sc, codes) {
+		t.Fatal("vixen scene should be western")
+	}
+	now := time.Date(2026, 12, 28, 17, 0, 0, 0, time.Local)
+	if futureNotice(sc, now) != "" {
+		t.Fatal("past scene must have no future notice")
+	}
+	sc.Date = "2027-01-15"
+	if !strings.Contains(futureNotice(sc, now), "未上映/预告") {
+		t.Fatalf("notice=%q", futureNotice(sc, now))
+	}
+}
+
+func TestAvGoodDetailLinkPicking(t *testing.T) {
+	sc := Scene{Title: "Horny Babe Needs Cum", Date: "2026-09-29", Site: "Vixen",
+		SiteShort: "vixen", Performers: []string{"Haley Spades"}}
+	codes := deriveCodes(sc)
+	page := `<a href="/c/513/">欧美</a>
+	<a href="/c/111111.html">vixen- haley.spades.horny.babe 2160p</a>
+	<a href="/c/222222.html">Only Tarts - Haley Spades</a>`
+	links := pickDetailLinks(sc, codes, page, "https://avgood.com", func(x string) bool {
+		return strings.HasPrefix(x, "https://avgood.com") && avgoodDetailRe.MatchString(x)
+	}, 30, 3)
+	if len(links) != 1 || links[0] != "https://avgood.com/c/111111.html" {
+		t.Fatalf("links=%v", links)
+	}
+}
+
+func TestProxyParseAndRedact(t *testing.T) {
+	u, err := parseProxyURL("10.10.10.1:7890", "user", "secret")
+	if err != nil || u.Scheme != "http" || u.Host != "10.10.10.1:7890" ||
+		u.User.Username() != "user" {
+		t.Fatalf("parse=%v err=%v", u, err)
+	}
+	if _, err := parseProxyURL("ftp://x:21", "", ""); err == nil {
+		t.Fatal("ftp proxy should be rejected")
+	}
+	if got := redactProxy("http://user:secret@10.10.10.1:7890"); got != "http://user:***@10.10.10.1:7890" {
+		t.Fatalf("redact=%q", got)
+	}
+	if !isPrivateHost("10.10.10.10") || isPrivateHost("api.theporndb.net") {
+		t.Fatal("private host detection wrong")
+	}
+	if got := sanitizeLog("proxy http://user:secret@10.10.10.1:7890 password=abc123"); strings.Contains(got, "secret") || strings.Contains(got, "abc123") {
+		t.Fatalf("sanitize=%q", got)
+	}
+}
+
+func TestCFBypassFetcherOrder(t *testing.T) {
+	// fake trawl (HTTP proxy) + fake FlareSolverr, both local
+	trawlHits, flareHits := 0, 0
+	trawl := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		trawlHits++
+		_, _ = w.Write([]byte("<html>magnet:?xt=urn:btih:ABCDEF0123456789ABCDEF0123456789ABCDEF01</html>"))
+	}))
+	defer trawl.Close()
+	flare := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		flareHits++
+		_, _ = w.Write([]byte(`{"status":"ok","solution":{"response":"<html>flare</html>","status":200}}`))
+	}))
+	defer flare.Close()
+	t.Setenv("TRAWL_URL", trawl.URL)
+	t.Setenv("FLARESOLVERR_URL", flare.URL)
+	invalidateNetConfig()
+	defer invalidateNetConfig()
+
+	blocked := func(u string, h map[string]string) (string, error) {
+		return "", &httpError{Status: 403, URL: u, Body: "Just a moment..."}
+	}
+	// normal source: 403 -> trawl first, FlareSolverr untouched
+	page, err := cfBypassFetcher("SkrBT", false, blocked)("http://skrbtso.cc/search?keyword=x", nil)
+	if err != nil || !strings.Contains(page, "magnet:") || trawlHits != 1 || flareHits != 0 {
+		t.Fatalf("page=%q err=%v trawl=%d flare=%d", page, err, trawlHits, flareHits)
+	}
+	// preferBypass: base fetcher must not be called at all
+	baseCalls := 0
+	counting := func(u string, h map[string]string) (string, error) {
+		baseCalls++
+		return "", &httpError{Status: 403, URL: u, Body: "Just a moment..."}
+	}
+	if _, err := cfBypassFetcher("SkrBT", true, counting)("http://skrbtso.cc/search?keyword=y", nil); err != nil || baseCalls != 0 {
+		t.Fatalf("preferBypass err=%v baseCalls=%d", err, baseCalls)
+	}
+	// trawl down -> FlareSolverr next
+	t.Setenv("TRAWL_URL", "http://127.0.0.1:1")
+	invalidateNetConfig()
+	page, err = cfBypassFetcher("JavDB", false, blocked)("https://javdb.com/search?q=x", nil)
+	if err != nil || !strings.Contains(page, "flare") || flareHits != 1 {
+		t.Fatalf("flare fallback page=%q err=%v flare=%d", page, err, flareHits)
 	}
 }
