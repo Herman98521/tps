@@ -30,13 +30,13 @@ var bearerRe = regexp.MustCompile(`(?i)(bearer|apikey)\s+[A-Za-z0-9._\-]+`)
 func sanitizeLog(s string) string {
 	s = secretParamRe.ReplaceAllString(s, "$1=***")
 	s = bearerRe.ReplaceAllString(s, "$1 ***")
-	for _, v := range []string{appPassword, os.Getenv("TPDB_API_KEY"), os.Getenv("STASHDB_API_KEY")} {
+	for _, v := range []string{appPassword, os.Getenv("TPDB_API_KEY")} {
 		if len(v) >= 6 {
 			s = strings.ReplaceAll(s, v, "***")
 		}
 	}
 	if pool != nil {
-		for _, v := range []string{getSetting("tpdb_key", ""), getSetting("stashdb_key", ""), cookie115()} {
+		for _, v := range []string{getSetting("tpdb_key", ""), cookie115()} {
 			if len(v) >= 6 {
 				s = strings.ReplaceAll(s, v, "***")
 			}

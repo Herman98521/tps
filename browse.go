@@ -2,11 +2,9 @@ package main
 
 // TPDB mirror browsing: filter-index suggest (sites/performers/tags/
 // directors) and browse pages (performers/sites/tags/performer-sites),
-// all pulled from the TPDB API and cached in Postgres index_cache.
+// pulled straight from the TPDB API on every request (no cache).
 
 import (
-	"context"
-	"encoding/json"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -33,9 +31,9 @@ var suggestPaths = map[string]string{
 }
 
 var browsePaths = map[string]string{
-	"performers":     "performers",
-	"sites":          "sites",
-	"tags":           "tags",
+	"performers":      "performers",
+	"sites":           "sites",
+	"tags":            "tags",
 	"performer-sites": "performer-sites",
 }
 
@@ -140,34 +138,8 @@ func normIndexItem(kind string, m map[string]any) IndexItem {
 	return it
 }
 
-// ---------- index_cache (Postgres, permanent for suggest) ----------
-func saveIndexCache(k string, v any) {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return
-	}
-	_, _ = pool.Exec(context.Background(),
-		`INSERT INTO index_cache(k,data,created) VALUES($1,$2,$3)
-		 ON CONFLICT(k) DO UPDATE SET data=excluded.data, created=excluded.created`,
-		k, b, time.Now().Unix())
-}
-
-func loadIndexCache(k string, out any) (int64, bool) {
-	var b []byte
-	var created int64
-	err := pool.QueryRow(context.Background(),
-		`SELECT data, created FROM index_cache WHERE k=$1`, k).Scan(&b, &created)
-	if err != nil {
-		return 0, false
-	}
-	if json.Unmarshal(b, out) != nil {
-		return 0, false
-	}
-	return time.Now().Unix() - created, true
-}
-
-// tpdbIndexSearch runs a q search on a suggest endpoint, cached forever
-// in index_cache (names/ids do not change).
+// tpdbIndexSearch runs a q search on a suggest endpoint, straight
+// against the TPDB API (frontend debounces 300ms).
 func tpdbIndexSearch(kind, q string) ([]IndexItem, error) {
 	path, ok := suggestPaths[kind]
 	if !ok {
@@ -177,15 +149,7 @@ func tpdbIndexSearch(kind, q string) ([]IndexItem, error) {
 	if q == "" {
 		return []IndexItem{}, nil
 	}
-	key := "suggest|" + kind + "|" + strings.ToLower(q)
-	var cached []IndexItem
-	if _, ok := loadIndexCache(key, &cached); ok {
-		if cached == nil {
-			cached = []IndexItem{}
-		}
-		return cached, nil
-	}
-	rows, _, _, err := tpdbGET(path, url.Values{"q": {q}, "per_page": {"20"}}, 10*time.Second)
+	rows, _, _, err := tpdbGET(path, url.Values{"q": {q}, "per_page": {"20"}}, 15*time.Second)
 	if err != nil {
 		return nil, err
 	}
@@ -195,7 +159,6 @@ func tpdbIndexSearch(kind, q string) ([]IndexItem, error) {
 			items = append(items, it)
 		}
 	}
-	saveIndexCache(key, items)
 	return items, nil
 }
 
@@ -232,7 +195,6 @@ type browseResult struct {
 	LastPage int         `json:"last_page"`
 	Total    int         `json:"total"`
 	Page     int         `json:"page"`
-	Cached   bool        `json:"cached,omitempty"`
 }
 
 func fetchBrowse(kind string, page int, q, gender, letter string) (browseResult, error) {
@@ -252,7 +214,7 @@ func fetchBrowse(kind string, page int, q, gender, letter string) (browseResult,
 			params.Set("letter", letter)
 		}
 	}
-	rows, last, total, err := tpdbGET(path, params, 12*time.Second)
+	rows, last, total, err := tpdbGET(path, params, 15*time.Second)
 	if err != nil {
 		return browseResult{}, err
 	}
@@ -269,42 +231,7 @@ func fetchBrowse(kind string, page int, q, gender, letter string) (browseResult,
 	return browseResult{Items: items, LastPage: last, Total: total, Page: page}, nil
 }
 
-// browsePage is cache-first like the scene list: answer from index_cache
-// instantly, refresh in the background when older than a minute.
+// browsePage pulls one browse page straight from TPDB (no cache).
 func browsePage(kind string, page int, q, gender, letter string) (browseResult, error) {
-	if _, ok := browsePaths[kind]; !ok {
-		return browseResult{}, fmt.Errorf("未知浏览类型 %s", kind)
-	}
-	key := "browse|" + kind + "|" + strconv.Itoa(page) + "|" + strings.ToLower(strings.TrimSpace(q)) + "|" + gender + "|" + letter
-	var cached browseResult
-	if age, ok := loadIndexCache(key, &cached); ok && len(cached.Items) > 0 {
-		if age > 60 {
-			refreshMu.Lock()
-			if !refreshing[key] {
-				refreshing[key] = true
-				go func() {
-					defer func() {
-						refreshMu.Lock()
-						delete(refreshing, key)
-						refreshMu.Unlock()
-					}()
-					if res, err := fetchBrowse(kind, page, q, gender, letter); err == nil && len(res.Items) > 0 {
-						saveIndexCache(key, res)
-					}
-				}()
-			}
-			refreshMu.Unlock()
-			cached.Cached = true
-		}
-		cached.Page = page
-		return cached, nil
-	}
-	res, err := fetchBrowse(kind, page, q, gender, letter)
-	if err != nil {
-		return browseResult{}, err
-	}
-	if len(res.Items) > 0 {
-		saveIndexCache(key, res)
-	}
-	return res, nil
+	return fetchBrowse(kind, page, q, gender, letter)
 }

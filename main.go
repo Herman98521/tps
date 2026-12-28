@@ -1,5 +1,6 @@
 // TPS (ThePornStash) - self-hosted western scene browser + 115 offline downloader.
-// Go + Postgres. Data: ThePornDB (primary) + StashDB (supplement, deduped).
+// Go + Postgres. TPDB mirror: data straight from ThePornDB API (no data cache;
+// only magnet resources are cached).
 // Resources: AvGood / JavDB magnet search by derived code.
 // Download: 115 offline task API with cookie or QR-code login.
 package main
@@ -27,7 +28,7 @@ import (
 //go:embed assets/logo.png
 var logoPNG []byte
 
-const version = "2026.12.28-1605"
+const version = "2026.12.28-1630"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -76,11 +77,8 @@ CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT NOT NULL DEFAULT 
 CREATE TABLE IF NOT EXISTS dirs(id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL, path_id TEXT NOT NULL, path_name TEXT NOT NULL DEFAULT '', is_default BOOLEAN NOT NULL DEFAULT FALSE);
 CREATE TABLE IF NOT EXISTS rules(id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL DEFAULT '', field TEXT NOT NULL, operator TEXT NOT NULL DEFAULT 'contains', value TEXT NOT NULL DEFAULT '', dir_id BIGINT NOT NULL, priority INT NOT NULL DEFAULT 100, enabled BOOLEAN NOT NULL DEFAULT TRUE);
 CREATE TABLE IF NOT EXISTS tasks(id BIGSERIAL PRIMARY KEY, created BIGINT NOT NULL, title TEXT, magnet TEXT, dir_name TEXT, status TEXT, message TEXT);
-CREATE TABLE IF NOT EXISTS scene_cache(source TEXT NOT NULL, sid TEXT NOT NULL, data JSONB NOT NULL, PRIMARY KEY(source,sid));
 CREATE TABLE IF NOT EXISTS resource_cache(code TEXT PRIMARY KEY, data JSONB NOT NULL, created BIGINT NOT NULL);
-CREATE TABLE IF NOT EXISTS marks(k TEXT PRIMARY KEY, favourite BOOLEAN NOT NULL DEFAULT FALSE, collected BOOLEAN NOT NULL DEFAULT FALSE);
-CREATE TABLE IF NOT EXISTS list_cache(k TEXT PRIMARY KEY, data JSONB NOT NULL, created BIGINT NOT NULL);
-CREATE TABLE IF NOT EXISTS index_cache(k TEXT PRIMARY KEY, data JSONB NOT NULL, created BIGINT NOT NULL);`)
+CREATE TABLE IF NOT EXISTS marks(k TEXT PRIMARY KEY, favourite BOOLEAN NOT NULL DEFAULT FALSE, collected BOOLEAN NOT NULL DEFAULT FALSE);`)
 	return err
 }
 
@@ -215,7 +213,7 @@ func bodyJSON(r *http.Request, v any) error {
 const loginHTML = `<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><title>TPS 登录</title>
 <link rel="icon" href="/logo.png">
 <body style="background:#14161a;color:#eee;font-family:sans-serif;display:grid;place-items:center;height:100vh">
-<form method="post" action="/login"><img src="/logo.png" style="width:72px;border-radius:16px"><h2 style="margin-bottom:2px">TPS</h2><div style="color:#9ca3af;font-size:12px;margin-bottom:12px">2026.12.28-1605</div>
+<form method="post" action="/login"><img src="/logo.png" style="width:72px;border-radius:16px"><h2 style="margin-bottom:2px">TPS</h2><div style="color:#9ca3af;font-size:12px;margin-bottom:12px">2026.12.28-1630</div>
 <input type="password" name="password" placeholder="访问密码" style="padding:10px;border-radius:8px">
 <button style="padding:10px 18px;border-radius:8px">登录</button></form></body></html>`
 
@@ -252,10 +250,8 @@ func handle(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	switch {
-	case path == "/img":
-		serveCachedImage(w, r)
-	case path == "/" || strings.HasPrefix(path, "/scenes/"):
-		// SPA shell; /scenes/<slug> is the full-page detail view (refresh-safe)
+	case isSPAPath(path):
+		// SPA shell for every page route (refresh-safe, back-button friendly)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
 		_, _ = w.Write([]byte(indexHTML))
@@ -278,28 +274,23 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		}
 		sendJSON(w, 200, res)
 	case path == "/api/scene":
-		var sc Scene
-		var err error
-		if src := q.Get("source"); src != "" {
-			sc, err = sceneDetail(src, q.Get("id"))
-		} else {
-			sc, err = sceneDetailBySlug(q.Get("id"))
-		}
+		sc, err := sceneDetail(q.Get("id"))
 		if err != nil {
 			sendErr(w, err)
 			return
 		}
 		one := []Scene{sc}
 		applyMarks(one)
+		one[0].Similar = similarScenes(one[0])
 		sendJSON(w, 200, one[0])
 	case path == "/api/scenes":
 		page, _ := strconv.Atoi(q.Get("page"))
 		if page < 1 {
 			page = 1
 		}
-		sendJSON(w, 200, listScenes(q.Get("source"), page, parseFilters(q)))
+		sendJSON(w, 200, listScenes(page, parseFilters(q)))
 	case path == "/api/resources":
-		sc, err := sceneDetail(q.Get("source"), q.Get("id"))
+		sc, err := sceneDetail(q.Get("id"))
 		if err != nil {
 			sendErr(w, err)
 			return
@@ -308,9 +299,9 @@ func handle(w http.ResponseWriter, r *http.Request) {
 	case path == "/api/settings" && r.Method == "GET":
 		ck := cookie115()
 		sendJSON(w, 200, map[string]any{
-			"tpdb_key_set":    getSetting("tpdb_key", "TPDB_API_KEY") != "",
-			"stashdb_key_set": getSetting("stashdb_key", "STASHDB_API_KEY") != "",
-			"cookie115_set":   ck != "", "uid115": uid115(ck),
+			"tpdb_key_set":  getSetting("tpdb_key", "TPDB_API_KEY") != "",
+			"cookie115_set": ck != "", "uid115": uid115(ck),
+			"version": version, "app_password_set": appPassword != "",
 			"javdb_base":  settingOr("javdb_base", "JAVDB_BASE", "https://javdb.com"),
 			"avgood_base": settingOr("avgood_base", "AVGOOD_BASE", "https://avgood.com"),
 		})
@@ -320,7 +311,7 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			sendErr(w, err)
 			return
 		}
-		for _, k := range []string{"tpdb_key", "stashdb_key", "cookie115"} {
+		for _, k := range []string{"tpdb_key", "cookie115"} {
 			if strings.TrimSpace(d[k]) != "" {
 				setSetting(k, strings.TrimSpace(d[k]))
 			}
@@ -525,6 +516,17 @@ func handle(w http.ResponseWriter, r *http.Request) {
 	default:
 		sendJSON(w, 404, map[string]any{"error": "not found"})
 	}
+}
+
+// isSPAPath: page routes served the SPA shell. Each page has its own URL
+// suffix like TPDB: /scenes /performers /performer-sites /sites /tags
+// /scenes/<slug> /settings[/<tab>]; / is the scenes homepage.
+func isSPAPath(path string) bool {
+	switch path {
+	case "/", "/scenes", "/performers", "/performer-sites", "/sites", "/tags", "/settings":
+		return true
+	}
+	return strings.HasPrefix(path, "/scenes/") || strings.HasPrefix(path, "/settings/")
 }
 
 func strVal(s *string) string {

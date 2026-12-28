@@ -2,20 +2,7 @@ package main
 
 import (
 	"testing"
-	"time"
 )
-
-func TestMergeTPDBPriority(t *testing.T) {
-	tp := []Scene{{Source: "tpdb", ID: "1", Title: "Hot Scene!", Date: "2026-12-28", Site: "Brazzers", SiteShort: "Brazzers"}}
-	st := []Scene{
-		{Source: "stash", ID: "a", Title: "hot scene", Date: "2026-12-28"},
-		{Source: "stash", ID: "b", Title: "Only Stash", Date: "2026-12-27"},
-	}
-	out := mergeScenes(tp, st)
-	if len(out) != 2 || out[0].Source != "tpdb" || out[1].Title != "Only Stash" {
-		t.Fatalf("merge wrong: %+v", out)
-	}
-}
 
 func TestResourceRanking(t *testing.T) {
 	items := []Resource{
@@ -93,26 +80,6 @@ func TestSanitizeLog(t *testing.T) {
 	}
 }
 
-func TestImageCacheGuards(t *testing.T) {
-	for _, bad := range []string{
-		"file:///etc/passwd", "ftp://example.com/a.jpg",
-		"http://127.0.0.1/a.jpg", "http://10.10.10.10/a.jpg",
-		"http://192.168.1.1/a.jpg", "http://[::1]/a.jpg", "",
-	} {
-		if _, err := validateImageURL(bad); err == nil {
-			t.Fatalf("should reject %q", bad)
-		}
-	}
-	if _, err := validateImageURL("https://8.8.8.8/a.jpg"); err != nil {
-		t.Fatalf("public IP rejected: %v", err)
-	}
-	a := imageCacheName("https://cdn.example.com/x.jpg", "image/jpeg")
-	b := imageCacheName("https://cdn.example.com/x.jpg", "image/jpeg")
-	if a != b || len(a) < 10 {
-		t.Fatalf("cache name not deterministic: %s %s", a, b)
-	}
-}
-
 func TestResourceCacheTTL(t *testing.T) {
 	now := int64(10_000_000)
 	if !resourceCacheFresh(3, now-365*24*3600, now) {
@@ -140,27 +107,6 @@ func TestNormTPDBPerformerGenderAndLogo(t *testing.T) {
 	}
 }
 
-func TestMergeKeepsTPDBDefaultOrder(t *testing.T) {
-	// TPDB default order is not pure date-desc; it must be preserved as-is,
-	// with Stash-only scenes appended after, never re-sorted by date.
-	tp := []Scene{
-		{Source: "tpdb", ID: "1", Title: "First", Date: "2026-12-25"},
-		{Source: "tpdb", ID: "2", Title: "Second", Date: "2026-12-27"},
-		{Source: "tpdb", ID: "3", Title: "Third", Date: "2026-12-26"},
-	}
-	st := []Scene{{Source: "stash", ID: "a", Title: "Stash Only", Date: "2026-12-28"}}
-	out := mergeScenes(tp, st)
-	want := []string{"First", "Second", "Third", "Stash Only"}
-	if len(out) != len(want) {
-		t.Fatalf("merge len wrong: %+v", out)
-	}
-	for i, w := range want {
-		if out[i].Title != w {
-			t.Fatalf("order[%d]=%s want %s (%+v)", i, out[i].Title, w, out)
-		}
-	}
-}
-
 func TestBuildTPDBParams(t *testing.T) {
 	f := Filters{Q: "rocco", Exclude: "vr", Hash: "abc", SiteID: 3372, Site: "Vixen",
 		PerformerID: 95967, TagID: 70, Tag: "Anal", Director: "Bob",
@@ -170,7 +116,7 @@ func TestBuildTPDBParams(t *testing.T) {
 		"page": "2", "per_page": "20", "q": "rocco", "exclude": "vr", "hash": "abc",
 		"site_id": "3372", "performer_id": "95967", "tags[70]": "Anal",
 		"performer_genders[Female]": "Female",
-		"date": "2026-01-01", "date_operation": ">=",
+		"date":                      "2026-01-01", "date_operation": ">=",
 	}
 	for k, w := range want {
 		if v.Get(k) != w {
@@ -194,16 +140,6 @@ func TestBuildTPDBParams(t *testing.T) {
 	}
 }
 
-func TestFiltersCacheKeyCoversAllFilters(t *testing.T) {
-	a := Filters{SiteID: 3372, Site: "Vixen"}.cacheKey("all", 1)
-	b := Filters{SiteID: 123, Site: "Other"}.cacheKey("all", 1)
-	c := Filters{SiteID: 3372, Site: "Vixen", Gender: "Female"}.cacheKey("all", 1)
-	d := Filters{SiteID: 3372, Site: "Vixen"}.cacheKey("all", 2)
-	if a == b || a == c || a == d {
-		t.Fatalf("cache keys collide: %s %s %s %s", a, b, c, d)
-	}
-}
-
 func TestNormTPDBSlugAndDirectors(t *testing.T) {
 	sc := normTPDB(map[string]any{
 		"id": "x", "slug": "vixen-some-scene", "title": "T",
@@ -214,16 +150,52 @@ func TestNormTPDBSlugAndDirectors(t *testing.T) {
 	}
 }
 
-func TestImageNegativeCache(t *testing.T) {
-	now := time.Now()
-	if imgFailRecently("https://cdn.example.com/a.jpg", now) {
-		t.Fatal("unknown URL should not be negative-cached")
+func TestSPAPaths(t *testing.T) {
+	for _, ok := range []string{"/", "/scenes", "/performers", "/performer-sites",
+		"/sites", "/tags", "/scenes/some-slug", "/settings", "/settings/source",
+		"/settings/download", "/settings/rules", "/settings/system"} {
+		if !isSPAPath(ok) {
+			t.Fatalf("%s should be an SPA page route", ok)
+		}
 	}
-	markImgFailed("https://cdn.example.com/a.jpg", now)
-	if !imgFailRecently("https://cdn.example.com/a.jpg", now.Add(9*time.Minute)) {
-		t.Fatal("failed URL should be suppressed for 10 minutes")
+	for _, no := range []string{"/api/scenes", "/img", "/healthz", "/logo.png", "/movies"} {
+		if isSPAPath(no) {
+			t.Fatalf("%s must not be an SPA page route", no)
+		}
 	}
-	if imgFailRecently("https://cdn.example.com/a.jpg", now.Add(11*time.Minute)) {
-		t.Fatal("negative cache should expire after 10 minutes")
+}
+
+func TestNormTPDBDetailFields(t *testing.T) {
+	sc := normTPDB(map[string]any{
+		"id": "uuid-1", "_id": float64(12039306), "slug": "manyvids-x", "title": "T",
+		"date": "2026-12-28", "duration": float64(632), "rating": 4.5,
+		"sku": "8097330", "external_id": "ext-9", "created": "2026-12-28 10:00:00",
+		"url": "https://example.com/scene",
+		"site": map[string]any{"id": float64(3372), "name": "Vixen", "short_name": "vixen",
+			"logo": "https://cdn.theporndb.net/logo.png", "favicon": "https://cdn.theporndb.net/fav.png"},
+		"background": map[string]any{"large": "https://cdn.theporndb.net/bg.jpg"},
+		"image":      "https://origin.example.com/img.jpg",
+		"tags":       []any{map[string]any{"id": float64(70), "name": "Anal"}},
+		"performers": []any{map[string]any{"name": "Jane", "_id": float64(84060),
+			"image": "https://cdn.theporndb.net/jane.jpg",
+			"extra": map[string]any{"gender": "Female", "birthday": "1999-06-15"}}},
+		"directors": []any{map[string]any{"name": "Bob"}},
+		"hashes":    []any{map[string]any{"hash": "abc123"}},
+	})
+	if sc.NumericID != 12039306 || sc.Rating != 4.5 || sc.Code != "8097330" ||
+		sc.ExternalID != "ext-9" || sc.Created == "" || sc.SiteID != 3372 ||
+		sc.SiteFavicon == "" || sc.Poster != "https://cdn.theporndb.net/bg.jpg" {
+		t.Fatalf("detail fields wrong: %+v", sc)
+	}
+	if len(sc.TagList) != 1 || sc.TagList[0].ID != 70 || len(sc.Hashes) != 1 ||
+		len(sc.Directors) != 1 || sc.Director != "Bob" {
+		t.Fatalf("tag/hash/director wrong: %+v", sc)
+	}
+	if len(sc.PerformerList) != 1 || sc.PerformerList[0].ID != 84060 ||
+		sc.PerformerList[0].Age != 27 || sc.PerformerList[0].Image == "" {
+		t.Fatalf("performer wrong: %+v", sc.PerformerList)
+	}
+	if ageAt("2000-12-29", "2026-12-28") != 25 || ageAt("", "2026-12-28") != 0 {
+		t.Fatal("ageAt wrong")
 	}
 }
