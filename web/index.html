@@ -1,0 +1,290 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>TPS</title><link rel="icon" href="/logo.png">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#14161a;color:#e8eaf0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+header{position:sticky;top:0;background:#1c1f26;border-bottom:1px solid #2c3038;padding:10px 16px;display:flex;gap:10px;align-items:center;z-index:30;flex-wrap:wrap}
+.logo{font-weight:800;font-size:20px;color:#ff5c7a}
+input,select,textarea{background:#262a33;border:1px solid #3a3f4b;color:#e8eaf0;border-radius:8px;padding:8px 10px}
+button{background:#ff5c7a;color:#fff;border:0;border-radius:8px;padding:8px 14px;cursor:pointer}
+button.ghost{background:#2c3038}
+main{padding:16px;max-width:1600px;margin:auto;transition:margin .3s}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+.card{background:transparent;cursor:pointer;position:relative}
+.card .thumb{position:relative;border-radius:10px;overflow:hidden;background:#262a33}
+.card img.poster{width:100%;aspect-ratio:16/10;object-fit:cover;display:block}
+.card .overlay{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.62);color:#fff;
+ display:flex;justify-content:space-between;gap:8px;padding:5px 9px;font-size:12px}
+.card .overlay .site{text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card h3{margin:8px 0 6px;font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pills{display:flex;gap:6px;flex-wrap:wrap}
+.pill{background:#262a33;border:1px solid #3a3f4b;color:#c6ccd8;border-radius:20px;padding:2px 10px;font-size:12px}
+.pick{position:absolute;top:8px;left:8px;width:20px;height:20px;accent-color:#ff5c7a;z-index:2}
+.markbtns{position:absolute;top:6px;right:6px;z-index:2;display:flex;gap:5px}
+.markbtns button{background:rgba(0,0,0,.55);padding:3px 8px;font-size:12px;border-radius:14px}
+.markbtns button.on{background:#ff5c7a}
+.bar{display:flex;gap:10px;align-items:center;margin:0 0 14px;flex-wrap:wrap}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;z-index:50;overflow:auto}
+.modal.open{display:block}.sheet{background:#1c1f26;max-width:900px;margin:30px auto;border-radius:14px;padding:20px}
+.sheet img.hero{width:100%;max-height:420px;object-fit:cover;border-radius:10px}
+.res{border:1px solid #2c3038;border-radius:10px;padding:10px;margin:8px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.badge{background:#ff5c7a;border-radius:6px;padding:2px 7px;font-size:12px}.badge.sub{background:#2e9e6b}.badge.src{background:#3a3f4b}
+small{color:#9aa3b2}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+label{font-size:13px;color:#c6ccd8}textarea{width:100%}h2{margin:18px 0 8px}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#262a33;border:1px solid #3a3f4b;padding:10px 18px;border-radius:10px;display:none;z-index:60;max-width:90vw;white-space:pre-wrap}
+#err{color:#ffb3c0;margin-bottom:10px;white-space:pre-wrap}
+/* 左侧筛选抽屉 */
+#drawer{position:fixed;top:0;left:0;bottom:0;width:300px;max-width:88vw;background:#1c1f26;z-index:40;
+ transform:translateX(-105%);transition:transform .3s ease;overflow-y:auto;padding:16px;box-shadow:4px 0 24px rgba(0,0,0,.5)}
+#drawer.open{transform:translateX(0)}
+#scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:35;display:none}
+#scrim.open{display:block}
+@media(min-width:1100px){body.pinned #drawer{transform:none;box-shadow:none;border-right:1px solid #2c3038}
+ body.pinned main{margin-left:300px}body.pinned #scrim{display:none}}
+.fcard{background:#22262f;border:1px solid #2c3038;border-radius:12px;padding:14px}
+.fcard h3{margin:0 0 10px;font-size:16px}
+.fitem{border-top:1px solid #2c3038}
+.fhead{display:flex;justify-content:space-between;align-items:center;padding:12px 2px;cursor:pointer;font-size:14px}
+.fhead .plus{color:#9aa3b2;font-size:18px}
+.fbody{display:none;padding:0 2px 14px}
+.fitem.open .fbody{display:block}
+.fbody input,.fbody select{width:100%;margin:4px 0}
+.chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
+.chips button{background:#2c3038;padding:3px 9px;font-size:12px;border-radius:14px}
+#clearFilters{width:100%;margin-top:14px;background:#2c3038}
+</style></head><body>
+<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="logo">TPS</div>
+<button class="ghost" onclick="toggleDrawer()">筛选</button>
+<select id="source"><option value="all">TPDB + Stash</option><option value="tpdb">ThePornDB</option><option value="stash">StashDB</option></select>
+<span style="flex:1"></span>
+<button class="ghost" onclick="openLogs()">日志</button>
+<button class="ghost" onclick="openSettings()">设置</button></header>
+
+<div id="scrim" onclick="toggleDrawer(false)"></div>
+<aside id="drawer">
+ <div class="fcard">
+  <div style="display:flex;justify-content:space-between;align-items:center">
+   <h3 style="margin:0">筛选</h3><button class="ghost" onclick="toggleDrawer(false)">关闭</button></div>
+  <div class="fitem open"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>搜索</span><span class="plus">−</span></div>
+   <div class="fbody">
+    <input id="f_q" placeholder="搜索…">
+    <div class="row" style="flex-wrap:nowrap"><select id="f_search_type" style="flex:1">
+     <option value="">全部</option><option value="title">标题</option><option value="performer">演员</option>
+     <option value="site">片商</option><option value="code">番号</option></select>
+    <button onclick="applyFilters()">应用</button></div>
+   </div></div>
+  <div class="fitem"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>排除</span><span class="plus">+</span></div>
+   <div class="fbody"><input id="f_exclude" placeholder="排除包含此关键词的影片"></div></div>
+  <div class="fitem"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>哈希</span><span class="plus">+</span></div>
+   <div class="fbody"><input id="f_hash" placeholder="指纹哈希（Stash 数据）"></div></div>
+  <div class="fitem"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>标签</span><span class="plus">+</span></div>
+   <div class="fbody"><input id="f_tag" placeholder="输入或点选标签" list="dl_tags"><datalist id="dl_tags"></datalist>
+   <div class="chips" id="chips_tags"></div></div></div>
+  <div class="fitem"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>演员</span><span class="plus">+</span></div>
+   <div class="fbody"><input id="f_performer" placeholder="输入或点选演员" list="dl_performers"><datalist id="dl_performers"></datalist>
+   <div class="chips" id="chips_performers"></div></div></div>
+  <div class="fitem"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>演员性别</span><span class="plus">+</span></div>
+   <div class="fbody"><select id="f_gender"><option value="">全部</option><option value="FEMALE">女</option>
+   <option value="MALE">男</option><option value="TRANSGENDER_FEMALE">跨性别女</option>
+   <option value="TRANSGENDER_MALE">跨性别男</option><option value="INTERSEX">间性</option><option value="NON_BINARY">非二元</option></select>
+   <small>TPDB 数据多无性别字段，主要对 Stash 数据生效</small></div></div>
+  <div class="fitem"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>日期</span><span class="plus">+</span></div>
+   <div class="fbody"><label>从</label><input type="date" id="f_date_from"><label>到</label><input type="date" id="f_date_to"></div></div>
+  <div class="fitem"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>片商</span><span class="plus">+</span></div>
+   <div class="fbody"><input id="f_site" placeholder="输入或点选片商" list="dl_sites"><datalist id="dl_sites"></datalist>
+   <div class="chips" id="chips_sites"></div></div></div>
+  <div class="fitem"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>导演</span><span class="plus">+</span></div>
+   <div class="fbody"><input id="f_director" placeholder="输入或点选导演" list="dl_directors"><datalist id="dl_directors"></datalist>
+   <div class="chips" id="chips_directors"></div></div></div>
+  <div class="fitem"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>时长</span><span class="plus">+</span></div>
+   <div class="fbody"><label>最短（分钟）</label><input type="number" id="f_dur_min" min="0">
+   <label>最长（分钟）</label><input type="number" id="f_dur_max" min="0"></div></div>
+  <div class="fitem"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>收藏</span><span class="plus">+</span></div>
+   <div class="fbody"><select id="f_favourite"><option value="">全部</option><option value="1">只看已收藏</option><option value="0">只看未收藏</option></select></div></div>
+  <div class="fitem"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>已收集</span><span class="plus">+</span></div>
+   <div class="fbody"><select id="f_collected"><option value="">全部</option><option value="1">只看已收集</option><option value="0">只看未收集</option></select></div></div>
+  <button onclick="applyFilters()" style="width:100%">应用筛选</button>
+  <button id="clearFilters" onclick="clearFilters()">清除筛选</button>
+ </div>
+</aside>
+
+<main>
+<div class="bar"><label><input type="checkbox" id="all" onchange="toggleAll(this)"> 全选本页</label>
+<span id="selinfo">已选 0</span>
+<select id="batchdir"><option value="">批量目录：按规则/默认</option></select>
+<button onclick="batchDownload()">批量离线到 115（每部取最佳资源）</button>
+<span style="flex:1"></span><button class="ghost" onclick="load(page-1)">上一页</button>
+<span id="pageinfo"></span><button class="ghost" onclick="load(page+1)">下一页</button></div>
+<div id="err"></div>
+<div class="grid" id="grid"></div>
+</main>
+<div class="modal" id="detail"><div class="sheet" id="detailbody"></div></div>
+<div class="modal" id="logs"><div class="sheet">
+ <div class="row"><button class="ghost" onclick="closeLogs()">关闭</button>
+ <button class="ghost" onclick="loadLogs()">刷新</button>
+ <a href="/api/logs/export" download><button>导出日志</button></a>
+ <small>最近日志（自动刷新，敏感信息已打码）</small></div>
+ <pre id="logbody" style="white-space:pre-wrap;font-size:12px;max-height:65vh;overflow:auto;background:#14161a;padding:12px;border-radius:10px">加载中…</pre>
+</div></div>
+<div class="modal" id="settings"><div class="sheet" id="settingsbody"></div></div>
+<div id="toast"></div>
+<script>
+let page=1,lastPage=1,scenes=[],dirs=[],cur=null,curRes=[];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',5000)}
+async function api(url,opt){const r=await fetch(url,opt);const d=await r.json().catch(()=>({}));
+ if(r.status===401){location.reload();throw new Error('未登录，请刷新重新登录')}
+ if(!r.ok)throw new Error(d.error||r.status);return d}
+function fmtDate(s){const m=String(s||'').match(/(\d{4})-(\d{2})-(\d{2})/);return m?`${m[1]}.${m[2]}.${m[3]}`:(s||'')}
+function fmtDur(sec){if(!sec)return'';sec=+sec;const h=String(Math.floor(sec/3600)).padStart(2,'0'),
+ m=String(Math.floor(sec%3600/60)).padStart(2,'0'),s=String(sec%60).padStart(2,'0');return `${h}:${m}:${s}`}
+function toggleDrawer(force){
+ const open=force!==undefined?force:!$('drawer').classList.contains('open');
+ if(window.innerWidth>=1100){document.body.classList.toggle('pinned',open)}
+ $('drawer').classList.toggle('open',open);
+ $('scrim').classList.toggle('open',open&&window.innerWidth<1100);
+}
+const filterIds=['q','search_type','exclude','hash','tag','performer','gender','date_from','date_to','site','director','dur_min','dur_max','favourite','collected'];
+function filterParams(){const p=new URLSearchParams();
+ for(const k of filterIds){const v=$('f_'+k).value.trim();if(v)p.set(k,v)}return p}
+function applyFilters(){if(window.innerWidth<1100)toggleDrawer(false);load(1)}
+function clearFilters(){for(const k of filterIds)$('f_'+k).value='';load(1)}
+function setFacet(name,vals){
+ const dl=$('dl_'+name);if(dl)dl.innerHTML=(vals||[]).map(v=>`<option value="${esc(v)}">`).join('');
+ const chips=$('chips_'+name);if(!chips)return;
+ const field={tags:'tag',performers:'performer',sites:'site',directors:'director'}[name];
+ chips.innerHTML=(vals||[]).slice(0,15).map(v=>
+  `<button onclick="document.getElementById('f_${field}').value=this.textContent;applyFilters()">${esc(v)}</button>`).join('');
+}
+async function loadDirs(){dirs=await api('/api/dirs');
+ $('batchdir').innerHTML='<option value="">批量目录：按规则/默认</option>'+
+ dirs.map(d=>`<option value="${d.id}">${esc(d.name)}${d.is_default?'（默认）':''}</option>`).join('')}
+async function load(p){if(p<1||(p>lastPage&&p>1))return;page=p;$('err').textContent='加载中…';
+ try{const params=filterParams();params.set('source',$('source').value);params.set('page',page);
+ const d=await api('/api/scenes?'+params.toString());
+ scenes=d.items||[];lastPage=d.last_page||1;
+ $('err').textContent=(d.errors&&d.errors.length)?d.errors.join('；'):'';
+ $('pageinfo').textContent=`第 ${page} / ${lastPage} 页`+(d.total?` · 共 ${d.total}`:'')+
+  (d.unfiltered!==undefined&&scenes.length!==d.unfiltered?` · 本页筛选后 ${scenes.length}/${d.unfiltered}`:'');
+ if(d.facets){setFacet('tags',d.facets.tags);setFacet('performers',d.facets.performers);
+  setFacet('sites',d.facets.sites);setFacet('directors',d.facets.directors)}
+ $('grid').innerHTML=scenes.map((s,i)=>`<div class="card" onclick="openDetail(${i})">
+  <div class="thumb">
+   <input class="pick" type="checkbox" data-i="${i}" onclick="event.stopPropagation();selInfo()">
+   <div class="markbtns">
+    <button class="${s.favourite?'on':''}" title="收藏" onclick="event.stopPropagation();toggleMark(${i},'favourite')">★</button>
+    <button class="${s.collected?'on':''}" title="已收集" onclick="event.stopPropagation();toggleMark(${i},'collected')">✓</button>
+   </div>
+   ${s.poster?`<img class="poster" loading="lazy" src="${esc(s.poster)}">`:'<img class="poster">'}
+   <div class="overlay"><span>${esc(fmtDate(s.date))}${s.duration?'&nbsp;&nbsp;'+fmtDur(s.duration):''}</span>
+   <span class="site">${esc(s.site)}</span></div>
+  </div>
+  <h3 title="${esc(s.title)}">${esc(s.title)}</h3>
+  <div class="pills">${(s.performers||[]).map(n=>`<span class="pill">${esc(n)}</span>`).join('')}</div>
+ </div>`).join('')||'没有结果（可清除筛选或翻页看看）';
+ selInfo()}catch(e){$('err').textContent='加载失败：'+e.message;$('grid').innerHTML=''}}
+async function toggleMark(i,field){const s=scenes[i];s[field]=!s[field];
+ try{await api('/api/marks',{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({scene:s,field:field,value:s[field]})});load(page)}
+ catch(e){toast(e.message)}}
+function toggleAll(c){document.querySelectorAll('.pick').forEach(x=>x.checked=c.checked);selInfo()}
+function selInfo(){$('selinfo').textContent='已选 '+document.querySelectorAll('.pick:checked').length}
+function openDetail(i){cur=scenes[i];$('detail').classList.add('open');
+ $('detailbody').innerHTML=`<button class="ghost" onclick="closeM('detail')">关闭</button>
+ ${cur.poster?`<img class="hero" src="${esc(cur.poster)}">`:''}<h2>${esc(cur.title)}</h2>
+ <div class="row"><small>${esc(cur.site)} · ${esc(fmtDate(cur.date))} · ${fmtDur(cur.duration)} · ${cur.source==='tpdb'?'ThePornDB':'StashDB'}${cur.director?' · 导演 '+esc(cur.director):''}</small>
+ <button class="ghost" onclick="toggleMark(${i},'favourite')">${cur.favourite?'★ 已收藏':'☆ 收藏'}</button>
+ <button class="ghost" onclick="toggleMark(${i},'collected')">${cur.collected?'✓ 已收集':'标记已收集'}</button></div>
+ <div class="pills">${(cur.performers||[]).map(n=>`<span class="pill">${esc(n)}</span>`).join('')}</div>
+ <div class="pills" style="margin-top:6px">${(cur.tags||[]).map(n=>`<span class="pill">${esc(n)}</span>`).join('')}</div>
+ <p><small>${esc((cur.description||'').slice(0,600))}</small></p>
+ <h2>磁力资源 <small>（AvGood / JavDB，按 4K中字＞4K＞1080中字＞1080＞720 排序）</small></h2>
+ <div class="row"><select id="dldir"><option value="">下载目录：按规则/默认</option>${dirs.map(d=>`<option value="${d.id}">${esc(d.name)}</option>`).join('')}</select>
+ <button class="ghost" onclick="loadRes(true)">重新搜索资源</button></div><div id="res">搜索中…</div>`;
+ loadRes(false)}
+async function loadRes(force){try{const d=await api(`/api/resources?source=${cur.source}&id=${encodeURIComponent(cur.id)}&force=${force?1:0}`);
+ curRes=d.items||[];$('res').innerHTML=`<small>搜索番号：${esc((d.codes||[]).join(' / '))}${d.cached?'（缓存）':''}</small>`+
+ ((d.errors&&d.errors.length)?`<div style="color:#ffb3c0"><small>${esc(d.errors.join('；'))}</small></div>`:'')+
+ (curRes.map((r,i)=>`<div class="res"><span class="badge">${esc(r.resolution)}</span>${r.subtitle?'<span class="badge sub">中字</span>':''}
+  <span class="badge src">${esc(r.source)}</span><span style="flex:1;min-width:200px">${esc(r.name)}<br><small>${r.size_bytes?(r.size_bytes/1073741824).toFixed(2)+' GB':''}</small></span>
+  <button class="ghost" onclick="navigator.clipboard.writeText(curRes[${i}].magnet);toast('磁力已复制')">复制磁力</button>
+  <button onclick="downloadOne(${i})">离线到 115</button></div>`).join('')||'<p>没找到资源，可稍后重试。</p>');
+ }catch(e){$('res').textContent=e.message}}
+async function downloadOne(i){toast('正在添加 115 离线任务…');
+ try{const d=await api('/api/download',{method:'POST',headers:{'Content-Type':'application/json'},
+ body:JSON.stringify({scene:cur,magnet:curRes[i].magnet,resource:curRes[i],dir_id:$('dldir').value?+$('dldir').value:null})});
+ toast(d.status==='ok'?`已添加 → ${d.dir}${d.rule?'（规则：'+d.rule+'）':''}`:'失败：'+d.message)}catch(e){toast(e.message)}}
+async function batchDownload(){const idx=[...document.querySelectorAll('.pick:checked')].map(x=>+x.dataset.i);
+ if(!idx.length)return toast('先勾选影片');toast(`批量处理 ${idx.length} 部，逐部找最佳资源…`);
+ try{const d=await api('/api/download/batch',{method:'POST',headers:{'Content-Type':'application/json'},
+ body:JSON.stringify({items:idx.map(i=>scenes[i]),dir_id:$('batchdir').value?+$('batchdir').value:null})});
+ toast(d.results.map(r=>`${r.status==='ok'?'✓':'✗'} ${r.title} → ${r.dir||''} ${r.status==='ok'?'':r.message}`).join('\n'))}catch(e){toast(e.message)}}
+function closeM(id){$(id).classList.remove('open')}
+document.querySelectorAll('.modal').forEach(m=>m.onclick=e=>{if(e.target===m)m.classList.remove('open')});
+$('f_q').addEventListener('keydown',e=>{if(e.key==='Enter')applyFilters()});
+$('source').onchange=()=>load(1);
+async function openSettings(){$('settings').classList.add('open');$('settingsbody').innerHTML='加载中…';
+ let s,rules;try{s=await api('/api/settings');rules=await api('/api/rules');await loadDirs()}
+ catch(e){$('settingsbody').innerHTML=`<button class="ghost" onclick="closeM('settings')">关闭</button>
+ <p style="color:#ffb3c0">设置加载失败：${esc(e.message)}</p><p><small>请刷新页面重新登录后再试；仍失败请看容器日志。</small></p>`;return}
+ $('settingsbody').innerHTML=`<button class="ghost" onclick="closeM('settings')">关闭</button><h2>数据源</h2>
+ <label>ThePornDB API Key ${s.tpdb_key_set?'（已设置）':''}</label><input id="tpdb_key" style="width:100%" placeholder="留空不改">
+ <label>StashDB API Key ${s.stashdb_key_set?'（已设置）':''}</label><input id="stashdb_key" style="width:100%" placeholder="留空不改">
+ <label>JavDB 镜像地址</label><input id="javdb_base" style="width:100%" value="${esc(s.javdb_base)}">
+ <label>AvGood 地址</label><input id="avgood_base" style="width:100%" value="${esc(s.avgood_base)}">
+ <h2>115 登录</h2><p><small>当前：${s.cookie115_set?'已登录（UID '+esc(s.uid115)+'）':'未登录'}。Cookie 只存在 Postgres 数据库里。</small></p>
+ <textarea id="cookie115" rows="2" placeholder="粘贴 115 Cookie（UID=...; CID=...; SEID=...; KID=...），留空不改"></textarea>
+ <div class="row"><label>扫码终端</label><select id="qrapp"><option value="web">网页端</option><option value="android">安卓</option>
+ <option value="ios">iOS</option><option value="ipad">iPad</option><option value="tv">电视</option>
+ <option value="os_windows">Windows（可能已下架）</option><option value="os_mac">Mac（可能已下架）</option></select>
+ <button onclick="qrLogin()">扫码登录</button><span id="qrbox"></span></div>
+ <button onclick="saveSettings()">保存设置</button>
+ <h2>下载目录（可多个）</h2><div>${dirs.map(d=>`<div class="res"><span style="flex:1">${esc(d.name)} <small>${esc(d.path_name)} · id=${esc(d.path_id)}${d.is_default?' · 默认':''}</small></span>
+ <button class="ghost" onclick="setDefault(${d.id})">设默认</button><button class="ghost" onclick="delDir(${d.id})">删除</button></div>`).join('')||'<small>暂无目录，默认下到 115 根目录。先登录 115 再浏览添加。</small>'}</div>
+ <div class="row"><button class="ghost" onclick="browse115('0','/')">浏览 115 文件夹添加目录</button><span id="folders"></span></div>
+ <div class="row"><input id="dirname" placeholder="目录名（如 欧美4K）"><input id="dirpathid" placeholder="115 文件夹 id（wp_path_id）">
+ <input id="dirpathname" placeholder="路径名（备注）"><button onclick="addDir()">手动添加</button></div>
+ <h2>自定义规则（按优先级从小到大，命中即用该目录）</h2>
+ <div>${rules.map(r=>`<div class="res"><span style="flex:1">[${r.priority}] ${esc(r.name)}：${esc(r.field)} ${r.operator==='contains'?'包含':'等于'} “${esc(r.value)}” → ${esc((dirs.find(d=>d.id===r.dir_id)||{}).name||r.dir_id)}</span>
+ <button class="ghost" onclick="delRule(${r.id})">删除</button></div>`).join('')||'<small>暂无规则。例：site 包含 Brazzers → 欧美目录；resolution 等于 4K → 4K目录；subtitle 包含 中字 → 中字目录；tag 包含 MILF → …</small>'}</div>
+ <div class="row"><input id="rulename" placeholder="规则名"><select id="rulefield">
+ <option value="site">片商 site</option><option value="title">标题</option><option value="code">番号</option>
+ <option value="tag">标签</option><option value="performer">演员</option><option value="resolution">分辨率(4K/1080p/720p)</option>
+ <option value="subtitle">中字</option><option value="source">来源(tpdb/stash)</option></select>
+ <select id="ruleop"><option value="contains">包含</option><option value="equals">等于</option></select>
+ <input id="rulevalue" placeholder="值"><select id="ruledir">${dirs.map(d=>`<option value="${d.id}">${esc(d.name)}</option>`).join('')}</select>
+ <input id="ruleprio" type="number" value="100" style="width:80px"><button onclick="addRule()">添加规则</button></div>`}
+async function saveSettings(){try{await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+ tpdb_key:$('tpdb_key').value,stashdb_key:$('stashdb_key').value,cookie115:$('cookie115').value,
+ javdb_base:$('javdb_base').value,avgood_base:$('avgood_base').value})});toast('已保存');load(1)}catch(e){toast(e.message)}}
+async function qrLogin(){try{const app=$('qrapp').value;
+ const d=await api('/api/115/qr/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({app})});
+ $('qrbox').innerHTML=`<img src="${d.image}" style="width:180px;background:#fff;padding:6px;border-radius:8px"><br><small>用 115 App 扫码确认（${app} 端）…</small>`;
+ const timer=setInterval(async()=>{try{const s=await api(`/api/115/qr/status?uid=${d.uid}&time=${d.time}&sign=${encodeURIComponent(d.sign)}`);
+ if(s.status===2){clearInterval(timer);const f=await api('/api/115/qr/finish',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({uid:d.uid,app})});
+ toast('115 登录成功 '+(f.user_name||f.uid));openSettings()}
+ else if(s.status===-2){clearInterval(timer);toast('二维码已取消/失效，请重试')}}catch(e){}},2500);
+ }catch(e){toast(e.message)}}
+async function browse115(cid,path){try{const fs=await api('/api/115/folders?cid='+cid);
+ $('folders').innerHTML=`<div><small>当前 ${esc(path)}</small></div>`+fs.map(f=>`<div class="row"><span style="flex:1">📁 ${esc(f.name)}</span>
+ <button class="ghost" onclick="browse115('${f.id}','${esc(path+f.name+'/')}')">进入</button>
+ <button onclick="addDirPreset('${esc(f.name)}','${f.id}','${esc(path+f.name)}')">添加为下载目录</button></div>`).join('')||'<small>无子文件夹</small>'}
+ catch(e){toast(e.message)}}
+async function addDirPreset(n,id,p){await api('/api/dirs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:n,path_id:id,path_name:p})});toast('目录已添加');openSettings()}
+async function addDir(){await addDirPreset($('dirname').value,$('dirpathid').value,$('dirpathname').value)}
+async function delDir(id){await api('/api/dirs?id='+id,{method:'DELETE'});openSettings()}
+async function setDefault(id){await api('/api/dirs/default',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});openSettings()}
+async function addRule(){await api('/api/rules',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+ name:$('rulename').value,field:$('rulefield').value,operator:$('ruleop').value,value:$('rulevalue').value,
+ dir_id:+$('ruledir').value,priority:+$('ruleprio').value})});openSettings()}
+async function delRule(id){await api('/api/rules?id='+id,{method:'DELETE'});openSettings()}
+let logTimer=null;
+async function loadLogs(){try{const d=await api('/api/logs');
+ $('logbody').textContent=(d.logs||[]).map(e=>`${e.time} [${e.level}] ${e.msg}`).join('\n')||'暂无日志';
+ $('logbody').scrollTop=$('logbody').scrollHeight}catch(e){$('logbody').textContent='日志加载失败：'+e.message}}
+function openLogs(){$('logs').classList.add('open');loadLogs();
+ clearInterval(logTimer);logTimer=setInterval(loadLogs,5000)}
+function closeLogs(){$('logs').classList.remove('open');clearInterval(logTimer)}
+if(window.innerWidth>=1100)toggleDrawer(true);
+loadDirs().catch(e=>{$('err').textContent='目录加载失败：'+e.message}).finally(()=>load(1));
+</script></body></html>
