@@ -238,7 +238,7 @@ body.listview .card{display:flex}body.listview .card .thumb{width:320px;flex:non
 .gchecks label{display:flex;gap:8px;align-items:center;padding:5px 2px;font-size:14px;color:#374151;cursor:pointer}
 .savebtn{background:#e6f4ea;color:#1e7d46;border:1px solid #b7dfc2;border-radius:12px;padding:12px 28px;font-size:15px}
 </style></head><body>
-<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-2110</div></div>
+<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-2120</div></div>
 <nav class="tabs" id="tabs"></nav>
 <button class="ghost" id="filterbtn" onclick="toggleFilter()">Filters</button>
 <span style="flex:1"></span>
@@ -899,11 +899,11 @@ async function togglePreview(i){const box=$('pv'+i),btn=$('pvbtn'+i);if(!box)ret
  if(!box.hidden){box.hidden=true;if(btn)btn.textContent='预览';return}
  box.hidden=false;if(btn)btn.textContent='收起';
  const magnet=curRes[i].magnet;
- const vq='&v_title='+encodeURIComponent(cur.title||'')+'&v_site='+encodeURIComponent(cur.site_short||cur.site||'')+'&v_date='+encodeURIComponent(cur.date||'')+'&v_perf='+encodeURIComponent((cur.performers||[]).join('|'))+'&v_codes='+encodeURIComponent((window.curCodes||[]).join('|'))+'&v_name='+encodeURIComponent(curRes[i].name||'');
+ const vq='&v_title='+encodeURIComponent(cur.title||'')+'&v_site='+encodeURIComponent(cur.site_short||cur.site||'')+'&v_date='+encodeURIComponent(cur.date||'')+'&v_perf='+encodeURIComponent((cur.performers||[]).join('|'))+'&v_codes='+encodeURIComponent((window.curCodes||[]).join('|'))+'&v_name='+encodeURIComponent(curRes[i].name||'')+'&v_hashes='+encodeURIComponent((cur.hashes||[]).join('|'))+'&v_dur='+encodeURIComponent(cur.duration||'')+'&v_sku='+encodeURIComponent(cur.code||'')+'&v_ext='+encodeURIComponent(cur.external_id||'')+'&v_slug='+encodeURIComponent(cur.slug||'')+'&v_dir='+encodeURIComponent((cur.directors||[]).join('|'));
  if(pvCache[magnet]){pvRender(i,pvCache[magnet]);applyMatchMark(i,pvCache[magnet]);return}
  const t0=Date.now();
- box.innerHTML='<div class="pvhead">正在找 peer 拉文件清单… 已等 0s（最长约 55 秒）</div>';
- const timer=setInterval(()=>{if(!box.hidden&&!pvCache[magnet])box.innerHTML=`<div class="pvhead">正在找 peer 拉文件清单… 已等 ${Math.round((Date.now()-t0)/1000)}s（最长约 55 秒）</div>`},1000);
+ box.innerHTML='<div class="pvhead">正在找 peer 拉文件清单… 已等 0s（最长约 100 秒）</div>';
+ const timer=setInterval(()=>{if(!box.hidden&&!pvCache[magnet])box.innerHTML=`<div class="pvhead">正在找 peer 拉文件清单… 已等 ${Math.round((Date.now()-t0)/1000)}s（最长约 100 秒）</div>`},1000);
  try{let d=await api('/api/preview?magnet='+encodeURIComponent(magnet)+vq);
   while(d.status==='running'){await new Promise(r=>setTimeout(r,1500));
    d=await api('/api/preview?job_id='+encodeURIComponent(d.job_id)+vq)}
@@ -958,6 +958,21 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <div class="setrow"><div class="lab"><b>内置 SkrBT</b><small>磁力搜索 skrbtso.cc，换域名时改这里</small></div>
   <div class="ctl"><span class="switch ${s.builtin_skrbt_enabled===false?'':'on'}" id="builtin_skrbt_enabled" title="启用/停用内置 SkrBT" onclick="this.classList.toggle('on')"></span>
   <input id="skrbt_base" value="${esc(s.skrbt_base||'https://skrbtso.cc')}"></div></div></div>
+  <div class="setcard"><h2>资源匹配逻辑</h2>
+  <p><small>TPDB 一部场景由片商+日期+片名+演员共同确定。抓到资源后按资源名称核对，点「预览」后还会用解包出来的文件名再核对一次。任一强组合对上即判匹配：</small></p>
+  <p><small><b>强匹配（任一命中即匹配）</b><br>
+  · 只有片名但完全对得上（如 Jumping.For.Jizz = Jumping for Jizz，忽略大小写/分隔符，片名关键词全覆盖）<br>
+  · 只有片商+日期且完全对得上（日期顺序正确，如 BrazzersExxtra.20.05.16、16.05.2020）<br>
+  · 演员+片名对得上；演员+片商+日期对得上<br>
+  · 番号精确命中；TPDB 场景 hash、sku、external_id、原站 slug 出现在资源名/预览文件里</small></p>
+  <p><small><b>辅助信号（只加分确认，不单独判不一致）</b><br>
+  · 导演名对上；文件名时长与场景时长接近（±15%）；预览里是单个主视频结构</small></p>
+  <p><small><b>不一致判定（红框红字+备注原因，排序沉底，仍可下载）</b><br>
+  · 片名覆盖低于 50%（去虚词拆关键词）且无强组合命中 → 片名不一致<br>
+  · 日期对不上或置换日期（如 16.05.20 不是 2020-05-16）→ 日期不一致<br>
+  · 番号是别的番号 → 番号不一致；合集/多视频 → 合集/打包；图片包/纯图片 → 图片包<br>
+  · 时长差太多（不到一半或两倍以上）在已有其他原因时备注时长不一致<br>
+  · 演员缺失不单独判不一致（只有片商+日期+片名一样算对），仅片名也对不上时才备注演员不一致</small></p></div>
   <div class="savebar"><button class="savebtn" onclick="saveSettings()">保存修改</button></div>`;
  else if(setTab==='network'&&setSub==='proxy')body=`<div class="setcard"><h2>代理</h2>
   <p><small>资源搜索三源与 TPDB API 走代理；图片 CDN 由浏览器直连不受影响。compose 的 HTTP_PROXY 作默认，这里填了优先。局域网地址与 NO_PROXY 不走代理。</small></p>
