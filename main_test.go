@@ -1863,3 +1863,29 @@ func TestUI2000LogoCollapseTitleSort(t *testing.T) {
 		}
 	}
 }
+
+func TestResourceTagsHideUnknown(t *testing.T) {
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(html)
+	// 未知/无字幕标签不再渲染：旧的无条件 badge 必须消失
+	for _, gone := range []string{"无字幕", "r.resolution||'未知'",
+		`<div class="restags"><span class="badge size">`} {
+		if strings.Contains(s, gone) {
+			t.Fatalf("frontend still renders unknown tag via %q", gone)
+		}
+	}
+	// 只有匹配到才显示，资源站标签保留
+	for _, want := range []string{
+		"${r.size_bytes?`<span class=\"badge size\">",
+		"${r.subtitle?'<span class=\"badge sub\">中字</span>':''}",
+		"${r.resolution&&r.resolution!=='未知'?",
+		`<span class="badge src">`,
+	} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("frontend missing conditional tag %q", want)
+		}
+	}
+}
