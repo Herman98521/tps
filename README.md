@@ -8,7 +8,7 @@ ThePornDB 镜像站（Go + Postgres）：数据直连 ThePornDB API，
 ## 功能
 
 1. **数据来源**：只用 ThePornDB，列表/浏览/详情/筛选联想每次直连 TPDB API
-   拿最新数据（不缓存），首页排序照 TPDB /scenes 默认排序（不传 orderBy）。
+   拿最新数据（不缓存），首页排序照 TPDB Sort 菜单（默认 Most Relevant，显式传 orderBy=most_relevant），共 9 种排序。
    页面路由照 TPDB：`/scenes`、`/performers`、`/performer-sites`、`/sites`、
    `/tags`、`/scenes/<slug>` 详情整页、`/settings/<tab>` 设置整页。
    TPDB 只读 Token 不支持搜索参数时自动降级重试，错误显示在页面上并可重试。
@@ -20,7 +20,7 @@ ThePornDB 镜像站（Go + Postgres）：数据直连 ThePornDB API，
    Genders/Date/Site/Directors/Duration/Favourite/Collected，实体输入带 API
    联想下拉），可收起（状态记住）；收藏/已收集为本地标记存数据库，在详情页标记。
 3. **资源来源**：点开详情后按推导番号（欧美命名如 `BrazzersExxtra.21.02.01`，
-   或日式番号）去 **AvGood（欧美分类 c/513）** 和 **JavDB** 搜同番号详情页，
+   或日式番号）去 **AvGood（欧美分类 c/513）**、**JavDB** 和 **SkrBT（skrbtso.cc）** 三源并发搜同番号，番号多变体+匹配打分过滤无关结果、按 btih 去重，
    磁力聚合排序：**4K 中字 ＞ 4K ＞ 1080p 中字 ＞ 1080p ＞ 720p**（同档按大小）。
 4. **下载到 115**：详情一键离线、首页勾选批量离线（每部取最佳资源）。
    115 登录支持**粘贴 Cookie** 或**扫码（网页/安卓/iOS/iPad/电视等终端）**。
@@ -59,11 +59,11 @@ ThePornDB 镜像站（Go + Postgres）：数据直连 ThePornDB API，
 
 ## 已知限制
 
-- AvGood/JavDB 是网页抓取，站点改版、Cloudflare 拦截、需要登录时会搜不到，
+- AvGood/JavDB/SkrBT 是网页抓取，站点改版、Cloudflare 拦截、需要登录时会搜不到，
   详情页会显示具体错误；可在设置里换镜像地址。
 - 115 离线接口是非官方网页接口，可能触发验证码（先在 115 网页端手动加一次过验证）
   或随官方调整失效；扫码选 Windows/Mac 端可能已被官方下架，推荐网页/安卓端。
-- 实体筛选（片商/演员/标签/导演）带 ID 传 TPDB 服务端过滤；时长/收藏/已收集
+- 实体筛选（片商/演员/标签/导演）多选带 ID 传 TPDB 服务端过滤（AND 开关对应 tag_and/performer_and/director_and），日期为单日期+操作符、时长为分钟+操作符，均可组合；收藏/已收集
   在当前页本地过滤。
 - 番号推导对欧美站按「片商.年.月.日」命名，个别站命名不同可能搜不到资源。
 - 无用户系统，靠 `APP_PASSWORD` 保护；不要直接暴露到公网。

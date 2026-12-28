@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"sync"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -24,6 +25,7 @@ type Resource struct {
 	Resolution string `json:"resolution"`
 	Subtitle   bool   `json:"subtitle"`
 	Rank       int    `json:"rank"`
+	Score      int    `json:"score,omitempty"` // match score vs scene
 }
 
 var sizeRe = regexp.MustCompile(`(?i)(\d+(?:\.\d+)?)\s*(TB|GB|MB|G|M)\b`)
@@ -162,11 +164,216 @@ func resourceCacheFresh(itemCount int, created, now int64) bool {
 	return true
 }
 
+// ---------- match scoring ----------
+// scoreResource: code exact hit > title token overlap > performer/date hit.
+func scoreResource(sc Scene, codes []string, r Resource) int {
+	hay := normKey(r.Name + " " + r.Context)
+	score := 0
+	for _, c := range codes {
+		if k := normKey(c); len(k) >= 6 && strings.Contains(hay, k) {
+			score += 100
+			break
+		}
+	}
+	tokens := titleTokens(sc.Title)
+	if len(tokens) > 0 {
+		hit := 0
+		for _, t := range tokens {
+			if strings.Contains(hay, t) {
+				hit++
+			}
+		}
+		score += hit * 60 / len(tokens)
+	}
+	for _, p := range sc.Performers {
+		if k := normKey(p); len(k) >= 4 && strings.Contains(hay, k) {
+			score += 25
+			break
+		}
+	}
+	if m := isoDateRe.FindStringSubmatch(sc.Date); m != nil {
+		if strings.Contains(hay, m[1][2:]+m[2]+m[3]) {
+			score += 20
+		}
+	}
+	if site := normKey(firstNonEmpty(sc.SiteShort, sc.Site)); len(site) >= 4 && strings.Contains(hay, site) {
+		score += 15
+	}
+	return score
+}
+
+var stopTokens = map[string]bool{"the": true, "and": true, "with": true, "for": true,
+	"her": true, "his": true, "she": true, "xxx": true, "mp4": true}
+
+func titleTokens(title string) []string {
+	out := []string{}
+	for _, w := range strings.FieldsFunc(strings.ToLower(title), func(r rune) bool {
+		return (r < 'a' || r > 'z') && (r < '0' || r > '9')
+	}) {
+		if len(w) >= 3 && !stopTokens[w] {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// keepResource drops clearly unrelated hits (no code hit and weak title
+// overlap). Detail-page magnets from JavDB/AvGood carry context, SkrBT
+// search hits especially need this filter.
+func keepResource(score int) bool { return score >= 40 }
+
+// ---------- three-source concurrent search ----------
+type sourceHit struct {
+	items []Resource
+	errs  []string
+}
+
+const sourceTimeout = 12 * time.Second
+
+func searchJavDB(base, cookie string, terms []string) sourceHit {
+	h := map[string]string{"Referer": base + "/"}
+	if cookie != "" {
+		h["Cookie"] = cookie
+	}
+	hit := sourceHit{}
+	for _, term := range terms {
+		searchURL := base + "/search?q=" + url.QueryEscape(term) + "&f=all"
+		page, err := httpTextTimeout(searchURL, h, sourceTimeout)
+		if err != nil {
+			hit.errs = append(hit.errs, fmt.Sprintf("JavDB(%s): %v", term, err))
+			continue
+		}
+		hit.items = append(hit.items, extractMagnets(page, "javdb", searchURL)...)
+		detail, seenU := []string{}, map[string]bool{}
+		for _, a := range anchors(page, base) {
+			if strings.Contains(a.URL, "/v/") && !seenU[a.URL] {
+				seenU[a.URL] = true
+				detail = append(detail, a.URL)
+			}
+		}
+		for _, u := range firstN(detail, 3) {
+			dp, err := httpTextTimeout(u, h, sourceTimeout)
+			if err != nil {
+				continue
+			}
+			ms := extractMagnets(dp, "javdb", u)
+			hit.items = append(hit.items, ms...)
+			if len(ms) > 0 {
+				break
+			}
+		}
+		if len(hit.items) > 0 {
+			break
+		}
+	}
+	return hit
+}
+
+func searchAvGood(base string, terms []string) sourceHit {
+	hit := sourceHit{}
+	for _, term := range terms {
+		cands := []string{
+			base + "/search?q=" + url.QueryEscape(term),
+			base + "/search/?q=" + url.QueryEscape(term),
+			base + "/search/?keyword=" + url.QueryEscape(term),
+			base + "/c/513/?q=" + url.QueryEscape(term),
+		}
+		got := false
+		for _, u := range cands {
+			page, err := httpTextTimeout(u, map[string]string{"Referer": base + "/c/513/"}, sourceTimeout)
+			if err != nil {
+				continue
+			}
+			ms := extractMagnets(page, "avgood", u)
+			hit.items = append(hit.items, ms...)
+			if len(ms) > 0 {
+				got = true
+				break
+			}
+			links := []string{}
+			for _, a := range anchors(page, base) {
+				if normKey(term) != "" && strings.Contains(normKey(a.Text+a.URL), normKey(term)) &&
+					strings.HasPrefix(a.URL, base) && !strings.Contains(a.URL, "/c/") {
+					links = append(links, a.URL)
+				}
+			}
+			for _, link := range firstN(links, 3) {
+				dp, err := httpTextTimeout(link, map[string]string{"Referer": u}, sourceTimeout)
+				if err != nil {
+					continue
+				}
+				ms := extractMagnets(dp, "avgood", link)
+				hit.items = append(hit.items, ms...)
+				if len(ms) > 0 {
+					got = true
+				}
+			}
+			if got {
+				break
+			}
+		}
+		if len(hit.items) > 0 {
+			break
+		}
+		hit.errs = append(hit.errs, fmt.Sprintf("AvGood(%s): 未找到匹配详情页", term))
+	}
+	return hit
+}
+
+// searchSkrBT: SkrBT magnet search. Path confirmed from the site's own
+// homepage form: GET /search?keyword=<term>. Cloudflare may block some
+// networks; failure is isolated and logged, other sources still return.
+func searchSkrBT(base string, terms []string) sourceHit {
+	hit := sourceHit{}
+	for _, term := range terms {
+		u := base + "/search?keyword=" + url.QueryEscape(term)
+		page, err := httpTextTimeout(u, map[string]string{"Referer": base + "/"}, sourceTimeout)
+		if err != nil {
+			msg := err.Error()
+			if strings.Contains(msg, "403") || strings.Contains(msg, "503") {
+				msg += "（疑似 Cloudflare 拦截）"
+			}
+			hit.errs = append(hit.errs, fmt.Sprintf("SkrBT(%s): %s", term, msg))
+			logWarn("SkrBT 搜索失败 term=%s: %v", term, err)
+			continue
+		}
+		if strings.Contains(page, "Just a moment") || strings.Contains(page, "cf-chl") {
+			hit.errs = append(hit.errs, fmt.Sprintf("SkrBT(%s): 被 Cloudflare 拦截", term))
+			logWarn("SkrBT 被 Cloudflare 拦截 term=%s", term)
+			continue
+		}
+		ms := extractMagnets(page, "skrbt", u)
+		hit.items = append(hit.items, ms...)
+		// follow detail links whose text matches the term
+		if len(ms) == 0 {
+			links := []string{}
+			for _, a := range anchors(page, base) {
+				if normKey(term) != "" && strings.Contains(normKey(a.Text), normKey(term)) &&
+					strings.HasPrefix(a.URL, base) && !strings.Contains(a.URL, "/search") {
+					links = append(links, a.URL)
+				}
+			}
+			for _, link := range firstN(links, 3) {
+				dp, err := httpTextTimeout(link, map[string]string{"Referer": u}, sourceTimeout)
+				if err != nil {
+					continue
+				}
+				hit.items = append(hit.items, extractMagnets(dp, "skrbt", link)...)
+			}
+		}
+		if len(hit.items) > 0 {
+			break
+		}
+	}
+	return hit
+}
+
 func fetchResources(sc Scene, force bool) resourceResult {
 	codes := deriveCodes(sc)
-	cacheKey := normKey(sc.Title)
+	// v3: three sources incl. SkrBT; old cache (AvGood/JavDB only) misses.
+	cacheKey := "v3:" + normKey(sc.Title)
 	if len(codes) > 0 {
-		cacheKey = normKey(codes[0])
+		cacheKey = "v3:" + normKey(codes[0])
 	}
 	if !force && cacheKey != "" {
 		var b []byte
@@ -182,112 +389,45 @@ func fetchResources(sc Scene, force bool) resourceResult {
 			}
 		}
 	}
-	found := map[string]Resource{}
-	errors := []string{}
 	avgood := strings.TrimRight(settingOr("avgood_base", "AVGOOD_BASE", "https://avgood.com"), "/")
 	javdb := strings.TrimRight(settingOr("javdb_base", "JAVDB_BASE", "https://javdb.com"), "/")
+	skrbt := strings.TrimRight(settingOr("skrbt_base", "SKRBT_BASE", "https://skrbtso.cc"), "/")
 	javdbCookie := getSetting("javdb_cookie", "JAVDB_COOKIE")
 	terms := codes
-	if len(terms) > 3 {
-		terms = terms[:3]
+	if len(terms) > 4 {
+		terms = terms[:4]
 	}
-	for _, term := range terms {
-		// JavDB
-		func() {
-			h := map[string]string{"Referer": javdb + "/"}
-			if javdbCookie != "" {
-				h["Cookie"] = javdbCookie
+	if len(terms) == 0 && sc.Title != "" {
+		terms = []string{sc.Title}
+	}
+	// three sources concurrently, failure-isolated
+	var wg sync.WaitGroup
+	hits := make([]sourceHit, 3)
+	jobs := []func() sourceHit{
+		func() sourceHit { return searchJavDB(javdb, javdbCookie, terms) },
+		func() sourceHit { return searchAvGood(avgood, terms) },
+		func() sourceHit { return searchSkrBT(skrbt, terms) },
+	}
+	for i, job := range jobs {
+		wg.Add(1)
+		go func(i int, job func() sourceHit) {
+			defer wg.Done()
+			hits[i] = job()
+		}(i, job)
+	}
+	wg.Wait()
+	found := map[string]Resource{}
+	errors := []string{}
+	for _, h := range hits {
+		errors = append(errors, h.errs...)
+		for _, r := range h.items {
+			r.Score = scoreResource(sc, codes, r)
+			if !keepResource(r.Score) {
+				continue
 			}
-			searchURL := javdb + "/search?q=" + url.QueryEscape(term) + "&f=all"
-			page, err := httpText(searchURL, h)
-			if err != nil {
-				errors = append(errors, fmt.Sprintf("JavDB(%s): %v", term, err))
-				return
+			if old, ok := found[r.Hash]; !ok || r.Score > old.Score {
+				found[r.Hash] = r // dedupe by btih hash, keep best match
 			}
-			for _, r := range extractMagnets(page, "javdb", searchURL) {
-				if _, ok := found[r.Hash]; !ok {
-					found[r.Hash] = r
-				}
-			}
-			detail := []string{}
-			seenU := map[string]bool{}
-			for _, a := range anchors(page, javdb) {
-				if strings.Contains(a.URL, "/v/") && !seenU[a.URL] {
-					seenU[a.URL] = true
-					detail = append(detail, a.URL)
-				}
-			}
-			for _, u := range firstN(detail, 3) {
-				dp, err := httpText(u, h)
-				if err != nil {
-					continue
-				}
-				for _, r := range extractMagnets(dp, "javdb", u) {
-					if _, ok := found[r.Hash]; !ok {
-						found[r.Hash] = r
-					}
-				}
-				if len(found) > 0 {
-					break
-				}
-			}
-		}()
-		// AvGood (欧美分类 c/513)
-		func() {
-			cands := []string{
-				avgood + "/search?q=" + url.QueryEscape(term),
-				avgood + "/search/?q=" + url.QueryEscape(term),
-				avgood + "/search/?keyword=" + url.QueryEscape(term),
-				avgood + "/c/513/?q=" + url.QueryEscape(term),
-			}
-			got := false
-			for _, u := range cands {
-				page, err := httpText(u, map[string]string{"Referer": avgood + "/c/513/"})
-				if err != nil {
-					continue
-				}
-				ms := extractMagnets(page, "avgood", u)
-				for _, r := range ms {
-					if _, ok := found[r.Hash]; !ok {
-						found[r.Hash] = r
-					}
-				}
-				if len(ms) > 0 {
-					got = true
-					break
-				}
-				links := []string{}
-				for _, a := range anchors(page, avgood) {
-					if normKey(term) != "" && strings.Contains(normKey(a.Text+a.URL), normKey(term)) &&
-						strings.HasPrefix(a.URL, avgood) && !strings.Contains(a.URL, "/c/") {
-						links = append(links, a.URL)
-					}
-				}
-				for _, link := range firstN(links, 3) {
-					dp, err := httpText(link, map[string]string{"Referer": u})
-					if err != nil {
-						continue
-					}
-					ms := extractMagnets(dp, "avgood", link)
-					for _, r := range ms {
-						if _, ok := found[r.Hash]; !ok {
-							found[r.Hash] = r
-						}
-					}
-					if len(ms) > 0 {
-						got = true
-					}
-				}
-				if got {
-					break
-				}
-			}
-			if !got {
-				errors = append(errors, fmt.Sprintf("AvGood(%s): 未找到匹配详情页（站点搜索结构可能已变）", term))
-			}
-		}()
-		if len(found) > 0 && len(codes) > 0 && term == codes[0] {
-			break
 		}
 	}
 	items := []Resource{}

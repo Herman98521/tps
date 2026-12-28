@@ -182,6 +182,22 @@ func resolveEntityNames(f *Filters) {
 				return
 			}
 		}
+		if len(items) > 0 && items[0].ID != 0 &&
+			(f.SearchType == kind || (kind == "site" && f.SearchType == "site")) {
+			*id = items[0].ID
+		}
+	}
+	// Search box with type Performer/Site/Tag: resolve the typed name
+	// into the entity filter (exact match, else first index hit).
+	if f.Q != "" {
+		switch f.SearchType {
+		case "performer":
+			if f.Performer == "" { f.Performer = f.Q }
+		case "site":
+			if f.Site == "" { f.Site = f.Q }
+		case "tag":
+			if f.Tag == "" { f.Tag = f.Q }
+		}
 	}
 	resolve("site", f.Site, &f.SiteID)
 	resolve("performer", f.Performer, &f.PerformerID)
@@ -191,13 +207,14 @@ func resolveEntityNames(f *Filters) {
 
 // ---------- browse pages ----------
 type browseResult struct {
-	Items    []IndexItem `json:"items"`
-	LastPage int         `json:"last_page"`
-	Total    int         `json:"total"`
-	Page     int         `json:"page"`
+	Items     []IndexItem `json:"items"`
+	LastPage  int         `json:"last_page"`
+	Total     int         `json:"total"`
+	Page      int         `json:"page"`
+	FetchedAt string      `json:"fetched_at"`
 }
 
-func fetchBrowse(kind string, page int, q, gender, letter string) (browseResult, error) {
+func fetchBrowse(kind string, page int, q, gender, letter, sort string) (browseResult, error) {
 	path, ok := browsePaths[kind]
 	if !ok {
 		return browseResult{}, fmt.Errorf("未知浏览类型 %s", kind)
@@ -205,6 +222,9 @@ func fetchBrowse(kind string, page int, q, gender, letter string) (browseResult,
 	params := url.Values{"page": {strconv.Itoa(page)}, "per_page": {"20"}}
 	if strings.TrimSpace(q) != "" {
 		params.Set("q", strings.TrimSpace(q))
+	}
+	if sort != "" {
+		params.Set("orderBy", sort)
 	}
 	if kind == "performers" {
 		if gender != "" {
@@ -228,10 +248,10 @@ func fetchBrowse(kind string, page int, q, gender, letter string) (browseResult,
 			items = append(items, it)
 		}
 	}
-	return browseResult{Items: items, LastPage: last, Total: total, Page: page}, nil
+	return browseResult{Items: items, LastPage: last, Total: total, Page: page, FetchedAt: time.Now().Format("15:04:05")}, nil
 }
 
 // browsePage pulls one browse page straight from TPDB (no cache).
-func browsePage(kind string, page int, q, gender, letter string) (browseResult, error) {
-	return fetchBrowse(kind, page, q, gender, letter)
+func browsePage(kind string, page int, q, gender, letter, sort string) (browseResult, error) {
+	return fetchBrowse(kind, page, q, gender, letter, sort)
 }

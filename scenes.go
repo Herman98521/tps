@@ -116,6 +116,11 @@ func deriveCodes(sc Scene) []string {
 	if m := isoDateRe.FindStringSubmatch(sc.Date); site != "" && m != nil {
 		add(fmt.Sprintf("%s.%s.%s.%s", site, m[1][2:], m[2], m[3]))
 		add(fmt.Sprintf("%s %s %s %s", site, m[1][2:], m[2], m[3]))
+		add(fmt.Sprintf("%s-%s-%s-%s", site, m[1][2:], m[2], m[3]))
+		add(fmt.Sprintf("%s%s%s%s", site, m[1][2:], m[2], m[3]))
+	}
+	if len(sc.Performers) > 0 && site != "" {
+		add(site + " " + sc.Performers[0])
 	}
 	for _, text := range []string{sc.Title, sc.Code} {
 		for _, m := range jpCodeRe.FindAllStringSubmatch(text, -1) {
@@ -127,8 +132,8 @@ func deriveCodes(sc Scene) []string {
 	if site != "" && sc.Title != "" {
 		add(site + " " + sc.Title)
 	}
-	if len(codes) > 6 {
-		codes = codes[:6]
+	if len(codes) > 8 {
+		codes = codes[:8]
 	}
 	return codes
 }
@@ -144,19 +149,50 @@ func firstNonEmpty(a, b string) string {
 
 // ---------- filters ----------
 type Filters struct {
-	Q, SearchType, Exclude, Hash, Tag, Performer, Gender string
-	DateFrom, DateTo, Site, Director                     string
-	// TPDB entity ids (site_id / performer_id / tags[id] / director_id).
-	// When an id is set the filter is applied upstream and must not be
-	// re-applied locally (that was the "Vixen finds nothing" bug).
-	SiteID, PerformerID, TagID, DirectorID int64
-	DurMin, DurMax                         int    // minutes, 0 = unset
-	Favourite, Collected                   string // "", "1", "0"
+	Q, SearchType, Exclude, Hash string
+	Sort                         string // TPDB orderBy, default most_relevant
+	// Multi-select entity filters (TPDB: tags[id]=name, performers[id]=name,
+	// directors[], performer_genders[Gender]=Gender).
+	Tags       []TagRef
+	Performers []TagRef
+	Directors  []string
+	Genders    []string
+	TagAnd     bool
+	PerformerAnd bool
+	DirectorAnd  bool
+	// Single-date filter like TPDB: date + date_operation.
+	Date, DateOp string
+	// Duration filter: minutes + duration_operation (sent as seconds).
+	DurationMin int
+	DurationOp  string
+	Site     string
+	SiteID   int64
+	// Legacy single-value fields (old URLs / similar scenes / name resolve).
+	Tag, Performer, Gender, Director string
+	PerformerID, TagID, DirectorID   int64
+	DateFrom, DateTo                 string // legacy range, converted in parseFilters
+	DurMin, DurMax                   int    // legacy local minutes range
+	Favourite, Collected             string // "", "1", "0"
+}
+
+var sortOrders = map[string]bool{
+	"most_relevant": true, "recently_created": true, "former_created": true,
+	"recently_updated": true, "former_updated": true,
+	"recently_released": true, "former_released": true,
+	"duration_desc": true, "duration_asc": true,
+}
+
+func (f Filters) sortOrder() string {
+	if sortOrders[f.Sort] {
+		return f.Sort
+	}
+	return "most_relevant"
 }
 
 func (f Filters) hasEntityFilter() bool {
 	return f.SiteID != 0 || f.PerformerID != 0 || f.TagID != 0 || f.DirectorID != 0 ||
-		f.Site != "" || f.Performer != "" || f.Tag != "" || f.Director != ""
+		f.Site != "" || f.Performer != "" || f.Tag != "" || f.Director != "" ||
+		len(f.Tags) > 0 || len(f.Performers) > 0 || len(f.Directors) > 0
 }
 
 // genderTitle renders a gender filter the way TPDB expects it in
@@ -179,12 +215,27 @@ func genderTitle(g string) string {
 	return strings.Join(words, " ")
 }
 
-// buildTPDBParams maps Filters onto TPDB /scenes query params. No orderBy
-// is sent: TPDB's default (most_relevant) order is the homepage order.
+// buildTPDBParams maps Filters onto TPDB /scenes query params, mirroring
+// the TPDB filter panel. orderBy is always sent explicitly (default
+// most_relevant = TPDB homepage order).
 func buildTPDBParams(f Filters, page int) url.Values {
-	v := url.Values{"page": {strconv.Itoa(page)}, "per_page": {"20"}}
+	v := url.Values{"page": {strconv.Itoa(page)}, "per_page": {"20"},
+		"orderBy": {f.sortOrder()}}
 	if f.Q != "" {
-		v.Set("q", f.Q)
+		switch f.SearchType {
+		case "title":
+			v.Set("title", f.Q)
+		case "code":
+			v.Set("sku", f.Q)
+		case "performer", "site", "tag":
+			// resolved into entity ids by resolveEntityNames; if that
+			// failed, fall back to plain q so the user still gets hits
+			if !f.hasEntityFilter() {
+				v.Set("q", f.Q)
+			}
+		default:
+			v.Set("q", f.Q)
+		}
 	}
 	if f.Exclude != "" {
 		v.Set("exclude", f.Exclude)
@@ -195,32 +246,69 @@ func buildTPDBParams(f Filters, page int) url.Values {
 	if f.SiteID != 0 {
 		v.Set("site_id", strconv.FormatInt(f.SiteID, 10))
 	}
-	if f.PerformerID != 0 {
-		v.Set("performer_id", strconv.FormatInt(f.PerformerID, 10))
-	}
+	tags := f.Tags
 	if f.TagID != 0 {
-		name := f.Tag
-		if name == "" {
-			name = "tag"
-		}
-		v.Set(fmt.Sprintf("tags[%d]", f.TagID), name)
+		tags = append([]TagRef{{ID: f.TagID, Name: f.Tag}}, tags...)
 	}
+	for _, t := range tags {
+		if t.ID != 0 {
+			v.Set(fmt.Sprintf("tags[%d]", t.ID), firstNonEmpty(t.Name, "tag"))
+		}
+	}
+	if len(tags) > 1 {
+		v.Set("tag_and", strconv.FormatBool(f.TagAnd))
+	}
+	perfs := f.Performers
+	if f.PerformerID != 0 {
+		perfs = append([]TagRef{{ID: f.PerformerID, Name: f.Performer}}, perfs...)
+	}
+	for _, p := range perfs {
+		if p.ID != 0 {
+			v.Set(fmt.Sprintf("performers[%d]", p.ID), firstNonEmpty(p.Name, "performer"))
+		}
+	}
+	if len(perfs) > 1 {
+		v.Set("performer_and", strconv.FormatBool(f.PerformerAnd))
+	}
+	dirs := f.Directors
 	if f.Director != "" {
-		v.Add("directors[]", f.Director)
-	} else if f.DirectorID != 0 {
+		dirs = append([]string{f.Director}, dirs...)
+	}
+	for _, d := range dirs {
+		if d != "" {
+			v.Add("directors[]", d)
+		}
+	}
+	if len(dirs) > 1 {
+		v.Set("director_and", strconv.FormatBool(f.DirectorAnd))
+	}
+	if len(dirs) == 0 && f.DirectorID != 0 {
 		v.Set("director_id", strconv.FormatInt(f.DirectorID, 10))
 	}
-	if g := genderTitle(f.Gender); g != "" {
-		v.Set("performer_genders["+g+"]", g)
+	genders := f.Genders
+	if f.Gender != "" {
+		genders = append([]string{f.Gender}, genders...)
 	}
-	// One date bound goes upstream; the other (range end) is enforced
-	// locally in match().
-	if f.DateFrom != "" {
-		v.Set("date", f.DateFrom)
-		v.Set("date_operation", ">=")
-	} else if f.DateTo != "" {
-		v.Set("date", f.DateTo)
-		v.Set("date_operation", "<=")
+	for _, g0 := range genders {
+		if g := genderTitle(g0); g != "" {
+			v.Set("performer_genders["+g+"]", g)
+		}
+	}
+	if f.Date != "" {
+		op := f.DateOp
+		if op != "=" && op != ">=" && op != "<=" && op != ">" && op != "<" {
+			op = "="
+		}
+		v.Set("date", f.Date)
+		v.Set("date_operation", op)
+	}
+	if f.DurationMin > 0 {
+		op := f.DurationOp
+		if op != "=" && op != ">=" && op != "<=" && op != ">" && op != "<" {
+			op = ">="
+		}
+		v.Set("duration", strconv.Itoa(f.DurationMin*60))
+		v.Set("duration_operation", op)
 	}
 	return v
 }
@@ -228,16 +316,66 @@ func buildTPDBParams(f Filters, page int) url.Values {
 func parseFilters(q url.Values) Filters {
 	atoi := func(k string) int { n, _ := strconv.Atoi(q.Get(k)); return n }
 	atoi64 := func(k string) int64 { n, _ := strconv.ParseInt(q.Get(k), 10, 64); return n }
-	return Filters{
+	f := Filters{
 		Q: q.Get("q"), SearchType: q.Get("search_type"), Exclude: q.Get("exclude"),
-		Hash: q.Get("hash"), Tag: q.Get("tag"), Performer: q.Get("performer"),
-		Gender: q.Get("gender"), DateFrom: q.Get("date_from"), DateTo: q.Get("date_to"),
-		Site: q.Get("site"), Director: q.Get("director"),
-		SiteID: atoi64("site_id"), PerformerID: atoi64("performer_id"),
-		TagID: atoi64("tag_id"), DirectorID: atoi64("director_id"),
+		Hash: q.Get("hash"), Sort: q.Get("sort"),
+		Tag: q.Get("tag"), Performer: q.Get("performer"),
+		Gender: q.Get("gender"), Director: q.Get("director"),
+		Site: q.Get("site"), SiteID: atoi64("site_id"),
+		PerformerID: atoi64("performer_id"), TagID: atoi64("tag_id"),
+		DirectorID:  atoi64("director_id"),
+		Date:        q.Get("date"), DateOp: q.Get("date_operation"),
+		DurationMin: atoi("duration"), DurationOp: q.Get("duration_operation"),
+		TagAnd: q.Get("tag_and") == "1", PerformerAnd: q.Get("performer_and") == "1", DirectorAnd: q.Get("director_and") == "1",
 		DurMin: atoi("dur_min"), DurMax: atoi("dur_max"),
 		Favourite: q.Get("favourite"), Collected: q.Get("collected"),
 	}
+	// multi-select: tag_ids=70,29&tags=Anal,Blowjob (names parallel to ids)
+	parseRefs := func(idsKey, namesKey string) []TagRef {
+		ids := strings.Split(q.Get(idsKey), ",")
+		names := strings.Split(q.Get(namesKey), ",")
+		out := []TagRef{}
+		for i, idStr := range ids {
+			id, _ := strconv.ParseInt(strings.TrimSpace(idStr), 10, 64)
+			if id == 0 {
+				continue
+			}
+			name := ""
+			if i < len(names) {
+				name = names[i]
+			}
+			out = append(out, TagRef{ID: id, Name: name})
+		}
+		return out
+	}
+	f.Tags = parseRefs("tag_ids", "tags")
+	f.Performers = parseRefs("performer_ids", "performers")
+	for _, d := range strings.Split(q.Get("directors"), ",") {
+		if d = strings.TrimSpace(d); d != "" {
+			f.Directors = append(f.Directors, d)
+		}
+	}
+	for _, g := range strings.Split(q.Get("genders"), ",") {
+		if g = strings.TrimSpace(g); g != "" {
+			f.Genders = append(f.Genders, g)
+		}
+	}
+	// legacy date_from/date_to (old URLs): convert to single date+operator.
+	// Same-day From/To was the "0 results" bug: it must become date = day.
+	if f.Date == "" {
+		from, to := q.Get("date_from"), q.Get("date_to")
+		switch {
+		case from != "" && from == to:
+			f.Date, f.DateOp = from, "="
+		case from != "" && to != "":
+			f.Date, f.DateOp, f.DateTo = from, ">=", to // range end local
+		case from != "":
+			f.Date, f.DateOp = from, ">="
+		case to != "":
+			f.Date, f.DateOp = to, "<="
+		}
+	}
+	return f
 }
 
 func containsFold(s, sub string) bool {
@@ -271,11 +409,8 @@ func (f Filters) match(sc Scene) bool {
 		return false
 	}
 	d := dateOnly(sc.Date)
-	if f.DateFrom != "" && (d == "" || d < f.DateFrom) {
-		return false
-	}
 	if f.DateTo != "" && (d == "" || d > f.DateTo) {
-		return false
+		return false // legacy range end only; date+operator is upstream
 	}
 	if f.DurMin > 0 && sc.Duration < f.DurMin*60 {
 		return false
@@ -563,8 +698,11 @@ func tpdbScenes(f Filters, page int) (items []Scene, lastPage, total int, warnin
 		return nil, 1, 0, "", fmt.Errorf("未设置 ThePornDB API Key（设置页或 TPDB_API_KEY）")
 	}
 	resolveEntityNames(&f)
+	full := buildTPDBParams(f, page)
+	noSort := buildTPDBParams(f, page)
+	noSort.Del("orderBy")
 	attempts := []url.Values{
-		buildTPDBParams(f, page),
+		full, noSort,
 		url.Values{"page": {strconv.Itoa(page)}, "per_page": {"20"}},
 		url.Values{"page": {strconv.Itoa(page)}},
 	}
@@ -589,7 +727,9 @@ func tpdbScenes(f Filters, page int) (items []Scene, lastPage, total int, warnin
 				lastPage = page
 			}
 			logInfo("TPDB 列表成功 page=%d 条数=%d 尝试=%d", page, len(items), i+1)
-			if i > 0 {
+			if i == 1 {
+				warning = "ThePornDB 只读 Token 不支持 orderBy 排序参数，已按默认排序"
+			} else if i > 1 {
 				warning = "ThePornDB 只读 Token 不支持搜索/筛选参数，已降级为基础列表"
 			}
 			return items, lastPage, d.Meta.Total, warning, nil
@@ -677,5 +817,6 @@ func listScenes(page int, f Filters) map[string]any {
 	return map[string]any{
 		"items": filtered, "last_page": lastPage, "total": total,
 		"errors": errors, "page": page, "unfiltered": len(items),
+		"sort": f.sortOrder(), "fetched_at": time.Now().Format("15:04:05"),
 	}
 }

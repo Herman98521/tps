@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net/url"
 	"testing"
 )
 
@@ -53,7 +54,7 @@ func TestDeriveCodes(t *testing.T) {
 func TestFilters(t *testing.T) {
 	sc := Scene{Title: "Alpha", Date: "2026-01-02", Duration: 3600, Site: "Brazzers",
 		Performers: []string{"Jane"}, Tags: []string{"MILF"}, Director: "Bob", Favourite: true}
-	if !(Filters{Tag: "milf", DateFrom: "2026-01-01", DurMin: 30, Favourite: "1"}).match(sc) {
+	if !(Filters{Tag: "milf", DurMin: 30, Favourite: "1"}).match(sc) {
 		t.Fatal("should match")
 	}
 	// q/exclude/hash are upstream filters: never re-checked locally.
@@ -109,34 +110,84 @@ func TestNormTPDBPerformerGenderAndLogo(t *testing.T) {
 
 func TestBuildTPDBParams(t *testing.T) {
 	f := Filters{Q: "rocco", Exclude: "vr", Hash: "abc", SiteID: 3372, Site: "Vixen",
-		PerformerID: 95967, TagID: 70, Tag: "Anal", Director: "Bob",
-		Gender: "Female", DateFrom: "2026-01-01", DateTo: "2026-12-31"}
+		Tags:       []TagRef{{ID: 70, Name: "Anal"}, {ID: 29, Name: "Blowjob"}},
+		Performers: []TagRef{{ID: 95967, Name: "Rocco Siffredi"}},
+		Directors:  []string{"Bob", "Ann"}, DirectorAnd: true,
+		Genders: []string{"Female", "Male"}, TagAnd: true,
+		Date: "2020-05-16", DateOp: "=", DurationMin: 30, DurationOp: ">="}
 	v := buildTPDBParams(f, 2)
 	want := map[string]string{
 		"page": "2", "per_page": "20", "q": "rocco", "exclude": "vr", "hash": "abc",
-		"site_id": "3372", "performer_id": "95967", "tags[70]": "Anal",
-		"performer_genders[Female]": "Female",
-		"date":                      "2026-01-01", "date_operation": ">=",
+		"orderBy": "most_relevant", // explicit default = TPDB homepage order
+		"site_id": "3372", "tags[70]": "Anal", "tags[29]": "Blowjob", "tag_and": "true",
+		"performers[95967]": "Rocco Siffredi",
+		"performer_genders[Female]": "Female", "performer_genders[Male]": "Male",
+		"date": "2020-05-16", "date_operation": "=",
+		"duration": "1800", "duration_operation": ">=", "director_and": "true",
 	}
 	for k, w := range want {
 		if v.Get(k) != w {
 			t.Fatalf("param %s=%q want %q (all %v)", k, v.Get(k), w, v)
 		}
 	}
-	if got := v["directors[]"]; len(got) != 1 || got[0] != "Bob" {
+	if got := v["directors[]"]; len(got) != 2 || got[0] != "Bob" {
 		t.Fatalf("directors[]=%v", got)
 	}
-	if v.Has("orderBy") {
-		t.Fatal("orderBy must not be sent (TPDB default order)")
+	// explicit sort passes through; bogus sort falls back to most_relevant
+	if buildTPDBParams(Filters{Sort: "recently_released"}, 1).Get("orderBy") != "recently_released" {
+		t.Fatal("sort not passed")
 	}
-	// date_to only -> <= upstream
-	v2 := buildTPDBParams(Filters{DateTo: "2026-12-31"}, 1)
-	if v2.Get("date") != "2026-12-31" || v2.Get("date_operation") != "<=" {
-		t.Fatalf("date_to params wrong: %v", v2)
+	if buildTPDBParams(Filters{Sort: "bogus"}, 1).Get("orderBy") != "most_relevant" {
+		t.Fatal("bogus sort must fall back")
+	}
+	// search types
+	if buildTPDBParams(Filters{Q: "x", SearchType: "title"}, 1).Get("title") != "x" {
+		t.Fatal("title search type")
+	}
+	if buildTPDBParams(Filters{Q: "ABC-123", SearchType: "code"}, 1).Get("sku") != "ABC-123" {
+		t.Fatal("code search type")
 	}
 	if genderTitle("TRANSGENDER_FEMALE") != "Transgender Female" ||
 		genderTitle("NON_BINARY") != "Non-Binary" || genderTitle("FEMALE") != "Female" {
 		t.Fatal("genderTitle wrong")
+	}
+}
+
+func TestParseFiltersLegacyDate(t *testing.T) {
+	// the reported bug: From=To=2020-05-16 must become date = that day
+	f := parseFilters(url.Values{"date_from": {"2020-05-16"}, "date_to": {"2020-05-16"}})
+	if f.Date != "2020-05-16" || f.DateOp != "=" {
+		t.Fatalf("legacy same-day date wrong: %+v", f)
+	}
+	v := buildTPDBParams(f, 1)
+	if v.Get("date") != "2020-05-16" || v.Get("date_operation") != "=" {
+		t.Fatalf("legacy date params wrong: %v", v)
+	}
+	f2 := parseFilters(url.Values{"tag_ids": {"70,29"}, "tags": {"Anal,Blowjob"},
+		"genders": {"Female,Male"}, "sort": {"duration_desc"}})
+	if len(f2.Tags) != 2 || f2.Tags[1].Name != "Blowjob" || len(f2.Genders) != 2 ||
+		f2.sortOrder() != "duration_desc" {
+		t.Fatalf("multi parse wrong: %+v", f2)
+	}
+}
+
+func TestScoreResource(t *testing.T) {
+	sc := Scene{Title: "Hot Summer Day", Date: "2021-02-01", Site: "Brazzers",
+		SiteShort: "Brazzers", Performers: []string{"Jane Doe"}}
+	codes := deriveCodes(sc)
+	good := Resource{Name: "Brazzers.21.02.01.Hot.Summer.Day.1080p"}
+	bad := Resource{Name: "Completely Different Movie 2024 1080p"}
+	if scoreResource(sc, codes, good) < 100 || !keepResource(scoreResource(sc, codes, good)) {
+		t.Fatalf("good score=%d", scoreResource(sc, codes, good))
+	}
+	if keepResource(scoreResource(sc, codes, bad)) {
+		t.Fatalf("bad should be dropped, score=%d", scoreResource(sc, codes, bad))
+	}
+	// magnet hash dedupe key: same btih different dn
+	ms := extractMagnets(`<a href="magnet:?xt=urn:btih:ABCDEF0123456789ABCDEF0123456789ABCDEF01&dn=X">a</a>
+	<a href="magnet:?xt=urn:btih:abcdef0123456789abcdef0123456789abcdef01&dn=Y">b</a>`, "skrbt", "u")
+	if len(ms) != 1 {
+		t.Fatalf("hash dedupe failed: %+v", ms)
 	}
 }
 
