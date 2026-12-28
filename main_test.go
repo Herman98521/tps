@@ -3010,3 +3010,78 @@ func TestPreviewModeOrchestration(t *testing.T) {
 		}
 	}
 }
+
+func TestEvalRuleRegexAndOps(t *testing.T) {
+	fields := map[string]string{"site": "BrazzersExxtra", "resolution": "4K", "subtitle": "中字",
+		"name": "BrazzersExxtra.20.05.16.Valentina.Nappi.Jumping.For.Jizz.XXX.2160p.MP4-KTR 中字"}
+	cases := []struct {
+		rule Rule
+		hit  bool
+	}{
+		{Rule{Field: "site", Operator: "contains", Value: "brazzers"}, true},
+		{Rule{Field: "site", Operator: "contains", Value: "vixen"}, false},
+		{Rule{Field: "resolution", Operator: "equals", Value: "4k"}, true},
+		{Rule{Field: "resolution", Operator: "equals", Value: "1080p"}, false},
+		{Rule{Field: "name", Operator: "regex", Value: `\b2160p?\b.*中字`}, true},
+		{Rule{Field: "name", Operator: "regex", Value: `(?i)BRAZZERS.*JIZZ`}, true}, // case-insensitive
+		{Rule{Field: "name", Operator: "regex", Value: `^Vixen\.`}, false},
+		{Rule{Field: "name", Operator: "regex", Value: `[unclosed`}, false}, // invalid regex never hits
+		{Rule{Field: "site", Operator: "contains", Value: ""}, false},       // empty value never hits
+		{Rule{Field: "nope", Operator: "contains", Value: "x"}, false},
+	}
+	for _, c := range cases {
+		hit, reason := evalRule(c.rule, fields)
+		if hit != c.hit {
+			t.Errorf("evalRule(%+v) hit=%v want %v (%s)", c.rule, hit, c.hit, reason)
+		}
+		if reason == "" {
+			t.Errorf("evalRule(%+v) empty reason", c.rule)
+		}
+	}
+	if _, reason := evalRule(Rule{Field: "name", Operator: "regex", Value: `[unclosed`}, fields); !strings.Contains(reason, "正则无效") {
+		t.Errorf("invalid regex reason = %q", reason)
+	}
+}
+
+func TestTestRulesRouting(t *testing.T) {
+	dirs := []Dir{{ID: 1, Name: "云下载", IsDefault: true}, {ID: 2, Name: "欧美4K"}, {ID: 3, Name: "欧美"}}
+	rules := []Rule{
+		{ID: 10, Name: "4K中字", Field: "name", Operator: "regex", Value: `\b(4k|2160p?)\b.*中字`, DirID: 2},
+		{ID: 11, Name: "Brazzers", Field: "site", Operator: "contains", Value: "Brazzers", DirID: 3},
+		{ID: 12, Name: "空值", Field: "site", Operator: "contains", Value: "", DirID: 3},
+	}
+	// Pasted resource name only: resolution/subtitle derived, regex rule wins first.
+	out := testRules(RuleTestInput{Site: "BrazzersExxtra", Name: "x.2160p.中字.mkv"}, rules, dirs)
+	if out["matched"] != true || out["dir"] != "欧美4K" || out["rule"] != "4K中字" {
+		t.Fatalf("regex-first routing = %v", out)
+	}
+	rows := out["rows"].([]RuleTestRow)
+	if !rows[0].Chosen || !rows[1].Hit || rows[1].Chosen || rows[2].Hit {
+		t.Fatalf("rows = %+v", rows)
+	}
+	if f := out["fields"].(map[string]string); f["resolution"] != "4K" || f["subtitle"] != "中字" {
+		t.Fatalf("derived fields = %v", f)
+	}
+	// No hit -> default dir.
+	out = testRules(RuleTestInput{Site: "Vixen", Name: "y.1080p.mkv"}, rules, dirs)
+	if out["matched"] != false || out["dir"] != "云下载" {
+		t.Fatalf("default routing = %v", out)
+	}
+	// Hit on a deleted dir is skipped like real routing.
+	out = testRules(RuleTestInput{Site: "Brazzers"}, []Rule{{ID: 1, Name: "gone", Field: "site", Operator: "contains", Value: "Brazzers", DirID: 99}}, dirs)
+	if out["matched"] != false || out["dir"] != "云下载" {
+		t.Fatalf("deleted-dir routing = %v", out)
+	}
+}
+
+func TestRuleTestFrontend(t *testing.T) {
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`value="regex">正则匹配`, "规则测试", "testRules()", "/api/rules/test", `id="testname"`, `value="name">资源名`} {
+		if !strings.Contains(string(html), want) {
+			t.Errorf("web/index.html missing %q", want)
+		}
+	}
+}

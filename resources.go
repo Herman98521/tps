@@ -1547,30 +1547,68 @@ func defaultDir() Dir {
 	return Dir{Name: "115 根目录", PathID: "0", PathName: "/"}
 }
 
-func matchRule(sc Scene, resource *Resource) (Dir, *Rule, bool) {
+// ruleFields builds the field map directory rules match against.
+// Download routing and the rule tester share this + evalRule, so a
+// test result is exactly what a real download would do.
+func ruleFields(sc Scene, resource *Resource) map[string]string {
 	sub := ""
 	res := ""
+	name := ""
 	if resource != nil {
 		res = resource.Resolution
+		name = resource.Name
 		if resource.Subtitle {
 			sub = "中字"
 		}
 	}
-	fields := map[string]string{
+	return map[string]string{
 		"site": sc.Site, "title": sc.Title, "code": strings.Join(deriveCodes(sc), " "),
 		"tag": strings.Join(sc.Tags, " "), "performer": strings.Join(sc.Performers, " "),
-		"resolution": res, "subtitle": sub, "source": sc.Source,
+		"resolution": res, "subtitle": sub, "source": sc.Source, "name": name,
 	}
+}
+
+// evalRule checks one rule against the field map and explains the
+// outcome in Chinese for the rule tester. Operators: contains
+// (case-insensitive substring), equals (case-insensitive whole
+// value), regex (Go regexp, case-insensitive). An empty rule value
+// never matches (it would otherwise swallow every download).
+func evalRule(r Rule, fields map[string]string) (bool, string) {
+	val, known := fields[r.Field]
+	if !known {
+		return false, fmt.Sprintf("未知字段 %s", r.Field)
+	}
+	if strings.TrimSpace(r.Value) == "" {
+		return false, "规则值为空，不命中"
+	}
+	switch r.Operator {
+	case "equals":
+		if strings.EqualFold(val, r.Value) {
+			return true, fmt.Sprintf("%s 等于 “%s”", r.Field, r.Value)
+		}
+		return false, fmt.Sprintf("%s 是 “%s”，不等于 “%s”", r.Field, val, r.Value)
+	case "regex":
+		re, err := regexp.Compile("(?i)" + r.Value)
+		if err != nil {
+			return false, "正则无效: " + err.Error()
+		}
+		if m := re.FindString(val); m != "" || re.MatchString(val) {
+			return true, fmt.Sprintf("%s 正则 /%s/ 命中 “%s”", r.Field, r.Value, m)
+		}
+		return false, fmt.Sprintf("%s 是 “%s”，正则 /%s/ 未命中", r.Field, val, r.Value)
+	default: // contains
+		if containsFold(val, r.Value) {
+			return true, fmt.Sprintf("%s 包含 “%s”", r.Field, r.Value)
+		}
+		return false, fmt.Sprintf("%s 是 “%s”，不包含 “%s”", r.Field, val, r.Value)
+	}
+}
+
+func matchRule(sc Scene, resource *Resource) (Dir, *Rule, bool) {
+	fields := ruleFields(sc, resource)
 	dirs := listDirs()
 	for _, r := range listRules() {
-		val := fields[r.Field]
-		ok := false
-		if r.Operator == "equals" {
-			ok = strings.EqualFold(val, r.Value)
-		} else {
-			ok = containsFold(val, r.Value)
-		}
-		if ok {
+		if ok, _ := evalRule(r, fields); ok {
 			for _, d := range dirs {
 				if d.ID == r.DirID {
 					rr := r
@@ -1580,6 +1618,110 @@ func matchRule(sc Scene, resource *Resource) (Dir, *Rule, bool) {
 		}
 	}
 	return Dir{}, nil, false
+}
+
+// RuleTestInput is what the rule tester form sends: the same fields
+// rules match on. Name is a pasted resource/file name; when
+// resolution/subtitle are left blank they are derived from it the
+// same way search results are ranked.
+type RuleTestInput struct {
+	Site       string `json:"site"`
+	Title      string `json:"title"`
+	Code       string `json:"code"`
+	Tag        string `json:"tag"`
+	Performer  string `json:"performer"`
+	Resolution string `json:"resolution"`
+	Subtitle   string `json:"subtitle"`
+	Source     string `json:"source"`
+	Name       string `json:"name"`
+}
+
+func (in RuleTestInput) fields() map[string]string {
+	res, sub := in.Resolution, in.Subtitle
+	if in.Name != "" && (res == "" || sub == "") {
+		fake := Resource{Name: in.Name}
+		rankResource(&fake)
+		if res == "" {
+			res = fake.Resolution
+		}
+		if sub == "" && fake.Subtitle {
+			sub = "中字"
+		}
+	}
+	return map[string]string{
+		"site": in.Site, "title": in.Title, "code": in.Code, "tag": in.Tag,
+		"performer": in.Performer, "resolution": res, "subtitle": sub,
+		"source": in.Source, "name": in.Name,
+	}
+}
+
+type RuleTestRow struct {
+	RuleID  int64  `json:"rule_id"`
+	Name    string `json:"name"`
+	Field   string `json:"field"`
+	Op      string `json:"operator"`
+	Value   string `json:"value"`
+	DirName string `json:"dir_name"`
+	Hit     bool   `json:"hit"`
+	Chosen  bool   `json:"chosen"` // first hit = the one routing uses
+	Reason  string `json:"reason"`
+}
+
+// testRules evaluates every rule in order against the input and
+// reports the directory a download would land in. Pure (rules/dirs
+// passed in) so it is unit-testable without a database.
+func testRules(in RuleTestInput, rules []Rule, dirs []Dir) map[string]any {
+	fields := in.fields()
+	dirName := func(id int64) string {
+		for _, d := range dirs {
+			if d.ID == id {
+				return d.Name
+			}
+		}
+		return fmt.Sprintf("目录#%d（已删除）", id)
+	}
+	rows := []RuleTestRow{}
+	chosen := -1
+	for _, r := range rules {
+		hit, reason := evalRule(r, fields)
+		row := RuleTestRow{RuleID: r.ID, Name: r.Name, Field: r.Field, Op: r.Operator,
+			Value: r.Value, DirName: dirName(r.DirID), Hit: hit, Reason: reason}
+		if hit && chosen < 0 {
+			// Routing only counts a hit whose directory still exists.
+			exists := false
+			for _, d := range dirs {
+				if d.ID == r.DirID {
+					exists = true
+				}
+			}
+			if exists {
+				chosen = len(rows)
+				row.Chosen = true
+			} else {
+				row.Reason += "；但目标目录已删除，跳过"
+			}
+		}
+		rows = append(rows, row)
+	}
+	out := map[string]any{"fields": fields, "rows": rows, "matched": chosen >= 0}
+	if chosen >= 0 {
+		out["dir"] = rows[chosen].DirName
+		out["rule"] = rows[chosen].Name
+	} else {
+		def := "115 根目录"
+		for _, d := range dirs {
+			if d.IsDefault {
+				def = d.Name
+				break
+			}
+		}
+		if len(dirs) > 0 && def == "115 根目录" {
+			def = dirs[0].Name
+		}
+		out["dir"] = def
+		out["rule"] = ""
+	}
+	return out
 }
 
 func doDownload(sc Scene, magnet string, dirID *int64, resource *Resource) map[string]any {

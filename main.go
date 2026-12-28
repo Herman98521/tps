@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -28,7 +29,7 @@ import (
 //go:embed assets/logo.png
 var logoPNG []byte
 
-const version = "2026.12.28-2345"
+const version = "2026.12.28-2349"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -274,7 +275,7 @@ const loginHTML = `<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><titl
 <link rel="icon" type="image/png" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <body style="background:#14161a;color:#eee;font-family:sans-serif;display:grid;place-items:center;height:100vh">
-<form method="post" action="/login"><img src="/logo.png" style="width:72px;border-radius:16px"><h2 style="margin-bottom:2px">TPS</h2><div style="color:#9ca3af;font-size:12px;margin-bottom:12px">2026.12.28-2345</div>
+<form method="post" action="/login"><img src="/logo.png" style="width:72px;border-radius:16px"><h2 style="margin-bottom:2px">TPS</h2><div style="color:#9ca3af;font-size:12px;margin-bottom:12px">2026.12.28-2349</div>
 <input type="password" name="password" placeholder="访问密码" style="padding:10px;border-radius:8px">
 <button style="padding:10px 18px;border-radius:8px">登录</button></form></body></html>`
 
@@ -650,6 +651,13 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		sendJSON(w, 200, map[string]any{"ok": true})
+	case path == "/api/rules/test" && r.Method == "POST":
+		var in RuleTestInput
+		if err := bodyJSON(r, &in); err != nil {
+			sendErr(w, fmt.Errorf("测试参数错误"))
+			return
+		}
+		sendJSON(w, 200, testRules(in, listRules(), listDirs()))
 	case path == "/api/rules" && r.Method == "GET":
 		sendJSON(w, 200, listRules())
 	case path == "/api/rules" && r.Method == "POST":
@@ -660,6 +668,16 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		}
 		if d.Operator == "" {
 			d.Operator = "contains"
+		}
+		if d.Operator != "contains" && d.Operator != "equals" && d.Operator != "regex" {
+			sendErr(w, fmt.Errorf("条件只能是包含/等于/正则匹配"))
+			return
+		}
+		if d.Operator == "regex" {
+			if _, err := regexp.Compile("(?i)" + d.Value); err != nil {
+				sendErr(w, fmt.Errorf("正则无效: %v", err))
+				return
+			}
 		}
 		_, err := pool.Exec(context.Background(),
 			`INSERT INTO rules(name,field,operator,value,dir_id,priority) VALUES($1,$2,$3,$4,$5,(SELECT COALESCE(MAX(priority),0)+10 FROM rules))`,
