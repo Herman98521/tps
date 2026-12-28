@@ -70,7 +70,7 @@ label{font-size:13px;color:#4b5563}textarea{width:100%}h2{margin:18px 0 8px}
 .chips button{background:#f3f4f6;color:#374151;padding:3px 9px;font-size:12px;border-radius:14px}
 #clearFilters{width:100%;margin-top:14px;background:#e5e7eb;color:#374151}
 </style></head><body>
-<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-1551</div></div>
+<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-1553</div></div>
 <button class="ghost" onclick="toggleDrawer()">筛选</button>
 <select id="source"><option value="all">TPDB + Stash</option><option value="tpdb">ThePornDB</option><option value="stash">StashDB</option></select>
 <span style="flex:1"></span>
@@ -185,11 +185,13 @@ function setFacet(name,vals){
 async function loadDirs(){dirs=await api('/api/dirs');
  $('batchdir').innerHTML='<option value="">目录：默认</option>'+
  dirs.map(d=>`<option value="${d.id}">${esc(d.name)}${d.is_default?'（默认）':''}</option>`).join('')}
-async function load(p,retried){if(p<1||(p>lastPage&&p>1))return;page=p;$('err').style.color='#6b7280';$('err').textContent='加载中…';
+async function load(p,retried,auto){if(p<1||(p>lastPage&&p>1))return;page=p;$('err').style.color='#6b7280';$('err').textContent='加载中…';
  try{const params=filterParams();params.set('source',$('source').value);params.set('page',page);
  const d=await api('/api/scenes?'+params.toString());
  scenes=d.items||[];lastPage=d.last_page||1;
  $('err').style.color='#b91c1c';$('err').textContent=(d.errors&&d.errors.length)?d.errors.join('；'):'';
+ if(d.cached&&!(d.errors&&d.errors.length)){$('err').style.color='#6b7280';$('err').textContent='本地缓存 · 后台更新中…';
+  if((auto||0)<3)setTimeout(()=>{if(page===p)load(p,false,(auto||0)+1)},4000)}
  $('pageinfo').textContent=`第 ${page} / ${lastPage} 页`+(d.total?` · 共 ${d.total}`:'')+
   (d.unfiltered!==undefined&&scenes.length!==d.unfiltered?` · 本页筛选后 ${scenes.length}/${d.unfiltered}`:'');
  if(d.facets){setFacet('tags',d.facets.tags);setFacet('performers',d.facets.performers);
