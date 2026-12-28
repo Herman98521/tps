@@ -2,11 +2,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>TPS</title><link rel="icon" href="/logo.png">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f3f4f6;color:#1f2937;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
-header{position:sticky;top:0;background:#fff;border-bottom:1px solid #e5e7eb;padding:10px 16px;display:flex;gap:10px;align-items:center;z-index:30;flex-wrap:wrap}
-.brand{display:flex;flex-direction:column;line-height:1.05}.logo{font-weight:800;font-size:20px;color:#e11d48}.version{font-size:11px;color:#9ca3af;margin-top:2px}
+header{position:sticky;top:0;background:#1f2937;color:#fff;padding:8px 16px;display:flex;gap:10px;align-items:center;z-index:30;flex-wrap:wrap}
+.brand{display:flex;flex-direction:column;line-height:1.05}.logo{font-weight:800;font-size:20px;color:#f43f5e}.version{font-size:11px;color:#9ca3af;margin-top:2px}
 input,select,textarea{background:#fff;border:1px solid #d1d5db;color:#1f2937;border-radius:8px;padding:8px 10px}
 button{background:#e11d48;color:#fff;border:0;border-radius:8px;padding:8px 14px;cursor:pointer}
 button.ghost{background:#e5e7eb;color:#374151}
+header button.ghost{background:#374151;color:#e5e7eb}
+header select{background:#374151;color:#fff;border-color:#4b5563}
 button.ghost.on{background:#e11d48;color:#fff}
 main{padding:16px;max-width:1600px;margin:auto;transition:margin .3s}
 .grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;align-items:start}
@@ -18,7 +20,7 @@ main{padding:16px;max-width:1600px;margin:auto;transition:margin .3s}
  overflow:hidden;cursor:pointer;position:relative}
 .card .thumb{position:relative;background:#e5e7eb}
 .card img.poster{width:100%;aspect-ratio:16/9;object-fit:cover;display:block}
-body.masked .card img.poster,body.masked .sheet img.hero{filter:blur(26px) saturate(.85);transform:scale(1.12)}
+body.masked .card img.poster,body.masked .sheet img.hero,body.masked #detailview img.hero{filter:blur(26px) saturate(.85);transform:scale(1.12)}
 #maskbtn{width:40px;height:38px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:50%}
 #maskbtn.on{background:#2563eb;color:#fff}
 #maskbtn svg{width:20px;height:20px}
@@ -51,7 +53,7 @@ label{font-size:13px;color:#4b5563}textarea{width:100%}h2{margin:18px 0 8px}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 18px;border-radius:10px;display:none;z-index:60;max-width:90vw;white-space:pre-wrap}
 #err{color:#b91c1c;margin-bottom:10px;white-space:pre-wrap}
 /* 左侧筛选抽屉 */
-#drawer{position:fixed;top:0;left:0;bottom:0;width:300px;max-width:88vw;background:#f9fafb;z-index:40;
+#drawer{position:fixed;top:57px;left:0;bottom:0;width:300px;max-width:88vw;background:#f9fafb;z-index:40;
  transform:translateX(-105%);transition:transform .3s ease;overflow-y:auto;padding:16px;box-shadow:4px 0 24px rgba(0,0,0,.18)}
 #drawer.open{transform:translateX(0)}
 #scrim{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:35;display:none}
@@ -69,9 +71,56 @@ label{font-size:13px;color:#4b5563}textarea{width:100%}h2{margin:18px 0 8px}
 .chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
 .chips button{background:#f3f4f6;color:#374151;padding:3px 9px;font-size:12px;border-radius:14px}
 #clearFilters{width:100%;margin-top:14px;background:#e5e7eb;color:#374151}
+
+/* TPDB mirror layout */
+nav.tabs{display:flex;gap:4px;flex-wrap:wrap}
+nav.tabs button{background:transparent;color:#d1d5db;border-radius:8px;padding:7px 13px;font-size:15px}
+nav.tabs button:hover{color:#fff}
+nav.tabs button.on{background:#374151;color:#fff}
+h1.pagetitle{font-size:30px;font-weight:700;color:#111827;margin:6px 0 14px}
+.showing{background:#fff;border-radius:8px;box-shadow:0 1px 2px rgba(0,0,0,.06);padding:10px 14px;margin:0 0 14px;color:#4b5563;font-size:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.pager{display:flex;gap:8px;align-items:center}
+.pager button{background:#fff;color:#374151;border:1px solid #d1d5db;padding:5px 12px}
+.pager button.on{background:#e11d48;color:#fff;border-color:#e11d48}
+.browsewrap{display:flex;gap:16px;align-items:flex-start}
+.bpanel{background:#fff;border-radius:12px;padding:6px 16px 16px;width:280px;flex:none;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.bpanel .fitem:first-child{border-top:0}
+.bcontent{flex:1;min-width:0}
+.bgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;align-items:start}
+@media(max-width:1200px){.bgrid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:900px){.bgrid{grid-template-columns:repeat(3,minmax(0,1fr))}.browsewrap{flex-direction:column}.bpanel{width:100%}}
+@media(max-width:620px){.bgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.bcard{background:#fff;border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,.12);overflow:hidden;cursor:pointer}
+.bcard img{width:100%;aspect-ratio:3/4;object-fit:cover;display:block;background:#e5e7eb}
+.bcard.wide img{aspect-ratio:16/9;object-fit:cover}
+.bcard .bbody{padding:10px 12px}
+.bcard .bname{font-size:15px;color:#1f2937;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bcard .bsub{font-size:12px;color:#6b7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.bcard.tagcard{display:flex;align-items:center;justify-content:center;min-height:64px;padding:12px;text-align:center}
+body.masked .bcard img{filter:blur(26px) saturate(.85);transform:scale(1.12)}
+.letters{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.letters button{background:#f3f4f6;color:#374151;padding:3px 8px;font-size:12px;border-radius:6px}
+.letters button.on{background:#e11d48;color:#fff}
+.suggest{position:relative}
+.suggest .drop{position:absolute;left:0;right:0;top:100%;background:#fff;border:1px solid #e5e7eb;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.15);z-index:45;max-height:280px;overflow:auto;display:none}
+.suggest .drop.open{display:block}
+.suggest .drop div{padding:8px 12px;cursor:pointer;font-size:14px}
+.suggest .drop div:hover{background:#f3f4f6}
+.suggest .drop small{color:#9ca3af}
+.selchip{display:none;align-items:center;gap:6px;background:#fce7f3;color:#9d174d;border-radius:14px;padding:3px 6px 3px 12px;font-size:13px;margin-top:6px}
+.selchip.on{display:inline-flex}
+.selchip button{background:transparent;color:#9d174d;padding:0 6px;font-size:15px}
+#detailview .sheet{max-width:1000px;margin:0 auto}
 </style></head><body>
-<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-1553</div></div>
-<button class="ghost" onclick="toggleDrawer()">筛选</button>
+<header><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"><div class="brand"><div class="logo">TPS</div><div class="version">2026.12.28-1603</div></div>
+<nav class="tabs">
+<button data-tab="scenes" class="on" onclick="switchTab('scenes')">Scenes</button>
+<button data-tab="performers" onclick="switchTab('performers')">Performers</button>
+<button data-tab="performer-sites" onclick="switchTab('performer-sites')">Performer-Sites</button>
+<button data-tab="sites" onclick="switchTab('sites')">Sites</button>
+<button data-tab="tags" onclick="switchTab('tags')">Tags</button>
+</nav>
+<button class="ghost" id="filterbtn" onclick="toggleDrawer()">Filters</button>
 <select id="source"><option value="all">TPDB + Stash</option><option value="tpdb">ThePornDB</option><option value="stash">StashDB</option></select>
 <span style="flex:1"></span>
 <button class="ghost" id="maskbtn" title="遮罩模式：模糊封面" onclick="toggleMask()"></button>
@@ -81,63 +130,72 @@ label{font-size:13px;color:#4b5563}textarea{width:100%}h2{margin:18px 0 8px}
 <div id="scrim" onclick="toggleDrawer(false)"></div>
 <aside id="drawer">
  <div class="fcard">
-  <div style="display:flex;justify-content:space-between;align-items:center">
-   <h3 style="margin:0">筛选</h3><button class="ghost" onclick="toggleDrawer(false)">关闭</button></div>
-  <div class="fitem open"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>搜索</span><span class="plus">−</span></div>
-   <div class="fbody">
-    <input id="f_q" placeholder="搜索…">
-    <div class="row" style="flex-wrap:nowrap"><select id="f_search_type" style="flex:1">
-     <option value="">全部</option><option value="title">标题</option><option value="performer">演员</option>
-     <option value="site">片商</option><option value="code">番号</option></select>
-    <button onclick="applyFilters()">应用</button></div>
-   </div></div>
-  <div class="fitem"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>排除</span><span class="plus">+</span></div>
-   <div class="fbody"><input id="f_exclude" placeholder="排除包含此关键词的影片"></div></div>
-  <div class="fitem"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>哈希</span><span class="plus">+</span></div>
-   <div class="fbody"><input id="f_hash" placeholder="指纹哈希（Stash 数据）"></div></div>
-  <div class="fitem"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>标签</span><span class="plus">+</span></div>
-   <div class="fbody"><input id="f_tag" placeholder="输入或点选标签" list="dl_tags"><datalist id="dl_tags"></datalist>
-   <div class="chips" id="chips_tags"></div></div></div>
-  <div class="fitem"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>演员</span><span class="plus">+</span></div>
-   <div class="fbody"><input id="f_performer" placeholder="输入或点选演员" list="dl_performers"><datalist id="dl_performers"></datalist>
-   <div class="chips" id="chips_performers"></div></div></div>
-  <div class="fitem"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>演员性别</span><span class="plus">+</span></div>
-   <div class="fbody"><select id="f_gender"><option value="">全部</option><option value="FEMALE">女</option>
-   <option value="MALE">男</option><option value="TRANSGENDER_FEMALE">跨性别女</option>
-   <option value="TRANSGENDER_MALE">跨性别男</option><option value="INTERSEX">间性</option><option value="NON_BINARY">非二元</option></select>
-   <small>TPDB 数据多无性别字段，主要对 Stash 数据生效</small></div></div>
-  <div class="fitem"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>日期</span><span class="plus">+</span></div>
-   <div class="fbody"><label>从</label><input type="date" id="f_date_from"><label>到</label><input type="date" id="f_date_to"></div></div>
-  <div class="fitem"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>片商</span><span class="plus">+</span></div>
-   <div class="fbody"><input id="f_site" placeholder="输入或点选片商" list="dl_sites"><datalist id="dl_sites"></datalist>
-   <div class="chips" id="chips_sites"></div></div></div>
-  <div class="fitem"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>导演</span><span class="plus">+</span></div>
-   <div class="fbody"><input id="f_director" placeholder="输入或点选导演" list="dl_directors"><datalist id="dl_directors"></datalist>
-   <div class="chips" id="chips_directors"></div></div></div>
-  <div class="fitem"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>时长</span><span class="plus">+</span></div>
-   <div class="fbody"><label>最短（分钟）</label><input type="number" id="f_dur_min" min="0">
-   <label>最长（分钟）</label><input type="number" id="f_dur_max" min="0"></div></div>
-  <div class="fitem"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>收藏</span><span class="plus">+</span></div>
-   <div class="fbody"><select id="f_favourite"><option value="">全部</option><option value="1">只看已收藏</option><option value="0">只看未收藏</option></select></div></div>
-  <div class="fitem"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>已收集</span><span class="plus">+</span></div>
-   <div class="fbody"><select id="f_collected"><option value="">全部</option><option value="1">只看已收集</option><option value="0">只看未收集</option></select></div></div>
-  <button onclick="applyFilters()" style="width:100%">应用筛选</button>
-  <button id="clearFilters" onclick="clearFilters()">清除筛选</button>
+  <div class="fitem open"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>Search</span><span class="plus">−</span></div>
+   <div class="fbody"><input id="f_q" placeholder="Search…"></div></div>
+  <div class="fitem"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>Exclude</span><span class="plus">+</span></div>
+   <div class="fbody"><input id="f_exclude" placeholder="Exclude…"></div></div>
+  <div class="fitem"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>Hash</span><span class="plus">+</span></div>
+   <div class="fbody"><input id="f_hash" placeholder="Hash…"></div></div>
+  <div class="fitem"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>Tags</span><span class="plus">+</span></div>
+   <div class="fbody"><div class="suggest"><input id="f_tag" placeholder="Search tags…" autocomplete="off">
+    <div class="drop" id="drop_tag"></div></div>
+    <span class="selchip" id="chip_tag"></span></div></div>
+  <div class="fitem"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>Performers</span><span class="plus">+</span></div>
+   <div class="fbody"><div class="suggest"><input id="f_performer" placeholder="Search performers…" autocomplete="off">
+    <div class="drop" id="drop_performer"></div></div>
+    <span class="selchip" id="chip_performer"></span></div></div>
+  <div class="fitem"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>Performer Genders</span><span class="plus">+</span></div>
+   <div class="fbody"><select id="f_gender"><option value="">All</option><option>Female</option><option>Male</option>
+    <option>Transgender Female</option><option>Transgender Male</option><option>Intersex</option><option>Non-Binary</option></select></div></div>
+  <div class="fitem"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>Date</span><span class="plus">+</span></div>
+   <div class="fbody"><label>From</label><input type="date" id="f_date_from"><label>To</label><input type="date" id="f_date_to"></div></div>
+  <div class="fitem"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>Site</span><span class="plus">+</span></div>
+   <div class="fbody"><div class="suggest"><input id="f_site" placeholder="Search sites…" autocomplete="off">
+    <div class="drop" id="drop_site"></div></div>
+    <span class="selchip" id="chip_site"></span></div></div>
+  <div class="fitem"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>Directors</span><span class="plus">+</span></div>
+   <div class="fbody"><div class="suggest"><input id="f_director" placeholder="Search directors…" autocomplete="off">
+    <div class="drop" id="drop_director"></div></div>
+    <span class="selchip" id="chip_director"></span></div></div>
+  <div class="fitem"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>Duration</span><span class="plus">+</span></div>
+   <div class="fbody"><label>Min (minutes)</label><input type="number" id="f_dur_min" min="0"><label>Max (minutes)</label><input type="number" id="f_dur_max" min="0"></div></div>
+  <div class="fitem"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>Favourite</span><span class="plus">+</span></div>
+   <div class="fbody"><select id="f_favourite"><option value="">All</option><option value="1">Favourite only</option><option value="0">Not favourite</option></select></div></div>
+  <div class="fitem"><div class="fhead" onclick="this.parentNode.classList.toggle('open')"><span>Collected</span><span class="plus">+</span></div>
+   <div class="fbody"><select id="f_collected"><option value="">All</option><option value="1">Collected only</option><option value="0">Not collected</option></select></div></div>
+  <button onclick="applyFilters()" style="width:100%;margin-top:14px">Apply Filters</button>
+  <button id="clearFilters" onclick="clearFilters()">Clear Filters</button>
  </div>
 </aside>
 
 <main>
+<h1 class="pagetitle" id="pagetitle">Scenes</h1>
+<div id="listview">
 <div class="bar"><button class="ghost" id="multibtn" onclick="toggleMulti()">多选</button>
 <span id="batchbar"><label><input type="checkbox" id="all" onchange="toggleAll(this)"> 全选</label>
 <span id="selinfo">已选 0</span>
 <select id="batchdir"><option value="">目录：默认</option></select>
 <button onclick="batchDownload()">批量下载</button></span>
-<span style="flex:1"></span><button class="ghost" onclick="load(page-1)">上一页</button>
-<span id="pageinfo"></span><button class="ghost" onclick="load(page+1)">下一页</button></div>
+<span style="flex:1"></span><span class="pager"><button onclick="load(page-1)">‹</button>
+<span id="pageinfo"></span><button onclick="load(page+1)">›</button></span></div>
+<div class="showing"><span id="showing">Showing …</span><span>20 / page</span></div>
 <div id="err"></div>
 <div class="grid" id="grid"></div>
+<div class="showing" style="margin-top:14px"><span id="showing2"></span>
+<span class="pager"><button onclick="load(page-1)">‹ Prev</button><span id="pageinfo2"></span><button onclick="load(page+1)">Next ›</button></span></div>
+</div>
+<div id="browseview" style="display:none">
+<div class="browsewrap">
+<aside class="bpanel" id="bpanel"></aside>
+<div class="bcontent">
+<div class="showing"><span id="bshowing">Showing …</span><span>20 / page</span></div>
+<div id="berr" style="color:#b91c1c;margin-bottom:10px;white-space:pre-wrap"></div>
+<div class="bgrid" id="bgrid"></div>
+<div class="showing" style="margin-top:14px"><span id="bshowing2"></span>
+<span class="pager"><button onclick="loadBrowse(bpage-1)">‹ Prev</button><span id="bpageinfo"></span><button onclick="loadBrowse(bpage+1)">Next ›</button></span></div>
+</div></div></div>
+<div id="detailview" style="display:none"><div class="sheet" id="detailbody"></div></div>
 </main>
-<div class="modal" id="detail"><div class="sheet" id="detailbody"></div></div>
 <div class="modal" id="logs"><div class="sheet">
  <div class="row"><button class="ghost" onclick="closeLogs()">关闭</button>
  <button class="ghost" onclick="loadLogs()">刷新</button>
@@ -156,6 +214,8 @@ async function api(url,opt){const r=await fetch(url,opt);const d=await r.json().
  if(r.status===401){location.reload();throw new Error('未登录，请刷新重新登录')}
  if(!r.ok)throw new Error(d.error||r.status);return d}
 function imgURL(u){return u?'/img?u='+encodeURIComponent(u):''}
+const placeholder='data:image/svg+xml;utf8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="100%" height="100%" fill="#d1d5db"/><text x="50%" y="52%" font-size="28" fill="#6b7280" text-anchor="middle" font-family="sans-serif">No Image</text></svg>');
+function imgErr(el){el.onerror=null;el.src=placeholder}
 function performerPills(s){const list=(s.performer_list&&s.performer_list.length)?s.performer_list:(s.performers||[]).map((n,i)=>({name:n,gender:(s.genders||[])[i]||''}));
  return list.map(p=>{const g=String(p.gender||'').toUpperCase();
   if(g.includes('FEMALE'))return `<span class="pill f"><span class="sym">♀</span> ${esc(p.name)}</span>`;
@@ -170,18 +230,50 @@ function toggleDrawer(force){
  $('drawer').classList.toggle('open',open);
  $('scrim').classList.toggle('open',open&&window.innerWidth<860);
 }
-const filterIds=['q','search_type','exclude','hash','tag','performer','gender','date_from','date_to','site','director','dur_min','dur_max','favourite','collected'];
+const filterIds=['q','exclude','hash','gender','date_from','date_to','dur_min','dur_max','favourite','collected'];
+const entityKinds=['tag','performer','site','director'];
+let selected={tag:null,performer:null,site:null,director:null}; // {id,name}
 function filterParams(){const p=new URLSearchParams();
- for(const k of filterIds){const v=$('f_'+k).value.trim();if(v)p.set(k,v)}return p}
-function applyFilters(){if(window.innerWidth<860)toggleDrawer(false);load(1)}
-function clearFilters(){for(const k of filterIds)$('f_'+k).value='';load(1)}
-function setFacet(name,vals){
- const dl=$('dl_'+name);if(dl)dl.innerHTML=(vals||[]).map(v=>`<option value="${esc(v)}">`).join('');
- const chips=$('chips_'+name);if(!chips)return;
- const field={tags:'tag',performers:'performer',sites:'site',directors:'director'}[name];
- chips.innerHTML=(vals||[]).slice(0,15).map(v=>
-  `<button onclick="document.getElementById('f_${field}').value=this.textContent;applyFilters()">${esc(v)}</button>`).join('');
+ for(const k of filterIds){const v=$('f_'+k).value.trim();if(v)p.set(k,v)}
+ for(const kind of entityKinds){const sel=selected[kind],v=$('f_'+kind).value.trim();
+  if(sel&&sel.id){p.set(kind+'_id',sel.id);p.set(kind,sel.name)}
+  else if(v)p.set(kind,v)}
+ return p}
+function applyFilters(){if(window.innerWidth<860)toggleDrawer(false);saveState();load(1)}
+function clearFilters(){for(const k of filterIds)$('f_'+k).value='';
+ for(const kind of entityKinds){$('f_'+kind).value='';setSelected(kind,null)}
+ saveState();load(1)}
+function setSelected(kind,item){selected[kind]=item;
+ const chip=$('chip_'+kind);
+ if(item){chip.innerHTML=esc(item.name)+'<button title="清除" onclick="clearEntity(\''+kind+'\')">×</button>';
+  chip.classList.add('on');$('f_'+kind).value=item.name}
+ else{chip.innerHTML='';chip.classList.remove('on')}}
+function clearEntity(kind){$('f_'+kind).value='';setSelected(kind,null);applyFilters()}
+// dropdown suggest backed by /api/suggest (TPDB index), 300ms debounce
+for(const kind of entityKinds){const inp=$('f_'+kind),drop=$('drop_'+kind);let timer=null;
+ inp.addEventListener('input',()=>{if(selected[kind]&&inp.value.trim()!==selected[kind].name)setSelected(kind,null);
+  clearTimeout(timer);const q=inp.value.trim();
+  if(q.length<1){drop.classList.remove('open');return}
+  timer=setTimeout(async()=>{try{const items=await api('/api/suggest?type='+kind+'&q='+encodeURIComponent(q));
+   if(!items.length){drop.classList.remove('open');return}
+   drop.innerHTML=items.map((it,i)=>'<div data-i="'+i+'">'+esc(it.name)+(it.sub?' <small>'+esc(it.sub)+'</small>':'')+'</div>').join('');
+   drop.classList.add('open');
+   [...drop.children].forEach((el,i)=>el.onclick=()=>{setSelected(kind,items[i]);drop.classList.remove('open');applyFilters()});
+  }catch(e){drop.classList.remove('open')}},300)});
+ inp.addEventListener('keydown',e=>{if(e.key==='Enter'){drop.classList.remove('open');applyFilters()}});
+ document.addEventListener('click',e=>{if(!inp.contains(e.target)&&!drop.contains(e.target))drop.classList.remove('open')});
 }
+// list state survives detail navigation (back button keeps page/filters)
+function saveState(){try{const f={};for(const k of filterIds)f[k]=$('f_'+k).value;
+  for(const kind of entityKinds)f[kind]=$('f_'+kind).value;
+  sessionStorage.setItem('tps_list_state',JSON.stringify(
+   {page:page,source:$('source').value,filters:f,selected:selected}))}catch(e){}}
+function restoreState(){try{const st=JSON.parse(sessionStorage.getItem('tps_list_state')||'null');
+  if(!st)return 1;$('source').value=st.source||'all';
+  for(const k of filterIds)if(st.filters&&st.filters[k])$('f_'+k).value=st.filters[k];
+  for(const kind of entityKinds){if(st.selected&&st.selected[kind])setSelected(kind,st.selected[kind]);
+   else if(st.filters&&st.filters[kind])$('f_'+kind).value=st.filters[kind]}
+  return st.page||1}catch(e){return 1}}
 async function loadDirs(){dirs=await api('/api/dirs');
  $('batchdir').innerHTML='<option value="">目录：默认</option>'+
  dirs.map(d=>`<option value="${d.id}">${esc(d.name)}${d.is_default?'（默认）':''}</option>`).join('')}
@@ -192,29 +284,31 @@ async function load(p,retried,auto){if(p<1||(p>lastPage&&p>1))return;page=p;$('e
  $('err').style.color='#b91c1c';$('err').textContent=(d.errors&&d.errors.length)?d.errors.join('；'):'';
  if(d.cached&&!(d.errors&&d.errors.length)){$('err').style.color='#6b7280';$('err').textContent='本地缓存 · 后台更新中…';
   if((auto||0)<3)setTimeout(()=>{if(page===p)load(p,false,(auto||0)+1)},4000)}
- $('pageinfo').textContent=`第 ${page} / ${lastPage} 页`+(d.total?` · 共 ${d.total}`:'')+
-  (d.unfiltered!==undefined&&scenes.length!==d.unfiltered?` · 本页筛选后 ${scenes.length}/${d.unfiltered}`:'');
- if(d.facets){setFacet('tags',d.facets.tags);setFacet('performers',d.facets.performers);
-  setFacet('sites',d.facets.sites);setFacet('directors',d.facets.directors)}
- $('grid').innerHTML=scenes.map((s,i)=>`<div class="card" onclick="openDetail(${i})">
+ $('pageinfo').textContent=page+' / '+lastPage;$('pageinfo2').textContent=page+' / '+lastPage;
+ const from=scenes.length?(page-1)*20+1:0,to=(page-1)*20+scenes.length;
+ const showTxt=`Showing ${from} to ${to} of ${d.total||to} results`;
+ $('showing').textContent=showTxt;$('showing2').textContent=showTxt;saveState();
+ $('grid').innerHTML=scenes.map((s,i)=>`<div class="card" onclick="gotoDetail(${i})">
   <div class="thumb">
    <input class="pick" type="checkbox" data-i="${i}" onclick="event.stopPropagation();selInfo()">
    <div class="markbtns">
     <button class="${s.favourite?'on':''}" title="收藏" onclick="event.stopPropagation();toggleMark(${i},'favourite')">★</button>
     <button class="${s.collected?'on':''}" title="已收集" onclick="event.stopPropagation();toggleMark(${i},'collected')">✓</button>
    </div>
-   ${s.poster?`<img class="poster" loading="lazy" src="${imgURL(s.poster)}">`:''}
+   <img class="poster" loading="lazy" src="${s.poster?imgURL(s.poster):placeholder}" onerror="imgErr(this)">
    <div class="overlay"><span>${esc(fmtDate(s.date))}${s.duration?'&nbsp;&nbsp;'+fmtDur(s.duration):''}</span>
-   <span class="site">${s.site_logo?`<img src="${imgURL(s.site_logo)}" alt="">`:''}${esc(s.site)}</span></div>
+   <span class="site">${s.site_logo?`<img src="${imgURL(s.site_logo)}" alt="" onerror="this.remove()">`:''}${esc(s.site)}</span></div>
   </div>
   <div class="body"><h3 title="${esc(s.title)}">${esc(s.title)}</h3>
   <div class="divider"></div>
   <div class="pills">${performerPills(s)}</div></div>
- </div>`).join('')||'没有结果（可清除筛选或翻页看看）';
+ </div>`).join('')||'No results (clear filters or try another page)';
  selInfo()}catch(e){if(!retried&&(e.message==='504'||e.message==='502')){setTimeout(()=>load(page,true),800);return}$('err').style.color='#b91c1c';$('err').textContent='加载失败：'+e.message+'（可刷新重试，或点日志导出发给我）';$('grid').innerHTML=''}}
-async function toggleMark(i,field){const s=scenes[i];s[field]=!s[field];
+async function toggleMark(i,field){const inDetail=$('detailview').style.display!=='none';
+ const s=inDetail?cur:scenes[i];s[field]=!s[field];
  try{await api('/api/marks',{method:'POST',headers:{'Content-Type':'application/json'},
-  body:JSON.stringify({scene:s,field:field,value:s[field]})});load(page)}
+  body:JSON.stringify({scene:s,field:field,value:s[field]})});
+  if(inDetail)renderDetail(cur,true);else load(page)}
  catch(e){toast(e.message)}}
 const eyeOpen='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
 const eyeOff='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
@@ -228,19 +322,32 @@ function toggleMulti(){const on=document.body.classList.toggle('multi');
  if(!on){document.querySelectorAll('.pick').forEach(x=>x.checked=false);$('all').checked=false;selInfo()}}
 function toggleAll(c){document.querySelectorAll('.pick').forEach(x=>x.checked=c.checked);selInfo()}
 function selInfo(){$('selinfo').textContent='已选 '+document.querySelectorAll('.pick:checked').length}
-function openDetail(i){cur=scenes[i];$('detail').classList.add('open');
- $('detailbody').innerHTML=`<button class="ghost" onclick="closeM('detail')">关闭</button>
- ${cur.poster?`<img class="hero" src="${imgURL(cur.poster)}">`:''}<h2>${esc(cur.title)}</h2>
- <div class="row"><small>${esc(cur.site)} · ${esc(fmtDate(cur.date))} · ${fmtDur(cur.duration)} · ${cur.source==='tpdb'?'ThePornDB':'StashDB'}${cur.director?' · 导演 '+esc(cur.director):''}</small>
- <button class="ghost" onclick="toggleMark(${i},'favourite')">${cur.favourite?'★ 已收藏':'☆ 收藏'}</button>
- <button class="ghost" onclick="toggleMark(${i},'collected')">${cur.collected?'✓ 已收集':'标记已收集'}</button></div>
+function gotoDetail(i){saveState();const s=scenes[i];
+ location.href='/scenes/'+encodeURIComponent(s.slug||s.id)}
+function renderDetail(sc,keepRes){cur=sc;
+ $('detailbody').innerHTML=`<button class="ghost" onclick="history.back()">‹ Back</button>
+ <img class="hero" src="${cur.poster?imgURL(cur.poster):placeholder}" onerror="imgErr(this)" style="margin-top:12px"><h2>${esc(cur.title)}</h2>
+ <div class="row"><small>${esc(cur.site)} · ${esc(fmtDate(cur.date))} · ${fmtDur(cur.duration)} · ${cur.source==='tpdb'?'ThePornDB':'StashDB'}${cur.director?' · Director '+esc(cur.director):''}</small>
+ <button class="ghost" onclick="toggleMark(0,'favourite')">${cur.favourite?'★ 已收藏':'☆ 收藏'}</button>
+ <button class="ghost" onclick="toggleMark(0,'collected')">${cur.collected?'✓ 已收集':'标记已收集'}</button></div>
  <div class="pills">${performerPills(cur)}</div>
  <div class="pills" style="margin-top:6px">${(cur.tags||[]).map(n=>`<span class="pill">${esc(n)}</span>`).join('')}</div>
  <p><small>${esc((cur.description||'').slice(0,600))}</small></p>
  <h2>磁力资源 <small>（AvGood / JavDB，按 4K中字＞4K＞1080中字＞1080＞720 排序）</small></h2>
  <div class="row"><select id="dldir"><option value="">目录：默认</option>${dirs.map(d=>`<option value="${d.id}">${esc(d.name)}</option>`).join('')}</select>
- <button class="ghost" onclick="loadRes(true)">重新搜索资源</button></div><div id="res">搜索中…</div>`;
- loadRes(false)}
+ <button class="ghost" onclick="loadRes(true)">重新搜索资源</button></div><div id="res">${keepRes?$('res')?$('res').innerHTML:'':'搜索中…'}</div>`;
+ if(!keepRes)loadRes(false)}
+async function showDetailPage(slug){
+ document.querySelectorAll('nav.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab==='scenes'));
+ $('pagetitle').textContent='Scene';$('listview').style.display='none';
+ $('browseview').style.display='none';$('detailview').style.display='';
+ $('drawer').style.display='none';$('filterbtn').style.display='none';$('source').style.display='none';
+ document.body.classList.remove('pinned');
+ $('detailbody').innerHTML='加载中…';
+ try{await loadDirs().catch(()=>{});
+  const sc=await api('/api/scene?id='+encodeURIComponent(slug));
+  document.title=sc.title+' - TPS';renderDetail(sc,false);
+ }catch(e){$('detailbody').innerHTML='<button class="ghost" onclick="history.back()">‹ Back</button><p style="color:#b91c1c">详情加载失败：'+esc(e.message)+'</p>'}}
 async function loadRes(force){try{const d=await api(`/api/resources?source=${cur.source}&id=${encodeURIComponent(cur.id)}&force=${force?1:0}`);
  curRes=d.items||[];$('res').innerHTML=`<small>搜索番号：${esc((d.codes||[]).join(' / '))}${d.cached?'（缓存）':''}</small>`+
  ((d.errors&&d.errors.length)?`<div style="color:#b91c1c"><small>${esc(d.errors.join('；'))}</small></div>`:'')+
@@ -262,6 +369,71 @@ function closeM(id){$(id).classList.remove('open')}
 document.querySelectorAll('.modal').forEach(m=>m.onclick=e=>{if(e.target===m)m.classList.remove('open')});
 $('f_q').addEventListener('keydown',e=>{if(e.key==='Enter')applyFilters()});
 $('source').onchange=()=>load(1);
+
+// ---------- TPDB mirror tabs / browse pages ----------
+let curTab='scenes',bpage=1,blast=1,bq='',bgender='',bletter='';
+const tabTitles={scenes:'Scenes',performers:'Performers','performer-sites':'Performer-Sites',sites:'Sites',tags:'Tags'};
+function switchTab(tab){curTab=tab;
+ document.querySelectorAll('nav.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
+ $('pagetitle').textContent=tabTitles[tab];
+ const isScenes=tab==='scenes';
+ $('listview').style.display=isScenes?'':'none';
+ $('browseview').style.display=isScenes?'none':'';
+ $('detailview').style.display='none';
+ $('drawer').style.display=isScenes?'':'none';
+ $('filterbtn').style.display=isScenes?'':'none';
+ $('source').style.display=isScenes?'':'none';
+ if(!isScenes){document.body.classList.remove('pinned');renderBrowsePanel();loadBrowse(1)}
+ else if(window.innerWidth>=860)toggleDrawer(true)}
+function renderBrowsePanel(){let h='<div class="fitem open"><div class="fhead"><span>Search</span><span class="plus">−</span></div>'+
+ '<div class="fbody"><input id="b_q" placeholder="Search…" value="'+esc(bq)+'">'+
+ '<button onclick="bq=document.getElementById(\'b_q\').value.trim();loadBrowse(1)" style="width:100%;margin-top:6px">Search</button></div></div>';
+ if(curTab==='performers'){
+  h+='<div class="fitem open"><div class="fhead"><span>Gender</span><span class="plus">−</span></div><div class="fbody">'+
+  '<select id="b_gender" onchange="bgender=this.value;loadBrowse(1)"><option value="">All</option>'+
+  ['FEMALE','MALE','TRANSGENDER_FEMALE','TRANSGENDER_MALE','INTERSEX','NON_BINARY'].map(g=>
+   '<option '+(bgender===g?'selected':'')+'>'+g+'</option>').join('')+'</select></div></div>';
+  h+='<div class="fitem open"><div class="fhead"><span>Letter</span><span class="plus">−</span></div><div class="fbody"><div class="letters">'+
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(L=>'<button class="'+(bletter===L?'on':'')+
+   '" onclick="bletter=bletter===\''+L+'\'?\'\':\''+L+'\';renderBrowsePanel();loadBrowse(1)">'+L+'</button>').join('')+
+  '</div></div></div>'}
+ $('bpanel').innerHTML=h;
+ $('b_q').addEventListener('keydown',e=>{if(e.key==='Enter'){bq=e.target.value.trim();loadBrowse(1)}})}
+function genderSym(g){g=String(g||'').toUpperCase();
+ if(g.includes('FEMALE'))return '<span style="color:#ec4899;font-weight:700">♀</span> ';
+ if(g==='MALE'||g.endsWith('_MALE'))return '<span style="color:#3b82f6;font-weight:700">♂</span> ';
+ return ''}
+async function loadBrowse(p,auto){if(p<1||(p>blast&&p>1))return;bpage=p;
+ $('berr').style.color='#6b7280';$('berr').textContent='加载中…';
+ try{const params=new URLSearchParams({type:curTab,page:bpage});
+  if(bq)params.set('q',bq);if(bgender)params.set('gender',bgender);if(bletter)params.set('letter',bletter);
+  const d=await api('/api/browse?'+params.toString());
+  blast=d.last_page||1;const items=d.items||[];
+  $('berr').textContent=d.cached?'本地缓存 · 后台更新中…':'';
+  if(d.cached&&(auto||0)<3)setTimeout(()=>{if(curTab===d.type||true)loadBrowse(bpage,(auto||0)+1)},4000);
+  const from=items.length?(bpage-1)*20+1:0,to=(bpage-1)*20+items.length;
+  const txt=`Showing ${from} to ${to} of ${d.total||to} results`;
+  $('bshowing').textContent=txt;$('bshowing2').textContent=txt;
+  $('bpageinfo').textContent=bpage+' / '+blast;
+  $('bgrid').innerHTML=items.map((it,i)=>{
+   if(curTab==='tags')return `<div class="bcard tagcard" onclick="browsePick(${i})"><span>${esc(it.name)}</span></div>`;
+   const wide=curTab==='sites';
+   return `<div class="bcard${wide?' wide':''}" onclick="browsePick(${i})">
+    <img loading="lazy" src="${it.image?imgURL(it.image):placeholder}" onerror="imgErr(this)">
+    <div class="bbody"><div class="bname">${genderSym(it.gender)}${esc(it.name)}</div>
+    ${it.sub&&curTab!=='performers'?`<div class="bsub">${esc(it.sub)}</div>`:''}</div></div>`}).join('')
+   ||'No results';
+  window._bitems=items;
+ }catch(e){$('berr').style.color='#b91c1c';$('berr').textContent='加载失败：'+e.message;$('bgrid').innerHTML=''}}
+function browsePick(i){const it=(window._bitems||[])[i];if(!it)return;
+ for(const k of filterIds)$('f_'+k).value='';
+ for(const kind of entityKinds){$('f_'+kind).value='';setSelected(kind,null)}
+ if(curTab==='performers')setSelected('performer',{id:it.id,name:it.name});
+ else if(curTab==='performer-sites')setSelected('performer',{id:it.parent_id||it.id,name:it.name});
+ else if(curTab==='sites')setSelected('site',{id:it.id,name:it.name});
+ else if(curTab==='tags')setSelected('tag',{id:it.id,name:it.name});
+ switchTab('scenes');applyFilters()}
+
 async function openSettings(){$('settings').classList.add('open');$('settingsbody').innerHTML='加载中…';
  let s,rules;try{s=await api('/api/settings');rules=await api('/api/rules');await loadDirs()}
  catch(e){$('settingsbody').innerHTML=`<button class="ghost" onclick="closeM('settings')">关闭</button>
@@ -325,6 +497,11 @@ function openLogs(){$('logs').classList.add('open');loadLogs();
  clearInterval(logTimer);logTimer=setInterval(loadLogs,5000)}
 function closeLogs(){$('logs').classList.remove('open');clearInterval(logTimer)}
 try{setMask(localStorage.getItem('tps_masked')==='1')}catch(e){setMask(false)}
-if(window.innerWidth>=860)toggleDrawer(true);
-loadDirs().catch(e=>{$('err').textContent='目录加载失败：'+e.message}).finally(()=>load(1));
+if(location.pathname.startsWith('/scenes/')){
+ showDetailPage(decodeURIComponent(location.pathname.slice('/scenes/'.length)));
+}else{
+ const startPage=restoreState();
+ if(window.innerWidth>=860)toggleDrawer(true);
+ loadDirs().catch(e=>{$('err').textContent='目录加载失败：'+e.message}).finally(()=>load(startPage));
+}
 </script></body></html>
