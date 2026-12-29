@@ -2733,7 +2733,11 @@ func TestUnpackMatchSort(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"unpack_pending", "loadRes(false,true)",
-		"已解包", "体积大的在前面", "后台解包中，解完自动重新排序"} {
+		"已解包", "体积大的在前面", "后台解包中，解完自动重新排序",
+		// auto-refresh cap counts no-progress polls, not total:
+		// new unpacks reset the counter so many-resource scenes
+		// keep re-sorting past ~3 minutes
+		"resLastUnpacked", "if((d.unpacked||0)>resLastUnpacked){resLastUnpacked=d.unpacked||0;resPollCount=0}"} {
 		if !strings.Contains(string(html), want) {
 			t.Fatalf("frontend missing %q", want)
 		}
@@ -4534,7 +4538,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`animation:cardFloat 7s ease-in-out infinite`,
 		`<form class="card" method="post" action="/login">`,
 		`name="password"`,
-		`2026.12.29-1833`,
+		`2026.12.29-1858`,
 		`@media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}`,
 	} {
 		if !strings.Contains(loginHTML, want) {
@@ -4588,7 +4592,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`linear-gradient(158deg,#241055,#170a3d 55%,#1a0c3a)`,
 		`html[data-navpos="side"] .tools button,html[data-navpos="side"] #filterbtn`,
 		`@media(prefers-reduced-motion:reduce){header,.settabs,header::before,header::after,.settabs::before{animation:none}}`,
-		`2026.12.29-1833`,
+		`2026.12.29-1858`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -4679,7 +4683,7 @@ func TestMobileScrollFix(t *testing.T) {
 		`if(_fc===null){document.body.classList.toggle('filter-collapsed',window.innerWidth<=900)}`,
 		`*{scrollbar-width:none;-ms-overflow-style:none}`,
 		`*::-webkit-scrollbar{display:none;width:0;height:0}`,
-		`2026.12.29-1833`,
+		`2026.12.29-1858`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)

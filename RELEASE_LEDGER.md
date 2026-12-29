@@ -1,4 +1,4 @@
-# Release ledger — 2026.12.29-1833（资源自动解包匹配体积排序，未上传）
+# Release ledger — 2026.12.29-1858（自动刷新修复，发版中）
 
 用户原话：「然后给我加一个数据库导出和导入功能。应用场景是比如我重新docker或者我的朋友新建docker我可以把我已经缓存的资源分享给他，他就不用再重新搜索了。然后再加一个，每周一8点，自动导出数据库到github。设置里需要可以填写github的key等信息。还有一个功能就是自定义数据库源。默认写我的数据库源。别人安装完新docker之后可以手动触发一次下载更新数据库。然后可以设置多久更新一次数据库。」（2026-12-29 09:42）
 追加：「弄好渲染预览图 ~/workspace/tps-dbshare-preview.png 给用户看。」
@@ -371,3 +371,10 @@
 - [x] 版本号改 2026.12.29-1833（main.go const+登录页 / web/index.html / docker.yml / 台账标题同步），CHANGELOG 新增 1833 条目，代码无 1800 残留（台账/CHANGELOG 历史条目除外）
 - [x] 测试 gofmt 无输出、go vet/test/build + node --check（2 个 script 块）通过（新增 TestUnpackMatchSort：截图同名乱序→1080p 优先、未知级体积降序、解包体积覆盖来源报的、pending 计数、接线/前端文案断言；TestPreviewPrefetch 上限断言同步 200）
 - [ ] 不上传（等确认）；NAS 实机待验证：同名资源解包后体积降序、进度文案、自动刷新不打断预览、自动获取抓的资源也解包
+
+追加：复核 1833 小坑——详情页自动刷新重新排序最多 30 次（约 3 分钟），资源多时（最多排队 200 条、2 worker）解不完就停在半排序、要手动刷新。用户确认「就这样，发版」（2026-12-29 18:58）。1833 已发，本批在其上叠加，版本号改 2026.12.29-1858。
+
+- [x] 自动刷新修复（web/index.html loadRes）：30 次上限改为无进展计数——有新解包完成（d.unpacked 增加）就重置 resPollCount 继续每 6 秒静默刷新重排，连续约 3 分钟无新进展才停（如剩余失败冷却）；预览加载推迟逻辑不变
+- [x] 版本号改 2026.12.29-1858（main.go const+登录页 / web/index.html / docker.yml / 台账标题同步），CHANGELOG 新增 1858 条目，代码无 1833 残留（台账/CHANGELOG 历史条目除外）
+- [x] 测试 gofmt 无输出、go vet/test/build + node --check（2 个 script 块）通过（TestUnpackMatchSort 断言同步 resLastUnpacked 重置逻辑；本机无 Go，临时下载 go1.23.4 到 /tmp）
+- [ ] push-files 上传 main + 确认 Actions；NAS 实机待验证：资源多的详情页持续自动重排到解完
