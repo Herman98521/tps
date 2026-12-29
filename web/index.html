@@ -411,7 +411,7 @@ body.listview .card{display:flex}body.listview .card .thumb{width:320px;flex:non
 .gchecks label{display:flex;gap:8px;align-items:center;padding:5px 2px;font-size:14px;color:var(--text2);cursor:pointer}
 .savebtn{background:var(--accent-soft);color:var(--accent-dark);border:1px solid var(--accent-border);border-radius:12px;padding:12px 28px;font-size:15px}
 
-/* ---- mobile responsive (2026.12.29-0825) ---- */
+/* ---- mobile responsive (2026.12.29-0853) ---- */
 @media(max-width:640px){
  html,body{overflow-x:hidden}
  main{padding:10px}
@@ -486,7 +486,7 @@ var _h=new Date().getHours();document.documentElement.dataset.theme=_t;
 document.documentElement.dataset.navpos=localStorage.getItem('tps_navpos')==='side'?'side':'top';
 document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_collapsed')==='1'?'1':'0';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
-<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.29-0825</div></div></div>
+<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.29-0853</div></div></div>
 <nav class="tabs" id="tabs"></nav>
 <button class="ghost" id="filterbtn" onclick="toggleFilter()" title="Filters 筛选">Filters</button>
 <button id="navcollapse" title="折叠侧栏" onclick="toggleNavCollapse()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg><span class="toolabel">折叠</span></button>
@@ -1510,7 +1510,7 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <div class="ctl"><input id="tpdb_key" placeholder="留空不改"></div></div></div>
   <div class="savebar"><button class="savebtn" onclick="saveSettings()">保存修改</button></div>`;
  else if(setTab==='source')body=`<div class="setcard"><h2>资源站</h2>
-  <p><small>内置源开关默认全开。装了同名插件（如 AvGood/JavDB/SkrBT 插件）时，可关掉对应内置源，避免同一站重复搜索；关掉的源不会出现在搜索记录里，改开关后磁力缓存自动按新源组合重搜。三个内置源全关且无启用插件时，详情页会提示未启用任何资源源。</small></p>
+  <p><small>内置源开关默认全开。三个内置源的搜索词由各自插件定义的 keyword_templates 控制（AvGood 默认只用点版番号如 BrazzersExxtra.20.11.11 搜索）；上传同名插件（AvGood/JavDB/SkrBT）即可覆盖对应内置源的搜索方式，不会重复搜索。关掉内置源后同名插件按普通插件运行；关掉的源不会出现在搜索记录里。三个内置源全关且无启用插件时，详情页会提示未启用任何资源源。</small></p>
   <div class="setrow"><div class="lab"><b>内置 AvGood</b><small>欧美分类 c/513 磁力来源；地址站点换域名时改</small></div>
   <div class="ctl"><span class="switch ${s.builtin_avgood_enabled===false?'':'on'}" id="builtin_avgood_enabled" title="启用/停用内置 AvGood" onclick="this.classList.toggle('on')"></span>
   <input id="avgood_base" value="${esc(s.avgood_base)}"></div></div>
@@ -1622,7 +1622,7 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <select id="testsubtitle"><option value="">字幕（自动）</option><option value="中字">中字</option></select>
   <button onclick="testRules()">测试</button><span id="testresult" style="flex-basis:100%"></span></div></div></div>`;
  else if(setTab==='plugins')body=`<div class="setcard"><h2>资源站插件<span class="qtip" data-tip="插件 JSON 里 use_bypass=true 时，该站被 Cloudflare 拦会自动经 trawl/FlareSolverr 过墙重试。&#10;不写或 false 则只直连/走代理。">?</span></h2>
-  <p><small>声明式 JSON 插件（不执行代码）：上传后启用的插件会与启用的内置源一起并发搜索。装了 AvGood/JavDB/SkrBT 同名插件时，可到设置 → 数据源 → 资源站关掉对应内置源，避免同一站重复搜索。格式见仓库 PLUGIN.md。文件上限 256KB，同名插件上传会覆盖更新。</small></p>
+  <p><small>声明式 JSON 插件（不执行代码）：keyword_templates 决定该源怎么搜，上传后启用的插件会与启用的内置源一起并发搜索。上传 AvGood/JavDB/SkrBT 同名插件会覆盖对应内置源的搜索词（不重复搜索）；内置源关掉时同名插件按普通插件运行。格式见仓库 PLUGIN.md。文件上限 256KB，同名插件上传会覆盖更新。</small></p>
   ${(window._plugins||[]).map(p=>`<div class="setrow"><div class="lab"><b>${esc(p.name)} <small>v${esc(p.version)}</small></b>
   <small>${esc(p.description||'')} · ${esc(p.search_url)}</small></div>
   <div class="ctl"><span class="switch ${p.enabled?'on':''}" title="启用/停用" onclick="togglePlugin(${p.id},${p.enabled?'false':'true'})"></span>
