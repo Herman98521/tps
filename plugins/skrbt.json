@@ -1,7 +1,7 @@
 {
   "name": "SkrBT",
   "version": "1.5.0",
-  "description": "SkrBT 磁力搜索（内置定义，可上传同名插件覆盖搜索词）",
+  "description": "SkrBT 磁力搜索（仓库保留插件，上传启用后搜索）",
   "type": "resource",
   "search_url": "https://skrbtso.cc/search?keyword={keyword}",
   "keyword_templates": [
