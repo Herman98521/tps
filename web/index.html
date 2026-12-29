@@ -555,13 +555,77 @@ body.listview .card{display:flex}body.listview .card .thumb{width:320px;flex:non
  .res .resbtns{grid-template-columns:repeat(2,minmax(0,1fr))}
  .grid,body.filter-collapsed .grid{gap:8px}
 }
+
+/* ---- user system: account, share form, user resource cards, points ---- */
+#userbtn{border-radius:999px;font-weight:600}
+.ures{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px 16px;margin:10px 0;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.ureshead{display:flex;gap:12px;align-items:flex-start}
+.uavatar{width:44px;height:44px;border-radius:12px;background:var(--muted-bg);color:var(--heading);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;flex:none}
+.uresname{font-weight:700;color:var(--heading)}
+.uresmeta{color:var(--faint);font-size:13px;margin:2px 0 6px}
+.badge.pts{background:#fdf3e0;border-color:#ecd9ac;color:#8a6d1f;font-weight:700}
+html[data-mode="night"] .badge.pts{background:#3d2f10;border-color:#6b5518;color:#f2d98c}
+/* PT-style colored username by points level */
+.uname{font-weight:800}
+.uname.lv-new{color:#8a8f98}
+.uname.lv-bronze{color:#b87333}
+.uname.lv-silver{color:#3d7ab8}
+.uname.lv-gold,.uname.lv-platinum,.uname.lv-diamond{background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:unameColorScroll 3s linear infinite}
+.uname.lv-gold{background-image:linear-gradient(90deg,#b8860b,#e8b923,#fff0a6,#e8b923,#b8860b);filter:drop-shadow(0 0 5px rgba(242,201,76,.5))}
+.uname.lv-platinum{background-image:linear-gradient(90deg,#0e7c9b,#22b8cf,#b8f4ff,#22b8cf,#0e7c9b);filter:drop-shadow(0 0 5px rgba(79,209,232,.5))}
+.uname.lv-diamond{background-image:linear-gradient(90deg,#e75480,#f59e0b,#22c55e,#22b8cf,#8b5cf6,#e75480);animation-duration:2.2s;filter:drop-shadow(0 0 6px rgba(139,92,246,.55))}
+@keyframes unameColorScroll{from{background-position:0 0}to{background-position:200% 0}}
+@media (prefers-reduced-motion:reduce){.uname.lv-gold,.uname.lv-platinum,.uname.lv-diamond,.badge.lvtag.lv-gold,.badge.lvtag.lv-platinum,.badge.lvtag.lv-diamond{animation:none}}
+html[data-mode="night"] .uname.lv-new{color:#9aa1ab}
+html[data-mode="night"] .uname.lv-bronze{color:#e09a5a}
+html[data-mode="night"] .uname.lv-silver{color:#8fc1ee}
+html[data-mode="night"] .uname.lv-gold{background-image:linear-gradient(90deg,#d9a514,#f2c94c,#fff6c9,#f2c94c,#d9a514)}
+html[data-mode="night"] .uname.lv-platinum{background-image:linear-gradient(90deg,#1599b8,#4fd1e8,#d9fbff,#4fd1e8,#1599b8)}
+html[data-mode="night"] .uname.lv-diamond{background-image:linear-gradient(90deg,#ff7aa8,#ffb84d,#4ade80,#4fd1e8,#b18cff,#ff7aa8)}
+.badge.lvtag{font-weight:800}
+.badge.lvtag.lv-new{background:#eef0f2;border-color:#d5d9de;color:#6b7280}
+.badge.lvtag.lv-bronze{background:#f7e8dc;border-color:#e3c3a5;color:#9a5a24}
+.badge.lvtag.lv-silver{background:#e3eefb;border-color:#9dc3e6;color:#2f639c}
+.badge.lvtag.lv-gold,.badge.lvtag.lv-platinum,.badge.lvtag.lv-diamond{background-size:200% 100%;animation:unameColorScroll 3s linear infinite}
+.badge.lvtag.lv-gold{background-image:linear-gradient(90deg,#fdf3d0,#fbe89a,#fffbe0,#fbe89a,#fdf3d0);border-color:#ecd27a;color:#8a6d00}
+.badge.lvtag.lv-platinum{background-image:linear-gradient(90deg,#e0f6fa,#b8ecf7,#f2fdff,#b8ecf7,#e0f6fa);border-color:#a5e3ef;color:#08768c}
+.badge.lvtag.lv-diamond{background-image:linear-gradient(90deg,#fde7f1,#fff0d9,#e2fbe9,#dff7fb,#ece5ff,#fde7f1);animation-duration:2.2s;border-color:#c9b8f5;color:#7c3aed}
+html[data-mode="night"] .badge.lvtag.lv-new{background:#2a2e35;border-color:#454b54;color:#b6bcc6}
+html[data-mode="night"] .badge.lvtag.lv-bronze{background:#3d2817;border-color:#7a4d26;color:#e8ab72}
+html[data-mode="night"] .badge.lvtag.lv-silver{background:#1d3550;border-color:#3d7ab8;color:#a8d2f5}
+html[data-mode="night"] .badge.lvtag.lv-gold{background-image:linear-gradient(90deg,#3d3208,#6b5518,#8a6d00,#6b5518,#3d3208);border-color:#8a6d00;color:#f2d98c}
+html[data-mode="night"] .badge.lvtag.lv-platinum{background-image:linear-gradient(90deg,#0b323d,#146b7d,#1b8aa3,#146b7d,#0b323d);border-color:#146b7d;color:#7fe3f5}
+html[data-mode="night"] .badge.lvtag.lv-diamond{background-image:linear-gradient(90deg,#3d1f31,#4a3312,#14402a,#0f3642,#2c2150,#3d1f31);border-color:#7c5cd6;color:#d6bcfa}
+.badge.ltype{background:var(--muted-bg);color:var(--text2);font-weight:700}
+.badge.vip{background:linear-gradient(90deg,#b8860b,#e8b923,#b8860b);border-color:#a87b08;color:#fff;font-weight:800}
+.adminuser{border-top:1px solid var(--border);padding:12px 0}
+.adminuser .ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.adminuser input{max-width:110px}
+.urestitle{margin:12px 0 10px;font-size:16px;color:var(--text);word-break:break-all}
+.urestags{display:flex;gap:8px;flex-wrap:wrap}
+.urestags .badge{font-size:12.5px;padding:4px 11px}
+.uresnote{color:var(--muted);font-size:13.5px;margin-top:9px;white-space:pre-wrap}
+.uresbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.ureslink{margin-top:10px;background:var(--muted-bg);border-radius:9px;padding:9px 12px;font-size:13px;word-break:break-all}
+.shareform label{display:block;font-weight:700;color:var(--heading);margin:16px 0 7px}
+.shareform input[type=text],.shareform input[type=number],.shareform textarea{width:100%;border-radius:11px;padding:12px 14px;font-size:15px}
+.shareform .opts{display:flex;gap:14px 22px;flex-wrap:wrap}
+.shareform .opts label{display:inline-flex;align-items:center;gap:6px;font-weight:400;color:var(--text2);margin:4px 0;cursor:pointer}
+.shareform .opts input{accent-color:var(--accent);width:17px;height:17px}
+.sharefoot{display:flex;gap:12px;margin-top:22px}
+.sharefoot button{flex:1;padding:13px;border-radius:12px;font-size:16px;font-weight:700}
+.sharefoot .save{background:#f5b301;color:#1f2937}
+.authsheet{max-width:440px}
+.authsheet input{width:100%;border-radius:11px;padding:12px 14px;margin:6px 0 12px;font-size:15px}
+.ledgerrow{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--muted-bg);font-size:14px}
+@media(max-width:640px){.ures{padding:12px}.sharefoot button{padding:12px 6px}}
 </style><script>try{var _t=localStorage.getItem('tps_theme')||'orange',_m=localStorage.getItem('tps_mode')||'auto';
 var _h=new Date().getHours();document.documentElement.dataset.theme=_t;
 document.documentElement.dataset.navpos=localStorage.getItem('tps_navpos')==='side'?'side':'top';
 document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_collapsed')==='1'?'1':'0';
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
-<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.29-1037</div></div></div>
+<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.29-1206</div></div></div>
 <nav class="tabs" id="tabs"></nav>
 <button class="ghost" id="filterbtn" onclick="toggleFilter()" title="Filters 筛选">Filters</button>
 <button id="navcollapse" title="折叠侧栏" onclick="toggleNavCollapse()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg><span class="toolabel">折叠</span></button>
@@ -569,6 +633,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <div class="tools"><button class="ghost" id="maskbtn" title="遮罩模式：模糊封面" onclick="toggleMask()"></button>
 <button class="ghost" id="themebtn" title="主题" aria-label="主题" onclick="toggleThemePanel(event)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21a9 9 0 1 1 9-9c0 2-1.6 3-3.6 3H15a2.6 2.6 0 0 0-2.1 4.1c.3.6-.4 1.9-.9 1.9z"/><circle cx="7.5" cy="10.5" r="1.3" fill="#f97316" stroke="none"/><circle cx="12" cy="7.5" r="1.3" fill="#33649f" stroke="none"/><circle cx="16.5" cy="10.5" r="1.3" fill="#27684f" stroke="none"/><circle cx="9" cy="15" r="1.3" fill="#c2708f" stroke="none"/></svg></button>
 <button class="ghost" title="日志" onclick="openLogs()"><span class="toolicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 3h9l4 4v14H6z"/><path d="M9 9h7M9 13h7M9 17h4"/></svg></span><span class="toolabel">日志</span></button>
+<button class="ghost" id="userbtn" title="用户账号与积分" onclick="openAuth()">登录 / 注册</button>
 <button class="ghost" title="设置" onclick="navTo('/settings/source')"><span class="toolicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></span><span class="toolabel">设置</span></button></div></header>
 <div id="themepanel"></div><main><div id="festbanner"></div><div id="app"></div></main><footer id="festfoot"></footer>
 <div class="modal" id="logs"><div class="sheet">
@@ -577,6 +642,17 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
  <a href="/api/logs/export" download><button>导出日志</button></a>
  <small>最近日志（自动刷新，敏感信息已打码）</small></div>
  <pre id="logbody" style="white-space:pre-wrap;font-size:12px;max-height:65vh;overflow:auto;background:#111827;color:#e5e7eb;padding:12px;border-radius:10px">加载中…</pre>
+</div></div>
+
+<div class="modal" id="authmodal"><div class="sheet authsheet">
+ <div class="row" style="justify-content:space-between"><h3 style="margin:0" id="authtitle">用户登录</h3>
+ <button class="ghost" onclick="closeAuth()">关闭</button></div>
+ <div id="authbody"></div>
+</div></div>
+<div class="modal" id="sharemodal"><div class="sheet" style="max-width:760px">
+ <h3 style="margin:0 0 6px">我来分享</h3>
+ <small>小提示：分享与本片无关的链接会被删除，重复分享同一链接不重复奖励积分。</small>
+ <div class="shareform" id="shareform"></div>
 </div></div>
 <div id="toast"></div>
 <script>
@@ -1523,7 +1599,7 @@ async function detailPage(slug){renderTabs('scenes');$('filterbtn').style.displa
  $('app').innerHTML='<div class="detail">加载中…</div>';
  try{await loadDirs().catch(()=>{});
   cur=await api('/api/scene?id='+encodeURIComponent(slug));
-  document.title=cur.title+' - TPS';renderDetail();loadRes(false);
+  document.title=cur.title+' - TPS';renderDetail();loadRes(false);loadUserRes();
  }catch(e){$('app').innerHTML=`<div class="detail"><button class="ghost" onclick="history.back()">‹ Back</button>
  <p class="err">详情加载失败：${esc(e.message)} <button class="ghost" onclick="detailPage('${esc(slug)}')">重试</button></p></div>`}}
 function stars(r){const n=Math.round(r||0);let h='';
@@ -1575,6 +1651,11 @@ function renderDetail(){const s=cur;
  <div class="infocard" id="dsugg" style="display:none"><small>暂无 Suggested Changes</small></div>
  <div class="endpoint"><span class="eplabel">Endpoint</span><span class="epurl">${esc(endpoint)}</span>
  <a href="${esc(endpoint)}" target="_blank" rel="noopener">Run Query</a></div>
+ <div class="rescard"><h3>用户分享</h3>
+ <small id="uresnote">注册用户在详情页分享的资源；查看/下载扣 10 积分，上传者得 90%、站长手续费 10%</small>
+ <div class="row"><button onclick="openShare()">我来分享</button>
+ <button class="ghost" onclick="loadUserRes()">刷新</button></div>
+ <div id="ures">加载中…</div></div>
  <div class="rescard"><h3>资源链接</h3>
  <small>启用的插件磁力聚合（TPS 无内置源，只靠上传插件搜索），按 4K中字＞4K＞1080p中字＞1080p＞720p 排序；磁力结果永久缓存，已有资源不重搜</small>
  <div class="row"><select id="dldir"><option value="">目录：默认</option>
@@ -1668,7 +1749,7 @@ const SET_SUB={source:[['source','数据源'],['resource','资源站']],
  download:[['login','115 登录'],['dirs','下载目录']],
  rules:[['rules','规则']],
  plugins:[['plugins','资源站插件']],
- system:[['system','系统'],['db','数据库预览'],['dbshare','导入导出数据库'],['logs','日志']]};
+ system:[['system','系统'],['users','用户与积分'],['db','数据库预览'],['dbshare','导入导出数据库'],['logs','日志']]};
 let setSub='';
 async function settingsPage(tab,sub){renderTabs('');$('filterbtn').style.display='none';
  document.title='设置 - TPS';
@@ -1812,20 +1893,21 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <button onclick="pastePlugin()">保存插件</button></div></div>
   <div class="setrow"><div class="lab"><b>校验结果</b><small>上传/粘贴的校验错误显示在这里</small></div>
   <div class="ctl"><span id="plugmsg"></span></div></div></div>`;
+ else if(setTab==='system'&&setSub==='users')body=usersSettingsHTML(s);
  else if(setTab==='system'&&setSub==='db')body=`<div class="setcard"><h2>数据库预览 <span class="dbbadge">只读</span></h2>
   <p><small>只能看，不能下载、不能导出、不能修改：接口只接受 GET 且在只读事务里查询；密钥、Cookie、密码和磁链在服务端打码，不会发到浏览器。点表名看表结构和数据，点列名表头可升/降序排序。</small></p>
   <div id="dbbox">加载中…</div></div>`;
  else if(setTab==='system'&&setSub==='dbshare')body=`<div class="setcard"><h2>导入导出数据库</h2>
-  <p><small>把已经缓存好的磁力资源导出成一个文件，朋友新建 Docker 后导入，就不用重新搜索。只导出缓存，不含账号、密码、目录规则等设置。导入是合并不是覆盖：原来已有的资源不会被清掉。</small></p>
-  <div class="setrow"><div class="lab"><b>导出缓存</b><small>下载缓存文件，发给朋友或自己备份</small></div>
-  <div class="ctl"><a href="/api/dbshare/export" download><button>导出缓存文件</button></a></div></div>
-  <div class="setrow"><div class="lab"><b>导入缓存 / 外面爬到的资源</b><small>选择上面导出的缓存文件，或者你填好的模板表格，合并进本地缓存</small></div>
+  <p><small>把缓存资源、用户账号、积分/VIP、用户上传资源、点赞收藏和积分流水一起导出成一个文件，迁移站点或重装 Docker 后导入，用户和积分都不丢（用户用原密码登录；登录会话不导出，需重新登录）。导入是合并不是覆盖：原来已有的数据不会被清掉，同名用户保留本地密码、积分和 VIP 取更高。注意：导出文件含账号密码哈希和隐藏链接，只能自己备份，不要公开分享。</small></p>
+  <div class="setrow"><div class="lab"><b>导出数据库</b><small>下载完整备份文件（含用户/积分/用户资源），自己备份或迁移站点用，不要公开分享</small></div>
+  <div class="ctl"><a href="/api/dbshare/export" download><button>导出数据库文件</button></a></div></div>
+  <div class="setrow"><div class="lab"><b>导入数据库 / 外面爬到的资源</b><small>选择上面导出的数据库文件（用户、积分、用户资源一并合并），或者你填好的模板表格</small></div>
   <div class="ctl"><input type="file" id="dbimportfile" accept=".gz,.csv,application/gzip,text/csv">
   <button class="ghost" onclick="importCacheFile()">导入</button><span id="dbimportmsg" style="flex-basis:100%"></span></div></div>
   <div class="setrow"><div class="lab"><b>外面爬到的资源怎么导入</b><small>下载模板表格，用 Excel 或 WPS 打开照着填，一行就是一条资源，填完在上面选这个文件点导入就行，不用懂代码。记住三件事：① 磁力必须填完整的；② 番号、片名、片商、日期、演员不用全填，但至少填够任意一组，TPS 才知道是哪部片——有番号最稳，或者片商+日期，或者完整片名，或者演员+片名，或者片商+片名，或者演员+片商+日期；③ 能多填就多填，越全越不容易认错。同一部片有好几条磁力就写好几行，番号片名写一样、磁力各写各的。注意：只有演员、只有片商、只有日期、只有磁力，TPS 认不出是哪部片，会跳过；片名少词、中文译名、番号多一个零、日期写反、片商只写简称，也对不上。导入的资源会和已有的合并显示，原来的不会被清掉。</small></div>
   <div class="ctl"><a href="/api/dbshare/import-template.csv" download><button class="ghost">下载模板表格</button></a></div></div></div>
   <div class="setcard"><h2>自动导出到 GitHub</h2>
-  <p><small>开启后按下面的 cron 表达式（容器本地时间）自动把缓存导出文件提交到你的 GitHub 仓库，容器当时没开会在下次启动后补上一次。Token 需要对该仓库有 Contents 读写权限（Fine-grained token 只勾这个仓库的 Contents: Read and write）。注意：仓库如果是公开的，任何人都能下载里面的缓存磁链；不想公开就用私有仓库，朋友那边填源地址时带上他自己的 Token。</small></p>
+  <p><small>开启后按下面的 cron 表达式（容器本地时间）自动把缓存导出文件提交到你的 GitHub 仓库，容器当时没开会在下次启动后补上一次。Token 需要对该仓库有 Contents 读写权限（Fine-grained token 只勾这个仓库的 Contents: Read and write）。注意：导出文件现在含用户账号（密码哈希）、积分和隐藏链接，仓库必须是私有仓库；如果仓库是公开的且已有注册用户，自动导出会直接停止并报错，防止账号数据公开。</small></p>
   <div class="setrow"><div class="lab"><b>自动导出</b><small>${esc(s.gh_last_result||'尚未导出过')}</small></div>
   <div class="ctl"><span class="switch ${s.gh_export_enabled?'on':''}" id="gh_export_enabled" title="自动导出开关" onclick="this.classList.toggle('on')"></span></div></div>
   <div class="setrow cronrow"><div class="lab"><b>导出时间（cron）</b><small>对照下面 5 格填：分 时 日 月 周（不要秒和年），* = 每个。改格子或改表达式都会实时预览下次导出时间。默认 0 8 * * 1 = 每周一 08:00，清空保存恢复默认</small></div>
@@ -1840,7 +1922,7 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <div class="setrow"><div class="lab"><b>立即导出一次</b><small>先保存上面的设置，再点这个验证 Token 和仓库通不通</small></div>
   <div class="ctl"><button class="ghost" onclick="githubExportNow()">立即导出到 GitHub</button><span id="ghexportmsg" style="flex-basis:100%"></span></div></div></div>
   <div class="setcard"><h2>数据库源（下载更新）</h2>
-  <p><small>从数据库源下载缓存导出文件并合并进本地。默认源是作者的 GitHub 缓存文件，新装 Docker 后点一次「立即下载更新」就能拿到现成缓存；也可以改成你自己的源。合并规则同导入：本地已有资源不被清掉。</small></p>
+  <p><small>从数据库源下载导出文件并合并进本地（含用户、积分、用户资源）。默认源是作者的 GitHub 缓存文件，新装 Docker 后点一次「立即下载更新」就能拿到现成缓存；迁移自己的站点时改成你自己的私有源。合并规则同导入：本地已有数据不被清掉，同名用户保留本地密码。</small></p>
   <div class="setrow"><div class="lab"><b>数据库源地址</b><small>导出文件的直链（.json.gz），清空保存恢复默认源</small></div>
   <div class="ctl"><input id="db_source_url" value="${esc(s.db_source_url||'')}" placeholder="https://raw.githubusercontent.com/Herman98521/tps-cache/main/tps-cache.json.gz"></div></div>
   <div class="setrow"><div class="lab"><b>源 Token（可选）</b><small>${s.db_source_token_set?'已设置，留空不改；私有仓库才需要':'私有仓库才需要，公开源留空'}</small></div>
@@ -1875,7 +1957,7 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <div class="ctl"><span>Postgres</span></div></div></div>`;
  $('app').innerHTML=`<div class="settingswrap">
  <div class="settabs"><div class="row1">${row1}</div><div class="row2">${row2}</div></div>${body}</div>`;
- if(setTab==='system'&&setSub==='db')loadDbPreview();initCronEditors()}
+ if(setTab==='system'&&setSub==='db')loadDbPreview();if(setTab==='system'&&setSub==='users')loadAdminUsers();initCronEditors()}
 async function saveSettings(){const v=id=>$(id)?$(id).value:'';
  const sw=id=>$(id)?($(id).classList.contains('on')?'1':'0'):(window._set[id]===false?'0':'1');
  try{await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
@@ -1888,7 +1970,8 @@ async function saveSettings(){const v=id=>$(id)?$(id).value:'';
  gh_token:v('gh_token'),gh_cron:$('gh_cron')?v('gh_cron'):window._set.gh_cron,gh_repo:$('gh_repo')?v('gh_repo'):window._set.gh_repo,gh_branch:$('gh_branch')?v('gh_branch'):window._set.gh_branch,gh_path:$('gh_path')?v('gh_path'):window._set.gh_path,
  db_source_url:$('db_source_url')?v('db_source_url'):window._set.db_source_url,db_source_token:v('db_source_token'),
  db_source_cron_enabled:$('db_source_cron_enabled')?($('db_source_cron_enabled').classList.contains('on')?'1':'0'):(window._set.db_source_cron_enabled?'1':'0'),
- db_source_cron:$('db_source_cron')?v('db_source_cron'):window._set.db_source_cron})});
+ db_source_cron:$('db_source_cron')?v('db_source_cron'):window._set.db_source_cron,
+ ...Object.fromEntries(['points_register','points_upload','points_view','points_download','points_daily','points_fee_percent','points_checkin_step','points_checkin_cap','points_report','points_invite'].filter(k=>$(k)).map(k=>[k,v(k)]))})});
  toast('已保存');settingsPage(setTab,setSub)}catch(e){toast(e.message)}}
 // ---- import/export database: export/import, GitHub cron export, source update ----
 async function importCacheFile(){const f=$('dbimportfile')&&$('dbimportfile').files[0];const msg=$('dbimportmsg');
@@ -1900,7 +1983,7 @@ async function importCacheFile(){const f=$('dbimportfile')&&$('dbimportfile').fi
   if(!r.ok)throw new Error(d.error||('HTTP '+r.status));
   msg.textContent=d.format==='tps-external-resources'
    ?`导入完成：认出场景 ${d.scenes}、资源 ${d.resources} 条；无法匹配 ${d.unmatched}、坏磁力 ${d.bad_magnets}、重复 hash ${d.duplicate_hashes}（认不出来的多为只有演员/片商/日期/磁力，或片名少词、番号多零、日期写反）`
-   :`导入完成：资源 新增 ${d.resource_inserted}、更新 ${d.resource_updated}、跳过 ${d.resource_skipped}；预览 新增 ${d.preview_inserted}、跳过 ${d.preview_skipped}`;
+   :`导入完成：资源 新增 ${d.resource_inserted}、更新 ${d.resource_updated}、跳过 ${d.resource_skipped}；预览 新增 ${d.preview_inserted}、跳过 ${d.preview_skipped}；用户 新增 ${d.users_inserted||0}、更新 ${d.users_updated||0}；用户资源 新增 ${d.user_resources_inserted||0}；积分流水 新增 ${d.points_ledger_inserted||0}`;
   toast('导入完成')}catch(e){msg.textContent='导入失败：'+e.message}}
 async function githubExportNow(){const msg=$('ghexportmsg');msg.textContent='导出中…';
  try{const d=await api('/api/dbshare/github-export',{method:'POST'});msg.textContent=d.message;toast('已导出到 GitHub')}
@@ -2086,6 +2169,246 @@ async function testPlugin(id){const box=$('plugtest-'+id);const kw=($('plugkw-'+
    +((d.samples||[]).length?' 样例：'+d.samples.map(x=>x.name).join('；'):'')}
  }catch(e){if(box){box.textContent=e.message;box.style.color='var(--danger)'}}
  finally{delete window._plugTesting[id]}}
+
+// ---- user system: register/login, points, share resources ----
+// Points rules: register 500, daily check-in 50, upload 10,
+// view/download 10 (uploader 90%, site fee 10%). Amounts stay
+// adjustable in settings -> system -> 用户与积分.
+let me=null,meAdmin=false,pointsCfg={},curUserRes=[],checkedInToday=false;
+const ADMIN_LEVEL='钻石'; // 站长自动最高等级，解锁任何资源不需要积分
+async function loadMe(){try{const d=await api('/api/auth/me');
+ me=d.user||null;meAdmin=!!d.admin;pointsCfg=d.points_config||{};checkedInToday=!!d.checked_in_today;
+ if(me&&meAdmin){me.level=ADMIN_LEVEL;me.is_admin=true}}catch(e){me=null}
+ renderUserBtn()}
+const LEVEL_CLS={'新手':'lv-new','青铜':'lv-bronze','白银':'lv-silver','黄金':'lv-gold','铂金':'lv-platinum','钻石':'lv-diamond'};
+function unameHTML(name,level){return `<span class="uname ${LEVEL_CLS[level]||'lv-new'}">${esc(name||'')}</span>`}
+function levelBadgeHTML(level){return level?`<span class="badge lvtag ${LEVEL_CLS[level]||'lv-new'}">${esc(level)}</span>`:''}
+function vipBadgeHTML(isVip){return isVip?'<span class="badge vip">VIP</span>':''}
+function vipUntilText(u){if(!u||!u.is_vip)return'非 VIP';return u.vip_until>=4102444800?'VIP 永久':'VIP 至 '+new Date(u.vip_until*1000).toLocaleDateString()}
+function meFree(){return meAdmin||!!(me&&me.is_vip)}
+function renderUserBtn(){const b=$('userbtn');if(!b)return;
+ const lvl=meAdmin?ADMIN_LEVEL:(me?me.level:'');
+ b.innerHTML=me?`${unameHTML(me.username,lvl)} · ${esc(lvl)}${me.is_vip?' · VIP':''} · ${me.points} 积分${meAdmin?' · 站长免积分':(me.is_vip?' · VIP免积分':'')}`
+  :(meAdmin?`${unameHTML('站长',ADMIN_LEVEL)} · ${ADMIN_LEVEL} · 解锁免积分`:'登录 / 注册');
+ b.title=me?'我的账号与积分':(meAdmin?'站长：最高等级，解锁任何资源不需要积分':'注册用户账号，分享资源赚积分')}
+function closeAuth(){$('authmodal').classList.remove('open')}
+function openAuth(){const m=$('authmodal');m.classList.add('open');
+ if(me){$('authtitle').textContent='我的账号';
+  $('authbody').innerHTML='<div id="mebody">加载中…</div>';loadMyPoints();return}
+ $('authtitle').textContent='用户登录 / 注册';
+ $('authbody').innerHTML=`
+ <p><small>注册送 ${pointsCfg.register_bonus??500} 积分；连续签到第 1 天 ${pointsCfg.daily_bonus??50} 积分、逐日 +${pointsCfg.checkin_step??10} 封顶 ${pointsCfg.checkin_cap??100}，断签重置；上传资源得 ${pointsCfg.upload_reward??10} 积分；查看/下载资源扣 ${pointsCfg.view_cost??10} 积分，其中上传者得 ${100-(pointsCfg.fee_percent??10)}%、站长手续费 ${pointsCfg.fee_percent??10}%；举报失效资源得 ${pointsCfg.report_reward??5} 积分。</small></p>
+ <label>用户名</label><input id="auth_user" autocomplete="username" placeholder="2-24 个字">
+ <label>密码</label><input id="auth_pass" type="password" autocomplete="current-password" placeholder="6-64 位">
+ <label>邀请码（选填）</label><input id="auth_invite" placeholder="填邀请人的邀请码，邀请人得积分" value="${esc(new URLSearchParams(location.search).get('invite')||'')}">
+ <div class="sharefoot"><button class="ghost" onclick="doRegister()">注册</button>
+ <button class="save" onclick="doLogin()">登录</button></div>
+ <p id="authmsg" class="err"></p><div id="leaderboard"></div>`;loadLeaderboard()}
+async function loadLeaderboard(){const box=$('leaderboard');if(!box)return;
+ try{const d=await api('/api/user/leaderboard');
+  box.innerHTML='<h4>积分排行榜（贡献多的排前面）</h4>'+((d.items||[]).map(u=>
+  `<div class="ledgerrow"><span>${u.rank}. ${unameHTML(u.username,u.level)} ${levelBadgeHTML(u.level)} ${vipBadgeHTML(u.is_vip)}</span>
+   <span>分享 ${u.uploads} 条 · 被查看 ${u.unlocks} 次</span><span><b>${u.points} 积分</b></span></div>`).join('')
+  ||'<p><small>暂无注册用户</small></p>')}catch(e){}}
+async function doCheckin(){try{const d=await api('/api/user/checkin',{method:'POST'});
+ checkedInToday=true;if(me)me.points=d.points;renderUserBtn();
+ toast(d.already?'今天已经签到过了':`连续签到第 ${d.streak} 天，+${d.reward} 积分`);loadMyPoints()}catch(e){toast(e.message)}}
+async function loadFavorites(){const box=$('myfavorites');if(!box)return;
+ try{const d=await api('/api/user/favorites');
+  box.innerHTML=(d.items||[]).map(r=>`<div class="ledgerrow"><span>${esc(r.scene_title||r.title)}<br><small>${esc(r.title)} · ${unameHTML(r.username,r.owner_level)} ${levelBadgeHTML(r.owner_level)} · 🔥 ${r.likes||0}</small></span>
+  <span><button class="ghost" onclick="closeAuth();navTo('/scenes/${encodeURIComponent(r.scene_slug)}')">打开场景</button></span></div>`).join('')
+  ||'<p><small>暂无收藏，在资源卡点「收藏」添加。</small></p>'}catch(e){box.innerHTML='<p><small>收藏加载失败</small></p>'}}
+async function loadMyShares(){const box=$('myshares');if(!box)return;
+ try{const d=await api('/api/user/my-resources');
+  box.innerHTML=(d.items||[]).map(r=>`<div class="ledgerrow"><span>${esc(r.scene_title||r.title)}<br><small>${esc(r.title)} · 被查看 ${r.unlocks||0} 次 · 🔥 ${r.likes||0}${r.reports?' · '+r.reports+' 人举报':''}</small></span>
+  <span><button class="ghost" onclick="closeAuth();navTo('/scenes/${encodeURIComponent(r.scene_slug)}')">打开场景</button>
+  <button class="ghost" onclick="delMyShare(${r.id})">删除</button></span></div>`).join('')
+  ||'<p><small>暂无分享，在影片详情页点「我来分享」上传资源。</small></p>'}catch(e){box.innerHTML='<p><small>我的分享加载失败</small></p>'}}
+async function delMyShare(id){if(!confirm('删除这条自己分享的资源？'))return;
+ try{await api('/api/user/resources?id='+id,{method:'DELETE'});toast('已删除');loadMyShares();if(cur)loadUserRes()}catch(e){toast(e.message)}}
+async function toggleLikeFav(i,kind){const r=curUserRes[i];
+ if(!me){openAuth();toast('先注册/登录用户账号');return}
+ try{const d=await api('/api/user/resources/'+kind,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:r.id})});
+ if(kind==='like'){r.liked=d.on;r.likes=d.count}else r.favorited=d.on;loadUserRes()}catch(e){toast(e.message)}}
+async function reportUserRes(i){const r=curUserRes[i];
+ if(!me){openAuth();toast('先注册/登录用户账号再举报');return}
+ if(!confirm(`举报这条资源已失效？举报成功奖励 ${pointsCfg.report_reward??5} 积分（每条只能举报一次）`))return;
+ try{const d=await api('/api/user/resources/report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:r.id,reason:'链接失效'})});
+ toast(`举报成功，奖励 ${d.reward} 积分`);loadMe();loadUserRes()}catch(e){toast(e.message)}}
+async function doRegister(){try{const d=await api('/api/auth/register',{method:'POST',
+ headers:{'Content-Type':'application/json'},
+ body:JSON.stringify({username:$('auth_user').value.trim(),password:$('auth_pass').value,invite_code:$('auth_invite').value.trim()})});
+ me=d.user;renderUserBtn();toast(`注册成功，送 ${me.points} 积分`);openAuth();
+ if(cur)loadUserRes()}catch(e){$('authmsg').textContent=e.message}}
+async function doLogin(){try{const d=await api('/api/auth/login',{method:'POST',
+ headers:{'Content-Type':'application/json'},
+ body:JSON.stringify({username:$('auth_user').value.trim(),password:$('auth_pass').value})});
+ me=d.user;renderUserBtn();toast('欢迎回来，'+me.username);openAuth();
+ if(cur)loadUserRes()}catch(e){$('authmsg').textContent=e.message}}
+async function doLogout(){try{await api('/api/auth/logout',{method:'POST'})}catch(e){}
+ me=null;renderUserBtn();closeAuth();toast('已退出登录');if(cur)loadUserRes()}
+async function loadMyPoints(){const box=$('mebody');if(!box)return;
+ try{const d=await api('/api/user/points');me=d.user;if(meAdmin){me.level=ADMIN_LEVEL;me.is_admin=true}renderUserBtn();
+  checkedInToday=!!d.checked_in_today;
+  box.innerHTML=`<p>${unameHTML(me.username,me.level)} ${levelBadgeHTML(me.level)} ${vipBadgeHTML(me.is_vip)} · <b>${me.points} 积分</b> · 已分享 ${d.uploads} 条资源${me.is_vip?' · <b>'+vipUntilText(me)+'，解锁/下载免积分</b>':''}${meAdmin?' · <b>站长：最高等级，解锁任何资源不需要积分</b>':''}</p>
+  <p><button class="save" ${checkedInToday?'disabled':''} onclick="doCheckin()">${checkedInToday?'今日已签到（连续 '+(me.checkin_streak||1)+' 天）':'每日签到（连续第 '+((me.checkin_streak||0)+1)+' 天）'}</button></p>
+  <p><small>连续签到第 1 天 ${pointsCfg.daily_bonus??50} 积分、逐日 +${pointsCfg.checkin_step??10} 封顶 ${pointsCfg.checkin_cap??100}，断签重置。赚积分：注册 +${pointsCfg.register_bonus??500}，上传资源 +${pointsCfg.upload_reward??10}，举报失效 +${pointsCfg.report_reward??5}，邀请注册 +${pointsCfg.invite_reward??100}，别人查看/下载你的资源你得 ${100-(pointsCfg.fee_percent??10)}%。花积分：查看/下载每次 ${pointsCfg.view_cost??10} 积分（站长手续费 ${pointsCfg.fee_percent??10}%）；已查看过的再下载不重复扣分。</small></p>
+  <p><small>我的邀请码：<b>${esc(me.invite_code||'')}</b>（已邀请 ${me.invites||0} 人，朋友注册时填邀请码你得 ${pointsCfg.invite_reward??100} 积分） <button class="ghost" onclick="navigator.clipboard.writeText('${esc(me.invite_code||'')}');toast('邀请码已复制')">复制邀请码</button></small></p>
+  <h4>我的分享（可删除自己上传的资源）</h4><div id="myshares">加载中…</div>
+  <h4>我的收藏</h4><div id="myfavorites">加载中…</div>
+  <div id="leaderboard"></div>
+  <h4>积分流水</h4>${(d.ledger||[]).map(x=>`<div class="ledgerrow">
+   <span>${esc(x.reason)}<br><small>${new Date(x.created*1000).toLocaleString()}</small></span>
+   <span style="color:${x.delta>=0?'var(--ok)':'var(--danger)'};font-weight:700">${x.delta>=0?'+':''}${x.delta}</span>
+   <span>余额 ${x.balance}</span></div>`).join('')||'<p><small>暂无流水</small></p>'}
+  <div class="sharefoot"><button class="ghost" onclick="doLogout()">退出登录</button></div>`;loadLeaderboard();loadFavorites();loadMyShares();
+ }catch(e){box.innerHTML='<p class="err">'+esc(e.message)+'</p>'}}
+const SHARE_RES=['480P','720P','1080P','2K','4K','8K'];
+const SHARE_SRC=['蓝光原盘/ISO','蓝光原盘/REMUX','BDRip/BluRayEncode','WEB-DL/WEBRip','HDTV/HDTVRip','其他'];
+const SHARE_LANG=['生肉','简中','繁中','简日双语','繁日双语','简英双语','中字','其他'];
+const SHARE_SUB=['外挂','内封','内嵌'];
+function shareOpts(name,opts){return `<div class="opts">${opts.map(o=>
+ `<label><input type="radio" name="${name}" value="${esc(o)}">${esc(o)}</label>`).join('')}</div>`}
+function openShare(){if(!cur)return;
+ if(!me){openAuth();toast('先注册/登录用户账号再分享资源');return}
+ $('sharemodal').classList.add('open');
+ $('shareform').innerHTML=`
+ <label>标题</label><input type="text" id="sh_title" value="${esc(cur.title||'')}">
+ <label>分享链接</label><input type="text" id="sh_link" placeholder="磁力 / ED2K / http 链接">
+ <label>资源大小</label><input type="text" id="sh_size" placeholder="如 19.14 GB">
+ <label>分辨率</label>${shareOpts('sh_res',SHARE_RES)}
+ <label>来源</label>${shareOpts('sh_src',SHARE_SRC)}
+ <label>字幕语言</label>${shareOpts('sh_lang',SHARE_LANG)}
+ <label>字幕种类</label>${shareOpts('sh_sub',SHARE_SUB)}
+ <label>备注</label><textarea id="sh_note" rows="3"></textarea>
+ <label style="display:inline-flex;align-items:center;gap:7px;font-weight:400">
+ <input type="checkbox" id="sh_hidden" checked style="accent-color:var(--accent);width:17px;height:17px">隐藏链接</label>
+ <small>隐藏链接时别人查看/下载固定扣 ${pointsCfg.view_cost??10} 积分，你得 ${100-(pointsCfg.fee_percent??10)}%、站长手续费 ${pointsCfg.fee_percent??10}%；不隐藏则免费查看。分享成功奖励 ${pointsCfg.upload_reward??10} 积分。</small>
+ <div class="sharefoot"><button class="ghost" onclick="closeShare()">返回</button>
+ <button class="save" onclick="submitShare()">保存</button></div>
+ <p id="shmsg" class="err"></p>`}
+function closeShare(){$('sharemodal').classList.remove('open')}
+function shareRadio(name){const el=document.querySelector(`input[name="${name}"]:checked`);return el?el.value:''}
+async function submitShare(){try{const d=await api('/api/user/resources',{method:'POST',
+ headers:{'Content-Type':'application/json'},body:JSON.stringify({scene:cur,
+ title:$('sh_title').value,link:$('sh_link').value,size_text:$('sh_size').value,
+ resolution:shareRadio('sh_res'),source:shareRadio('sh_src'),
+ sub_lang:shareRadio('sh_lang'),sub_type:shareRadio('sh_sub'),
+ note:$('sh_note').value,hidden:$('sh_hidden').checked})});
+ closeShare();toast(`分享成功，奖励 ${d.reward} 积分`);loadMe();loadUserRes();
+ }catch(e){$('shmsg').textContent=e.message}}
+function userResCard(r,i){const tags=[r.resolution,
+ [r.sub_lang,r.sub_type].filter(Boolean).join(' · '),r.source,
+ r.size_text||(r.size_bytes?fmtSize(r.size_bytes):'')].filter(Boolean);
+ const locked=r.hidden&&!r.link;
+ return `<div class="ures"><div class="ureshead">
+ <div class="uavatar">${esc((r.username||'?').slice(0,1).toUpperCase())}</div>
+ <div><div class="uresname">${unameHTML(r.username,r.owner_level)} ${levelBadgeHTML(r.owner_level)} ${vipBadgeHTML(r.owner_vip)}</div>
+ <div class="uresmeta">◷ 发布于 ${new Date(r.created*1000).toLocaleDateString()}</div>
+ <span class="badge ltype">${esc({magnet:'磁力',ed2k:'ED2K',http:'链接'}[r.link_type]||r.link_type)}</span>
+ ${r.hidden?`<span class="badge pts">${r.price} 积分</span>`:'<span class="badge pts">免费</span>'}
+ ${r.unlocks?`<span class="badge">${r.unlocks} 人已查看</span>`:''}
+ <span class="badge">🔥 ${r.likes||0}</span>${r.reports?`<span class="badge">${r.reports} 人举报失效</span>`:''}</div></div>
+ <div class="urestitle">${esc(r.title)}</div>
+ ${tags.length?`<div class="urestags">${tags.map(t=>`<span class="badge">${esc(t)}</span>`).join('')}</div>`:''}
+ ${r.note?`<div class="uresnote">${esc(r.note)}</div>`:''}
+ ${r.link?`<div class="ureslink">${esc(r.link)}</div>`:''}
+ <div class="uresbtns">
+ ${locked?`<button onclick="unlockUserRes(${i})">查看链接（${r.price} 积分）</button>`:''}
+ ${r.link?`<button class="ghost" onclick="navigator.clipboard.writeText(curUserRes[${i}].link);toast('链接已复制')">复制链接</button>`:''}
+ ${r.link&&r.link_type==='magnet'?`<button onclick="downloadUserRes(${i})">下载到 115</button>`:''}
+ <button class="ghost" onclick="toggleLikeFav(${i},'like')">🔥 ${r.likes||0}${r.liked?' 已点赞':' 点赞'}</button>
+ <button class="ghost" onclick="toggleLikeFav(${i},'favorite')">${r.favorited?'★ 已收藏':'☆ 收藏'}</button>
+ ${!r.mine?`<button class="ghost" ${r.reported?'disabled':''} onclick="reportUserRes(${i})">${r.reported?'已举报':'举报失效'}</button>`:''}
+ ${(r.mine||meAdmin)?`<button class="ghost" onclick="delUserRes(${i})">删除</button>`:''}
+ </div></div>`}
+async function loadUserRes(){const box=$('ures');if(!box||!cur)return;
+ try{const d=await api('/api/user/resources?scene='+encodeURIComponent(cur.slug||cur.id));
+ curUserRes=d.items||[];
+ box.innerHTML=curUserRes.map(userResCard).join('')||
+ '<p><small>暂无用户分享，点「我来分享」添加第一条。</small></p>';
+ }catch(e){box.innerHTML='<span class="err">'+esc(e.message)+'</span>'}}
+async function unlockUserRes(i){const r=curUserRes[i];
+ if(!me&&!meAdmin){openAuth();toast('先注册/登录用户账号再查看链接');return}
+ if(!meFree()&&r.price>0&&!confirm(`查看这条链接扣 ${r.price} 积分，${r.username} 得 ${100-(pointsCfg.fee_percent??10)}%、站长手续费 ${pointsCfg.fee_percent??10}%，确认？`))return;
+ try{const d=await api('/api/user/resources/unlock',{method:'POST',
+ headers:{'Content-Type':'application/json'},body:JSON.stringify({id:r.id})});
+ r.link=d.link;r.unlocked=true;if(me)me.points=d.points;renderUserBtn();
+ toast(d.paid?`已支付 ${d.paid} 积分`:'链接已显示');loadUserRes();
+ }catch(e){toast(e.message)}}
+async function downloadUserRes(i){const r=curUserRes[i];
+ if(!meFree()&&me&&!r.mine&&!r.unlocked&&!confirm(`下载扣 ${pointsCfg.download_cost??10} 积分，${r.username} 得 ${100-(pointsCfg.fee_percent??10)}%、站长手续费 ${pointsCfg.fee_percent??10}%，确认？`))return;
+ toast('正在添加 115 离线任务…');
+ try{const d=await api('/api/download',{method:'POST',headers:{'Content-Type':'application/json'},
+ body:JSON.stringify({scene:cur,magnet:r.link,user_resource_id:r.id,dir_id:$('dldir').value?+$('dldir').value:null})});
+ toast(d.status==='ok'?`已添加 → ${d.dir}`:'失败：'+d.message);loadMe();
+ }catch(e){toast(e.message)}}
+async function delUserRes(i){if(!confirm('删除这条分享？'))return;
+ try{await api('/api/user/resources?id='+curUserRes[i].id,{method:'DELETE'});
+ toast('已删除');loadUserRes()}catch(e){toast(e.message)}}
+function usersSettingsHTML(s){const c=s.points_config||{};
+ const ck={points_register:'register_bonus',points_daily:'daily_bonus',points_checkin_step:'checkin_step',points_checkin_cap:'checkin_cap',points_upload:'upload_reward',points_view:'view_cost',points_download:'download_cost',points_fee_percent:'fee_percent',points_report:'report_reward',points_invite:'invite_reward'};
+ const row=(k,label,small)=>`<div class="setrow"><div class="lab"><b>${label}</b><small>${small}</small></div>
+ <div class="ctl"><input id="${k}" type="number" min="0" value="${c[ck[k]]??''}"></div></div>`;
+ return `<div class="setcard"><h2>用户与积分</h2>
+ <p><small>积分规则（站长可调，保存即生效）：注册送 500、连续签到第 1 天 50 逐日 +10 封顶 100（断签重置）、上传资源得 10、举报失效得 5、邀请注册得 100；查看/下载资源固定扣 10，其中上传者得 90%、站长手续费 10%（手续费累计在下方「站长手续费累计」）。已查看过的资源再下载不重复扣分，下载失败自动退回。站长（访问密码登录）自动最高等级（钻石），解锁/查看/下载任何资源都不需要积分，即使同时登录了用户账号也不扣。站长可在下方管理用户：送积分、送 VIP（VIP 有效期内解锁/下载免积分）、查看并删除用户上传的资源、停用/删除用户。用户在顶栏注册/登录签到，在影片详情页「我来分享」上传资源，积分排行榜在账号弹窗里。</small></p>
+ ${row('points_register','注册奖励','新用户注册送多少积分（默认 500）')}
+ ${row('points_daily','签到第 1 天奖励','连续签到第 1 天送多少积分（默认 50）')}
+ ${row('points_checkin_step','连续签到递增','每多连续一天多送多少（默认 10）')}
+ ${row('points_checkin_cap','连续签到封顶','每天签到最多送多少（默认 100）')}
+ ${row('points_report','举报失效奖励','举报一条失效资源得多少积分（默认 5，每条每人一次）')}
+ ${row('points_invite','邀请注册奖励','邀请一位朋友注册得多少积分（默认 100）')}
+ ${row('points_upload','上传资源奖励','成功上传一条资源得多少积分（默认 10，同链接重复分享不奖励）')}
+ ${row('points_view','查看资源扣分','查看隐藏链接固定扣多少积分（默认 10）')}
+ ${row('points_download','下载资源扣分','下载到 115 每次扣多少积分（默认 10，失败自动退回）')}
+ ${row('points_fee_percent','站长手续费 %','查看/下载时站长抽成百分比（默认 10，上传者得其余 90%）')}
+ </div>
+ <div class="setcard"><h2>注册用户</h2><div id="adminusers">加载中…</div></div>
+ <div class="savebar"><button class="savebtn" onclick="saveSettings()">保存修改</button></div>`}
+async function loadAdminUsers(){const box=$('adminusers');if(!box)return;
+ try{const d=await api('/api/admin/users');
+ box.innerHTML=`<p><small>站长手续费累计：<b>${d.site_fees||0} 积分</b>。站长可送积分、送 VIP（有效期内解锁/下载免积分）、查看并删除用户上传的资源、停用或删除用户。</small></p>`+(d.users||[]).map(u=>`<div class="adminuser"><div class="lab">
+ <b>${unameHTML(u.username,u.level)} ${levelBadgeHTML(u.level)} ${vipBadgeHTML(u.is_vip)}${u.disabled?'（已停用）':''}</b>
+ <small>${u.points} 积分 · ${vipUntilText(u)} · 分享 ${u.uploads} 条 · 注册于 ${new Date(u.created*1000).toLocaleDateString()}</small></div>
+ <div class="ctl"><input id="adj-${u.id}" type="number" placeholder="±积分">
+ <button class="ghost" onclick="adjustUser(${u.id})">送积分</button>
+ <input id="vip-${u.id}" type="number" min="1" value="30" title="VIP 天数">
+ <button class="ghost" onclick="grantVip(${u.id})">送VIP</button>
+ <button class="ghost" onclick="grantVipDays(${u.id},-1)">永久VIP</button>
+ ${u.is_vip?`<button class="ghost" onclick="grantVipDays(${u.id},0)">取消VIP</button>`:''}
+ <button class="ghost" onclick="loadAdminUserRes(${u.id})">查看资源</button>
+ <button class="ghost" onclick="toggleUser(${u.id},${u.disabled?'false':'true'})">${u.disabled?'启用':'停用'}</button>
+ <button class="ghost" onclick="deleteAdminUser(${u.id},'${esc(u.username)}')">删除用户</button></div>
+ <div id="adminres-${u.id}"></div></div>`).join('')
+ ||'<p><small>暂无注册用户</small></p>';
+ }catch(e){box.innerHTML='<p class="err">'+esc(e.message)+'</p>'}}
+async function adjustUser(id){const v=+$('adj-'+id).value;
+ if(!v){toast('填要送的积分，如 100（负数是扣分）');return}
+ try{await api('/api/admin/users/adjust',{method:'POST',headers:{'Content-Type':'application/json'},
+ body:JSON.stringify({id,delta:v})});toast(v>0?`已送 ${v} 积分`:'已调整');loadAdminUsers()}catch(e){toast(e.message)}}
+async function grantVip(id){const v=+$('vip-'+id).value;
+ if(!v||v<1){toast('填 VIP 天数，如 30');return}
+ grantVipDays(id,v)}
+async function grantVipDays(id,days){
+ try{const d=await api('/api/admin/users/adjust',{method:'POST',headers:{'Content-Type':'application/json'},
+ body:JSON.stringify({id,vip_days:days})});
+ toast(days===0?'已取消 VIP':(days===-1?'已送永久 VIP':`已送 ${days} 天 VIP`));loadAdminUsers()}catch(e){toast(e.message)}}
+async function loadAdminUserRes(uid){const box=$('adminres-'+uid);if(!box)return;
+ box.innerHTML='<p><small>加载中…</small></p>';
+ try{const d=await api('/api/admin/users/resources?user_id='+uid);
+  box.innerHTML=(d.items||[]).map(r=>`<div class="ledgerrow"><span>${esc(r.scene_title||r.title)}<br><small>${esc(r.title)} · 被查看 ${r.unlocks||0} 次 · 🔥 ${r.likes||0}${r.reports?' · '+r.reports+' 人举报失效':''}</small></span>
+  <span><button class="ghost" onclick="deleteAdminUserRes(${uid},${r.id})">删除资源</button></span></div>`).join('')
+  ||'<p><small>该用户暂无上传资源</small></p>'}catch(e){box.innerHTML='<p class="err">'+esc(e.message)+'</p>'}}
+async function deleteAdminUserRes(uid,id){if(!confirm('删除该用户上传的这条资源？'))return;
+ try{await api('/api/admin/users/resources?id='+id,{method:'DELETE'});toast('已删除资源');
+ loadAdminUserRes(uid);loadAdminUsers()}catch(e){toast(e.message)}}
+async function deleteAdminUser(id,name){if(!confirm(`删除用户「${name}」？其上传资源、积分流水一并删除，不可恢复。`))return;
+ try{const d=await api('/api/admin/users?id='+id,{method:'DELETE'});
+ toast(`已删除用户（连同 ${d.deleted_resources||0} 条资源）`);loadAdminUsers()}catch(e){toast(e.message)}}
+async function toggleUser(id,disabled){try{await api('/api/admin/users/adjust',{method:'POST',
+ headers:{'Content-Type':'application/json'},body:JSON.stringify({id,disabled})});
+ toast(disabled?'已停用':'已启用');loadAdminUsers()}catch(e){toast(e.message)}}
+
 // ---- logs ----
 let logTimer=null;
 async function loadLogs(){try{const d=await api('/api/logs');
@@ -2097,7 +2420,7 @@ function closeLogs(){$('logs').classList.remove('open');clearInterval(logTimer)}
 $('logs').onclick=e=>{if(e.target===$('logs'))closeLogs()};
 try{setMask(localStorage.getItem('tps_masked')==='1')}catch(e){setMask(false)}
 try{setFilterCollapsed(localStorage.getItem('tps_filter_collapsed')==='1')}catch(e){}
-applyTheme();
+applyTheme();loadMe();
 applyNav();applyNavCollapse();
 route();
 </script></body></html>
