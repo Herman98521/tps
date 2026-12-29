@@ -4442,7 +4442,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`animation:cardFloat 7s ease-in-out infinite`,
 		`<form class="card" method="post" action="/login">`,
 		`name="password"`,
-		`2026.12.29-1714`,
+		`2026.12.29-1800`,
 		`@media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}`,
 	} {
 		if !strings.Contains(loginHTML, want) {
@@ -4496,7 +4496,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`linear-gradient(158deg,#241055,#170a3d 55%,#1a0c3a)`,
 		`html[data-navpos="side"] .tools button,html[data-navpos="side"] #filterbtn`,
 		`@media(prefers-reduced-motion:reduce){header,.settabs,header::before,header::after,.settabs::before{animation:none}}`,
-		`2026.12.29-1714`,
+		`2026.12.29-1800`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -4559,5 +4559,46 @@ func TestPluginExport(t *testing.T) {
 	}
 	if !strings.Contains(string(main), `path == "/api/plugins/export" && r.Method == "GET"`) {
 		t.Error("main.go missing plugin export route")
+	}
+}
+
+func TestMobileScrollFix(t *testing.T) {
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := string(html)
+	for _, want := range []string{
+		// filter panel must not trap touch scrolling on mobile:
+		// no inner scroll container, no overscroll containment
+		`.fpanel{position:static;width:100%;max-height:none;overflow:visible;overscroll-behavior:auto;touch-action:pan-y}`,
+		// tall wrapped header scrolls away instead of sticky-pinning
+		// over the top third of the phone screen
+		`header,html[data-navpos="side"] header{position:static}`,
+		// overflow-x:clip, not hidden (hidden makes body a scroll
+		// container and breaks touch chaining on Android)
+		`html,body{overflow-x:clip}`,
+		`body{background-attachment:scroll}`,
+		// horizontal scrollers still allow vertical page swipes
+		`nav.tabs{overflow-x:auto;overflow-y:hidden;touch-action:pan-x pan-y`,
+		`.scenetablewrap,.dbwrap,.dtabs,.attempts{touch-action:pan-x pan-y;overscroll-behavior-y:auto`,
+		// filter panel defaults collapsed on phones (no saved pref),
+		// so cards are visible first; saved choice still wins
+		`if(_fc===null){document.body.classList.toggle('filter-collapsed',window.innerWidth<=900)}`,
+		`*{scrollbar-width:none;-ms-overflow-style:none}`,
+		`*::-webkit-scrollbar{display:none;width:0;height:0}`,
+		`2026.12.29-1800`,
+	} {
+		if !strings.Contains(h, want) {
+			t.Errorf("web/index.html missing %q", want)
+		}
+	}
+	if strings.Contains(h, `2026.12.29-1714`) {
+		t.Error("web/index.html still has old version 1714")
+	}
+	// mobile fix block must come after the desktop fpanel/overscroll
+	// rules so it wins the cascade at <=900px
+	if strings.Index(h, "mobile scroll fix") < strings.Index(h, "overscroll-behavior:contain") {
+		t.Error("mobile scroll fix must override desktop overscroll rule")
 	}
 }

@@ -1,4 +1,4 @@
-# Release ledger — 2026.12.29-1714（深紫玻璃主题+导出插件，未上传）
+# Release ledger — 2026.12.29-1800（手机端滚动修复，未上传）
 
 用户原话：「然后给我加一个数据库导出和导入功能。应用场景是比如我重新docker或者我的朋友新建docker我可以把我已经缓存的资源分享给他，他就不用再重新搜索了。然后再加一个，每周一8点，自动导出数据库到github。设置里需要可以填写github的key等信息。还有一个功能就是自定义数据库源。默认写我的数据库源。别人安装完新docker之后可以手动触发一次下载更新数据库。然后可以设置多久更新一次数据库。」（2026-12-29 09:42）
 追加：「弄好渲染预览图 ~/workspace/tps-dbshare-preview.png 给用户看。」
@@ -350,3 +350,13 @@
 - [x] 版本号改 2026.12.29-1714（main.go const+登录页 / web/index.html / docker.yml / 台账标题同步），CHANGELOG 新增 1714 条目，代码无 1650 残留（台账/CHANGELOG 历史条目除外）
 - [x] 测试 gofmt/vet/test/build + node --check 通过（新增 TestPluginExport：导出可重新导入、文件名、zip 形状、页面按钮/路由断言）
 - [ ] 不上传（等确认）；NAS 实机待验证：单个导出下载、导出全部 zip、导出文件重新上传导入
+
+追加：「手机端滑不上去。」（2026-12-29 18:00，附手机截图：1714 版、顶栏换行多排、筛选面板占满整屏）1714 已发，本批在其上叠加，版本号改 2026.12.29-1800。
+
+- [x] 根因：.fpanel 桌面规则 overflow-y:auto + overscroll-behavior:contain 在手机上未解除，面板 max-height:none 整页展开后仍是滚动容器+防串滚，手指在占满屏的面板上滑被锁死、不串到页面；顶栏手机换行约 3 排且 position:sticky 吸顶占屏幕上三分之一；html,body overflow-x:hidden 使 body 成滚动容器（安卓触摸串滚异常）+ body background-attachment:fixed 重绘卡顿
+- [x] 修复（web/index.html 样式末尾 @media(max-width:900px) 覆盖块，级联在桌面规则之后）：.fpanel 改 position:static/width:100%/max-height:none/overflow:visible/overscroll-behavior:auto/touch-action:pan-y；header（含 side 回顶栏）position:static 随页滚走；html,body overflow-x:clip；body background-attachment:scroll；nav.tabs 与表格横滚区 touch-action:pan-x pan-y + overscroll-behavior-y:auto（横滚条上竖滑滚页面）；弹窗/预览/日志等内部滚动加 -webkit-overflow-scrolling:touch
+- [x] 筛选面板手机默认收起：无保存偏好（tps_filter_collapsed 为空）且宽度 ≤900 时默认 filter-collapsed（只加 class 不写 localStorage，桌面默认展开不受影响）；有保存偏好照旧；点「筛选」展开/收起并保存行为不变
+- [x] 版本号改 2026.12.29-1800（main.go const+登录页 / web/index.html / docker.yml / 台账标题同步），CHANGELOG 新增 1800 条目，代码无 1714 残留（台账/CHANGELOG 历史条目除外）
+- [x] 测试 gofmt/vet/test/build + node --check 通过（新增 TestMobileScrollFix：面板放行滚动/顶栏不吸顶/overflow-x:clip/横滚竖滑/手机默认收起/覆盖顺序/无旧版号）
+- [ ] 不上传（等确认）；NAS 实机待验证：手机在筛选面板上滑页面、顶栏滚走、筛选默认收起后点开、桌面版不变
+- [x] 追加「去掉程序所有滚动条显示，但依然可以滑动。」（2026-12-29 18:01）：web/index.html 样式末尾全局 `*{scrollbar-width:none;-ms-overflow-style:none}` + `*::-webkit-scrollbar{display:none;width:0;height:0}`，只隐藏显示、不禁用 overflow，页面/筛选面板/表格/下拉/目录树/预览/日志等滚动照常（滚轮/触摸/触控板）；TestMobileScrollFix 断言同步；同属 1800 版未上传，NAS 实机待验证各处无滚动条且能滑
