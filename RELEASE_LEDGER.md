@@ -1,4 +1,4 @@
-# Release ledger — 2026.12.29-1206（按发版时间定版）
+# Release ledger — 2026.12.29-1245（按发版时间定版）
 
 用户原话：「然后给我加一个数据库导出和导入功能。应用场景是比如我重新docker或者我的朋友新建docker我可以把我已经缓存的资源分享给他，他就不用再重新搜索了。然后再加一个，每周一8点，自动导出数据库到github。设置里需要可以填写github的key等信息。还有一个功能就是自定义数据库源。默认写我的数据库源。别人安装完新docker之后可以手动触发一次下载更新数据库。然后可以设置多久更新一次数据库。」（2026-12-29 09:42）
 追加：「弄好渲染预览图 ~/workspace/tps-dbshare-preview.png 给用户看。」
@@ -124,3 +124,31 @@
 - [x] 测试 gofmt 无输出、go vet/test/build + node --check（2 个 script 块）通过（TestDBShare 新增 v2 用户/积分往返、v1 兼容、坏用户行拒绝、公开仓库拦截文案断言）
 - [ ] 不上传（等确认）；NAS 实机待验证导出→新站导入用户/积分/VIP/资源恢复，及公开仓库自动导出拦截
 - [x] 版本号改 2026.12.29-1206（main.go const+登录页 / web/index.html / docker.yml）+ CHANGELOG 条目（1201 未发，条目改 1206），无 1201 残留（台账历史除外）
+
+追加：「后台弄一个自动化获取资源的功能，从最新的场景爬到最后一个。可以手动控制开关，运行的时候也可以手动关。要可以看到爬取进度，爬取历史。做好防风控措施，比如海盗湾这个站线程3，冷却5分钟。javdb线程多少冷却多少不会被封IP等。关闭用户系统吧，只要输网址自己登陆即可。不需要再登录用户。上传任何人都可以上传，上传者头像，用随机头像，你要弄一个随机生成头像的功能。什么积分系统都一并去掉。用户自己上传的资源也要存在本地数据库，爬到的资源怎么存的他就怎么存。」（2026-12-29 12:34）1206 已发，本批在其上叠加。注：不新增海盗湾等盗版站内置源，只用已启用插件源爬，线程/冷却按插件分别设置（线程 3、冷却 5 分钟可在对应源填）。
+追加：「鼠标经过场景卡片时放大图片（hover zoom，参考截图 TPDB 场景页）。版本号改 2026.12.29-1237。」（2026-12-29 12:37）
+
+- [x] 后台自动获取资源（autocrawl.go，设置 → 系统 → 自动获取资源）：TPDB recently_created 从最新场景逐页爬到最后一个场景（可填起始页），已有缓存资源的场景跳过、空结果才搜；手动开始、运行中手动停止（context 取消，当前场景搜完停、冷却等待可打断）；进度实时显示（已处理/总数/百分比、页码、找到部数/条数、没找到、已有跳过、失败、当前场景），爬取历史存 Postgres（crawl_runs 最近运行 + crawl_items 最近场景，数据库预览可看）；只用已启用插件（listPlugins(true)），无内置源、不新增盗版站源
+- [x] 防风控每源设置（crawl_source_settings 存数据库，设置页每源填线程 1-8 + 冷却分钟）：默认 JavDB 线程1/冷却2分钟、SkrBT 1/3分钟、AvGood 2/1分钟、其他 1/1分钟，文案明说无设置能保证不被封 IP、越慢越稳、线程3冷却5分钟照填；limiter 每线程槽独立冷却（搜完休息再搜下一部），失败退避 max(冷却,30秒) 逐次翻倍封顶 30 分钟；TestAutoCrawlLimitsAndFrontend 断言默认值/clamp/退避/冷却等待可停止
+- [x] 关闭用户系统：删 users.go/dbshare_users.go、/api/auth|user|admin 路由、顶栏登录/注册按钮与账号弹窗、积分/签到/等级/VIP/排行榜/邀请/举报/点赞收藏全部去掉，下载不再扣分；只靠 APP_PASSWORD 登录；TestUploadRandomAvatarNoUserSystem 断言前端无积分/排行榜/VIP/openAuth 残留、users.go 不存在
+- [x] 任何人可上传 + 随机头像（uploads.go）：详情页「我来分享」无账号门槛，表单显示本次随机头像+随机昵称、可点换一个（/api/avatar/random，5x5 镜像 identicon SVG 服务端生成），不选则上传时服务端随机生成；上传资源转成普通 Resource 存 resource_cache 同表同 JSON、按 hash 与爬到/导入资源合并，资源行显示头像/昵称/日期/备注/字幕/来源标签，可删除；手动/自动重新搜索保留上传与导入资源（preservedItems 合并回）；旧 user_resources 升级时一次性迁移进 resource_cache（旧表不删），旧 v2 导出导入时上传资源合并进缓存、账号积分忽略；导出不再含账号/密码哈希
+- [x] 场景卡片 hover 放大图片：.card:hover img.poster scale(1.12) + .35s 过渡（thumb overflow hidden 裁切），遮罩模式 hover scale(1.22) 保持模糊，prefers-reduced-motion 时关闭
+- [x] 版本号改 2026.12.29-1237（main.go const+登录页 / web/index.html / docker.yml）+ CHANGELOG 条目，无 1206/1234 残留（CHANGELOG/台账历史条目除外）
+- [x] 测试 go vet/test/build + node --check 通过（见汇报）
+- [x] 渲染预览图 ~/workspace/tps-autocrawl-preview.png（自动获取设置页进度/历史/每源线程冷却 + 详情页上传资源随机头像，真实前端+示例数据渲染，已目检）
+- [ ] 不上传（等确认）；NAS 实机待验证：真实插件自动爬取进度/停止、每源冷却实际节奏、旧用户资源迁移、上传后详情页显示
+
+追加：「框框的按钮要和tpdb一样，列表样式也要和tpdb一样。然后像这些能改成中文的都帮我换成中文，算了，你在眼睛图标旁边加一个语言选项，选择中文的时候整个网站就是中文，选择英文的时候，整个网站就是英文，弄英文，中文，日文，三版。弄好了之后给我预览一下语言的版本。」（2026-12-29 12:42，附 TPDB Card/Table 截图）1237 未上传，本批在其上叠加，版本号改 2026.12.29-1242。
+
+- [x] Card/Table 开关照 TPDB：开关标签随模式显示 Card/Table、滑钮滑动（off 绿色如 TPDB Table 态）、选择存 localStorage tps_view 刷新记住；Table 列表照 TPDB 列：图片/标题/日期/持续时间/网站/表演者/已收集/操作，已收集有资源绿勾、无资源红叉（resource_count 口径与卡片标记一致），操作列蓝色 View 按钮进详情，标题可点、网站可点筛选、表演者粉色标签、多选勾选保留、遮罩模糊+hover 放大
+- [x] 语言选项在眼睛图标旁：顶栏遮罩眼睛按钮后加中文/English/日本語下拉，存 localStorage tps_lang、html lang 同步；词典+DOM 文本/属性翻译整站界面（导航/筛选/排序/分页 Showing 与每页/卡片有资源标记/表格表头 View/设置日志主题等按钮），动态渲染后 MutationObserver 自动重译，片名演员名等内容不译；设置页深处长说明文案以中文源为主、未逐句三语（词典覆盖常用界面词）
+- [x] 版本号改 2026.12.29-1242（main.go const+登录页 / web/index.html / docker.yml），CHANGELOG 未发 1237 条目合并改 1242 并补本批两条，无 1237 残留（台账历史/代码注释除外）
+- [x] 测试 go vet/test/build + node --check 通过（TestTableViewAndI18n 断言语言下拉在眼睛旁/三语词典/表格列/View/持久化）
+- [x] 渲染三语预览图 ~/workspace/tps-lang-preview.png（中文/英文/日文三版场景表格页对照，按真实文案色值绘制，已目检）
+- [ ] 不上传（等确认）；NAS 实机待验证表格列表与三语切换
+
+追加：「用户头像不存数据库，前端加载时自动渲染/生成即可。」（2026-12-29 12:43）
+
+- [x] 头像不存数据库：删 Resource.Avatar 字段与服务端 randomAvatarSVG，上传只存随机昵称（旧缓存 JSON 里的 avatar 读入时忽略、下次写入自然消失，导出不再带头像）；前端 avatarSVG(昵称) 确定性生成 5x5 identicon，资源行与分享表单预览加载时自动渲染，表单昵称也前端随机生成（换一个本地重生成），服务端 /api/avatar/random 改 /api/identity/random 只回昵称兜底
+
+- [x] 版本号改 2026.12.29-1245（按发版时间定版，main.go const+登录页 / web/index.html / docker.yml / CHANGELOG 条目 / 台账标题同步）

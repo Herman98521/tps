@@ -41,20 +41,20 @@ var dbPreviewTables = map[string]struct {
 	comment string
 	orderBy string
 }{
-	"resource_cache": {"磁力资源缓存（永久，已有资源不重搜）", "created"},
-	"preview_cache":  {"磁力预览文件清单缓存（永久）", "created"},
-	"settings":       {"设置（密钥/Cookie 已打码）", "k"},
-	"plugins":        {"上传的资源站插件", "id"},
-	"dirs":           {"115 下载目录", "id"},
-	"rules":          {"目录路由规则", "priority"},
-	"tasks":          {"115 离线下载任务记录（磁链已打码）", "id"},
-	"marks":          {"收藏/已收标记", "k"},
-	"users":          {"注册用户（密码哈希已打码）", "id"},
-	"user_resources": {"用户分享的资源（链接已打码）", "id"},
-	"points_ledger":  {"积分流水", "id"},
+	"resource_cache":        {"磁力资源缓存（永久，已有资源不重搜）", "created"},
+	"preview_cache":         {"磁力预览文件清单缓存（永久）", "created"},
+	"settings":              {"设置（密钥/Cookie 已打码）", "k"},
+	"plugins":               {"上传的资源站插件", "id"},
+	"dirs":                  {"115 下载目录", "id"},
+	"rules":                 {"目录路由规则", "priority"},
+	"tasks":                 {"115 离线下载任务记录（磁链已打码）", "id"},
+	"marks":                 {"收藏/已收标记", "k"},
+	"crawl_runs":            {"自动获取资源运行记录", "id"},
+	"crawl_items":           {"自动获取资源爬取历史", "id"},
+	"crawl_source_settings": {"自动获取每源线程/冷却设置", "plugin_name"},
 }
 
-var dbPreviewOrder = []string{"resource_cache", "preview_cache", "settings", "plugins", "dirs", "rules", "tasks", "marks", "users", "user_resources", "points_ledger"}
+var dbPreviewOrder = []string{"resource_cache", "preview_cache", "settings", "plugins", "dirs", "rules", "tasks", "marks", "crawl_runs", "crawl_items", "crawl_source_settings"}
 
 // sensitiveSettingKey: settings values for these keys are never shown.
 func sensitiveSettingKey(k string) bool {
@@ -159,14 +159,6 @@ func sanitizeDBRow(table string, row map[string]any) map[string]any {
 		v, _ := row["v"].(string)
 		if sensitiveSettingKey(k) {
 			row["v"] = maskValue(v)
-		}
-	case "users":
-		if v, ok := row["pass_hash"].(string); ok {
-			row["pass_hash"] = maskValue(v)
-		}
-	case "user_resources":
-		if v, ok := row["link"].(string); ok {
-			row["link"] = maskMagnet(v)
 		}
 	case "tasks":
 		if m, ok := row["magnet"].(string); ok {

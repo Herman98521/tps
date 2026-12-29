@@ -53,7 +53,7 @@ var favicon180PNG []byte
 //go:embed assets/favicon-192.png
 var favicon192PNG []byte
 
-const version = "2026.12.29-1206"
+const version = "2026.12.29-1245"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -90,7 +90,8 @@ func main() {
 		}
 		time.Sleep(3 * time.Second)
 	}
-	go dbShareScheduler() // weekly GitHub export + database-source updates
+	migrateLegacyUserResources() // old user-system uploads -> resource_cache (once)
+	go dbShareScheduler()        // weekly GitHub export + database-source updates
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", handle)
 	logInfo("TPS %s 启动，监听 :%s", version, port)
@@ -106,7 +107,7 @@ CREATE TABLE IF NOT EXISTS tasks(id BIGSERIAL PRIMARY KEY, created BIGINT NOT NU
 CREATE TABLE IF NOT EXISTS resource_cache(code TEXT PRIMARY KEY, data JSONB NOT NULL, created BIGINT NOT NULL);
 CREATE TABLE IF NOT EXISTS preview_cache(infohash TEXT PRIMARY KEY, data JSONB NOT NULL, created BIGINT NOT NULL);
 CREATE TABLE IF NOT EXISTS marks(k TEXT PRIMARY KEY, favourite BOOLEAN NOT NULL DEFAULT FALSE, collected BOOLEAN NOT NULL DEFAULT FALSE);
-CREATE TABLE IF NOT EXISTS plugins(id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL UNIQUE, version TEXT NOT NULL DEFAULT '1.0.0', description TEXT NOT NULL DEFAULT '', data JSONB NOT NULL, enabled BOOLEAN NOT NULL DEFAULT TRUE, created BIGINT NOT NULL DEFAULT 0, updated BIGINT NOT NULL DEFAULT 0);`+usersDDL)
+CREATE TABLE IF NOT EXISTS plugins(id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL UNIQUE, version TEXT NOT NULL DEFAULT '1.0.0', description TEXT NOT NULL DEFAULT '', data JSONB NOT NULL, enabled BOOLEAN NOT NULL DEFAULT TRUE, created BIGINT NOT NULL DEFAULT 0, updated BIGINT NOT NULL DEFAULT 0);`+crawlDDL)
 	return err
 }
 
@@ -309,7 +310,7 @@ const loginHTML = `<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><titl
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
 <body style="background:#14161a;color:#eee;font-family:sans-serif;display:grid;place-items:center;height:100vh">
-<form method="post" action="/login"><img src="/logo.png" style="width:72px;border-radius:16px"><h2 style="margin-bottom:2px">TPS</h2><div style="color:#9ca3af;font-size:12px;margin-bottom:12px">2026.12.29-1206</div>
+<form method="post" action="/login"><img src="/logo.png" style="width:72px;border-radius:16px"><h2 style="margin-bottom:2px">TPS</h2><div style="color:#9ca3af;font-size:12px;margin-bottom:12px">2026.12.29-1245</div>
 <input type="password" name="password" placeholder="访问密码" style="padding:10px;border-radius:8px">
 <button style="padding:10px 18px;border-radius:8px">登录</button></form></body></html>`
 
@@ -469,7 +470,6 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			"db_source_cron":         loadDBShareConfig().SourceCron,
 			"db_source_cron_next":    nextSourceUpdate(),
 			"db_source_result":       getSetting("db_source_result", ""),
-			"points_config":          loadPointsConfig(),
 		})
 	case path == "/api/settings" && r.Method == "POST":
 		var d map[string]string
@@ -593,18 +593,6 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			// Cron supersedes the legacy interval; clear it so the
 			// old value can never re-enable auto-update by itself.
 			setSetting("db_source_interval_hours", "0")
-		}
-		// points rules (admin-adjustable): present values must be
-		// non-negative integers; absent keys stay unchanged.
-		for _, k := range []string{"points_register", "points_upload", "points_view", "points_download", "points_daily", "points_fee_percent", "points_checkin_step", "points_checkin_cap", "points_report", "points_invite"} {
-			if v, ok := d[k]; ok {
-				n, err := parsePointsSetting(v)
-				if err != nil {
-					sendErr(w, err)
-					return
-				}
-				setSetting(k, strconv.FormatInt(n, 10))
-			}
 		}
 		invalidateNetConfig()
 		sendJSON(w, 200, map[string]any{"ok": true})
@@ -901,26 +889,16 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		sendJSON(w, 200, res)
 	case path == "/api/download" && r.Method == "POST":
 		var d struct {
-			Scene          Scene     `json:"scene"`
-			Magnet         string    `json:"magnet"`
-			DirID          *int64    `json:"dir_id"`
-			Resource       *Resource `json:"resource"`
-			UserResourceID int64     `json:"user_resource_id"`
+			Scene    Scene     `json:"scene"`
+			Magnet   string    `json:"magnet"`
+			DirID    *int64    `json:"dir_id"`
+			Resource *Resource `json:"resource"`
 		}
 		if err := bodyJSON(r, &d); err != nil {
 			sendErr(w, err)
 			return
 		}
-		charge, perr := chargeDownloadPoints(r, d.UserResourceID, d.Magnet)
-		if perr != "" {
-			sendJSON(w, 200, map[string]any{"status": "error", "message": perr, "title": d.Scene.Title})
-			return
-		}
-		out := doDownload(d.Scene, d.Magnet, d.DirID, d.Resource)
-		if out["status"] != "ok" {
-			refundDownloadPoints(charge)
-		}
-		sendJSON(w, 200, out)
+		sendJSON(w, 200, doDownload(d.Scene, d.Magnet, d.DirID, d.Resource))
 	case path == "/api/download/batch" && r.Method == "POST":
 		var d struct {
 			Items []Scene `json:"items"`
@@ -939,16 +917,7 @@ func handle(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			best := res.Items[0]
-			charge, perr := chargeDownloadPoints(r, 0, best.Magnet)
-			if perr != "" {
-				results = append(results, map[string]any{"status": "error", "title": sc.Title, "message": perr})
-				continue
-			}
-			out := doDownload(sc, best.Magnet, d.DirID, &best)
-			if out["status"] != "ok" {
-				refundDownloadPoints(charge)
-			}
-			results = append(results, out)
+			results = append(results, doDownload(sc, best.Magnet, d.DirID, &best))
 		}
 		sendJSON(w, 200, map[string]any{"results": results})
 	case path == "/api/tasks":
@@ -966,10 +935,10 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		sendJSON(w, 200, tasks)
-	case strings.HasPrefix(path, "/api/auth/"):
-		authHandler(w, r)
-	case strings.HasPrefix(path, "/api/user/") || strings.HasPrefix(path, "/api/admin/"):
-		userHandler(w, r)
+	case path == "/api/upload" || path == "/api/identity/random":
+		uploadHandler(w, r)
+	case strings.HasPrefix(path, "/api/crawl/"):
+		crawlHandler(w, r)
 	case path == "/api/dbpreview" || path == "/api/dbpreview/rows":
 		dbPreviewHandler(w, r)
 	case strings.HasPrefix(path, "/api/dbshare/"):

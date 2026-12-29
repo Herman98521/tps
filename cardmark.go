@@ -140,34 +140,4 @@ ORDER BY created DESC`, patterns, aliasList)
 		}
 		items[i].ResourceCount = cachedResourceCount(mine, keys[i].currentKey)
 	}
-	// User-shared resources count too: a scene with only a user
-	// share still has resources on its detail page.
-	slugs := []string{}
-	seenSlug := map[string]bool{}
-	for _, sc := range items {
-		slug := firstNonEmpty(sc.Slug, sc.ID)
-		if slug != "" && !seenSlug[slug] {
-			seenSlug[slug] = true
-			slugs = append(slugs, slug)
-		}
-	}
-	if len(slugs) > 0 {
-		urows, uerr := pool.Query(context.Background(),
-			`SELECT scene_slug,COUNT(*) FROM user_resources WHERE scene_slug = ANY($1) GROUP BY scene_slug`, slugs)
-		if uerr == nil {
-			counts := map[string]int{}
-			for urows.Next() {
-				var slug string
-				var n int
-				if urows.Scan(&slug, &n) == nil {
-					counts[slug] = n
-				}
-			}
-			urows.Close()
-			for i := range items {
-				items[i].ResourceCount += counts[firstNonEmpty(items[i].Slug, items[i].ID)]
-			}
-		}
-	}
-
 }

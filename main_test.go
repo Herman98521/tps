@@ -1801,13 +1801,40 @@ func TestCardToggleKnobSlides(t *testing.T) {
 		"transform:translateX(50px);transition:transform .18s}",
 		".cardtoggle.off .knob{transform:translateX(0)}",
 		".cardtoggle.off .ctlabel{left:38px}",
-		`<span class="ctlabel">Card</span><span class="knob"></span>`,
+		`<span class="ctlabel">${cardView?'Card':'Table'}</span><span class="knob"></span>`,
 		"function toggleCardView()",
 		"document.body.classList.toggle('listview',!cardView)",
 	} {
 		if !strings.Contains(string(html), want) {
 			t.Fatalf("frontend missing %q", want)
 		}
+	}
+}
+
+// Card/Table toggle + zh/en/ja language switch next to the eye button.
+func TestTableViewAndI18n(t *testing.T) {
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`id="langsel"`, `onchange="setLang(this.value)"`,
+		`<option value="zh">中文</option>`, `<option value="en">English</option>`,
+		`<option value="ja">日本語</option>`, "function setLang(v)", "function applyLang()",
+		"localStorage.getItem('tps_lang')", "localStorage.setItem('tps_lang',v)",
+		"'Collected':['已收集','Collected','収集済み']",
+		"'Scenes':['场景','Scenes','シーン']",
+		"function sceneTableHTML(list)", "function renderSceneGrid()",
+		"<th>Image</th><th>Title</th><th>Date</th><th>Duration</th><th>Site</th><th>Performers</th><th>Collected</th><th>Actions</th>",
+		`class="viewbtn"`, "localStorage.getItem('tps_view')",
+	} {
+		if !strings.Contains(string(html), want) {
+			t.Fatalf("frontend missing %q", want)
+		}
+	}
+	// language selector sits right after the eye (mask) button
+	if strings.Index(string(html), `id="maskbtn"`) > strings.Index(string(html), `id="langsel"`) {
+		t.Fatal("lang selector must be next to eye button")
 	}
 }
 
@@ -3343,22 +3370,9 @@ func TestDBShare(t *testing.T) {
 		PreviewCache: []cacheExportRow{
 			{Key: "abc", Data: json.RawMessage(`{"files":[]}`), Created: 100},
 		},
-		Users: []exportUser{
-			{ID: 7, Username: "李总", PassHash: "pbkdf2$1$aa$bb", Points: 1234,
-				InviteCode: "ABCD1234", VipUntil: 4102444800},
-		},
 		UserResources: []exportUserResource{
-			{ID: 9, UserID: 7, SceneSlug: "scene1", Title: "T",
-				Link: "magnet:?xt=urn:btih:abc", Hidden: true, Price: 10},
+			{SceneSlug: "scene1", Title: "T", Link: "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"},
 		},
-		ResourceUnlocks:   []exportRelation{{UserID: 7, ResourceID: 9, Created: 100}},
-		ResourceLikes:     []exportRelation{{UserID: 7, ResourceID: 9, Created: 100}},
-		ResourceFavorites: []exportRelation{{UserID: 7, ResourceID: 9, Created: 100}},
-		ResourceReports:   []exportRelation{{UserID: 7, ResourceID: 9, Reason: "失效", Created: 100}},
-		PointsLedger: []exportLedgerRow{
-			{ID: 3, UserID: 7, Delta: 500, Balance: 500, Reason: "注册奖励", Created: 100},
-		},
-		PointsSettings: map[string]string{"points_register": "500", "points_site_fees": "42"},
 	}
 	gz, err := gzipCacheExport(exp)
 	if err != nil {
@@ -3368,26 +3382,20 @@ func TestDBShare(t *testing.T) {
 	if err != nil || len(got.ResourceCache) != 2 || len(got.PreviewCache) != 1 {
 		t.Fatalf("gzip roundtrip: %+v err=%v", got, err)
 	}
-	// User/points data rides along (migration loses nothing).
-	if cacheExportVersion != 2 || len(got.Users) != 1 ||
-		got.Users[0].Username != "李总" || got.Users[0].Points != 1234 ||
-		got.Users[0].PassHash == "" || got.Users[0].VipUntil != 4102444800 ||
-		len(got.UserResources) != 1 || len(got.ResourceUnlocks) != 1 ||
-		len(got.ResourceLikes) != 1 || len(got.ResourceFavorites) != 1 ||
-		len(got.ResourceReports) != 1 || len(got.PointsLedger) != 1 ||
-		got.PointsSettings["points_site_fees"] != "42" {
-		t.Fatalf("user/points export roundtrip wrong: %+v", got)
+	// Legacy uploaded resources still parse for import merging.
+	if cacheExportVersion != 2 || len(got.UserResources) != 1 {
+		t.Fatalf("legacy user_resources roundtrip wrong: %+v", got)
 	}
-	// v1 files (cache only, no users) still import.
+	// v1 files (cache only) still import; old v2 user-system
+	// sections are ignored, broken legacy upload rows rejected.
 	v1, err := parseCacheExport([]byte(
 		`{"format":"tps-cache-export","version":1,"resource_cache":[],"preview_cache":[]}`))
-	if err != nil || len(v1.Users) != 0 {
+	if err != nil {
 		t.Fatalf("v1 export rejected: %+v err=%v", v1, err)
 	}
-	// Broken user/resource rows are rejected.
 	if _, err := parseCacheExport([]byte(
-		`{"format":"tps-cache-export","version":2,"users":[{"id":1,"username":"x"}]}`)); err == nil {
-		t.Fatal("user row without pass_hash accepted")
+		`{"format":"tps-cache-export","version":2,"users":[{"id":1,"username":"x","pass_hash":"h","points":9}],"user_resources":[{"scene_slug":"s"}]}`)); err == nil {
+		t.Fatal("legacy upload row without link accepted")
 	}
 	if resourceItemCount(got.ResourceCache[0].Data) != 1 || resourceItemCount(got.ResourceCache[1].Data) != 0 {
 		t.Fatal("resourceItemCount wrong")
@@ -3411,8 +3419,7 @@ func TestDBShare(t *testing.T) {
 		"ON CONFLICT(infohash) DO NOTHING",
 		"SELECT code,data,created FROM resource_cache",
 		"SELECT infohash,data,created FROM preview_cache",
-		"buildUserExport(ctx, exp)", "importUserExport(ctx, tx, exp, &res)",
-		"请把仓库改成私有", "已停止自动导出",
+		"importLegacyUserResources(ctx, tx, exp, &res)",
 	} {
 		if !strings.Contains(string(src), want) {
 			t.Errorf("dbshare.go missing %q", want)
@@ -3533,7 +3540,7 @@ func TestDBShareFrontend(t *testing.T) {
 		"initCronEditors", "下次执行", "不要秒和年", "每周一 08:00",
 		"Herman98521/tps-cache", "/api/dbshare/export", "/api/dbshare/import",
 		"/api/dbshare/github-export", "/api/dbshare/source-update",
-		"仓库必须是私有仓库", "含账号密码哈希和隐藏链接", "用户、积分、用户资源一并合并", "users_inserted",
+		"含上传资源", "旧版上传资源 合并",
 	} {
 		if !strings.Contains(string(html), want) {
 			t.Errorf("web/index.html missing dbshare %q", want)
@@ -3748,195 +3755,163 @@ func TestCardResourceMarkTemplates(t *testing.T) {
 	}
 }
 
-func TestUserSystemPoints(t *testing.T) {
-	// Password hashing: salted, verifies, wrong password rejected.
-	h1, err := hashPassword("secret123")
-	if err != nil {
-		t.Fatal(err)
+func TestUploadRandomAvatarNoUserSystem(t *testing.T) {
+	// Avatar is generated by the frontend at render time from the
+	// nickname and is never stored in the database: no Avatar field
+	// on Resource, no avatar in the stored JSON.
+	id1, id2 := newRandomIdentity(), newRandomIdentity()
+	if id1.Name == "" || id1.Seed == id2.Seed {
+		t.Errorf("random identity not fresh: %+v %+v", id1, id2)
 	}
-	h2, _ := hashPassword("secret123")
-	if h1 == h2 || !verifyPassword("secret123", h1) || verifyPassword("wrong", h1) {
-		t.Error("password hash/verify broken")
-	}
-	if err := validateCredentials("李总_1", "123456"); err != nil {
-		t.Errorf("valid credentials rejected: %v", err)
-	}
-	for _, bad := range [][2]string{{"a", "123456"}, {"bad name!", "123456"}, {"okname", "123"}} {
-		if validateCredentials(bad[0], bad[1]) == nil {
-			t.Errorf("bad credentials accepted: %v", bad)
-		}
-	}
-	// Points rules: register 500, check-in 50, upload 10,
-	// view/download 10, uploader 90% / site fee 10%.
-	cfg := pointsDefaults
-	if cfg.RegisterBonus != 500 || cfg.DailyBonus != 50 || cfg.UploadReward != 10 ||
-		cfg.ViewCost != 10 || cfg.DownloadCost != 10 || cfg.FeePercent != 10 {
-		t.Errorf("points defaults wrong: %+v", cfg)
-	}
-	if share, fee := splitPoints(10, cfg.FeePercent); share != 9 || fee != 1 {
-		t.Errorf("splitPoints(10,10%%) = %d/%d, want 9/1", share, fee)
-	}
-	if share, fee := splitPoints(10, 0); share != 10 || fee != 0 {
-		t.Errorf("splitPoints fee 0 = %d/%d", share, fee)
-	}
-	if share, fee := splitPoints(10, 100); share != 0 || fee != 10 {
-		t.Errorf("splitPoints fee 100 = %d/%d", share, fee)
-	}
-	// Consecutive check-in: 50,60,...,100 cap; report/invite defaults.
-	for streak, want := range map[int64]int64{1: 50, 2: 60, 5: 90, 6: 100, 30: 100} {
-		if got := checkinReward(cfg, streak); got != want {
-			t.Errorf("checkinReward streak %d = %d, want %d", streak, got, want)
-		}
-	}
-	if cfg.ReportReward != 5 || cfg.InviteReward != 100 {
-		t.Errorf("report/invite defaults wrong: %+v", cfg)
-	}
-	for points, want := range map[int64]string{0: "新手", 500: "青铜", 1000: "白银",
-		3000: "黄金", 6000: "铂金", 10000: "钻石"} {
-		if got := levelTitle(points); got != want {
-			t.Errorf("levelTitle(%d) = %s, want %s", points, got, want)
-		}
-	}
-	// Share form validation (我来分享): link types, option lists,
-	// fixed view cost (uploader price ignored), open link free.
+	// Upload form -> normal Resource (same shape as crawled),
+	// random uploader nickname when the form sends none.
 	magnet := "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"
-	ok := userResource{Title: "Clayface 2026 2160p", Link: magnet, SizeText: "19.14 GB",
-		Resolution: "4K", Source: "WEB-DL/WEBRip", SubLang: "简中", SubType: "内封",
-		Hidden: true, Price: 999}
-	if err := normalizeUserResource(&ok, cfg); err != nil {
-		t.Fatalf("valid share rejected: %v", err)
-	}
-	if ok.LinkType != "magnet" || ok.Price != 10 || ok.SizeBytes == 0 {
-		t.Errorf("share derived fields wrong: %+v", ok)
-	}
-	ed2k := userResource{Title: "x", Link: "ed2k://|file|x.mkv|1|ABC|/", Hidden: false, Price: 9}
-	if err := normalizeUserResource(&ed2k, cfg); err != nil || ed2k.LinkType != "ed2k" || ed2k.Price != 0 {
-		t.Errorf("ed2k open share wrong: %+v err=%v", ed2k, err)
-	}
-	for name, bad := range map[string]userResource{
-		"no title":   {Link: magnet},
-		"bad link":   {Title: "x", Link: "not a link"},
-		"bad res":    {Title: "x", Link: magnet, Resolution: "3K"},
-		"bad source": {Title: "x", Link: magnet, Source: "自己录的"},
-	} {
-		r := bad
-		if normalizeUserResource(&r, cfg) == nil {
-			t.Errorf("%s accepted", name)
-		}
-	}
-	// Link visibility: hidden+priced needs unlock/own/admin.
-	locked := userResource{Hidden: true, Price: 10, UserID: 2}
-	viewer := &userAccount{ID: 3}
-	if canSeeLink(locked, viewer, false) || canSeeLink(locked, nil, false) {
-		t.Error("locked link visible to others")
-	}
-	if !canSeeLink(locked, viewer, true) {
-		t.Error("admin must see links")
-	}
-	locked.Unlocked = true
-	if !canSeeLink(locked, viewer, false) {
-		t.Error("unlocked link must be visible")
-	}
-	// Points settings parsing.
-	if n, err := parsePointsSetting("10"); err != nil || n != 10 {
-		t.Errorf("parsePointsSetting(10) = %d, %v", n, err)
-	}
-	for _, bad := range []string{"-1", "abc", "100001", ""} {
-		if _, err := parsePointsSetting(bad); err == nil {
-			t.Errorf("parsePointsSetting(%q) accepted", bad)
-		}
-	}
-	// Frontend: register/login, share form fields, points tag,
-	// settings rules page.
-	html, err := os.ReadFile("web/index.html")
+	r, err := uploadToResource(uploadInput{Title: "Clayface 2026 2160p", Link: magnet,
+		SizeText: "19.14 GB", Resolution: "4K", Source: "WEB-DL/WEBRip",
+		SubLang: "简中", SubType: "内封"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{
-		"登录 / 注册", "我来分享", "分享链接", "资源大小", "分辨率",
-		"蓝光原盘/ISO", "WEB-DL/WEBRip", "字幕语言", "字幕种类",
-		"外挂", "内封", "内嵌", "隐藏链接", "每日签到", "积分排行榜", "站长手续费",
-		"连续签到", "举报失效", "邀请码", "我的收藏", "🔥",
-		"unameHTML", "levelBadgeHTML", "lv-new", "lv-bronze", "lv-silver",
-		"lv-gold", "lv-platinum", "lv-diamond", "badge lvtag",
-		"unameColorScroll", "prefers-reduced-motion", ".uname.lv-silver{color:#3d7ab8}",
-		"ADMIN_LEVEL", "站长免积分", "解锁免积分", "站长：最高等级，解锁任何资源不需要积分",
-		"送积分", "送VIP", "永久VIP", "取消VIP", "删除用户", "删除资源", "我的分享", "vipBadgeHTML", "/api/user/my-resources", "/api/admin/users/resources",
-		"badge pts", "积分", "用户与积分", "注册奖励", "上传资源奖励", "查看资源扣分",
-		"下载资源扣分", "积分流水", "/api/auth/register",
-		"/api/user/resources/unlock", "/api/user/checkin",
-		"/api/user/leaderboard", "/api/user/favorites", "resources/report",
-		"loadUserRes", "openShare", "user_resource_id",
+	if !r.Uploaded || r.Uploader == "" ||
+		r.LinkType != "magnet" || r.Hash != "0123456789abcdef0123456789abcdef01234567" ||
+		r.SizeBytes == 0 || !r.Subtitle || r.Resolution != "4K" || r.Source != "用户上传" {
+		t.Errorf("upload resource wrong: %+v", r)
+	}
+	if b, _ := json.Marshal(r); strings.Contains(string(b), "avatar") {
+		t.Errorf("stored upload JSON must not contain avatar: %s", b)
+	}
+	// ED2K/http get a stable synthetic hash; bad links rejected.
+	ed, err := uploadToResource(uploadInput{Title: "x", Link: "ed2k://|file|x.mkv|1|ABC|/"})
+	if err != nil || ed.LinkType != "ed2k" || len(ed.Hash) != 40 {
+		t.Errorf("ed2k upload wrong: %+v %v", ed, err)
+	}
+	for name, bad := range map[string]uploadInput{
+		"no title":  {Link: magnet},
+		"bad link":  {Title: "x", Link: "ftp://x"},
+		"bad res":   {Title: "x", Link: magnet, Resolution: "5K"},
+		"bad src":   {Title: "x", Link: magnet, Source: "不存在"},
+		"long note": {Title: "x", Link: magnet, Note: strings.Repeat("字", 501)},
 	} {
+		if _, err := uploadToResource(bad); err == nil {
+			t.Errorf("bad upload %s accepted", name)
+		}
+	}
+	// Uploads store in resource_cache like crawled resources and
+	// survive re-search (preservedItems + merge in fetch path).
+	uploads, _ := os.ReadFile("uploads.go")
+	for _, want := range []string{"INSERT INTO resource_cache", "mergeResourceItems",
+		"migrateLegacyUserResources", "/api/identity/random", "newRandomIdentity"} {
+		if !strings.Contains(string(uploads), want) {
+			t.Errorf("uploads.go missing %q", want)
+		}
+	}
+	res, _ := os.ReadFile("resources.go")
+	if !strings.Contains(string(res), "preservedItems(sc, codes)") {
+		t.Error("re-search must preserve uploaded/imported resources")
+	}
+	// No user system anywhere in the frontend or routes.
+	html, _ := os.ReadFile("web/index.html")
+	for _, banned := range []string{"积分", "排行榜", "VIP", "openAuth", "loadMe", "userbtn", "authmodal"} {
+		if strings.Contains(string(html), banned) {
+			t.Errorf("web/index.html still contains user-system %q", banned)
+		}
+	}
+	for _, want := range []string{"我来分享", "/api/upload", "function avatarSVG(seed)", "avatarSVG(r.uploader", "randomNickname()",
+		"换一个", "随机头像", "用户上传", "delUpload"} {
 		if !strings.Contains(string(html), want) {
-			t.Errorf("web/index.html missing user-system %q", want)
+			t.Errorf("web/index.html missing upload %q", want)
 		}
 	}
-	// Owner/admin: automatically highest level (钻石) and unlocks /
-	// downloads any resource for free, even with a user account.
-	if adminLevel != "钻石" || levelTitle(10000) != adminLevel {
-		t.Errorf("adminLevel = %q, want highest 钻石", adminLevel)
-	}
-	owner := &userAccount{Username: "owner", Points: 0, Level: levelTitle(0)}
-	applyAdminLevel(owner, true)
-	if owner.Level != adminLevel || !owner.IsAdmin {
-		t.Errorf("applyAdminLevel(owner,true) = %+v", owner)
-	}
-	plain := &userAccount{Username: "plain", Points: 0, Level: levelTitle(0)}
-	applyAdminLevel(plain, false)
-	if plain.Level != "新手" || plain.IsAdmin {
-		t.Errorf("applyAdminLevel(plain,false) = %+v", plain)
-	}
-	applyAdminLevel(nil, true) // must not panic
-	func() {
-		old := appPassword
-		appPassword = "secret"
-		defer func() { appPassword = old }()
-		req := httptest.NewRequest("POST", "/api/download", nil)
-		req.AddCookie(&http.Cookie{Name: "session", Value: sessionToken()})
-		if ch, msg := chargeDownloadPoints(req, 123, "magnet:?xt=urn:btih:x"); ch != nil || msg != "" {
-			t.Errorf("admin download must be free, got charge=%+v msg=%q", ch, msg)
+	main, _ := os.ReadFile("main.go")
+	for _, banned := range []string{"/api/auth/", "/api/user/", "/api/admin/", "chargeDownloadPoints"} {
+		if strings.Contains(string(main), banned) {
+			t.Errorf("main.go still routes user-system %q", banned)
 		}
-		anon := httptest.NewRequest("POST", "/api/download", nil)
-		if _, msg := chargeDownloadPoints(anon, 0, "magnet:?xt=urn:btih:x"); msg == "" {
-			t.Error("non-admin without account must not download free")
-		}
-	}()
-	// VIP: gift days extend, -1 permanent, 0 revoke, invalid rejected.
-	now := int64(1700000000)
-	if until, err := grantVIPUntil(now, 0, 30); err != nil || until != now+30*24*3600 || !isVIPAt(until, now) {
-		t.Errorf("grantVIPUntil 30d = %d, %v", until, err)
 	}
-	if until, _ := grantVIPUntil(now, now+10*24*3600, 30); until != now+40*24*3600 {
-		t.Errorf("grantVIPUntil extend = %d", until)
+	if _, err := os.Stat("users.go"); !os.IsNotExist(err) {
+		t.Error("users.go must be removed (no user system)")
 	}
-	if until, _ := grantVIPUntil(now, 0, -1); until != vipPermanentUntil || !isVIPAt(until, now) {
-		t.Errorf("grantVIPUntil permanent = %d", until)
-	}
-	if until, _ := grantVIPUntil(now, vipPermanentUntil, 30); until != vipPermanentUntil {
-		t.Errorf("grantVIPUntil permanent+30d = %d", until)
-	}
-	if until, _ := grantVIPUntil(now, now+9999, 0); until != 0 || isVIPAt(until, now) {
-		t.Errorf("grantVIPUntil revoke = %d", until)
-	}
-	if _, err := grantVIPUntil(now, 0, -2); err == nil {
-		t.Error("grantVIPUntil -2 accepted")
-	}
-	if isVIPAt(now-1, now) || isVIPAt(0, now) {
-		t.Error("expired VIP still active")
-	}
-	// DB preview: new tables whitelisted, secrets masked.
-	for _, table := range []string{"users", "user_resources", "points_ledger"} {
+	// DB preview: crawl tables in, user tables out.
+	for _, table := range []string{"crawl_runs", "crawl_items", "crawl_source_settings"} {
 		if _, ok := dbPreviewTables[table]; !ok {
 			t.Errorf("dbpreview whitelist missing %s", table)
 		}
 	}
-	row := sanitizeDBRow("users", map[string]any{"pass_hash": "pbkdf2$secret"})
-	if strings.Contains(fmt.Sprint(row["pass_hash"]), "secret") {
-		t.Error("pass_hash not masked in db preview")
+	for _, table := range []string{"users", "user_resources", "points_ledger"} {
+		if _, ok := dbPreviewTables[table]; ok {
+			t.Errorf("dbpreview whitelist still has user table %s", table)
+		}
 	}
-	row = sanitizeDBRow("user_resources", map[string]any{"link": magnet})
-	if strings.Contains(fmt.Sprint(row["link"]), "0123456789abcdef0123456789abcdef01234567") {
-		t.Error("user resource link not masked in db preview")
+}
+
+func TestAutoCrawlLimitsAndFrontend(t *testing.T) {
+	// Conservative defaults per source.
+	if th, cd := defaultCrawlSetting("JavDB"); th != 1 || cd != 120 {
+		t.Errorf("JavDB default = %d threads %ds, want 1/120", th, cd)
+	}
+	if th, cd := defaultCrawlSetting("AvGood"); th != 2 || cd != 60 {
+		t.Errorf("AvGood default = %d/%d", th, cd)
+	}
+	if th, cd := defaultCrawlSetting("SkrBT"); th != 1 || cd != 180 {
+		t.Errorf("SkrBT default = %d/%d", th, cd)
+	}
+	if th, cd := defaultCrawlSetting("Whatever"); th != 1 || cd != 60 {
+		t.Errorf("generic default = %d/%d", th, cd)
+	}
+	// Clamp: threads 1-8, cooldown 0-24h (e.g. threads 3, 5min ok).
+	c := clampCrawlSetting(crawlSourceSetting{Name: "X", Threads: 3, CooldownSec: 300})
+	if c.Threads != 3 || c.CooldownSec != 300 {
+		t.Errorf("threads3/cooldown5min changed: %+v", c)
+	}
+	if c := clampCrawlSetting(crawlSourceSetting{Threads: 99, CooldownSec: -5}); c.Threads != 8 || c.CooldownSec != 0 {
+		t.Errorf("clamp wrong: %+v", c)
+	}
+	// Backoff: success = cooldown; failures double from
+	// max(cooldown,30s), capped at 30min.
+	if backoffCooldown(120, 0) != 120*time.Second ||
+		backoffCooldown(120, 1) != 240*time.Second ||
+		backoffCooldown(0, 1) != 60*time.Second ||
+		backoffCooldown(300, 9) != 30*time.Minute {
+		t.Error("backoffCooldown wrong")
+	}
+	// Limiter: 1 thread serializes; cooldown slot rests; stop
+	// (ctx cancel) interrupts the wait.
+	lim := newSourceLimiter([]crawlSourceSetting{{Name: "JavDB", Threads: 1, CooldownSec: 60}})
+	ctx := context.Background()
+	release, err := lim.acquire(ctx, "JavDB")
+	if err != nil {
+		t.Fatal(err)
+	}
+	release(false) // slot now rests 60s
+	short, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
+	defer cancel()
+	if _, err := lim.acquire(short, "JavDB"); err == nil {
+		t.Error("cooldown wait must block and be stoppable")
+	}
+	// Crawl wiring: newest->oldest, plugin-only, progress/history.
+	src, _ := os.ReadFile("autocrawl.go")
+	for _, want := range []string{"recently_created", "listPlugins(true)",
+		"crawl_runs", "crawl_items", "crawl_source_settings",
+		"/api/crawl/start", "/api/crawl/stop", "/api/crawl/status",
+		"/api/crawl/history", "/api/crawl/settings", "fetchResourcesLimited"} {
+		if !strings.Contains(string(src), want) {
+			t.Errorf("autocrawl.go missing %q", want)
+		}
+	}
+	html, _ := os.ReadFile("web/index.html")
+	for _, want := range []string{"['crawl','自动获取资源']", "开始自动获取", "停止",
+		"爬取历史", "每源线程 / 冷却", "JavDB 线程 1、冷却 2 分钟",
+		"线程 3、冷却 5 分钟", "/api/crawl/start", "/api/crawl/stop",
+		"crawlbar", "已有跳过"} {
+		if !strings.Contains(string(html), want) {
+			t.Errorf("web/index.html missing crawl %q", want)
+		}
+	}
+	// Scene-card hover zoom (poster scales inside its thumb).
+	for _, want := range []string{".card:hover img.poster{transform:scale(1.12)}",
+		"transition:transform .35s ease", "prefers-reduced-motion"} {
+		if !strings.Contains(string(html), want) {
+			t.Errorf("web/index.html missing hover zoom %q", want)
+		}
 	}
 }
