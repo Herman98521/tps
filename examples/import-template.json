@@ -1,0 +1,61 @@
+{
+  "format": "tps-external-resources",
+  "version": 1,
+  "source": "我的爬虫站名",
+  "items": [
+    {
+      "note": "例子1 番号匹配：日韩番号，大小写和 - _ 空格不影响",
+      "code": "ABC-123",
+      "magnet": "magnet:?xt=urn:btih:0000000000000000000000000000000000000001",
+      "name": "ABC-123 1080p 中字",
+      "size": "2.1 GB",
+      "source": "示例站",
+      "page_url": "https://example.com/detail/1"
+    },
+    {
+      "note": "例子2 片商+日期匹配：欧美片，date 用 YYYY-MM-DD",
+      "site": "BrazzersExxtra",
+      "date": "2020-11-11",
+      "title": "Example Title",
+      "performers": [
+        "Anna Bella"
+      ],
+      "magnet": "magnet:?xt=urn:btih:0000000000000000000000000000000000000002",
+      "name": "BrazzersExxtra.20.11.11.Example.Title.1080p",
+      "size": "1.8 GB"
+    },
+    {
+      "note": "例子3 演员+片名匹配：没有番号和日期也能靠演员+完整片名",
+      "title": "Beautiful Brunette Fucks Her Butler",
+      "performers": [
+        "Anna Bella"
+      ],
+      "magnet": "magnet:?xt=urn:btih:0000000000000000000000000000000000000003",
+      "name": "Beautiful.Brunette.Fucks.Her.Butler.1080p"
+    },
+    {
+      "note": "例子4 一部片多条资源：resources 数组，身份写在外层",
+      "code": "XYZ-456",
+      "title": "Another Example",
+      "resources": [
+        {
+          "magnet": "magnet:?xt=urn:btih:0000000000000000000000000000000000000004",
+          "name": "XYZ-456 4K",
+          "size": "8.5 GB"
+        },
+        {
+          "magnet": "magnet:?xt=urn:btih:0000000000000000000000000000000000000005",
+          "name": "XYZ-456 1080p 中字",
+          "size": "2.4 GB"
+        }
+      ]
+    },
+    {
+      "note": "例子5 只给 hash 也可以",
+      "code": "DEF-789",
+      "hash": "0000000000000000000000000000000000000006",
+      "name": "DEF-789 720p",
+      "size_bytes": 734003200
+    }
+  ]
+}

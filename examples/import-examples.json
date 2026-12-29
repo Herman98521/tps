@@ -1,0 +1,219 @@
+{
+  "format": "tps-external-resources",
+  "version": 1,
+  "source": "示例（磁力为假哈希，仅演示匹配规则，不要直接导入）",
+  "items": [
+    {
+      "expect": "能匹配",
+      "note": "番号完全一致：code 与 TPDB 番号一致，- _ 空格和大小写不影响（abc_123 = ABC-123）",
+      "code": "abc_123",
+      "magnet": "magnet:?xt=urn:btih:0000000000000000000000000000000000000065",
+      "name": "ABC-123 1080p"
+    },
+    {
+      "expect": "能匹配",
+      "note": "欧美点版番号：code 写点版 Site.YY.MM.DD，TPS 按片商+日期对上",
+      "code": "BrazzersExxtra.20.11.11",
+      "magnet": "magnet:?xt=urn:btih:0000000000000000000000000000000000000066",
+      "name": "BrazzersExxtra.20.11.11.1080p"
+    },
+    {
+      "expect": "能匹配",
+      "note": "片商+日期：site+date(YYYY-MM-DD) 是强组合，不需要片名演员",
+      "site": "BrazzersExxtra",
+      "date": "2020-11-11",
+      "magnet": "magnet:?xt=urn:btih:0000000000000000000000000000000000000067",
+      "name": "whatever.1080p"
+    },
+    {
+      "expect": "能匹配",
+      "note": "片商名带空格：site 空格/标点会被去掉，Brazzers Exxtra = BrazzersExxtra",
+      "site": "Brazzers Exxtra",
+      "date": "2020/11/11",
+      "magnet": "magnet:?xt=urn:btih:0000000000000000000000000000000000000068",
+      "name": "x.1080p"
+    },
+    {
+      "expect": "能匹配",
+      "note": "日期写 YY.MM.DD：date=20.11.11 按欧美番号顺序理解为 2020-11-11",
+      "site": "BrazzersExxtra",
+      "date": "20.11.11",
+      "magnet": "magnet:?xt=urn:btih:0000000000000000000000000000000000000069",
+      "name": "x.1080p"
+    },
+    {
+      "expect": "能匹配",
+      "note": "纯片名完全一致：title 与 TPDB 片名完全一致（标点大小写不影响）是强组合",
+      "title": "Jumping for Jizz!",
+      "magnet": "magnet:?xt=urn:btih:000000000000000000000000000000000000006a",
+      "name": "Jumping.For.Jizz.1080p"
+    },
+    {
+      "expect": "能匹配",
+      "note": "演员+片名：performers+title 强组合",
+      "title": "Beautiful Brunette Fucks Her Butler",
+      "performers": [
+        "Anna Bella"
+      ],
+      "magnet": "magnet:?xt=urn:btih:000000000000000000000000000000000000006b",
+      "name": "butler.1080p"
+    },
+    {
+      "expect": "能匹配",
+      "note": "演员+片商+日期：三者齐全，片名写错也能靠片商+日期对上",
+      "site": "Vixen",
+      "date": "2026-09-29",
+      "performers": [
+        "Haley Spades"
+      ],
+      "title": "写错的片名",
+      "magnet": "magnet:?xt=urn:btih:000000000000000000000000000000000000006c",
+      "name": "vixen.1080p"
+    },
+    {
+      "expect": "能匹配",
+      "note": "片商+片名：site+title 强组合",
+      "site": "Vixen",
+      "title": "Horny Babe Needs Cum",
+      "magnet": "magnet:?xt=urn:btih:000000000000000000000000000000000000006d",
+      "name": "vixen.1080p"
+    },
+    {
+      "expect": "能匹配",
+      "note": "资源名里有番号：没写身份字段，但 name 里有 ABC-123，TPS 从资源名提取番号",
+      "magnet": "magnet:?xt=urn:btih:000000000000000000000000000000000000006e",
+      "name": "[示例站] ABC-123 1080p 中字"
+    },
+    {
+      "expect": "能匹配",
+      "note": "资源名里有点版番号：name 里有 Site.YY.MM.DD 也能提取",
+      "magnet": "magnet:?xt=urn:btih:000000000000000000000000000000000000006f",
+      "name": "BrazzersExxtra.20.05.16.Jumping.For.Jizz.1080p"
+    },
+    {
+      "expect": "能匹配",
+      "note": "多演员写一个也行：performers 只写一位主演+片名即可，不要求演员全齐",
+      "title": "Some Scene Title",
+      "performers": [
+        "Anna Bella"
+      ],
+      "magnet": "magnet:?xt=urn:btih:0000000000000000000000000000000000000070",
+      "name": "some.1080p"
+    },
+    {
+      "expect": "能匹配",
+      "note": "一部片多磁力：resources 数组或同身份多行，全部合并、hash 去重",
+      "code": "XYZ-456",
+      "resources": [
+        {
+          "magnet": "magnet:?xt=urn:btih:0000000000000000000000000000000000000071",
+          "name": "XYZ-456 4K"
+        },
+        {
+          "magnet": "magnet:?xt=urn:btih:0000000000000000000000000000000000000072",
+          "name": "XYZ-456 1080p"
+        }
+      ]
+    },
+    {
+      "expect": "不能匹配",
+      "note": "只有演员：演员演过很多片，单独演员定不了是哪一部，导入时跳过并计入无法匹配",
+      "performers": [
+        "Anna Bella"
+      ],
+      "magnet": "magnet:?xt=urn:btih:00000000000000000000000000000000000000c9",
+      "name": "anna.1080p"
+    },
+    {
+      "expect": "不能匹配",
+      "note": "只有片商：片商出过很多片，单独 site 定不了场景",
+      "site": "BrazzersExxtra",
+      "magnet": "magnet:?xt=urn:btih:00000000000000000000000000000000000000ca",
+      "name": "brazzers.1080p"
+    },
+    {
+      "expect": "不能匹配",
+      "note": "只有日期：单独 date 定不了场景",
+      "date": "2020-11-11",
+      "magnet": "magnet:?xt=urn:btih:00000000000000000000000000000000000000cb",
+      "name": "2020.1080p"
+    },
+    {
+      "expect": "不能匹配",
+      "note": "片商+演员没日期没片名：site+performer 不是强组合（同一演员在同一片商有多部）",
+      "site": "Vixen",
+      "performers": [
+        "Haley Spades"
+      ],
+      "magnet": "magnet:?xt=urn:btih:00000000000000000000000000000000000000cc",
+      "name": "vixen.haley.1080p"
+    },
+    {
+      "expect": "不能匹配",
+      "note": "只有磁力没身份：只有 magnet、name 里也没有番号/点版番号，TPS 不知道是哪部片",
+      "magnet": "magnet:?xt=urn:btih:00000000000000000000000000000000000000cd",
+      "name": "1080p.mp4"
+    },
+    {
+      "expect": "不能匹配",
+      "note": "片名少词/改名：title 必须完整一致：少一个词、换同义词都对不上（除非同时给 code 或 site+date 兜底）",
+      "title": "Jumping Jizz",
+      "magnet": "magnet:?xt=urn:btih:00000000000000000000000000000000000000ce",
+      "name": "jumping.1080p"
+    },
+    {
+      "expect": "不能匹配",
+      "note": "片名翻译成中文：TPDB 片名是英文，中文译名对不上；请同时给 code 或 site+date",
+      "title": "跳跃的精液",
+      "magnet": "magnet:?xt=urn:btih:00000000000000000000000000000000000000cf",
+      "name": "jumping.1080p"
+    },
+    {
+      "expect": "不能匹配",
+      "note": "番号多前导零：ABC-0123 与 ABC-123 不是同一个番号，TPS 不去掉前导零",
+      "code": "ABC-0123",
+      "magnet": "magnet:?xt=urn:btih:00000000000000000000000000000000000000d0",
+      "name": "ABC-0123 1080p"
+    },
+    {
+      "expect": "不能匹配",
+      "note": "日期顺序写反：date=11.11.20 会按 YY.MM.DD 理解成 2011-11-20，不是 2020-11-11；MM.DD.YY 顺序 TPS 不猜",
+      "site": "BrazzersExxtra",
+      "date": "11.11.20",
+      "magnet": "magnet:?xt=urn:btih:00000000000000000000000000000000000000d1",
+      "name": "x.1080p"
+    },
+    {
+      "expect": "不能匹配",
+      "note": "片商简称与全称不同：site 写简称而 TPDB 是全称（或反过来）且没有 code/title 兜底时，片商+日期对不上；补 title 或 code 即可",
+      "site": "BZ",
+      "date": "2020-11-11",
+      "magnet": "magnet:?xt=urn:btih:00000000000000000000000000000000000000d2",
+      "name": "bz.1080p"
+    },
+    {
+      "expect": "不能匹配",
+      "note": "演员名顺序颠倒+片名不完整：演员顺序颠倒且 title 少词，两个别名都对不上；补完整 title 或 code 即可",
+      "title": "Horny Babe Cum",
+      "performers": [
+        "Spades Haley"
+      ],
+      "magnet": "magnet:?xt=urn:btih:00000000000000000000000000000000000000d3",
+      "name": "vixen.1080p"
+    },
+    {
+      "expect": "不能匹配",
+      "note": "磁力没有 btih：magnet 里没有 xt=urn:btih:哈希，计入坏磁力跳过",
+      "code": "ABC-123",
+      "magnet": "magnet:?dn=ABC-123",
+      "name": "ABC-123"
+    },
+    {
+      "expect": "会误挂",
+      "note": "身份对但磁力是别的片：TPS 信导入文件的身份字段，不校验磁力内容；写错会把资源挂到错的片上，导入前请核对",
+      "code": "ABC-123",
+      "magnet": "magnet:?xt=urn:btih:00000000000000000000000000000000000000d4",
+      "name": "其实是另一部片"
+    }
+  ]
+}
