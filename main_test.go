@@ -3475,3 +3475,198 @@ func TestDBShareFrontend(t *testing.T) {
 		}
 	}
 }
+
+// External resource import (IMPORT.md): template/examples parse,
+// strong-alias matching, weak identity skipped, CSV, hash merge.
+func TestExternalImport(t *testing.T) {
+	// Template + examples + CSV template all parse as external.
+	for name, raw := range map[string][]byte{
+		"template": importTemplateJSON, "examples": importExamplesJSON,
+		"csv": importTemplateCSV,
+	} {
+		entries, _, ok, err := parseExternalImport(raw)
+		if !ok || err != nil || len(entries) == 0 {
+			t.Fatalf("%s parse: ok=%v err=%v entries=%d", name, ok, err, len(entries))
+		}
+	}
+	// A TPS cache export is NOT external (falls through).
+	if _, _, ok, _ := parseExternalImport([]byte(`{"format":"tps-cache-export","version":1}`)); ok {
+		t.Fatal("cache export misdetected as external")
+	}
+	// Examples: 13 matched groups stored under aliases that meet the
+	// scene side; weak identity (14-18) unmatched, bad magnet (25).
+	entries, _, _, _ := parseExternalImport(importExamplesJSON)
+	if len(entries) != 26 {
+		t.Fatalf("examples = %d, want 26", len(entries))
+	}
+	groups, unmatched, bad, _ := groupExternalEntries(entries, "示例")
+	// Same-signature entries group together (1/10/26, 3/4/5), so
+	// 20 stored entries form 15 groups; 14-18 and 20 (Chinese-only
+	// title makes no key) unmatched; 25 bad magnet.
+	if len(groups) != 15 || unmatched != 6 || bad != 1 {
+		t.Fatalf("groups=%d unmatched=%d bad=%d, want 15/6/1", len(groups), unmatched, bad)
+	}
+	// Scene-side aliases meet imported aliases for strong combos.
+	sc := Scene{Title: "Jumping for Jizz", Site: "Brazzers Exxtra",
+		SiteShort: "BrazzersExxtra", Date: "2020-05-16",
+		Performers: []string{"Anna Bella"}}
+	sceneKeys := map[string]bool{}
+	for _, k := range sceneImportAliases(sc, deriveCodes(sc)) {
+		sceneKeys[k] = true
+	}
+	for _, e := range []externalEntry{
+		{Code: "BrazzersExxtra.20.05.16"},           // dot code
+		{Site: "Brazzers Exxtra", Date: "20.05.16"}, // site+date
+		{Title: "Jumping for Jizz!"},                // pure title
+		{Title: "Jumping for Jizz", Performers: []string{"Anna Bella"}},
+		{Name: "BrazzersExxtra.20.05.16.Jumping.For.Jizz"}, // name-extracted
+	} {
+		hit := false
+		for _, k := range entryAliases(e) {
+			if sceneKeys[k] {
+				hit = true
+			}
+		}
+		if !hit {
+			t.Errorf("entry %+v aliases %v miss scene keys", e, entryAliases(e))
+		}
+	}
+	// Wrong identity must NOT meet the scene: leading zero, partial
+	// title, reversed date.
+	for _, e := range []externalEntry{
+		{Code: "ABC-0123"},
+		{Title: "Jumping Jizz"},
+		{Site: "BrazzersExxtra", Date: "16.05.20"},
+	} {
+		for _, k := range entryAliases(e) {
+			if sceneKeys[k] {
+				t.Errorf("entry %+v wrongly matches scene via %s", e, k)
+			}
+		}
+	}
+	// Weak identity has no aliases at all.
+	for _, e := range []externalEntry{
+		{Performers: []string{"Anna Bella"}},
+		{Site: "Vixen"},
+		{Date: "2020-11-11"},
+		{Site: "Vixen", Performers: []string{"Haley Spades"}},
+		{Name: "1080p.mp4"},
+	} {
+		if len(entryAliases(e)) != 0 {
+			t.Errorf("weak entry %+v got aliases %v", e, entryAliases(e))
+		}
+	}
+	// Hash dedupe + merge with existing keeps existing, unions sources.
+	mg := "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"
+	items, bad := entryResources(externalEntry{Code: "ABC-123", Magnet: mg,
+		Name: "ABC-123 1080p", Size: flexSize(parseSize("2 GB"))}, "示例站")
+	if bad != 0 || len(items) != 1 || !items[0].Imported || items[0].SizeBytes == 0 {
+		t.Fatalf("entryResources: %+v bad=%d", items, bad)
+	}
+	merged, added := mergeResourceItems(items, items)
+	if added != 0 || len(merged) != 1 {
+		t.Fatalf("merge same hash: added=%d len=%d", added, len(merged))
+	}
+	// Imported rows are not re-marked mismatch by name alone.
+	d := resourceResult{Items: []Resource{{Name: "whatever", Imported: true}}}
+	migrateCachedResult(&d, sc, deriveCodes(sc))
+	if d.Items[0].MatchStatus != "ok" {
+		t.Fatalf("imported match status = %q", d.Items[0].MatchStatus)
+	}
+	// Empty current row must not hide non-empty imported/legacy rows.
+	cands := []cachedCandidate{{"cur", 0}, {"import:code:x", 3}}
+	if pickCachedCandidate(cands, "cur") != 1 {
+		t.Fatal("pickCachedCandidate hides imported resources behind empty current")
+	}
+	// IMPORT.md is plain-language (table template only, no JSON
+	// jargon); the import page shows the same plain explanation
+	// and only promotes the table template download.
+	doc, err := os.ReadFile("IMPORT.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"能匹配到（13 个）", "不能匹配到（13 个）",
+		"只有演员", "番号多前导零", "日期顺序写反", "会误挂",
+		"下载模板表格", "用 Excel 或 WPS 打开", "一行就是一条资源",
+		"磁力必须填"} {
+		if !strings.Contains(string(doc), want) {
+			t.Errorf("IMPORT.md missing %q", want)
+		}
+	}
+	if strings.Contains(string(doc), "JSON") {
+		t.Error("IMPORT.md still mentions JSON; keep it plain table-only")
+	}
+	html, _ := os.ReadFile("web/index.html")
+	for _, want := range []string{"外面爬到的资源怎么导入", "下载模板表格",
+		"/api/dbshare/import-template.csv", "用 Excel 或 WPS 打开",
+		"一行就是一条资源", "磁力必须填完整的", "有番号最稳",
+		"只有演员、只有片商、只有日期、只有磁力"} {
+		if !strings.Contains(string(html), want) {
+			t.Errorf("web/index.html missing plain import guide %q", want)
+		}
+	}
+	for _, banned := range []string{"下载 JSON 模板", "下载 CSV 模板",
+		"下载对照例子", "/api/dbshare/import-examples",
+		"外部资源导入模板"} {
+		if strings.Contains(string(html), banned) {
+			t.Errorf("web/index.html still promotes %q; table template only", banned)
+		}
+	}
+}
+
+// Card resource marks A-F: count mirrors what the detail page
+// would serve from cache; all six templates selectable in
+// settings, shared sceneCard renders the mark pieces.
+func TestCardResourceMarkTemplates(t *testing.T) {
+	row := func(key string, hashes ...string) cachedHashRow {
+		return cachedHashRow{key, hashes}
+	}
+	cases := []struct {
+		name string
+		rows []cachedHashRow
+		want int
+	}{
+		{"nothing cached", nil, 0},
+		{"empty only", []cachedHashRow{row("cur")}, 0},
+		{"current", []cachedHashRow{row("cur", "a", "b")}, 2},
+		{"legacy template change still counts",
+			[]cachedHashRow{row("v13old:x", "a")}, 1},
+		{"import merges, hash dedupe",
+			[]cachedHashRow{row("cur", "a", "b"), row("import:code:x", "B", "c")}, 3},
+		{"empty current hides legacy",
+			[]cachedHashRow{row("cur"), row("v13old:x", "a")}, 0},
+		{"empty current keeps import",
+			[]cachedHashRow{row("cur"), row("import:code:x", "a"),
+				row("v13old:x", "b")}, 1},
+	}
+	for _, c := range cases {
+		if got := cachedResourceCount(c.rows, "cur"); got != c.want {
+			t.Errorf("%s: cachedResourceCount = %d, want %d", c.name, got, c.want)
+		}
+	}
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"A 亮边框", "B 左上胶囊角标", "C 右上磁力图标",
+		"D 标题绿点+条数", "E 无资源弱化", "F 组合（细边框+条数角标）",
+		"tps_cardmark", "setCardMark", "场景卡片有资源标记",
+		"resource_count", "hasres", "nores",
+		"resbadge", "resmagnet", "resdot", "restitlecount", "rescountbadge",
+		`html[data-cardmark="a"]`, `html[data-cardmark="b"]`,
+		`html[data-cardmark="c"]`, `html[data-cardmark="d"]`,
+		`html[data-cardmark="e"]`, `html[data-cardmark="f"]`,
+	} {
+		if !strings.Contains(string(html), want) {
+			t.Errorf("web/index.html missing card mark %q", want)
+		}
+	}
+	scenes, err := os.ReadFile("scenes.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(string(scenes), "applyResourceCounts(") < 2 {
+		t.Error("scenes.go must fill resource counts for list and similar scenes")
+	}
+}

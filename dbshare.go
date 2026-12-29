@@ -718,10 +718,33 @@ func dbShareHandler(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Disposition",
 			"attachment; filename=tps-cache-"+time.Now().Format("20060102-150405")+".json.gz")
 		_, _ = w.Write(gz)
+	case r.URL.Path == "/api/dbshare/import-template" && r.Method == "GET":
+		serveImportTemplate(w, "tps-import-template.json", importTemplateJSON, "application/json")
+	case r.URL.Path == "/api/dbshare/import-examples" && r.Method == "GET":
+		serveImportTemplate(w, "tps-import-examples.json", importExamplesJSON, "application/json")
+	case r.URL.Path == "/api/dbshare/import-template.csv" && r.Method == "GET":
+		serveImportTemplate(w, "tps-import-template.csv", importTemplateCSV, "text/csv; charset=utf-8")
 	case r.URL.Path == "/api/dbshare/import" && r.Method == "POST":
 		raw, err := io.ReadAll(io.LimitReader(r.Body, maxImportBytes+1))
 		if err != nil {
 			sendErr(w, err)
+			return
+		}
+		// External resources crawled from other sites (template in
+		// IMPORT.md) are detected by format/array/CSV/JSONL shape
+		// and merged by identity alias; anything else is treated
+		// as a TPS cache export.
+		if entries, source, ok, perr := parseExternalImport(raw); ok {
+			if perr != nil {
+				sendErr(w, perr)
+				return
+			}
+			res, err := importExternalEntries(ctx, entries, source)
+			if err != nil {
+				sendErr(w, err)
+				return
+			}
+			sendJSON(w, 200, res)
 			return
 		}
 		exp, err := parseCacheExport(raw)

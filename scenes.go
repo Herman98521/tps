@@ -41,7 +41,11 @@ type Scene struct {
 	TagList       []TagRef    `json:"tag_list"`
 	Favourite     bool        `json:"favourite"`
 	Collected     bool        `json:"collected"`
-	Similar       []Scene     `json:"similar,omitempty"`
+	// ResourceCount: cached resources the detail page would
+	// serve without searching (0 = nothing cached yet); drives
+	// the scene-card mark template. Filled by applyResourceCounts.
+	ResourceCount int     `json:"resource_count,omitempty"`
+	Similar       []Scene `json:"similar,omitempty"`
 }
 
 type TagRef struct {
@@ -915,6 +919,7 @@ func similarScenes(sc Scene) []Scene {
 		}
 	}
 	applyMarks(out)
+	applyResourceCounts(out)
 	return out
 }
 
@@ -946,6 +951,7 @@ func listScenes(page, perPage int, f Filters, force bool) map[string]any {
 		items = []Scene{}
 	}
 	applyMarks(items)
+	applyResourceCounts(items)
 	filtered := applyFilters(items, f)
 	firstCreated := ""
 	if len(items) > 0 {

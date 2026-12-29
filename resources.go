@@ -33,6 +33,7 @@ type Resource struct {
 	// MatchStatus: ok | mismatch | unknown, verified by name (and
 	// again by preview file names). Mismatch rows stay downloadable,
 	// shown red with MismatchReasons, and sink to the bottom.
+	Imported        bool     `json:"imported,omitempty"` // external import: identity asserted by the file, not re-verified by name
 	MatchStatus     string   `json:"match_status,omitempty"`
 	MismatchReasons []string `json:"mismatch_reasons,omitempty"`
 }
@@ -834,6 +835,21 @@ type cachedCandidate struct {
 // discarded so the scene re-searches once with the new terms.
 // Candidates are newest first. Returns -1 to search.
 func pickCachedCandidate(cands []cachedCandidate, currentKey string) int {
+	// Exact current row with resources first; then external-import
+	// alias rows (an empty current row must not hide resources the
+	// user just imported); then exact current empty (a manual
+	// re-search that found nothing is not undone by legacy rows);
+	// then any legacy row with resources (template change).
+	for i, c := range cands {
+		if c.key == currentKey && c.items > 0 {
+			return i
+		}
+	}
+	for i, c := range cands {
+		if strings.HasPrefix(c.key, "import:") && c.items > 0 {
+			return i
+		}
+	}
 	for i, c := range cands {
 		if c.key == currentKey {
 			return i
@@ -862,6 +878,14 @@ func sceneCacheSuffix(sc Scene, codes []string) string {
 // so migrated rows look exactly like a fresh search result.
 func migrateCachedResult(d *resourceResult, sc Scene, codes []string) {
 	for i := range d.Items {
+		if d.Items[i].Imported {
+			// Identity came from the import file's strong alias
+			// (code/site+date/title/performer+title); the resource
+			// name alone must not re-mark it as a mismatch.
+			d.Items[i].MatchStatus = "ok"
+			d.Items[i].MismatchReasons = nil
+			continue
+		}
 		verifyResource(sc, codes, &d.Items[i])
 	}
 	sortResources(d.Items)
@@ -904,9 +928,12 @@ func fetchResources(sc Scene, force bool) resourceResult {
 		// re-search a scene with resources; only force does.
 		// Empty rows under other keys are skipped so a scene with
 		// nothing found re-searches once with the new terms.
+		// Also match external-import alias rows (import:code:/title:/
+		// sitedate:/perftitle:...) derived from this scene, so
+		// resources imported from other sites merge in here.
 		rows, qerr := pool.Query(context.Background(),
-			`SELECT code,data,created FROM resource_cache WHERE code LIKE $1 ORDER BY created DESC`,
-			"%"+sceneCacheSuffix(sc, codes))
+			`SELECT code,data,created FROM resource_cache WHERE code LIKE $1 OR code = ANY($2) ORDER BY created DESC`,
+			"%"+sceneCacheSuffix(sc, codes), sceneImportAliases(sc, codes))
 		if qerr == nil {
 			type storedRow struct {
 				key     string
@@ -933,7 +960,31 @@ func fetchResources(sc Scene, force bool) resourceResult {
 			if idx := pickCachedCandidate(cands, cacheKey); idx >= 0 {
 				hit := stored[idx]
 				d := hit.data
-				if hit.key != cacheKey {
+				// Merge items from every non-empty row for this scene
+				// (searched cache + external-import aliases + legacy
+				// keys) by hash, so imported resources add to — never
+				// replace — resources already found by searching.
+				if len(d.Items) > 0 {
+					// A manual re-search that came back empty (exact
+					// current row, 0 items) is not undone by legacy
+					// rows; imported rows still merge in.
+					exactEmpty := false
+					for _, c := range cands {
+						if c.key == cacheKey && c.items == 0 {
+							exactEmpty = true
+						}
+					}
+					for i, other := range stored {
+						if i == idx || len(other.data.Items) == 0 {
+							continue
+						}
+						if exactEmpty && !strings.HasPrefix(other.key, "import:") {
+							continue
+						}
+						d.Items, _ = mergeResourceItems(d.Items, other.data.Items)
+					}
+				}
+				if hit.key != cacheKey || len(d.Items) != len(hit.data.Items) {
 					// Migrate to the current key: recompute match
 					// marks locally, keep original cached-at time.
 					migrateCachedResult(&d, sc, codes)

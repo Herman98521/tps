@@ -1,0 +1,691 @@
+package main
+
+// External resource import: resources crawled from other sites
+// (番号/片名/片商+日期/演员 + magnet) merged into the permanent
+// resource cache. See IMPORT.md for the template and worked
+// examples of what matches a scene and what cannot.
+//
+// Matching is by identity aliases, not by searching TPDB at import
+// time: each imported scene is stored under every strong alias it
+// carries (code, site+date, exact title, performer+title,
+// site+title), and opening a scene looks up the same aliases
+// derived from the TPDB scene. Any one strong alias hitting is
+// enough; weak identity (performer only, site only, date only,
+// magnet only) cannot be assigned to a scene and is skipped with
+// a reason count. Imported items merge by hash with whatever is
+// already cached for the scene — existing resources are kept.
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	_ "embed"
+	"encoding/csv"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+//go:embed examples/import-template.json
+var importTemplateJSON []byte
+
+//go:embed examples/import-examples.json
+var importExamplesJSON []byte
+
+//go:embed examples/import-template.csv
+var importTemplateCSV []byte
+
+const (
+	externalImportFormat  = "tps-external-resources"
+	externalImportVersion = 1
+)
+
+// stringList accepts a JSON string or array of strings; a string is
+// split on ; | / 、 and commas that are not part of a name list in
+// CSV form (performers in JSON should prefer the array form).
+type stringList []string
+
+func (s *stringList) UnmarshalJSON(b []byte) error {
+	var arr []string
+	if json.Unmarshal(b, &arr) == nil {
+		*s = arr
+		return nil
+	}
+	var one string
+	if err := json.Unmarshal(b, &one); err != nil {
+		return err
+	}
+	*s = splitNameList(one)
+	return nil
+}
+
+func splitNameList(s string) []string {
+	parts := regexp.MustCompile(`[;|/、，]+`).Split(s, -1)
+	out := []string{}
+	for _, p := range parts {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// flexSize accepts a byte count or a human size ("2.1 GB").
+type flexSize int64
+
+func (f *flexSize) UnmarshalJSON(b []byte) error {
+	var n int64
+	if json.Unmarshal(b, &n) == nil {
+		*f = flexSize(n)
+		return nil
+	}
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return err
+	}
+	*f = flexSize(parseSize(s))
+	return nil
+}
+
+// externalEntry is one crawled resource (or one scene with several
+// nested resources). Identity fields decide which TPDB scene it
+// belongs to; magnet/hash is the resource itself. Note/Expect are
+// documentation fields in the example file and are ignored.
+type externalEntry struct {
+	Code       string          `json:"code"`
+	Title      string          `json:"title"`
+	Site       string          `json:"site"`
+	Studio     string          `json:"studio"`
+	Date       string          `json:"date"`
+	Performer  string          `json:"performer"`
+	Performers stringList      `json:"performers"`
+	Magnet     string          `json:"magnet"`
+	Magnets    stringList      `json:"magnets"`
+	Hash       string          `json:"hash"`
+	Name       string          `json:"name"`
+	Size       flexSize        `json:"size"`
+	SizeBytes  int64           `json:"size_bytes"`
+	Source     string          `json:"source"`
+	PageURL    string          `json:"page_url"`
+	URL        string          `json:"url"`
+	Resources  []externalEntry `json:"resources"`
+	Note       string          `json:"note"`
+	Expect     string          `json:"expect"`
+}
+
+type externalImport struct {
+	Format  string          `json:"format"`
+	Version int             `json:"version"`
+	Source  string          `json:"source"`
+	Items   []externalEntry `json:"items"`
+}
+
+// flatten expands nested resources, inheriting identity fields.
+func (e externalEntry) flatten() []externalEntry {
+	if len(e.Resources) == 0 {
+		return []externalEntry{e}
+	}
+	out := []externalEntry{}
+	for _, r := range e.Resources {
+		if r.Code == "" {
+			r.Code = e.Code
+		}
+		if r.Title == "" {
+			r.Title = e.Title
+		}
+		if r.Site == "" {
+			r.Site = e.Site
+		}
+		if r.Studio == "" {
+			r.Studio = e.Studio
+		}
+		if r.Date == "" {
+			r.Date = e.Date
+		}
+		if len(r.Performers) == 0 {
+			r.Performers = e.Performers
+		}
+		if r.Performer == "" {
+			r.Performer = e.Performer
+		}
+		if r.Source == "" {
+			r.Source = e.Source
+		}
+		out = append(out, r.flatten()...)
+	}
+	return out
+}
+
+func (e externalEntry) site() string { return firstNonEmpty(e.Site, e.Studio) }
+
+func (e externalEntry) performers() []string {
+	out := []string{}
+	seen := map[string]bool{}
+	for _, p := range append([]string{e.Performer}, e.Performers...) {
+		if p = strings.TrimSpace(p); p != "" && !seen[strings.ToLower(p)] {
+			seen[strings.ToLower(p)] = true
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// normalizeImportDate accepts YYYY-MM-DD, YYYY.MM.DD, YYYY/MM/DD,
+// YYYYMMDD and YY.MM.DD / YY-MM-DD (western scene-code order,
+// 20xx). Other orders (MM.DD.YY, DD.MM.YY) are NOT guessed: they
+// parse as YY.MM.DD and will simply not match — see IMPORT.md.
+func normalizeImportDate(s string) string {
+	s = strings.TrimSpace(s)
+	if m := regexp.MustCompile(`^(\d{4})[-./](\d{1,2})[-./](\d{1,2})$`).FindStringSubmatch(s); m != nil {
+		return fmt.Sprintf("%s-%02s-%02s", m[1], pad2(m[2]), pad2(m[3]))
+	}
+	if m := regexp.MustCompile(`^(\d{4})(\d{2})(\d{2})$`).FindStringSubmatch(s); m != nil {
+		return m[1] + "-" + m[2] + "-" + m[3]
+	}
+	if m := regexp.MustCompile(`^(\d{2})[-./](\d{1,2})[-./](\d{1,2})$`).FindStringSubmatch(s); m != nil {
+		return fmt.Sprintf("20%s-%02s-%02s", m[1], pad2(m[2]), pad2(m[3]))
+	}
+	return ""
+}
+
+func pad2(s string) string {
+	if len(s) == 1 {
+		return "0" + s
+	}
+	return s
+}
+
+// identityAliases builds the strong alias keys for one identity.
+// The same builder runs on imported entries and on TPDB scenes, so
+// both sides meet on identical keys. Normalization removes case,
+// spaces and punctuation (ABC-123 = abc_123 = ABC123), but does
+// not remove leading zeros or translate names.
+func identityAliases(code, title, site, date string, performers []string) []string {
+	seen := map[string]bool{}
+	out := []string{}
+	add := func(kind, v string) {
+		if v = normKey(v); len(v) >= 3 && !seen[kind+":"+v] {
+			seen[kind+":"+v] = true
+			out = append(out, "import:"+kind+":"+v)
+		}
+	}
+	iso := normalizeImportDate(date)
+	add("code", code)
+	if site != "" && iso != "" {
+		compact := strings.ReplaceAll(iso, "-", "")
+		add("sitedate", site+compact)     // site + YYYYMMDD
+		add("sitedate", site+compact[2:]) // site + YYMMDD
+		add("code", site+"."+compact[2:4]+"."+compact[4:6]+"."+compact[6:8])
+	}
+	// A title that normalizes away (e.g. Chinese-only) must not
+	// degrade site+title / performer+title into site-only or
+	// performer-only keys, which would match unrelated scenes.
+	if len(normKey(title)) >= 3 {
+		add("title", title)
+		if site != "" {
+			add("sitetitle", site+" "+title)
+		}
+		for _, p := range performers {
+			add("perftitle", p+" "+title)
+		}
+	}
+	for _, p := range performers {
+		if site != "" && iso != "" {
+			add("perfsitedate", p+" "+site+" "+strings.ReplaceAll(iso, "-", ""))
+		}
+	}
+	return out
+}
+
+// entryAliases: identity from the fields, plus a code extracted
+// from the resource name when no identity field is given
+// ("ABC-123 1080p" or "BrazzersExxtra.20.11.11 ..." in the name).
+func entryAliases(e externalEntry) []string {
+	aliases := identityAliases(e.Code, e.Title, e.site(), e.Date, e.performers())
+	if len(aliases) > 0 {
+		return aliases
+	}
+	for _, m := range jpCodeRe.FindAllStringSubmatch(e.Name, -1) {
+		if a := strings.ToLower(m[1]); a != "mp4" && a != "xxx" && a != "hd" && a != "4k" {
+			aliases = append(aliases, identityAliases(strings.ToUpper(m[1])+"-"+m[2], "", "", "", nil)...)
+		}
+	}
+	if m := regexp.MustCompile(`(?i)\b([A-Za-z][A-Za-z0-9]{2,})\.(\d{2})\.(\d{2})\.(\d{2})\b`).FindStringSubmatch(e.Name); m != nil {
+		aliases = append(aliases, identityAliases(m[1]+"."+m[2]+"."+m[3]+"."+m[4], "", "", "", nil)...)
+	}
+	return aliases
+}
+
+// sceneImportAliases derives the same alias keys from a TPDB scene
+// (both site short and full name, all performers, derived codes).
+func sceneImportAliases(sc Scene, codes []string) []string {
+	seen := map[string]bool{}
+	out := []string{}
+	addAll := func(list []string) {
+		for _, a := range list {
+			if !seen[a] {
+				seen[a] = true
+				out = append(out, a)
+			}
+		}
+	}
+	for _, site := range []string{sc.SiteShort, sc.Site} {
+		addAll(identityAliases(sc.Code, sc.Title, site, sc.Date, sc.Performers))
+	}
+	for _, c := range codes {
+		addAll(identityAliases(c, "", "", "", nil))
+	}
+	return out
+}
+
+// entryResources converts one entry to Resource rows (one per
+// magnet). Invalid magnets are reported as skipped.
+func entryResources(e externalEntry, defaultSource string) (items []Resource, badMagnets int) {
+	magnets := []string{}
+	if strings.TrimSpace(e.Magnet) != "" {
+		magnets = append(magnets, e.Magnet)
+	}
+	magnets = append(magnets, e.Magnets...)
+	if e.Hash != "" {
+		magnets = append(magnets, "magnet:?xt=urn:btih:"+strings.TrimSpace(e.Hash))
+	}
+	source := firstNonEmpty(firstNonEmpty(e.Source, defaultSource), "外部导入")
+	name := strings.TrimSpace(e.Name)
+	if name == "" {
+		name = strings.TrimSpace(strings.Join(nonEmpty(e.Code, e.site(), e.Date, e.Title), " "))
+	}
+	if name == "" && len(e.performers()) > 0 {
+		name = e.performers()[0]
+	}
+	size := e.SizeBytes
+	if size == 0 {
+		size = int64(e.Size)
+	}
+	for _, mg := range magnets {
+		hash := magnetHash(mg)
+		if hash == "" {
+			badMagnets++
+			continue
+		}
+		r := Resource{
+			Magnet: strings.TrimSpace(mg), Hash: strings.ToLower(hash),
+			Name: name, Source: source, Sources: []string{source},
+			PageURL: firstNonEmpty(e.PageURL, e.URL), SizeBytes: size,
+			MatchStatus: "ok", Imported: true,
+		}
+		if r.Name == "" {
+			r.Name = "外部导入资源 " + hash[:8]
+		}
+		rankResource(&r)
+		items = append(items, r)
+	}
+	return items, badMagnets
+}
+
+func nonEmpty(vals ...string) []string {
+	out := []string{}
+	for _, v := range vals {
+		if strings.TrimSpace(v) != "" {
+			out = append(out, strings.TrimSpace(v))
+		}
+	}
+	return out
+}
+
+// externalGroup is one imported scene: alias keys + merged items.
+type externalGroup struct {
+	aliases []string
+	codes   []string
+	items   []Resource
+}
+
+type externalImportResult struct {
+	Format          string `json:"format"`
+	Scenes          int    `json:"scenes"`           // identity groups stored
+	Resources       int    `json:"resources"`        // magnets stored (after hash dedupe)
+	Inserted        int    `json:"inserted"`         // new alias rows
+	Updated         int    `json:"updated"`          // alias rows merged into existing
+	Unmatched       int    `json:"unmatched"`        // entries with no strong identity
+	BadMagnets      int    `json:"bad_magnets"`      // entries/magnets without a valid btih
+	DuplicateHashes int    `json:"duplicate_hashes"` // same hash seen again in the file
+	// Compatibility with the cache-import result shape for the UI.
+	ResourceInserted int `json:"resource_inserted"`
+	ResourceUpdated  int `json:"resource_updated"`
+	ResourceSkipped  int `json:"resource_skipped"`
+	PreviewInserted  int `json:"preview_inserted"`
+	PreviewSkipped   int `json:"preview_skipped"`
+}
+
+// groupExternalEntries groups flattened entries by their alias set
+// signature and dedupes magnets by hash inside a group.
+func groupExternalEntries(entries []externalEntry, defaultSource string) (groups []externalGroup, unmatched, badMagnets, dupHashes int) {
+	bySig := map[string]int{}
+	for _, e := range entries {
+		for _, fe := range e.flatten() {
+			items, bad := entryResources(fe, defaultSource)
+			badMagnets += bad
+			if len(items) == 0 {
+				if bad == 0 {
+					badMagnets++ // entry carried no magnet at all
+				}
+				continue
+			}
+			aliases := entryAliases(fe)
+			if len(aliases) == 0 {
+				unmatched++
+				continue
+			}
+			sorted := append([]string{}, aliases...)
+			sort.Strings(sorted)
+			sig := strings.Join(sorted, "|")
+			idx, ok := bySig[sig]
+			if !ok {
+				groups = append(groups, externalGroup{aliases: aliases,
+					codes: nonEmpty(fe.Code, fe.Title)})
+				idx = len(groups) - 1
+				bySig[sig] = idx
+			}
+			have := map[string]bool{}
+			for _, r := range groups[idx].items {
+				have[r.Hash] = true
+			}
+			for _, r := range items {
+				if have[r.Hash] {
+					dupHashes++
+					continue
+				}
+				have[r.Hash] = true
+				groups[idx].items = append(groups[idx].items, r)
+			}
+		}
+	}
+	return groups, unmatched, badMagnets, dupHashes
+}
+
+// mergeResourceItems merges imported items into existing ones by
+// hash: existing rows win, sources are unioned, missing size/name
+// are filled. Returns merged list and how many were new.
+func mergeResourceItems(existing, imported []Resource) ([]Resource, int) {
+	out := append([]Resource{}, existing...)
+	byHash := map[string]int{}
+	for i, r := range out {
+		byHash[strings.ToLower(r.Hash)] = i
+	}
+	added := 0
+	for _, r := range imported {
+		if i, ok := byHash[strings.ToLower(r.Hash)]; ok {
+			for _, s := range r.Sources {
+				found := false
+				for _, x := range out[i].Sources {
+					if x == s {
+						found = true
+					}
+				}
+				if !found {
+					out[i].Sources = append(out[i].Sources, s)
+				}
+			}
+			if out[i].SizeBytes == 0 {
+				out[i].SizeBytes = r.SizeBytes
+			}
+			continue
+		}
+		byHash[strings.ToLower(r.Hash)] = len(out)
+		out = append(out, r)
+		added++
+	}
+	sortResources(out)
+	return out, added
+}
+
+// importExternalEntries stores each group under all its alias keys,
+// merging with any row already there. Nothing is deleted.
+func importExternalEntries(ctx context.Context, entries []externalEntry, defaultSource string) (externalImportResult, error) {
+	groups, unmatched, badMagnets, dupHashes := groupExternalEntries(entries, defaultSource)
+	res := externalImportResult{Format: externalImportFormat, Scenes: len(groups),
+		Unmatched: unmatched, BadMagnets: badMagnets, DuplicateHashes: dupHashes}
+	if len(groups) == 0 {
+		res.ResourceSkipped = unmatched + badMagnets
+		return res, nil
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return res, err
+	}
+	defer tx.Rollback(ctx)
+	now := time.Now().Unix()
+	for _, g := range groups {
+		res.Resources += len(g.items)
+		for _, key := range g.aliases {
+			var data []byte
+			var created int64
+			err := tx.QueryRow(ctx, `SELECT data,created FROM resource_cache WHERE code=$1`, key).Scan(&data, &created)
+			merged := g.items
+			existed := err == nil
+			if existed {
+				var old resourceResult
+				if json.Unmarshal(data, &old) == nil && len(old.Items) > 0 {
+					merged, _ = mergeResourceItems(old.Items, g.items)
+				}
+			}
+			result := resourceResult{Codes: g.codes, Items: merged,
+				Errors: []string{}, Cached: true, CachedAt: now,
+				Notes: []string{"外部导入资源（按番号/片名/片商+日期/演员匹配合并）"}}
+			b, merr := json.Marshal(result)
+			if merr != nil {
+				return res, merr
+			}
+			if _, err := tx.Exec(ctx, `
+INSERT INTO resource_cache(code,data,created) VALUES($1,$2,$3)
+ON CONFLICT(code) DO UPDATE SET data=excluded.data, created=excluded.created`,
+				key, b, now); err != nil {
+				return res, err
+			}
+			if existed {
+				res.Updated++
+			} else {
+				res.Inserted++
+			}
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return res, err
+	}
+	res.ResourceInserted = res.Inserted
+	res.ResourceUpdated = res.Updated
+	res.ResourceSkipped = res.Unmatched + res.BadMagnets + res.DuplicateHashes
+	logInfo("外部资源导入完成: 场景=%d 资源=%d 新增行=%d 合并行=%d 无法匹配=%d 坏磁力=%d 重复hash=%d",
+		res.Scenes, res.Resources, res.Inserted, res.Updated,
+		res.Unmatched, res.BadMagnets, res.DuplicateHashes)
+	return res, nil
+}
+
+// ---------- parsing ----------
+// decompressImport unwraps gzip when present (shared by cache and
+// external imports).
+func decompressImport(raw []byte) ([]byte, error) {
+	if len(raw) >= 2 && raw[0] == 0x1f && raw[1] == 0x8b {
+		gz, err := gzip.NewReader(bytes.NewReader(raw))
+		if err != nil {
+			return nil, fmt.Errorf("导入文件不是有效的 gzip: %v", err)
+		}
+		raw, err = io.ReadAll(io.LimitReader(gz, maxImportBytes+1))
+		if err != nil {
+			return nil, fmt.Errorf("解压导入文件失败: %v", err)
+		}
+		if len(raw) > maxImportBytes {
+			return nil, fmt.Errorf("导入文件过大（解压后超过 %d MB）", maxImportBytes>>20)
+		}
+	}
+	return raw, nil
+}
+
+var csvHeaderAliases = map[string]string{
+	"code": "code", "番号": "code", "sku": "code",
+	"title": "title", "片名": "title", "name_title": "title",
+	"site": "site", "studio": "site", "片商": "site", "站点": "site",
+	"date": "date", "日期": "date", "release_date": "date",
+	"performer": "performers", "performers": "performers", "演员": "performers",
+	"magnet": "magnet", "磁力": "magnet", "磁力链接": "magnet",
+	"hash": "hash", "哈希": "hash", "infohash": "hash",
+	"name": "name", "资源名": "name", "filename": "name",
+	"size": "size", "大小": "size",
+	"source": "source", "来源": "source",
+	"page_url": "page_url", "url": "page_url", "链接": "page_url", "原站链接": "page_url",
+}
+
+func parseExternalCSV(raw []byte) ([]externalEntry, bool) {
+	r := csv.NewReader(bytes.NewReader(raw))
+	r.FieldsPerRecord = -1
+	r.TrimLeadingSpace = true
+	records, err := r.ReadAll()
+	if err != nil || len(records) < 2 {
+		return nil, false
+	}
+	header := map[int]string{}
+	hasMagnet := false
+	for i, h := range records[0] {
+		h = strings.TrimSpace(strings.TrimPrefix(h, "\ufeff"))
+		if field, ok := csvHeaderAliases[strings.ToLower(h)]; ok {
+			header[i] = field
+			if field == "magnet" || field == "hash" {
+				hasMagnet = true
+			}
+		}
+	}
+	if !hasMagnet || len(header) < 2 {
+		return nil, false
+	}
+	entries := []externalEntry{}
+	for _, rec := range records[1:] {
+		var e externalEntry
+		empty := true
+		for i, v := range rec {
+			v = strings.TrimSpace(v)
+			if v == "" {
+				continue
+			}
+			empty = false
+			switch header[i] {
+			case "code":
+				e.Code = v
+			case "title":
+				e.Title = v
+			case "site":
+				e.Site = v
+			case "date":
+				e.Date = v
+			case "performers":
+				e.Performers = splitNameList(v)
+			case "magnet":
+				e.Magnet = v
+			case "hash":
+				e.Hash = v
+			case "name":
+				e.Name = v
+			case "size":
+				e.Size = flexSize(parseSize(v))
+				if n, err := strconv.ParseInt(v, 10, 64); err == nil {
+					e.SizeBytes = n
+				}
+			case "source":
+				e.Source = v
+			case "page_url":
+				e.PageURL = v
+			}
+		}
+		if !empty {
+			entries = append(entries, e)
+		}
+	}
+	return entries, len(entries) > 0
+}
+
+// parseExternalImport detects the external format: envelope JSON
+// (format=tps-external-resources), a bare JSON array, JSONL (one
+// object per line), or CSV with a magnet/hash header. Returns
+// ok=false when the file is none of those (e.g. a TPS cache
+// export), so the caller can fall through to the cache importer.
+func parseExternalImport(raw []byte) (entries []externalEntry, source string, ok bool, err error) {
+	raw, err = decompressImport(raw)
+	if err != nil {
+		return nil, "", false, err
+	}
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 {
+		return nil, "", false, fmt.Errorf("导入文件为空")
+	}
+	switch trimmed[0] {
+	case '{':
+		var env struct {
+			Format    string          `json:"format"`
+			Version   int             `json:"version"`
+			Source    string          `json:"source"`
+			Items     []externalEntry `json:"items"`
+			Resources []externalEntry `json:"resources"`
+			Data      []externalEntry `json:"data"`
+		}
+		if json.Unmarshal(trimmed, &env) == nil && env.Format == externalImportFormat {
+			if env.Version > externalImportVersion {
+				return nil, "", true, fmt.Errorf("外部导入文件版本 %d 比当前 TPS 支持的 %d 新，请先升级 TPS", env.Version, externalImportVersion)
+			}
+			items := env.Items
+			if len(items) == 0 {
+				items = env.Resources
+			}
+			if len(items) == 0 {
+				items = env.Data
+			}
+			return items, env.Source, true, nil
+		}
+		// JSONL: one entry object per line.
+		lines := strings.Split(string(trimmed), "\n")
+		if len(lines) > 1 {
+			entries := []externalEntry{}
+			for _, line := range lines {
+				line = strings.TrimSpace(line)
+				if line == "" {
+					continue
+				}
+				var e externalEntry
+				if json.Unmarshal([]byte(line), &e) != nil {
+					return nil, "", false, nil
+				}
+				entries = append(entries, e)
+			}
+			if len(entries) > 0 {
+				return entries, "", true, nil
+			}
+		}
+		// A single entry object.
+		var e externalEntry
+		if json.Unmarshal(trimmed, &e) == nil && (e.Magnet != "" || e.Hash != "" || len(e.Magnets) > 0 || len(e.Resources) > 0) {
+			return []externalEntry{e}, e.Source, true, nil
+		}
+		return nil, "", false, nil
+	case '[':
+		var arr []externalEntry
+		if json.Unmarshal(trimmed, &arr) == nil && len(arr) > 0 {
+			return arr, "", true, nil
+		}
+		return nil, "", false, nil
+	default:
+		if entries, ok := parseExternalCSV(trimmed); ok {
+			return entries, "", true, nil
+		}
+		return nil, "", false, nil
+	}
+}
+
+// serveImportTemplate downloads the embedded template/example files.
+func serveImportTemplate(w http.ResponseWriter, name string, data []byte, contentType string) {
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Content-Disposition", "attachment; filename="+name)
+	_, _ = w.Write(data)
+}
