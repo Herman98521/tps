@@ -23,27 +23,26 @@ ThePornDB 镜像站（Go + Postgres）：数据直连 ThePornDB API，
    左侧筛选栏 1:1 照 TPDB（Search/Exclude/Hash/Tags/Performers/Performer
    Genders/Date/Site/Directors/Duration/Favourite/Collected，实体输入带 API
    联想下拉），可收起（状态记住）；收藏/已收集为本地标记存数据库，在详情页标记。
-3. **资源来源**：点开详情后按推导番号（欧美命名如 `BrazzersExxtra.21.02.01`，
-   或日式番号）去 **AvGood（欧美分类 c/513）**、**JavDB** 和 **SkrBT（skrbtso.cc）** 三源并发搜同番号，番号多变体+匹配打分过滤无关结果、按 btih 去重，
+3. **资源来源**：TPS 无内置资源源，只靠插件搜索。点开详情后按推导番号
+   （欧美命名如 `BrazzersExxtra.21.02.01`，或日式番号）用设置 → 插件里
+   上传并启用的插件并发搜索（见 [PLUGIN.md](PLUGIN.md)），搜索词由插件
+   `keyword_templates` 控制，匹配打分过滤无关结果、按 btih 去重，
    磁力聚合排序：**4K 中字 ＞ 4K ＞ 1080p 中字 ＞ 1080p ＞ 720p**（同档按大小）。
-   还可通过插件系统新增资源站（设置 → 插件上传 JSON，见 [PLUGIN.md](PLUGIN.md)），
-   启用的插件与启用的内置源一起并发搜索、统一打分去重排序。
-   内置 AvGood / JavDB / SkrBT 可分别开关（设置 → 数据源 → 资源站，默认全开）：
-   装了同名插件时关掉对应内置源即可避免同一站重复搜索，关掉的源不搜、
-   也不出现在搜索记录里；改开关后磁力缓存按新源组合自动重搜。
-   三个内置源全关且无启用插件时，详情页会提示未启用任何资源源。
+   仓库 `plugins/` 保留了 AvGood / JavDB / SkrBT 三个插件文件，上传启用即可加回；
+   没有启用任何插件时，详情页会提示未启用任何资源源。
 4. **下载到 115**：详情一键离线、首页勾选批量离线（每部取最佳资源）。
    115 登录支持**粘贴 Cookie** 或**扫码（网页/安卓/iOS/iPad/电视等终端）**。
    多个下载目录（浏览 115 文件夹添加）+ 自定义规则
    （片商/标题/番号/标签/演员/分辨率/中字/来源，优先级命中）。
 5. **缓存**：影片数据不缓存，直连 TPDB API；图片直接用 TPDB CDN 地址由浏览器缓存；
    只有磁力资源链接缓存在 Postgres（永久缓存，详情页显示「缓存」标记，
-   「重新搜索资源」强制刷新）。新增/启停插件、开关内置源后，
-   缓存按新源组合自动失效重搜，不会误用旧源组合的结果。
+   「重新搜索资源」强制刷新）。原来已有资源的场景不自动重搜
+   （模板/插件变了也不重搜），只有手动重新搜索才重搜；
+   原来没搜到的，插件/模板变更后自动按新词重搜。
 6. **网络**：设置页「网络」可填代理（http/socks5，含用户名密码）、
    trawl 与 FlareSolverr 地址。资源搜索与 TPDB API 走代理
    （图片 CDN 浏览器直连）；搜索遇 Cloudflare 拦截自动先 trawl
-   后 FlareSolverr 过墙，SkrBT 配了过墙通道直接首抓。
+   后 FlareSolverr 过墙（插件 `use_bypass=true` 时）。
    compose 的 `HTTP_PROXY` 作默认，设置页优先。磁力预览可配
    qBittorrent 兜底（设置 → 网络 → qBittorrent）：暂停添加只读
    文件清单、读完删任务不删文件；优先方式自动/优先 qB/不用 qB。
@@ -74,7 +73,6 @@ ThePornDB 镜像站（Go + Postgres）：数据直连 ThePornDB API，
 | `DATABASE_URL` | Postgres 连接串（必填） |
 | `APP_PASSWORD` | 网页访问密码，强烈建议设置 |
 | `TPDB_API_KEY` | 也可在网页设置页填（存数据库） |
-| `JAVDB_BASE` / `AVGOOD_BASE` | 镜像站地址（站点换域名时改） |
 | `HTTP_PROXY` / `HTTPS_PROXY` | NAS 出网代理；115 域名建议放进 `NO_PROXY` 直连 |
 
 所有状态（设置、115 Cookie、目录、规则、缓存、任务、收藏标记）在 Postgres 里。
@@ -82,8 +80,8 @@ ThePornDB 镜像站（Go + Postgres）：数据直连 ThePornDB API，
 
 ## 已知限制
 
-- AvGood/JavDB/SkrBT 是网页抓取，站点改版、Cloudflare 拦截、需要登录时会搜不到，
-  详情页会显示具体错误；可在设置里换镜像地址。
+- 插件资源站是网页抓取，站点改版、Cloudflare 拦截、需要登录时会搜不到，
+  详情页会显示具体错误；站点换域名时改插件的 search_url 重新上传。
 - 115 离线接口是非官方网页接口，可能触发验证码（先在 115 网页端手动加一次过验证）
   或随官方调整失效；扫码选 Windows/Mac 端可能已被官方下架，推荐网页/安卓端。
 - 实体筛选（片商/演员/标签/导演）多选带 ID 传 TPDB 服务端过滤（AND 开关对应 tag_and/performer_and/director_and），日期为单日期+操作符、时长为分钟+操作符，均可组合；收藏/已收集

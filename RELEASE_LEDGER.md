@@ -1,13 +1,16 @@
-# Release ledger — 2026.12.29-0853（暂定，发版时按发布时间定版）
+# Release ledger — 2026.12.29-0930（暂定，发版时按发布时间定版）
 
-用户原话：「把搜索资源的方式移动到插件系统用插件来控制怎么搜索。比如a v good用BrazzersExxtra.20.11.11的格式搜索即可。」（2026-12-29 08:46）
+用户原话：「内置的三个搜索源去掉吧。去掉之后后面可以再加回来吗？」（2026-12-29 09:27）
+「确认去掉。」（2026-12-29 09:27）
+前置批次（0926，未上传）：插件页/PLUGIN.md 搜索流程说明（插件定规则、TPS 执行，
+「程序」改「TPS」）+ 缓存规则修复（已有资源模板变了也不重搜），随本批一起发。
 
-- [x] 每源搜索词由插件 JSON 的 keyword_templates 控制，删写死词组（avgoodTerms/javdbTerms/skrbtTerms/buildSearchTerms）
-- [x] 内置三源走内嵌 plugins/*.json 定义（go:embed），与上传插件同一套渲染
-- [x] AvGood 默认只搜点版番号 BrazzersExxtra.20.11.11（日韩番号兜底）
-- [x] JavDB / SkrBT 默认模板复刻原顺序（含纯片名），条件变量区分欧美/日韩
-- [x] 上传同名插件覆盖内置源搜索词、不重复搜索；内置关掉时同名插件按普通插件跑
-- [x] 不再自动给插件补纯片名，模板写什么搜什么
-- [x] 缓存 v14：旧空结果按新词重搜，已有资源不重搜；模板变更进缓存指纹
-- [x] PLUGIN.md / 设置页文案同步新口径
-- [ ] 先汇报设计，不上传（等用户确认）
+- [x] AvGood / JavDB / SkrBT 不再作为内置源：fetchResources 只跑启用插件（pluginSourceJobs），无插件时提示未启用任何资源源
+- [x] plugins/avgood.json、javdb.json、skrbt.json 文件保留（不再 go:embed 内嵌），上传启用即可加回；插件描述文案同步
+- [x] 设置页同步：资源站去掉内置开关/站点地址、插件页与详情页文案改只靠上传插件；设置 API 不再收发 builtin_*/*_base
+- [x] PLUGIN.md / README 同步无内置源说明
+- [x] 缓存已有资源不重搜、不删缓存：缓存键不变（v14+插件指纹），旧键（含旧 builtin 指纹/旧版本）有资源照常命中迁移显示，无插件时也显示；空结果按当前插件重搜（TestBuiltinRemovalKeepsCachedResources 断言）
+- [x] 单测覆盖：插件-only jobs、无插件提示、前端无内置 UI、保留插件文件模板、旧缓存命中
+- [x] 版本号改 2026.12.29-0930（main.go / web/index.html / docker.yml）+ CHANGELOG 条目，无旧版号残留
+- [x] 测试 go vet/test/build + node --check 通过
+- [ ] 不上传（等用户确认发版）

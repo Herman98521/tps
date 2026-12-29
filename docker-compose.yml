@@ -29,7 +29,7 @@ services:
       # API Key 也可以启动后在网页「设置」里填
       TPDB_API_KEY: ""
       STASHDB_API_KEY: ""
-      # NAS 访问 TPDB/JavDB/AvGood 需要代理时取消下面三行注释，改成自己的代理地址
+      # NAS 访问 TPDB/插件资源站需要代理时取消下面三行注释，改成自己的代理地址
       # HTTP_PROXY: "http://10.10.10.1:7890"
       # HTTPS_PROXY: "http://10.10.10.1:7890"
       # NO_PROXY: "localhost,127.0.0.1,10.10.10.10,115.com,webapi.115.com,qrcodeapi.115.com,passportapi.115.com"

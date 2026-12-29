@@ -14,11 +14,28 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 )
+
+// repoPlugin loads one of the retained plugins/*.json files the way
+// an uploaded plugin would be parsed. TPS has no built-in sources;
+// these files only search once uploaded and enabled.
+func repoPlugin(t *testing.T, file string) Plugin {
+	t.Helper()
+	raw, err := os.ReadFile("plugins/" + file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pl, err := parsePlugin(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pl
+}
 
 func TestResourceRanking(t *testing.T) {
 	items := []Resource{
@@ -478,14 +495,13 @@ func TestCloudflareStopsSourceOnce(t *testing.T) {
 	sc := Scene{Title: "Horny Babe Needs Cum", Date: "2026-09-29", Site: "Vixen",
 		SiteShort: "vixen", Performers: []string{"Haley Spades"}}
 	codes := deriveCodes(sc)
-	terms := []string{"vixen.26.09.29", "vixen 26 09 29", "vixen-26-09-29", "vixen260929"}
 	calls := 0
 	blocked := func(u string, h map[string]string) (string, string, error) {
 		calls++
 		return "", "direct", &httpError{Status: 403, URL: u,
 			Body: "<!DOCTYPE html><html><head><title>Just a moment...</title>"}
 	}
-	hit := searchSkrBT("https://skrbtso.cc", terms, sc, codes, blocked)
+	hit := searchPlugin(repoPlugin(t, "skrbt.json"), sc, codes, blocked)
 	if calls != 1 {
 		t.Fatalf("SkrBT should stop after first 403, calls=%d", calls)
 	}
@@ -493,7 +509,7 @@ func TestCloudflareStopsSourceOnce(t *testing.T) {
 		t.Fatalf("errs=%v", hit.errs)
 	}
 	calls = 0
-	hit = searchAvGood("https://avgood.com", terms, sc, codes, blocked)
+	hit = searchPlugin(repoPlugin(t, "avgood.json"), sc, codes, blocked)
 	if calls != 1 || len(hit.errs) != 1 || hit.errs[0] != "AvGood: 被 Cloudflare 拦截" {
 		t.Fatalf("AvGood calls=%d errs=%v", calls, hit.errs)
 	}
@@ -503,7 +519,7 @@ func TestCloudflareStopsSourceOnce(t *testing.T) {
 		calls++
 		return "<title>Just a moment...</title> cf-chl", "direct", nil
 	}
-	hit = searchSkrBT("https://skrbtso.cc", terms, sc, codes, challenge)
+	hit = searchPlugin(repoPlugin(t, "skrbt.json"), sc, codes, challenge)
 	if calls != 1 || len(hit.errs) != 1 {
 		t.Fatalf("challenge page calls=%d errs=%v", calls, hit.errs)
 	}
@@ -530,15 +546,15 @@ func TestSearchTermsOrderAndAvGood(t *testing.T) {
 	sc := Scene{Title: "Horny Babe Needs Cum", Date: "2026-09-29", Site: "Vixen",
 		SiteShort: "vixen", Performers: []string{"Haley Spades"}}
 	codes := deriveCodes(sc)
-	// Built-in AvGood searches ONLY the dot code (plugin definition).
-	av := builtinTerms("AvGood", nil, sc, codes)
+	// Retained AvGood plugin searches ONLY the dot code.
+	av := pluginKeywords(repoPlugin(t, "avgood.json"), sc, codes)
 	if len(av) != 1 || av[0] != "vixen.26.09.29" {
 		t.Fatalf("avgood terms=%v want dot code only", av)
 	}
 	// User example: BrazzersExxtra.20.11.11 style.
 	be := Scene{Title: "Some Scene", Date: "2020-11-11", Site: "Brazzers Exxtra",
 		SiteShort: "BrazzersExxtra", Performers: []string{"Jane Doe"}}
-	if got := builtinTerms("AvGood", nil, be, deriveCodes(be)); len(got) != 1 || got[0] != "BrazzersExxtra.20.11.11" {
+	if got := pluginKeywords(repoPlugin(t, "avgood.json"), be, deriveCodes(be)); len(got) != 1 || got[0] != "BrazzersExxtra.20.11.11" {
 		t.Fatalf("avgood brazzers terms=%v", got)
 	}
 	if !isWesternScene(sc, codes) {
@@ -562,7 +578,7 @@ func TestAvGoodDetailLinkPicking(t *testing.T) {
 	<a href="/c/111111.html">vixen.26.09.29.haley.spades.horny.babe.needs.cum.2160p</a>
 	<a href="/c/222222.html">Only Tarts - Haley Spades</a>`
 	links, total := pickDetailLinks(sc, codes, page, "https://avgood.com", func(x string) bool {
-		return strings.HasPrefix(x, "https://avgood.com") && avgoodDetailRe.MatchString(x)
+		return strings.HasPrefix(x, "https://avgood.com") && regexp.MustCompile(`/c/\d+\.html`).MatchString(x)
 	})
 	if len(links) != 1 || total != 1 || links[0] != "https://avgood.com/c/111111.html" {
 		t.Fatalf("links=%v", links)
@@ -637,45 +653,44 @@ func TestSearchAttemptsRecorded(t *testing.T) {
 	sc := Scene{Title: "Horny Babe Needs Cum", Date: "2026-09-29", Site: "Vixen",
 		SiteShort: "vixen", Performers: []string{"Haley Spades"}}
 	codes := deriveCodes(sc)
-	terms := []string{"vixen.26.09.29", "vixen Horny Babe Needs Cum"}
-	// AvGood: search page loads, no matching detail -> miss per keyword
+	// AvGood plugin: search page loads, nothing found -> miss attempt
 	empty := func(u string, h map[string]string) (string, string, error) {
 		return "<html>no results</html>", "proxy", nil
 	}
-	hit := searchAvGood("https://avgood.com", terms, sc, codes, empty)
-	if len(hit.attempts) != 2 {
+	hit := searchPlugin(repoPlugin(t, "avgood.json"), sc, codes, empty)
+	if len(hit.attempts) != 1 {
 		t.Fatalf("attempts=%+v", hit.attempts)
 	}
 	a := hit.attempts[0]
 	if a.Source != "AvGood" || a.Keyword != "vixen.26.09.29" || a.Status != "miss" ||
-		a.Reason != "未找到匹配详情页" || a.Via != "proxy" || a.Count != 0 {
+		a.Via != "proxy" || a.Count != 0 {
 		t.Fatalf("attempt=%+v", a)
 	}
 	// SkrBT blocked with bypass failure detail -> one blocked attempt
 	blockedBypass := func(u string, h map[string]string) (string, string, error) {
 		return "", "direct", errString("trawl 过墙失败：请求超时；FlareSolverr 过墙失败：未过墙")
 	}
-	hit = searchSkrBT("https://skrbtso.cc", terms, sc, codes, blockedBypass)
+	hit = searchPlugin(repoPlugin(t, "skrbt.json"), sc, codes, blockedBypass)
 	if len(hit.attempts) != 1 || hit.attempts[0].Status != "blocked" ||
 		!strings.Contains(hit.attempts[0].Reason, "Cloudflare 拦截，trawl 过墙失败") {
 		t.Fatalf("attempts=%+v", hit.attempts)
 	}
 	// hit: magnet matching the code, all keywords tried, count kept
 	magnetPage := func(u string, h map[string]string) (string, string, error) {
-		return `<a href="magnet:?xt=urn:btih:ABCDEF0123456789ABCDEF0123456789ABCDEF01&dn=vixen.26.09.29.haley.spades.2160p">x</a> 5.2 GB`, "trawl", nil
+		return `<a href="magnet:?xt=urn:btih:ABCDEF0123456789ABCDEF0123456789ABCDEF01&dn=vixen.26.09.29.haley.spades.2160p">vixen.26.09.29.haley.spades.horny.babe.needs.cum.2160p</a> 5.2 GB`, "trawl", nil
 	}
-	hit = searchSkrBT("https://skrbtso.cc", terms, sc, codes, magnetPage)
-	if len(hit.attempts) != 2 || hit.attempts[0].Status != "hit" ||
+	hit = searchPlugin(repoPlugin(t, "skrbt.json"), sc, codes, magnetPage)
+	if len(hit.attempts) != 5 || hit.attempts[0].Status != "hit" ||
 		hit.attempts[0].Count != 1 || hit.attempts[0].Via != "trawl" ||
-		hit.attempts[0].Reason != "命中 1 条" {
+		!strings.Contains(hit.attempts[0].Reason, "命中 1 条") {
 		t.Fatalf("attempts=%+v", hit.attempts)
 	}
 	// error: non-CF failure recorded per keyword, source continues
 	boom := func(u string, h map[string]string) (string, string, error) {
 		return "", "direct", errString("dial tcp: connection refused")
 	}
-	hit = searchJavDB("https://javdb.com", "", terms, sc, codes, boom)
-	if len(hit.attempts) != 2 || hit.attempts[0].Status != "error" ||
+	hit = searchPlugin(repoPlugin(t, "javdb.json"), sc, codes, boom)
+	if len(hit.attempts) == 0 || hit.attempts[0].Status != "error" ||
 		hit.attempts[0].Reason == "" || strings.Contains(hit.attempts[0].Reason, "JavDB:") {
 		t.Fatalf("attempts=%+v", hit.attempts)
 	}
@@ -804,7 +819,7 @@ func TestMatchDateOrderPermutation(t *testing.T) {
 	page := `<a href="/c/19213.html">BrazzersExxtra.16.05.20 Storm of Kings XXX Parody</a>
 	<a href="/c/200516.html">BrazzersExxtra.20.05.16 Valentina Nappi Jumping for Jizz</a>`
 	links, total := pickDetailLinks(sc, codes, page, "https://avgood.com", func(x string) bool {
-		return strings.HasPrefix(x, "https://avgood.com") && avgoodDetailRe.MatchString(x)
+		return strings.HasPrefix(x, "https://avgood.com") && regexp.MustCompile(`/c/\d+\.html`).MatchString(x)
 	})
 	if len(links) != 1 || total != 1 || links[0] != "https://avgood.com/c/200516.html" {
 		t.Fatalf("AvGood links=%v, want only correct-date detail", links)
@@ -848,7 +863,7 @@ func TestPerSourceTerms(t *testing.T) {
 	jp := Scene{Title: "Some Title Here", Date: "2024-01-01", Site: "Studio",
 		Performers: []string{"Aoi Sora"}}
 	jpCodes := []string{"ABC-123"}
-	jt := builtinTerms("JavDB", nil, jp, jpCodes)
+	jt := pluginKeywords(repoPlugin(t, "javdb.json"), jp, jpCodes)
 	if len(jt) != 5 || jt[0] != "ABC-123" || jt[1] != "ABC123" ||
 		jt[4] != "Some Title Here" {
 		t.Fatalf("javdb terms=%v", jt)
@@ -856,7 +871,7 @@ func TestPerSourceTerms(t *testing.T) {
 	sc := Scene{Title: "Horny Babe Needs Cum", Date: "2026-09-29", Site: "Vixen",
 		SiteShort: "vixen", Performers: []string{"Haley Spades"}}
 	codes := deriveCodes(sc)
-	st := builtinTerms("SkrBT", nil, sc, codes)
+	st := pluginKeywords(repoPlugin(t, "skrbt.json"), sc, codes)
 	want := []string{"vixen Haley Spades", "vixen horny babe needs cum",
 		"Horny Babe Needs Cum", "vixen.26.09.29", "Haley Spades horny babe needs"}
 	if len(st) != 5 {
@@ -867,47 +882,40 @@ func TestPerSourceTerms(t *testing.T) {
 			t.Fatalf("skrbt terms=%v want %v", st, want)
 		}
 	}
-	// Same-named uploaded plugin overrides built-in search terms and
-	// is not also run as a duplicate standalone job.
+	// An uploaded AvGood plugin is searched as a plain plugin job
+	// with exactly its own templates (no built-in source behind it).
 	ov, err := parsePlugin([]byte(`{"name":"AvGood","version":"9.9.9",
 	 "search_url":"https://avgood.com/c/s/?q={keyword}",
 	 "keyword_templates":["{site_compact}.{date_dotted}","{title}"]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	overrides, standalone := splitBuiltinOverrides([]Plugin{ov, {Name: "Other"}},
-		builtinSources{AvGood: true, JavDB: true, SkrBT: true})
-	if len(standalone) != 1 || standalone[0].Name != "Other" {
-		t.Fatalf("standalone=%v", standalone)
-	}
-	if got := builtinTerms("AvGood", overrides, sc, codes); len(got) != 2 ||
+	if got := pluginKeywords(ov, sc, codes); len(got) != 2 ||
 		got[0] != "vixen.26.09.29" || got[1] != "Horny Babe Needs Cum" {
-		t.Fatalf("override terms=%v", got)
+		t.Fatalf("uploaded plugin terms=%v", got)
 	}
-	// Built-in off: same-named plugin runs standalone as before.
-	_, standalone = splitBuiltinOverrides([]Plugin{ov},
-		builtinSources{AvGood: false, JavDB: true, SkrBT: true})
-	if len(standalone) != 1 {
-		t.Fatalf("builtin-off standalone=%v", standalone)
+	jobs := pluginSourceJobs([]Plugin{ov, {Name: "Other"}}, sc, codes)
+	if len(jobs) != 2 || jobs[0].name != "AvGood" || jobs[1].name != "Other" {
+		t.Fatalf("plugin jobs=%v", jobs)
 	}
 }
 
-// Pure-title term survives in sources whose plugin templates carry
-// {title} (SkrBT/JavDB); AvGood now searches dot-code only, and a
+// Pure-title term survives in retained plugins whose templates
+// carry {title} (SkrBT/JavDB); AvGood searches dot-code only, and a
 // plugin's templates are honored exactly (no injected terms).
 func TestPureTitleSearchTerm(t *testing.T) {
 	sc := Scene{Title: "Beautiful Brunette Fucks Her Butler", Date: "2026-08-30",
 		Site: "Vixen", SiteShort: "vixen", Performers: []string{"Anna Bella"}}
 	codes := deriveCodes(sc)
-	if av := builtinTerms("AvGood", nil, sc, codes); len(av) != 1 || av[0] != "vixen.26.08.30" {
+	if av := pluginKeywords(repoPlugin(t, "avgood.json"), sc, codes); len(av) != 1 || av[0] != "vixen.26.08.30" {
 		t.Fatalf("avgood terms=%v want dot code only", av)
 	}
-	st := builtinTerms("SkrBT", nil, sc, codes)
+	st := pluginKeywords(repoPlugin(t, "skrbt.json"), sc, codes)
 	if len(st) != 5 || st[2] != "Beautiful Brunette Fucks Her Butler" ||
 		!strings.HasPrefix(st[4], "Anna Bella ") {
 		t.Fatalf("skrbt terms=%v", st)
 	}
-	jt := builtinTerms("JavDB", nil, sc, codes)
+	jt := pluginKeywords(repoPlugin(t, "javdb.json"), sc, codes)
 	found := false
 	for _, x := range jt {
 		if x == "Beautiful Brunette Fucks Her Butler" {
@@ -1215,90 +1223,46 @@ func TestTestNetworkFlareHTTPStatus(t *testing.T) {
 	}
 }
 
-func TestBuiltinSourcesDefaultEnabled(t *testing.T) {
-	// Old settings have no builtin_*_enabled keys: all three on.
-	for _, values := range []map[string]string{
-		{},
-		{"builtin_avgood_enabled": "", "builtin_javdb_enabled": "", "builtin_skrbt_enabled": ""},
-		{"builtin_avgood_enabled": "1", "builtin_javdb_enabled": "true", "builtin_skrbt_enabled": "on"},
-	} {
-		b := builtinSourcesFrom(values)
-		if !b.AvGood || !b.JavDB || !b.SkrBT || !b.any() {
-			t.Fatalf("values=%v builtin=%+v want all enabled", values, b)
-		}
-	}
-	b := builtinSourcesFrom(map[string]string{
-		"builtin_avgood_enabled": "0", "builtin_javdb_enabled": "false", "builtin_skrbt_enabled": "off"})
-	if b.AvGood || b.JavDB || b.SkrBT || b.any() {
-		t.Fatalf("all-off builtin=%+v", b)
-	}
-	// Settings API canonicalization: only known on/off values accepted.
+func TestSwitchSettingNormalize(t *testing.T) {
 	for in, want := range map[string]string{"1": "1", " TRUE ": "1", "0": "0", "off": "0"} {
-		if got, ok := normalizeBuiltinSetting(in); !ok || got != want {
-			t.Fatalf("normalizeBuiltinSetting(%q)=%q,%v want %q,true", in, got, ok, want)
+		if got, ok := normalizeSwitchSetting(in); !ok || got != want {
+			t.Fatalf("normalizeSwitchSetting(%q)=%q,%v want %q,true", in, got, ok, want)
 		}
 	}
-	if _, ok := normalizeBuiltinSetting("maybe"); ok {
-		t.Fatal("normalizeBuiltinSetting(maybe) should be invalid")
+	if _, ok := normalizeSwitchSetting("maybe"); ok {
+		t.Fatal("normalizeSwitchSetting(maybe) should be invalid")
 	}
 }
 
-func TestBuiltinSourceJobsRespectSwitches(t *testing.T) {
-	ran := map[string]int{}
-	mk := func(name string) func() sourceHit {
-		return func() sourceHit {
-			ran[name]++
-			return sourceHit{attempts: []searchAttempt{{Source: name, Keyword: "k", Status: "miss"}}}
-		}
+// No built-in sources: only enabled uploaded plugins produce jobs;
+// with none, fetchResources returns the noSourceNote empty result.
+func TestPluginOnlySourceJobs(t *testing.T) {
+	sc := Scene{Title: "Some Title"}
+	codes := []string{"vixen.26.09.29"}
+	if jobs := pluginSourceJobs(nil, sc, codes); len(jobs) != 0 {
+		t.Fatalf("no-plugin jobs=%v want none", jobs)
 	}
-	// AvGood off (e.g. same-named plugin installed): no AvGood job,
-	// so it is never searched and never in the search record.
-	jobs := builtinSourceJobs(builtinSources{AvGood: false, JavDB: true, SkrBT: true},
-		mk("AvGood"), mk("JavDB"), mk("SkrBT"))
-	names := []string{}
-	for _, j := range jobs {
-		names = append(names, j.name)
-		hit := j.run()
-		for _, a := range hit.attempts {
-			if a.Source == "AvGood" {
-				t.Fatalf("disabled AvGood in attempts: %+v", hit.attempts)
-			}
-		}
+	jobs := pluginSourceJobs([]Plugin{{Name: "AvGood"}, {Name: "SkrBT"}}, sc, codes)
+	if len(jobs) != 2 || jobs[0].name != "AvGood" || jobs[1].name != "SkrBT" {
+		t.Fatalf("plugin jobs=%v", jobs)
 	}
-	if strings.Join(names, ",") != "JavDB,SkrBT" || ran["AvGood"] != 0 || ran["JavDB"] != 1 || ran["SkrBT"] != 1 {
-		t.Fatalf("jobs=%v ran=%v", names, ran)
-	}
-	// All built-ins off: no jobs at all (fetchResources then returns
-	// the clear noSourceNote empty result instead of searching).
-	if jobs := builtinSourceJobs(builtinSources{}, mk("AvGood"), mk("JavDB"), mk("SkrBT")); len(jobs) != 0 {
-		t.Fatalf("all-off jobs=%v want none", jobs)
-	}
-	if !strings.Contains(noSourceNote, "未启用任何资源源") {
+	if !strings.Contains(noSourceNote, "未启用任何资源源") ||
+		!strings.Contains(noSourceNote, "无内置源") {
 		t.Fatalf("noSourceNote=%q", noSourceNote)
 	}
 }
 
-func TestBuiltinFingerprintAndCacheKey(t *testing.T) {
-	// Every switch combination has a distinct fingerprint, so flipping
-	// any switch misses the old cache instead of reusing its source mix.
-	seen := map[string]builtinSources{}
-	for mask := 0; mask < 8; mask++ {
-		b := builtinSources{AvGood: mask&1 != 0, JavDB: mask&2 != 0, SkrBT: mask&4 != 0}
-		fp := b.fingerprint()
-		if prev, dup := seen[fp]; dup {
-			t.Fatalf("fingerprint %q shared by %+v and %+v", fp, prev, b)
-		}
-		seen[fp] = b
-	}
-	all := builtinSources{AvGood: true, JavDB: true, SkrBT: true}
+func TestCacheKeyPluginFingerprint(t *testing.T) {
 	sc := Scene{Title: "Some Title"}
 	codes := []string{"vixen.26.09.29"}
 	// Cache key v14 (plugin-controlled terms): legacy non-empty results
-	// fall back + migrate, legacy empty results are discarded.
-	if got, want := resourceCacheKey(sc, codes, nil, all), "v14:"+normKey(codes[0]); got != want {
-		t.Fatalf("all-on cache key=%q want %q", got, want)
+	// fall back + migrate, legacy empty results are discarded. Removing
+	// the built-in sources does not change the key, so existing cached
+	// resources keep serving without re-searching.
+	if got, want := resourceCacheKey(sc, codes, nil), "v14:"+normKey(codes[0]); got != want {
+		t.Fatalf("cache key=%q want %q", got, want)
 	}
-	legacy := legacyResourceCacheKeys(resourceCacheKey(sc, codes, nil, all))
+	legacy := legacyResourceCacheKeys(resourceCacheKey(sc, codes, nil))
 	if len(legacy) != 13 || legacy[0] != "v13:"+normKey(codes[0]) || legacy[12] != "v1:"+normKey(codes[0]) {
 		t.Fatalf("legacy keys = %v", legacy)
 	}
@@ -1317,29 +1281,63 @@ func TestBuiltinFingerprintAndCacheKey(t *testing.T) {
 	if d.Items[0].MatchStatus != "ok" || d.Items[1].MatchStatus != "mismatch" || len(d.Items[1].MismatchReasons) == 0 {
 		t.Fatalf("migrated marks = %+v", d.Items)
 	}
-	off := all
-	off.AvGood = false
-	if resourceCacheKey(sc, codes, nil, off) == resourceCacheKey(sc, codes, nil, all) {
-		t.Fatal("disabling AvGood must change the cache key")
-	}
-	// Built-in switches and plugin fingerprint combine.
 	plugins := []Plugin{{Name: "AvGood", Version: "1.0.0", SearchURL: "https://avgood.com/c/s/?q={keyword}"}}
-	if resourceCacheKey(sc, codes, plugins, off) == resourceCacheKey(sc, codes, nil, off) ||
-		resourceCacheKey(sc, codes, plugins, off) == resourceCacheKey(sc, codes, plugins, all) {
-		t.Fatal("plugin + builtin fingerprints must both affect the cache key")
+	if resourceCacheKey(sc, codes, plugins) == resourceCacheKey(sc, codes, nil) {
+		t.Fatal("plugin fingerprint must affect the cache key")
+	}
+	// Existing resources under any old key (incl. pre-removal keys
+	// with a builtin fingerprint) serve without re-searching.
+	if idx := pickCachedCandidate([]cachedCandidate{{"v14:builtin-000:" + normKey(codes[0]), 3}},
+		resourceCacheKey(sc, codes, plugins)); idx != 0 {
+		t.Fatalf("existing resources after builtin removal: pick=%d, want 0", idx)
 	}
 }
 
-func TestBuiltinSwitchesInFrontend(t *testing.T) {
+// Removing the built-in sources must not delete or hide cached
+// resources: a scene cached by the old built-in sources (old key,
+// incl. builtin fingerprint) still serves its resources without
+// re-searching, even with no plugin enabled at all. Only manual
+// 重新搜索资源 (force) re-searches. Empty old results do not serve.
+func TestBuiltinRemovalKeepsCachedResources(t *testing.T) {
+	sc := Scene{Title: "Jumping for Jizz", Site: "BrazzersExxtra"}
+	codes := []string{"BrazzersExxtra.20.11.11"}
+	suffix := sceneCacheSuffix(sc, codes)
+	// No plugins enabled now: current key has no plugin fingerprint.
+	current := resourceCacheKey(sc, codes, nil)
+	for _, oldKey := range []string{
+		"v14" + suffix,                  // all built-ins on (default)
+		"v14:builtin-000" + suffix,      // built-ins switched off
+		"v14:builtin-101" + suffix,      // mixed switches
+		"v13" + suffix,                  // older cache version
+		"v14:plugins-deadbeef" + suffix, // old plugin set
+	} {
+		if idx := pickCachedCandidate([]cachedCandidate{{oldKey, 4}}, current); idx != 0 {
+			t.Fatalf("cached resources under %q must be kept/shown, pick=%d", oldKey, idx)
+		}
+		// Empty old result: not served, re-searches with current plugins.
+		if oldKey != current {
+			if idx := pickCachedCandidate([]cachedCandidate{{oldKey, 0}}, current); idx != -1 {
+				t.Fatalf("empty cache under %q must re-search, pick=%d", oldKey, idx)
+			}
+		}
+	}
+}
+
+func TestNoBuiltinSourcesInFrontend(t *testing.T) {
 	html, err := os.ReadFile("web/index.html")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{
+	for _, banned := range []string{
 		`id="builtin_avgood_enabled"`, `id="builtin_javdb_enabled"`, `id="builtin_skrbt_enabled"`,
-		"builtin_avgood_enabled:sw('builtin_avgood_enabled')",
-		"覆盖对应内置源的搜索方式", "未启用任何资源源",
+		"builtin_avgood_enabled:sw(", "覆盖对应内置源的搜索方式",
+		`id="avgood_base"`, `id="javdb_base"`, `id="skrbt_base"`,
 	} {
+		if strings.Contains(string(html), banned) {
+			t.Fatalf("web/index.html still has built-in source UI %q", banned)
+		}
+	}
+	for _, want := range []string{"TPS 已去掉内置 AvGood / JavDB / SkrBT", "只靠上传插件搜索", "未启用任何资源源"} {
 		if !strings.Contains(string(html), want) {
 			t.Fatalf("web/index.html missing %q", want)
 		}
@@ -1760,19 +1758,7 @@ func TestExactDetailPagesAllEntered(t *testing.T) {
 		return fmt.Sprintf(`<a href="magnet:?xt=urn:btih:%040x&dn=BrazzersExxtra.20.05.16.Jumping.For.Jizz">磁力链接</a> 411 MB`, n),
 			"trawl", nil
 	}
-	hit := searchSkrBT("https://skrbtso.cc", []string{"BrazzersExxtra.20.05.16"}, sc, codes, fetch)
-	if len(hit.items) != 3 {
-		t.Fatalf("want magnets from all 3 exact detail pages, items=%+v fetched=%v", hit.items, fetched)
-	}
-	for _, u := range fetched {
-		if strings.Contains(u, "/detail/DDD") || strings.Contains(u, "/detail/EEE") {
-			t.Fatalf("non-exact detail page entered: %v", fetched)
-		}
-	}
-	if len(hit.attempts) != 1 || hit.attempts[0].Status != "hit" || hit.attempts[0].Count != 3 {
-		t.Fatalf("attempts=%+v", hit.attempts)
-	}
-	// plugin path: same exact-all-entered rule
+	// plugin path: exact-match detail pages all entered
 	p, err := parsePlugin([]byte(`{"name":"SkrBT","version":"1.3.0",
 	 "search_url":"https://skrbtso.cc/search?keyword={keyword}",
 	 "keyword_templates":["{code}"],"detail_regex":"/detail/[^\"' ]+",
@@ -3178,5 +3164,60 @@ func TestMobileResponsiveFrontend(t *testing.T) {
 		if !strings.Contains(s, want) {
 			t.Fatalf("frontend missing mobile style %q", want)
 		}
+	}
+}
+
+func TestPluginFlowDocs(t *testing.T) {
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"搜索流程（插件定规则，TPS 执行）", "keyword_templates 定搜索词模板", "detail_regex / magnet_regex", "TPS 执行抓取", "强组合规则判断是不是本片资源", "插件不参与判断", "排序展示", "模板变了也不自动重搜", "只有手动点「重新搜索资源」才重搜"} {
+		if !strings.Contains(string(html), want) {
+			t.Errorf("web/index.html missing plugin flow %q", want)
+		}
+	}
+	md, err := os.ReadFile("PLUGIN.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"## 搜索流程：插件定规则，TPS 执行", "插件定搜索词模板", "TPS 搜索", "插件定进详情页抓磁力的规则", "TPS 执行抓取", "TPS 做匹配判断", "TPS 排序展示", "模板变了也不自动重搜", "只有手动点「重新搜索资源」才重搜"} {
+		if !strings.Contains(string(md), want) {
+			t.Errorf("PLUGIN.md missing plugin flow %q", want)
+		}
+	}
+}
+
+// User rule (2026-12-29): template changes must not re-search a
+// scene that already has resources; only manual re-search does.
+// Empty results still re-search once with the new terms.
+func TestTemplateChangeKeepsExistingResources(t *testing.T) {
+	sc := Scene{Title: "Jumping for Jizz", Site: "BrazzersExxtra"}
+	codes := []string{"BrazzersExxtra.20.11.11"}
+	before := []Plugin{{Name: "AvGood", Version: "1.0.0", SearchURL: "https://example.com/?q={keyword}", KeywordTemplates: []string{"{western_code_dot}"}}}
+	after := []Plugin{{Name: "AvGood", Version: "1.0.0", SearchURL: "https://example.com/?q={keyword}", KeywordTemplates: []string{"{title}"}}}
+	keyBefore := resourceCacheKey(sc, codes, before)
+	keyAfter := resourceCacheKey(sc, codes, after)
+	if keyBefore == keyAfter {
+		t.Fatal("template change should change the cache fingerprint")
+	}
+	// Existing resources under the old-template key: serve, no search.
+	if idx := pickCachedCandidate([]cachedCandidate{{keyBefore, 3}}, keyAfter); idx != 0 {
+		t.Fatalf("existing resources after template change: pick=%d, want 0", idx)
+	}
+	// Empty under old template: discard, re-search with new terms.
+	if idx := pickCachedCandidate([]cachedCandidate{{keyBefore, 0}}, keyAfter); idx != -1 {
+		t.Fatalf("empty result after template change: pick=%d, want -1 (re-search)", idx)
+	}
+	// Empty under the exact current key: serve (no repeat searching).
+	if idx := pickCachedCandidate([]cachedCandidate{{keyAfter, 0}, {keyBefore, 3}}, keyAfter); idx != 0 {
+		t.Fatalf("exact-key empty: pick=%d, want 0", idx)
+	}
+	// Newest non-empty wins across fingerprints/versions.
+	if idx := pickCachedCandidate([]cachedCandidate{{"v13:brazzersexxtra201111", 2}, {keyBefore, 5}}, keyAfter); idx != 0 {
+		t.Fatalf("newest non-empty: pick=%d, want 0", idx)
+	}
+	if sceneCacheSuffix(sc, codes) != ":brazzersexxtra201111" {
+		t.Fatalf("suffix = %q", sceneCacheSuffix(sc, codes))
 	}
 }

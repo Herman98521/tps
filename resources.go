@@ -768,225 +768,9 @@ func appendAttemptNote(hit *sourceHit, note string) {
 	}
 }
 
-func searchJavDB(base, cookie string, terms []string, sc Scene, codes []string, fetch pageFetcher) sourceHit {
-	fetch = orFetcher(fetch)
-	h := map[string]string{"Referer": base + "/"}
-	if cookie != "" {
-		h["Cookie"] = cookie
-	}
-	hit := sourceHit{}
-	firstErr := ""
-	// Every keyword is tried (max 4) so all magnets for this scene are
-	// listed, not just the first keyword's hits.
-	for _, term := range terms {
-		termStart := time.Now()
-		searchURL := base + "/search?q=" + url.QueryEscape(term) + "&f=all"
-		page, via, err := fetch(searchURL, h)
-		if err != nil || isBlocked(err, page) {
-			if isBlocked(err, page) {
-				recordAttempt(&hit, "JavDB", term, "blocked", "", 0, 0, err, via, time.Since(termStart))
-				hit.errs = []string{shortSourceError("JavDB", err)}
-				return hit
-			}
-			recordAttempt(&hit, "JavDB", term, "error", "", 0, 0, err, via, time.Since(termStart))
-			if firstErr == "" {
-				firstErr = shortSourceError("JavDB", err)
-			}
-			continue
-		}
-		items := extractMagnets(page, "javdb", searchURL)
-		detail, detailTotal := pickDetailLinks(sc, codes, page, base,
-			func(u string) bool { return strings.Contains(u, "/v/") })
-		detailErr := ""
-		for _, u := range detail {
-			dp, dvia, err := fetch(u, h)
-			if err != nil || isBlocked(err, dp) {
-				if isBlocked(err, dp) {
-					recordAttempt(&hit, "JavDB", term, "blocked", "", 0, 0, err, dvia, time.Since(termStart))
-					hit.errs = []string{shortSourceError("JavDB", err)}
-					return hit
-				}
-				detailErr = shortSourceError("JavDB", err)
-				continue
-			}
-			items = append(items, markDetail(extractMagnets(dp, "javdb", u))...)
-		}
-		kept := keptCount(sc, codes, items)
-		miss := "无结果"
-		if len(detail) == 0 && len(items) == 0 {
-			miss = "未找到匹配详情页"
-		} else if detailErr != "" && len(items) == 0 {
-			miss = "详情页打开失败：" + strings.TrimPrefix(detailErr, "JavDB: ")
-		}
-		status := "miss"
-		if kept > 0 {
-			status = "hit"
-		}
-		recordAttempt(&hit, "JavDB", term, status, miss, kept, len(items), nil, via, time.Since(termStart))
-		appendAttemptNote(&hit, detailOverflowNote(len(detail), detailTotal))
-		hit.items = append(hit.items, items...)
-	}
-	if len(hit.items) == 0 && firstErr != "" {
-		hit.errs = []string{firstErr}
-	}
-	return hit
-}
-
-var avgoodDetailRe = regexp.MustCompile(`/c/\d+\.html`)
-
-// searchAvGood uses the site's real search endpoint /c/s/?q= (from its
-// homepage form; category 欧美 is /c/513/, detail pages /c/<id>.html).
-func searchAvGood(base string, terms []string, sc Scene, codes []string, fetch pageFetcher) sourceHit {
-	fetch = orFetcher(fetch)
-	hit := sourceHit{}
-	firstErr := ""
-	for _, term := range terms {
-		termStart := time.Now()
-		urls := []string{
-			base + "/c/s/?q=" + url.QueryEscape(term),
-			base + "/search?q=" + url.QueryEscape(term), // mirror fallback on HTTP error
-		}
-		items := []Resource{}
-		loaded, linksFound, linksTotal := false, 0, 0
-		termVia, termErr := "direct", error(nil)
-		for _, u := range urls {
-			page, via, err := fetch(u, map[string]string{"Referer": base + "/c/513/"})
-			termVia = via
-			if err != nil || isBlocked(err, page) {
-				if isBlocked(err, page) {
-					recordAttempt(&hit, "AvGood", term, "blocked", "", 0, 0, err, via, time.Since(termStart))
-					hit.errs = []string{shortSourceError("AvGood", err)}
-					return hit
-				}
-				termErr = err
-				if firstErr == "" {
-					firstErr = shortSourceError("AvGood", err)
-				}
-				continue // try fallback URL
-			}
-			loaded = true
-			items = append(items, extractMagnets(page, "avgood", u)...)
-			links, total := pickDetailLinks(sc, codes, page, base, func(x string) bool {
-				return strings.HasPrefix(x, base) && avgoodDetailRe.MatchString(x)
-			})
-			linksFound, linksTotal = len(links), total
-			for _, link := range links {
-				dp, dvia, err := fetch(link, map[string]string{"Referer": u})
-				if err != nil || isBlocked(err, dp) {
-					if isBlocked(err, dp) {
-						recordAttempt(&hit, "AvGood", term, "blocked", "", 0, 0, err, dvia, time.Since(termStart))
-						hit.errs = []string{shortSourceError("AvGood", err)}
-						return hit
-					}
-					continue
-				}
-				items = append(items, markDetail(extractMagnets(dp, "avgood", link))...)
-			}
-			break // search page loaded; no need for fallback URL
-		}
-		if !loaded {
-			recordAttempt(&hit, "AvGood", term, "error", "", 0, 0, termErr, termVia, time.Since(termStart))
-			continue
-		}
-		kept := keptCount(sc, codes, items)
-		miss := "未找到匹配详情页"
-		if linksFound > 0 {
-			miss = "详情页无磁力链接"
-		}
-		status := "miss"
-		if kept > 0 {
-			status = "hit"
-		}
-		recordAttempt(&hit, "AvGood", term, status, miss, kept, len(items), nil, termVia, time.Since(termStart))
-		appendAttemptNote(&hit, detailOverflowNote(linksFound, linksTotal))
-		hit.items = append(hit.items, items...)
-	}
-	if len(hit.items) == 0 {
-		if firstErr != "" {
-			hit.errs = []string{firstErr}
-		} else {
-			hit.notes = []string{"AvGood: 未找到匹配资源"}
-		}
-	}
-	return hit
-}
-
-// searchSkrBT: SkrBT magnet search. Path confirmed from the site's own
-// homepage form: GET /search?keyword=<term>. Cloudflare blocks some
-// networks; on 403/challenge the source stops at once with one short
-// error, other sources still return.
-func searchSkrBT(base string, terms []string, sc Scene, codes []string, fetch pageFetcher) sourceHit {
-	fetch = orFetcher(fetch)
-	hit := sourceHit{}
-	firstErr := ""
-	for _, term := range terms {
-		termStart := time.Now()
-		u := base + "/search?keyword=" + url.QueryEscape(term)
-		page, via, err := fetch(u, map[string]string{"Referer": base + "/"})
-		if err != nil || isBlocked(err, page) {
-			if isBlocked(err, page) {
-				recordAttempt(&hit, "SkrBT", term, "blocked", "", 0, 0, err, via, time.Since(termStart))
-				hit.errs = []string{shortSourceError("SkrBT", err)}
-				logWarn("SkrBT: 被 Cloudflare 拦截，已跳过该源")
-				return hit
-			}
-			recordAttempt(&hit, "SkrBT", term, "error", "", 0, 0, err, via, time.Since(termStart))
-			if firstErr == "" {
-				firstErr = shortSourceError("SkrBT", err)
-			}
-			continue
-		}
-		items := extractMagnets(page, "skrbt", u)
-		links, linksTotal := pickDetailLinks(sc, codes, page, base, func(x string) bool {
-			return strings.HasPrefix(x, base) && strings.Contains(x, "/detail/")
-		})
-		for _, link := range links {
-			dp, dvia, err := fetch(link, map[string]string{"Referer": u})
-			if err != nil || isBlocked(err, dp) {
-				if isBlocked(err, dp) {
-					recordAttempt(&hit, "SkrBT", term, "blocked", "", 0, 0, err, dvia, time.Since(termStart))
-					hit.errs = []string{shortSourceError("SkrBT", err)}
-					logWarn("SkrBT: 被 Cloudflare 拦截，已跳过该源")
-					return hit
-				}
-				continue
-			}
-			items = append(items, markDetail(extractMagnets(dp, "skrbt", link))...)
-		}
-		kept := keptCount(sc, codes, items)
-		status := "miss"
-		if kept > 0 {
-			status = "hit"
-		}
-		recordAttempt(&hit, "SkrBT", term, status, "无结果", kept, len(items), nil, via, time.Since(termStart))
-		appendAttemptNote(&hit, detailOverflowNote(len(links), linksTotal))
-		hit.items = append(hit.items, items...)
-	}
-	if len(hit.items) == 0 {
-		if firstErr != "" {
-			hit.errs = []string{firstErr}
-		} else {
-			hit.notes = []string{"SkrBT: 无结果"}
-		}
-	}
-	return hit
-}
-
-// builtinSources is the on/off state of the three built-in resource
-// sources. They default to enabled: settings written before these
-// switches existed have no such keys, and those users must keep
-// searching all three sources exactly as before. Turning a built-in
-// source off is for users who installed the same-named plugin
-// (plugins/avgood.json etc.) and don't want the site searched twice.
-type builtinSources struct {
-	AvGood bool
-	JavDB  bool
-	SkrBT  bool
-}
-
-// normalizeBuiltinSetting canonicalizes a switch value from the
+// normalizeSwitchSetting canonicalizes a switch value from the
 // settings API to "1"/"0"; ok=false for anything unrecognized.
-func normalizeBuiltinSetting(v string) (string, bool) {
+func normalizeSwitchSetting(v string) (string, bool) {
 	switch strings.ToLower(strings.TrimSpace(v)) {
 	case "1", "true", "on", "yes":
 		return "1", true
@@ -994,50 +778,6 @@ func normalizeBuiltinSetting(v string) (string, bool) {
 		return "0", true
 	}
 	return "", false
-}
-
-// parseBuiltinEnabled: only an explicit off value disables a source;
-// a missing/empty/unknown value (old settings) means enabled.
-func parseBuiltinEnabled(v string) bool {
-	n, ok := normalizeBuiltinSetting(v)
-	return !ok || n == "1"
-}
-
-func builtinSourcesFrom(values map[string]string) builtinSources {
-	return builtinSources{
-		AvGood: parseBuiltinEnabled(values["builtin_avgood_enabled"]),
-		JavDB:  parseBuiltinEnabled(values["builtin_javdb_enabled"]),
-		SkrBT:  parseBuiltinEnabled(values["builtin_skrbt_enabled"]),
-	}
-}
-
-func loadBuiltinSources() builtinSources {
-	return builtinSourcesFrom(map[string]string{
-		"builtin_avgood_enabled": getSetting("builtin_avgood_enabled", ""),
-		"builtin_javdb_enabled":  getSetting("builtin_javdb_enabled", ""),
-		"builtin_skrbt_enabled":  getSetting("builtin_skrbt_enabled", ""),
-	})
-}
-
-func (b builtinSources) any() bool { return b.AvGood || b.JavDB || b.SkrBT }
-
-// fingerprint identifies the switch combination for the resource
-// cache key, like pluginFingerprint does for plugins: flipping a
-// switch must not serve results searched with a different source
-// set. All-enabled (the default) contributes nothing, so existing
-// caches stay valid for users who never touch the switches; every
-// other combination gets its own distinct suffix.
-func (b builtinSources) fingerprint() string {
-	if b.AvGood && b.JavDB && b.SkrBT {
-		return ""
-	}
-	bit := func(on bool) byte {
-		if on {
-			return '1'
-		}
-		return '0'
-	}
-	return ":builtin-" + string([]byte{bit(b.AvGood), bit(b.JavDB), bit(b.SkrBT)})
 }
 
 // resourceCacheVersion is STABLE across releases: do not bump it
@@ -1054,18 +794,18 @@ func (b builtinSources) fingerprint() string {
 // match status re-verified locally, so old caches keep serving.
 const resourceCacheVersion = "v14"
 
-func resourceCacheKey(sc Scene, codes []string, plugins []Plugin, builtin builtinSources) string {
+func resourceCacheKey(sc Scene, codes []string, plugins []Plugin) string {
 	key := normKey(sc.Title)
 	if len(codes) > 0 {
 		key = normKey(codes[0])
 	}
-	return resourceCacheVersion + pluginFingerprint(plugins) + builtin.fingerprint() + ":" + key
+	return resourceCacheVersion + pluginFingerprint(plugins) + ":" + key
 }
 
 // legacyResourceCacheKeys returns the same key under older cache
-// versions, newest first, for fallback read + migration. The
-// plugin/builtin fingerprints stay identical, so a changed source
-// mix still re-searches instead of serving stale sources.
+// versions, newest first. Kept for tests/history; the live lookup
+// in fetchResources matches any key for the scene (any version or
+// fingerprint) and serves it when it has resources.
 func legacyResourceCacheKeys(cacheKey string) []string {
 	if !strings.HasPrefix(cacheKey, resourceCacheVersion) {
 		return nil
@@ -1078,6 +818,45 @@ func legacyResourceCacheKeys(cacheKey string) []string {
 	return keys
 }
 
+// cachedCandidate is one stored resource_cache row for a scene.
+type cachedCandidate struct {
+	key   string
+	items int
+}
+
+// pickCachedCandidate decides which stored row (if any) to serve
+// without searching. Rule (user, 2026-12-29): if the scene already
+// has resources, never auto re-search — template/plugin/switch
+// changes do not invalidate a non-empty result; only manual
+// 重新搜索资源 (force, handled by the caller) re-searches. An
+// empty result is served only under the exact current key (same
+// templates/sources); an empty result under any other key is
+// discarded so the scene re-searches once with the new terms.
+// Candidates are newest first. Returns -1 to search.
+func pickCachedCandidate(cands []cachedCandidate, currentKey string) int {
+	for i, c := range cands {
+		if c.key == currentKey {
+			return i
+		}
+	}
+	for i, c := range cands {
+		if c.items > 0 {
+			return i
+		}
+	}
+	return -1
+}
+
+// sceneCacheSuffix is the final ":<scene>" segment shared by every
+// cache key for this scene, across versions and fingerprints.
+func sceneCacheSuffix(sc Scene, codes []string) string {
+	key := normKey(sc.Title)
+	if len(codes) > 0 {
+		key = normKey(codes[0])
+	}
+	return ":" + key
+}
+
 // migrateCachedResult refreshes fields newer logic can recompute
 // locally (match status/reasons, ordering) on a legacy cache hit,
 // so migrated rows look exactly like a fresh search result.
@@ -1088,114 +867,97 @@ func migrateCachedResult(d *resourceResult, sc Scene, codes []string) {
 	sortResources(d.Items)
 }
 
-// sourceJob is one resource source to search (built-in or plugin).
+// sourceJob is one uploaded plugin to search. TPS has no built-in
+// resource sources: only enabled uploaded plugins are searched.
 type sourceJob struct {
 	name string
 	run  func() sourceHit
 }
 
-// builtinSourceJobs returns jobs for the enabled built-in sources
-// only, in the historical JavDB/AvGood/SkrBT order. A disabled
-// source produces no job, so it is never searched and never shows
-// up in the search record.
-func builtinSourceJobs(b builtinSources, avgood, javdb, skrbt func() sourceHit) []sourceJob {
+// pluginSourceJobs returns one job per enabled uploaded plugin, in
+// plugin list order. No plugins means no jobs (and no searching).
+func pluginSourceJobs(plugins []Plugin, sc Scene, codes []string) []sourceJob {
 	jobs := []sourceJob{}
-	if b.JavDB {
-		jobs = append(jobs, sourceJob{"JavDB", javdb})
-	}
-	if b.AvGood {
-		jobs = append(jobs, sourceJob{"AvGood", avgood})
-	}
-	if b.SkrBT {
-		jobs = append(jobs, sourceJob{"SkrBT", skrbt})
-	}
-	return jobs
-}
-
-// noSourceNote is shown (not an error) when every built-in source is
-// off and no plugin is enabled: there is simply nothing to search.
-const noSourceNote = "未启用任何资源源：内置 AvGood / JavDB / SkrBT 已全部停用，且没有启用的插件。请在设置 → 数据源 → 资源站打开内置源，或在设置 → 插件启用插件后，点「重新搜索资源」。"
-
-func fetchResources(sc Scene, force bool) resourceResult {
-	codes := deriveCodes(sc)
-	notice := futureNotice(sc, time.Now())
-	plugins := listPlugins(true)
-	builtin := loadBuiltinSources()
-	cacheKey := resourceCacheKey(sc, codes, plugins, builtin)
-	if !force && cacheKey != "" {
-		// Current key first, then legacy v* keys: an app update must
-		// not force a re-search when local cache already has the rows.
-		for _, k := range append([]string{cacheKey}, legacyResourceCacheKeys(cacheKey)...) {
-			var b []byte
-			var created int64
-			err := pool.QueryRow(context.Background(),
-				`SELECT data,created FROM resource_cache WHERE code=$1`, k).Scan(&b, &created)
-			if err != nil {
-				continue
-			}
-			var d resourceResult
-			if json.Unmarshal(b, &d) != nil || !resourceCacheFresh(len(d.Items), created, time.Now().Unix()) {
-				continue
-			}
-			if k != cacheKey && len(d.Items) == 0 {
-				// Legacy empty result was searched with older
-				// search terms (pre-v14): discard and re-search
-				// instead of serving "没找到" forever.
-				continue
-			}
-			if k != cacheKey {
-				// Migrate: recompute match marks locally, store under
-				// the current key, keep original cached-at time.
-				migrateCachedResult(&d, sc, codes)
-				if mb, merr := json.Marshal(d); merr == nil {
-					_, _ = pool.Exec(context.Background(),
-						`INSERT INTO resource_cache(code,data,created) VALUES($1,$2,$3)
-						 ON CONFLICT(code) DO UPDATE SET data=excluded.data,created=excluded.created`,
-						cacheKey, mb, created)
-				}
-				logInfo("磁力资源旧缓存迁移 %s -> %s 条数=%d", k, cacheKey, len(d.Items))
-			}
-			d.Cached = true
-			d.CachedAt = created
-			d.Notice = notice
-			logInfo("磁力资源命中缓存 code=%s 条数=%d", k, len(d.Items))
-			return d
-		}
-	}
-	avgood := strings.TrimRight(settingOr("avgood_base", "AVGOOD_BASE", "https://avgood.com"), "/")
-	javdb := strings.TrimRight(settingOr("javdb_base", "JAVDB_BASE", "https://javdb.com"), "/")
-	skrbt := strings.TrimRight(settingOr("skrbt_base", "SKRBT_BASE", "https://skrbtso.cc"), "/")
-	javdbCookie := getSetting("javdb_cookie", "JAVDB_COOKIE")
-	// Search terms come from each source's plugin definition:
-	// embedded plugins/*.json for built-ins, overridden by an
-	// uploaded same-named plugin (which then does not also run
-	// as a duplicate standalone job).
-	overrides, standalone := splitBuiltinOverrides(plugins, builtin)
-	avTerms := builtinTerms("AvGood", overrides, sc, codes)
-	javTerms := builtinTerms("JavDB", overrides, sc, codes)
-	skrTerms := builtinTerms("SkrBT", overrides, sc, codes)
-	// built-in sources + enabled plugins concurrently, failure-isolated
-	var wg sync.WaitGroup
-	// CF bypass: on challenge/403 retry via trawl -> FlareSolverr.
-	// SkrBT is a known-CF site: with a bypass configured it goes
-	// through the bypass first and skips the initial 403.
-	// Only enabled built-in sources + enabled plugins are searched.
-	jobs := builtinSourceJobs(builtin,
-		func() sourceHit {
-			return searchAvGood(avgood, avTerms, sc, codes, cfBypassFetcher("AvGood", false, nil))
-		},
-		func() sourceHit {
-			return searchJavDB(javdb, javdbCookie, javTerms, sc, codes, cfBypassFetcher("JavDB", false, nil))
-		},
-		func() sourceHit {
-			return searchSkrBT(skrbt, skrTerms, sc, codes, cfBypassFetcher("SkrBT", true, nil))
-		})
-	for _, p := range standalone {
+	for _, p := range plugins {
 		p := p
 		jobs = append(jobs, sourceJob{p.Name, func() sourceHit {
 			return searchPlugin(p, sc, codes, nil)
 		}})
 	}
+	return jobs
+}
+
+// noSourceNote is shown (not an error) when no plugin is enabled:
+// TPS has no built-in sources, so there is nothing to search.
+const noSourceNote = "未启用任何资源源：TPS 已无内置源，且没有启用的插件。请在设置 → 插件上传并启用插件（仓库 plugins/ 保留了 AvGood / JavDB / SkrBT 插件文件，可直接上传）后，点「重新搜索资源」。"
+
+func fetchResources(sc Scene, force bool) resourceResult {
+	codes := deriveCodes(sc)
+	notice := futureNotice(sc, time.Now())
+	plugins := listPlugins(true)
+	cacheKey := resourceCacheKey(sc, codes, plugins)
+	if !force && cacheKey != "" {
+		// Serve stored rows without searching: exact current key
+		// (even empty), or ANY key for this scene (older version /
+		// different plugin-template fingerprint) that
+		// already has resources. Template changes never auto
+		// re-search a scene with resources; only force does.
+		// Empty rows under other keys are skipped so a scene with
+		// nothing found re-searches once with the new terms.
+		rows, qerr := pool.Query(context.Background(),
+			`SELECT code,data,created FROM resource_cache WHERE code LIKE $1 ORDER BY created DESC`,
+			"%"+sceneCacheSuffix(sc, codes))
+		if qerr == nil {
+			type storedRow struct {
+				key     string
+				data    resourceResult
+				created int64
+			}
+			var stored []storedRow
+			var cands []cachedCandidate
+			for rows.Next() {
+				var k string
+				var b []byte
+				var created int64
+				if rows.Scan(&k, &b, &created) != nil {
+					continue
+				}
+				var d resourceResult
+				if json.Unmarshal(b, &d) != nil || !resourceCacheFresh(len(d.Items), created, time.Now().Unix()) {
+					continue
+				}
+				stored = append(stored, storedRow{k, d, created})
+				cands = append(cands, cachedCandidate{k, len(d.Items)})
+			}
+			rows.Close()
+			if idx := pickCachedCandidate(cands, cacheKey); idx >= 0 {
+				hit := stored[idx]
+				d := hit.data
+				if hit.key != cacheKey {
+					// Migrate to the current key: recompute match
+					// marks locally, keep original cached-at time.
+					migrateCachedResult(&d, sc, codes)
+					if mb, merr := json.Marshal(d); merr == nil {
+						_, _ = pool.Exec(context.Background(),
+							`INSERT INTO resource_cache(code,data,created) VALUES($1,$2,$3)
+							 ON CONFLICT(code) DO UPDATE SET data=excluded.data,created=excluded.created`,
+							cacheKey, mb, hit.created)
+					}
+					logInfo("磁力资源旧缓存迁移 %s -> %s 条数=%d", hit.key, cacheKey, len(d.Items))
+				}
+				d.Cached = true
+				d.CachedAt = hit.created
+				d.Notice = notice
+				logInfo("磁力资源命中缓存 code=%s 条数=%d", hit.key, len(d.Items))
+				return d
+			}
+		}
+	}
+	// Only enabled uploaded plugins are searched, concurrently and
+	// failure-isolated. (AvGood/JavDB/SkrBT are no longer built in;
+	// their plugin JSONs stay in plugins/ and can be uploaded.)
+	var wg sync.WaitGroup
+	jobs := pluginSourceJobs(plugins, sc, codes)
 	hits := make([]sourceHit, len(jobs))
 	for i, job := range jobs {
 		wg.Add(1)
@@ -1205,8 +967,8 @@ func fetchResources(sc Scene, force bool) resourceResult {
 		}(i, job)
 	}
 	wg.Wait()
-	// JavDB no-result is expected for western codes: one short note.
-	// (JavDB may be switched off, so find its hit by name, not index.)
+	// JavDB-plugin no-result is expected for western codes: one
+	// short note (find its hit by name, not index).
 	for i, job := range jobs {
 		if job.name == "JavDB" && len(hits[i].items) == 0 && len(hits[i].errs) == 0 {
 			if isWesternScene(sc, codes) {
@@ -1275,16 +1037,16 @@ func fetchResources(sc Scene, force bool) resourceResult {
 			}
 		}
 	}
-	// 搜索记录按资源站分组：AvGood / JavDB / SkrBT / 插件，组内保持搜索顺序
-	order := map[string]int{"AvGood": 0, "JavDB": 1, "SkrBT": 2}
+	// 搜索记录按插件分组（插件列表顺序），组内保持搜索顺序
+	order := map[string]int{}
 	for i, p := range plugins {
-		order[p.Name] = 3 + i
+		order[p.Name] = i
 	}
 	sort.SliceStable(attempts, func(i, j int) bool {
 		return order[attempts[i].Source] < order[attempts[j].Source]
 	})
 	if len(jobs) == 0 {
-		// All built-ins off and no enabled plugin: a clear empty
+		// No enabled plugin: a clear empty
 		// result with guidance, not an error and no search record.
 		notes = append(notes, noSourceNote)
 	}

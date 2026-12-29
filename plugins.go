@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"crypto/sha256"
-	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -307,63 +306,6 @@ func pluginKeywords(p Plugin, sc Scene, codes []string) []string {
 		b.add(renderKeyword(t, vars))
 	}
 	return b.cap(5)
-}
-
-// ---------- built-in sources as embedded plugin definitions ----------
-// The three built-in sources search with the keyword_templates of
-// the plugin JSON embedded from plugins/*.json, exactly like an
-// uploaded plugin. Uploading a same-named plugin overrides the
-// built-in definition's search terms (and the duplicate generic
-// plugin job is suppressed while that built-in source is enabled);
-// turning the built-in source off makes the uploaded plugin run as
-// a plain plugin instead.
-
-//go:embed plugins/avgood.json
-var builtinAvGoodJSON []byte
-
-//go:embed plugins/javdb.json
-var builtinJavDBJSON []byte
-
-//go:embed plugins/skrbt.json
-var builtinSkrBTJSON []byte
-
-func builtinPluginDefs() map[string]Plugin {
-	defs := map[string]Plugin{}
-	for _, raw := range [][]byte{builtinAvGoodJSON, builtinJavDBJSON, builtinSkrBTJSON} {
-		if p, err := parsePlugin(raw); err == nil {
-			defs[strings.ToLower(p.Name)] = p
-		}
-	}
-	return defs
-}
-
-// splitBuiltinOverrides partitions enabled plugins into same-named
-// overrides of enabled built-in sources and standalone plugins.
-func splitBuiltinOverrides(plugins []Plugin, builtin builtinSources) (overrides map[string]Plugin, standalone []Plugin) {
-	enabled := map[string]bool{
-		"avgood": builtin.AvGood, "javdb": builtin.JavDB, "skrbt": builtin.SkrBT,
-	}
-	overrides = map[string]Plugin{}
-	for _, p := range plugins {
-		if enabled[strings.ToLower(p.Name)] {
-			overrides[strings.ToLower(p.Name)] = p
-		} else {
-			standalone = append(standalone, p)
-		}
-	}
-	return overrides, standalone
-}
-
-// builtinTerms renders the search terms for one built-in source from
-// its effective plugin definition (uploaded override wins).
-func builtinTerms(name string, overrides map[string]Plugin, sc Scene, codes []string) []string {
-	if p, ok := overrides[strings.ToLower(name)]; ok {
-		return pluginKeywords(p, sc, codes)
-	}
-	if p, ok := builtinPluginDefs()[strings.ToLower(name)]; ok {
-		return pluginKeywords(p, sc, codes)
-	}
-	return nil
 }
 
 func pluginSearchURL(p Plugin, keyword string) string {

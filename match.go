@@ -527,9 +527,9 @@ func firstPerformer(sc Scene) string {
 	return ""
 }
 
-// Search terms are no longer hardcoded per source: every source
-// (built-in or uploaded) searches with the keyword_templates of
-// its plugin definition. See builtinTerms / pluginKeywords.
+// Search terms are not hardcoded per source: TPS has no built-in
+// resource sources; every uploaded plugin searches with its own
+// keyword_templates. See pluginKeywords.
 
 func isWesternScene(sc Scene, codes []string) bool {
 	return findCode(codes, jpCodeOnly) == "" && findCode(codes, dotCodeRe) != ""
