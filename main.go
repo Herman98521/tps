@@ -62,7 +62,7 @@ var favicon192PNG []byte
 //go:embed assets/favicon.svg
 var faviconSVG []byte
 
-const version = "2026.12.29-2347"
+const version = "2026.12.29-2356"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -378,7 +378,7 @@ const loginHTML = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
 <style>
-*{box-sizing:border-box}html,body{height:100%}
+*{box-sizing:border-box}html,body{height:100%}html{-webkit-tap-highlight-color:transparent}body{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}body input{-webkit-touch-callout:default;-webkit-user-select:text;user-select:text}img{-webkit-user-drag:none}
 body{margin:0;background:radial-gradient(920px 560px at 85% -10%,rgba(124,58,237,.34),transparent 62%),radial-gradient(840px 540px at -10% 112%,rgba(67,56,202,.30),transparent 62%),linear-gradient(158deg,#2a0a5e,#1c0b45 52%,#241055);color:#f4f6fb;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;display:grid;place-items:center;overflow:hidden;perspective:1100px}
 @keyframes cardFloat{0%,100%{transform:rotateX(4deg) rotateY(-5deg) translateY(0)}50%{transform:rotateX(-2deg) rotateY(4deg) translateY(-10px)}}
 .card{position:relative;width:min(360px,calc(100vw - 40px));padding:38px 34px 32px;text-align:center;border-radius:30px;background:linear-gradient(160deg,rgba(74,32,140,.44),rgba(46,18,96,.52) 55%,rgba(26,12,58,.60));border:1px solid rgba(196,181,253,.28);box-shadow:0 34px 80px rgba(12,4,36,.60),inset 0 1px 0 rgba(255,255,255,.20);backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px) saturate(1.3);transform-style:preserve-3d;animation:cardFloat 7s ease-in-out infinite}
@@ -393,7 +393,7 @@ body{margin:0;background:radial-gradient(920px 560px at 85% -10%,rgba(124,58,237
 .card button:hover{filter:brightness(1.1)}
 @media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}
 </style></head><body>
-<form class="card" method="post" action="/login"><img src="/logo.png" alt="TPS"><h2>TPS</h2><div class="ver">2026.12.29-2347</div>
+<form class="card" method="post" action="/login"><img src="/logo.png" alt="TPS"><h2>TPS</h2><div class="ver">2026.12.29-2356</div>
 <input type="password" name="password" placeholder="访问密码" autocomplete="current-password">
 <button type="submit">登录</button></form></body></html>`
 

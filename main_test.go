@@ -4613,7 +4613,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`animation:cardFloat 7s ease-in-out infinite`,
 		`<form class="card" method="post" action="/login">`,
 		`name="password"`,
-		`2026.12.29-2347`,
+		`2026.12.29-2356`,
 		`@media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}`,
 	} {
 		if !strings.Contains(loginHTML, want) {
@@ -4676,7 +4676,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`linear-gradient(158deg,#241055,#170a3d 55%,#1a0c3a)`,
 		`html[data-navpos="side"] .tools button,html[data-navpos="side"] #filterbtn`,
 		`@media(prefers-reduced-motion:reduce){header,.settabs,header::before,header::after,.settabs::before{animation:none}}`,
-		`2026.12.29-2347`,
+		`2026.12.29-2356`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -4767,7 +4767,7 @@ func TestMobileScrollFix(t *testing.T) {
 		`if(_fc===null){document.body.classList.toggle('filter-collapsed',window.innerWidth<=900)}`,
 		`*{scrollbar-width:none;-ms-overflow-style:none}`,
 		`*::-webkit-scrollbar{display:none;width:0;height:0}`,
-		`2026.12.29-2347`,
+		`2026.12.29-2356`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -4864,15 +4864,45 @@ func TestPerformerGenderColors(t *testing.T) {
 		`class="pill ${k}"`,
 		`${genderSym(g)} ${g}`, // filter checkboxes colored too
 		`<div class="pname">${genderSym(p.gender)}${esc(p.name)}</div>`,
-		`2026.12.29-2347`,
+		`2026.12.29-2356`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing gender color %q", want)
 		}
 	}
-	for _, gone := range []string{".pill.f{", ".pill.m{", "color:#c2703d", "2026.12.29-2334"} {
+	for _, gone := range []string{".pill.f{", ".pill.m{", "color:#c2703d", "2026.12.29-2347"} {
 		if strings.Contains(h, gone) {
 			t.Errorf("web/index.html still has %q", gone)
 		}
+	}
+}
+
+func TestMobileTapShadow(t *testing.T) {
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := string(html)
+	for _, want := range []string{
+		// no blue tap-highlight flash on Android Chrome
+		`html{-webkit-tap-highlight-color:transparent}`,
+		// no long-press callout / text selection overlay on app UI
+		`body,body *{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}`,
+		`img,a{-webkit-user-drag:none}`,
+		// inputs/log stay selectable and copyable
+		`input,textarea,[contenteditable="true"],pre,code,#logbody{-webkit-touch-callout:default;-webkit-user-select:text;user-select:text}`,
+		`2026.12.29-2356`,
+	} {
+		if !strings.Contains(h, want) {
+			t.Errorf("web/index.html missing %q", want)
+		}
+	}
+	if strings.Contains(h, `2026.12.29-2347`) {
+		t.Error("web/index.html still has old version 2347")
+	}
+	// login page gets the same treatment, password input selectable
+	if !strings.Contains(loginHTML, `-webkit-tap-highlight-color:transparent`) ||
+		!strings.Contains(loginHTML, `body input{-webkit-touch-callout:default`) {
+		t.Error("login page missing tap-shadow fix")
 	}
 }

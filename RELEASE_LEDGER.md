@@ -1,4 +1,12 @@
-# Release ledger — 2026.12.29-2347（演员性别颜色区分 + 手机表格满宽）
+# Release ledger — 2026.12.29-2356（手机版阴影去掉）
+
+追加：「手机版会有一瞬间这样的阴影。怎么去掉？」（2026-12-29 23:55，附截图：Similar Scenes 卡片右半被蓝色选中层盖住、弹出复制/全选/大声朗读/网络搜索/共享菜单；2347 已发，本批在其上叠加）
+
+- [x] 根因：不是程序自己的阴影，是安卓 Chrome 的点按高亮（tap highlight 蓝底闪一下）+ 长按选中文字/图片（蓝色选中层 + 复制/共享菜单）；此前 CSS 无 -webkit-tap-highlight-color / -webkit-touch-callout / user-select 处理
+- [x] 修复（web/index.html 样式末尾）：html{-webkit-tap-highlight-color:transparent} 关点按蓝闪；body,body *{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none} 界面长按不选中不弹菜单；img,a{-webkit-user-drag:none} 图片/链接不拖拽；input,textarea,[contenteditable],pre,code,#logbody 恢复 user-select:text + touch-callout:default，输入框和日志仍可选中复制；登录页（main.go loginHTML）同样处理、密码框可选中
+- [x] 版本号改 2026.12.29-2356 三处（main.go const+登录页 / web/index.html / docker.yml）+ CHANGELOG 条目，代码无 2355 残留（台账/CHANGELOG 历史与负断言除外）；新增 TestMobileTapShadow 断言四条 CSS + 登录页，旧版号断言同步
+- [x] 测试 gofmt 无输出、go vet/test/build + 前端 2 个 script 块 node --check 通过（TestMobileTapShadow 新增）；不上传（等确认）；NAS 实机待拉新版后手机点按/长按卡片验证无蓝影、无复制菜单，输入框/日志仍可复制
+
 
 追加：「演员性别要做好区分。」（2026-12-29 23:44，附 Similar Scenes 截图：男女标签同色）+「女粉、男蓝、跨性别紫、非二元黄、未知灰，全覆盖。」+「手机版表格要修一下（表格只占左半屏、标题截断）。」（2334 已发，本批在其上叠加）
 
