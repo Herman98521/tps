@@ -1,14 +1,19 @@
 {
   "name": "JavDB",
-  "version": "1.2.0",
-  "description": "JavDB 番号资源搜索（插件版）",
+  "version": "1.3.0",
+  "description": "JavDB 番号资源搜索（内置定义，可上传同名插件覆盖搜索词）",
   "type": "resource",
   "search_url": "https://javdb.com/search?q={keyword}&f=all",
   "keyword_templates": [
-    "{code_dash}",
-    "{code_compact}",
-    "{code}",
-    "{code_space}"
+    "{jp_code}",
+    "{jp_compact}",
+    "{jp_underscore}",
+    "{jp_space}",
+    "{western_code_dot}",
+    "{western_site_title}",
+    "{title}",
+    "{western_performer_site}",
+    "{western_code_space}"
   ],
   "magnet_regex": "magnet:\\?xt=urn:btih:([A-Fa-f0-9]{40}|[A-Z2-7]{32})",
   "size_regex": "([0-9.]+\\s*(?:GB|MB))",
