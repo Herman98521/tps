@@ -204,6 +204,29 @@ body.masked .card img.poster,body.masked .bcard img,body.masked .dhero img,body.
 .pills{display:flex;gap:6px;flex-wrap:wrap}
 .pill{background:var(--muted-bg);color:var(--text2);border-radius:6px;padding:4px 10px;font-size:13px;cursor:pointer}
 .card .overlay .site{cursor:pointer}
+/* ---- scene-card resource mark templates A-F (settings -> system,
+   html[data-cardmark], default F). Mark = resources already cached
+   for this scene; no mark may just mean never searched yet.
+   All mark elements render on has-resource cards; CSS shows only
+   the chosen template's pieces, so switching is instant. ---- */
+.resbadge,.resmagnet,.rescountbadge,.resdot,.restitlecount{display:none}
+.resbadge,.resmagnet,.rescountbadge{position:absolute;top:8px;z-index:3;pointer-events:none}
+.resbadge{left:8px;background:var(--accent);color:#fff;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+body.multi .resbadge{left:38px}
+.resmagnet{right:8px;width:32px;height:32px;border-radius:50%;background:rgba(255,255,255,.92);color:var(--accent-dark);align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.resmagnet svg{width:19px;height:19px}
+.rescountbadge{right:8px;background:var(--accent);color:#fff;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.resdot{width:9px;height:9px;border-radius:50%;background:#22c55e;margin-right:7px;vertical-align:2px;flex:none}
+.restitlecount{color:var(--ok);font-size:13px;font-weight:600}
+html[data-cardmark="a"] .card.hasres{box-shadow:0 0 0 3px var(--accent),0 0 18px var(--focus),0 1px 3px rgba(0,0,0,.12)}
+html[data-cardmark="b"] .card.hasres .resbadge{display:inline-flex}
+html[data-cardmark="c"] .card.hasres .resmagnet{display:inline-flex}
+html[data-cardmark="d"] .card.hasres .resdot{display:inline-block}
+html[data-cardmark="d"] .card.hasres .restitlecount{display:inline}
+html[data-cardmark="e"] .card.nores{opacity:.48;filter:grayscale(.75)}
+html[data-cardmark="e"] .card.nores:hover{opacity:.85;filter:grayscale(.25)}
+html[data-cardmark="f"] .card.hasres{box-shadow:0 0 0 2px var(--accent),0 0 12px var(--focus),0 1px 3px rgba(0,0,0,.12)}
+html[data-cardmark="f"] .card.hasres .rescountbadge{display:inline-flex}
 .perfhero{overflow:hidden;background:var(--border);border-radius:8px}
 .perfhero img{width:100%;aspect-ratio:3/4;object-fit:cover;display:block}
 .pill.f{background:var(--accent-soft);color:var(--heading);border:1px solid var(--accent-border)}.pill.f .sym{color:var(--accent-dark);font-weight:700}
@@ -524,8 +547,9 @@ body.listview .card{display:flex}body.listview .card .thumb{width:320px;flex:non
 var _h=new Date().getHours();document.documentElement.dataset.theme=_t;
 document.documentElement.dataset.navpos=localStorage.getItem('tps_navpos')==='side'?'side':'top';
 document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_collapsed')==='1'?'1':'0';
+var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
-<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.29-0954</div></div></div>
+<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.29-1006</div></div></div>
 <nav class="tabs" id="tabs"></nav>
 <button class="ghost" id="filterbtn" onclick="toggleFilter()" title="Filters 筛选">Filters</button>
 <button id="navcollapse" title="折叠侧栏" onclick="toggleNavCollapse()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg><span class="toolabel">折叠</span></button>
@@ -717,6 +741,15 @@ function navCollapsed(){try{return localStorage.getItem('tps_nav_collapsed')==='
 function applyNavCollapse(){document.documentElement.dataset.navcollapsed=navCollapsed()?'1':'0';
  const b=$('navcollapse');if(b)b.title=navCollapsed()?'展开侧栏':'折叠侧栏'}
 function toggleNavCollapse(){try{localStorage.setItem('tps_nav_collapsed',navCollapsed()?'0':'1')}catch(e){}applyNavCollapse()}
+// Scene-card resource mark templates A-F (user picks in settings
+// -> system; instant, saved in this browser like theme/nav).
+const CARD_MARKS=[['a','A 亮边框'],['b','B 左上胶囊角标'],['c','C 右上磁力图标'],
+ ['d','D 标题绿点+条数'],['e','E 无资源弱化'],['f','F 组合（细边框+条数角标）']];
+function cardMarkPref(){try{const v=localStorage.getItem('tps_cardmark');
+ return CARD_MARKS.some(([k])=>k===v)?v:'f'}catch(e){return 'f'}}
+function applyCardMark(){document.documentElement.dataset.cardmark=cardMarkPref()}
+function setCardMark(v){try{localStorage.setItem('tps_cardmark',
+ CARD_MARKS.some(([k])=>k===v)?v:'f')}catch(e){}applyCardMark()}
 function resolveMode(m,hour){return m==='auto'?((hour>=7&&hour<19)?'day':'night'):m}
 // Lunar festival dates (approx. table 2026-2028): [春节,元宵,端午,七夕,中秋]
 const FEST_LUNAR={2026:['02-17','03-03','06-19','08-19','09-25'],
@@ -1286,12 +1319,16 @@ function bindSuggest(){for(const kind of entityKinds){const inp=$('f_'+kind),dro
  inp.addEventListener('keydown',e=>{if(e.key==='Enter'){drop.classList.remove('open');
   const v=inp.value.trim();if(v&&kind==='director')addSelected(kind,{id:0,name:v})}});
  document.addEventListener('click',e=>{if(!inp.contains(e.target)&&!drop.contains(e.target))drop.classList.remove('open')})}}
-function sceneCard(s,i,pick){return `<div class="card" onclick="navTo('/scenes/${encodeURIComponent(s.slug||s.id)}')">
+function sceneCard(s,i,pick){const rc=s.resource_count||0;
+ const marks=rc?`<span class="resbadge">有资源 · ${rc}条</span>
+ <span class="resmagnet" title="已有资源 ${rc} 条"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 3v8a6 6 0 0 0 12 0V3"/><path d="M6 3h4v5H6zM14 3h4v5h-4z" fill="currentColor" stroke="none"/></svg></span>
+ <span class="rescountbadge">${rc}条</span>`:'';
+ return `<div class="card ${rc?'hasres':'nores'}"${rc?` title="已有资源 ${rc} 条"`:''} onclick="navTo('/scenes/${encodeURIComponent(s.slug||s.id)}')">
  <div class="thumb">${pick?`<input class="pick" type="checkbox" data-i="${i}" onclick="event.stopPropagation();selInfo()">`:''}
- <img class="poster" loading="lazy" src="${s.poster||placeholder}" onerror="imgErr(this)">
+ <img class="poster" loading="lazy" src="${s.poster||placeholder}" onerror="imgErr(this)">${marks}
  <div class="overlay"><span>${esc(fmtDate(s.date))}${s.duration?'&nbsp;&nbsp;'+fmtDur(s.duration):''}</span>
  <span class="site" title="按片商筛选" onclick="event.stopPropagation();navTo('/scenes?site_id=${s.site_id||0}&site=${encodeURIComponent(s.site||'')}')">${(s.site_favicon||s.site_logo)?`<img src="${s.site_favicon||s.site_logo}" alt="" onerror="this.remove()">`:''}${esc(s.site)}</span></div></div>
- <div class="body"><h3 title="${esc(s.title)}">${esc(s.title)}</h3>
+ <div class="body"><h3 title="${esc(s.title)}">${rc?'<span class="resdot"></span>':''}${esc(s.title)}${rc?` <span class="restitlecount">· ${rc}条</span>`:''}</h3>
  <div class="divider"></div><div class="pills">${performerPills(s)}</div></div></div>`}
 async function load(p,keepURL,force){if(p<1||(p>lastPage&&p>1))return;page=p;
  $('err').style.color='var(--muted)';$('err').textContent='加载中…';
@@ -1767,12 +1804,14 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <p><small>只能看，不能下载、不能导出、不能修改：接口只接受 GET 且在只读事务里查询；密钥、Cookie、密码和磁链在服务端打码，不会发到浏览器。点表名看表结构和数据，点列名表头可升/降序排序。</small></p>
   <div id="dbbox">加载中…</div></div>`;
  else if(setTab==='system'&&setSub==='dbshare')body=`<div class="setcard"><h2>导入导出数据库</h2>
-  <p><small>把已缓存的磁力资源（resource_cache 里有资源的场景 + preview_cache 预览清单）导出成一个文件，朋友新建 Docker 后导入就不用重新搜索。只导出缓存，不含账号、Cookie、Key、目录规则等设置。导入是合并不是覆盖：本地已有资源不会被清掉，只有本地为空、或导入的更新时才替换。</small></p>
-  <div class="setrow"><div class="lab"><b>导出缓存</b><small>下载 tps-cache-日期.json.gz，发给朋友或自己备份</small></div>
+  <p><small>把已经缓存好的磁力资源导出成一个文件，朋友新建 Docker 后导入，就不用重新搜索。只导出缓存，不含账号、密码、目录规则等设置。导入是合并不是覆盖：原来已有的资源不会被清掉。</small></p>
+  <div class="setrow"><div class="lab"><b>导出缓存</b><small>下载缓存文件，发给朋友或自己备份</small></div>
   <div class="ctl"><a href="/api/dbshare/export" download><button>导出缓存文件</button></a></div></div>
-  <div class="setrow"><div class="lab"><b>导入缓存</b><small>选择导出的 .json.gz（或 .json）文件，合并进本地缓存</small></div>
-  <div class="ctl"><input type="file" id="dbimportfile" accept=".gz,.json,application/gzip,application/json">
-  <button class="ghost" onclick="importCacheFile()">导入</button><span id="dbimportmsg" style="flex-basis:100%"></span></div></div></div>
+  <div class="setrow"><div class="lab"><b>导入缓存 / 外面爬到的资源</b><small>选择上面导出的缓存文件，或者你填好的模板表格，合并进本地缓存</small></div>
+  <div class="ctl"><input type="file" id="dbimportfile" accept=".gz,.csv,application/gzip,text/csv">
+  <button class="ghost" onclick="importCacheFile()">导入</button><span id="dbimportmsg" style="flex-basis:100%"></span></div></div>
+  <div class="setrow"><div class="lab"><b>外面爬到的资源怎么导入</b><small>下载模板表格，用 Excel 或 WPS 打开照着填，一行就是一条资源，填完在上面选这个文件点导入就行，不用懂代码。记住三件事：① 磁力必须填完整的；② 番号、片名、片商、日期、演员不用全填，但至少填够任意一组，TPS 才知道是哪部片——有番号最稳，或者片商+日期，或者完整片名，或者演员+片名，或者片商+片名，或者演员+片商+日期；③ 能多填就多填，越全越不容易认错。同一部片有好几条磁力就写好几行，番号片名写一样、磁力各写各的。注意：只有演员、只有片商、只有日期、只有磁力，TPS 认不出是哪部片，会跳过；片名少词、中文译名、番号多一个零、日期写反、片商只写简称，也对不上。导入的资源会和已有的合并显示，原来的不会被清掉。</small></div>
+  <div class="ctl"><a href="/api/dbshare/import-template.csv" download><button class="ghost">下载模板表格</button></a></div></div></div>
   <div class="setcard"><h2>自动导出到 GitHub</h2>
   <p><small>开启后按下面的 cron 表达式（容器本地时间）自动把缓存导出文件提交到你的 GitHub 仓库，容器当时没开会在下次启动后补上一次。Token 需要对该仓库有 Contents 读写权限（Fine-grained token 只勾这个仓库的 Contents: Read and write）。注意：仓库如果是公开的，任何人都能下载里面的缓存磁链；不想公开就用私有仓库，朋友那边填源地址时带上他自己的 Token。</small></p>
   <div class="setrow"><div class="lab"><b>自动导出</b><small>${esc(s.gh_last_result||'尚未导出过')}</small></div>
@@ -1814,6 +1853,8 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <div class="ctl"><span class="switch ${festPref()?'on':''}" title="节日装饰开关" onclick="setFestival(!festPref())"></span></div></div>
   <div class="setrow"><div class="lab"><b>导航位置</b><small>顶部横排或左侧边栏（logo、导航、遮罩/主题/日志/设置在侧栏），即时生效，保存在本机浏览器；窄屏自动回到顶部</small></div>
   <div class="ctl"><select onchange="setNavPos(this.value)">${[['top','顶部'],['side','侧边']].map(([k,label])=>`<option value="${k}" ${navPref()===k?'selected':''}>${label}</option>`).join('')}</select></div></div>
+  <div class="setrow"><div class="lab"><b>场景卡片有资源标记</b><small>六种模板任选，即时生效，保存在本机浏览器；所有场景卡片处（场景/筛选页、演员详情、Similar Scenes）都生效。标记 = 已缓存到资源（含外部导入），没标记可能只是还没搜过，不等于一定没资源</small></div>
+  <div class="ctl"><select onchange="setCardMark(this.value)">${CARD_MARKS.map(([k,label])=>`<option value="${k}" ${cardMarkPref()===k?'selected':''}>${label}</option>`).join('')}</select></div></div>
   <div class="setrow"><div class="lab"><b>版本号</b><small>日期+时间，拉 latest 更新</small></div>
   <div class="ctl"><span>${esc(s.version||'')}</span></div></div>
   <div class="setrow"><div class="lab"><b>访问密码 APP_PASSWORD</b><small>在 compose 环境变量里设置，改后重启容器</small></div>
@@ -1845,7 +1886,9 @@ async function importCacheFile(){const f=$('dbimportfile')&&$('dbimportfile').fi
   const r=await fetch('/api/dbshare/import',{method:'POST',body:buf});
   const d=await r.json().catch(()=>({}));
   if(!r.ok)throw new Error(d.error||('HTTP '+r.status));
-  msg.textContent=`导入完成：资源 新增 ${d.resource_inserted}、更新 ${d.resource_updated}、跳过 ${d.resource_skipped}；预览 新增 ${d.preview_inserted}、跳过 ${d.preview_skipped}`;
+  msg.textContent=d.format==='tps-external-resources'
+   ?`导入完成：认出场景 ${d.scenes}、资源 ${d.resources} 条；无法匹配 ${d.unmatched}、坏磁力 ${d.bad_magnets}、重复 hash ${d.duplicate_hashes}（认不出来的多为只有演员/片商/日期/磁力，或片名少词、番号多零、日期写反）`
+   :`导入完成：资源 新增 ${d.resource_inserted}、更新 ${d.resource_updated}、跳过 ${d.resource_skipped}；预览 新增 ${d.preview_inserted}、跳过 ${d.preview_skipped}`;
   toast('导入完成')}catch(e){msg.textContent='导入失败：'+e.message}}
 async function githubExportNow(){const msg=$('ghexportmsg');msg.textContent='导出中…';
  try{const d=await api('/api/dbshare/github-export',{method:'POST'});msg.textContent=d.message;toast('已导出到 GitHub')}
