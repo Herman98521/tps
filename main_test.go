@@ -2503,6 +2503,148 @@ func TestPreviewHandlerCacheHitAndAsync(t *testing.T) {
 	}
 }
 
+// Prefetch: resources found by a search are unpacked in the
+// background into preview_cache (clicking 预览 then reads cache),
+// capped at 2 workers, deduped, cached/placeholder skipped, and a
+// failure neither blocks nor re-queues during the cooldown.
+func TestPreviewPrefetch(t *testing.T) {
+	oldGet, oldPut, oldFetch := previewCacheGet, previewCachePut, previewFetch
+	defer func() { previewCacheGet, previewCachePut, previewFetch = oldGet, oldPut, oldFetch }()
+	cachedHash := "1234567890abcdef1234567890abcdef12345678"
+	previewCacheGet = func(h string) (*previewResult, bool) {
+		if h == cachedHash {
+			return &previewResult{InfoHash: h, Cached: true}, true
+		}
+		return nil, false
+	}
+	put := make(chan string, 16)
+	previewCachePut = func(res *previewResult) { put <- res.InfoHash }
+	fetched := make(chan string, 16)
+	previewFetch = func(ctx context.Context, pm *parsedMagnet) (*previewResult, error) {
+		fetched <- pm.Hex
+		return &previewResult{InfoHash: pm.Hex, Name: "P", FileCount: 1,
+			Files: []previewFile{{Path: "a.mkv", Size: 1}}, TotalSize: 1}, nil
+	}
+	mk := func(h string) Resource {
+		return Resource{Magnet: "magnet:?xt=urn:btih:" + h, Hash: h}
+	}
+	h1 := "abcdefabcdefabcdefabcdefabcdefabcdefabcd"
+	h2 := "23456789abcdef23456789abcdef23456789abcd"
+	items := []Resource{
+		mk(cachedHash), // already in preview_cache: worker skips
+		mk(h1), mk(h1), // duplicate: queued once
+		{Hash: h2}, // hash-only resource still prefetches
+		mk("0000000000000000000000000000000000000000"), // placeholder
+		{Magnet: "ed2k://|file|x|1|ABC|/"},             // not a magnet
+		{},                                             // empty
+	}
+	if n := prefetchPreviewResources(items); n != 3 {
+		t.Fatalf("queued = %d, want 3 (cached+h1+h2)", n)
+	}
+	gotPut := map[string]bool{}
+	deadline := time.After(5 * time.Second)
+	for len(gotPut) < 2 {
+		select {
+		case h := <-put:
+			gotPut[h] = true
+		case <-deadline:
+			t.Fatalf("prefetch puts = %v, want h1+h2 cached", gotPut)
+		}
+	}
+	if !gotPut[h1] || !gotPut[h2] {
+		t.Fatalf("prefetch puts = %v", gotPut)
+	}
+	// cached hash must never be fetched
+	for len(fetched) > 0 {
+		if h := <-fetched; h == cachedHash {
+			t.Fatal("already-cached hash was fetched again")
+		}
+	}
+	// clicking 预览 now hits the cache path (stubbed get) — the
+	// real guarantee is previewCachePut above stored h1/h2.
+
+	// failure: recorded cooldown stops re-queue, search unaffected
+	failHash := "3456789abcdef3456789abcdef3456789abcdef3"
+	previewFetch = func(ctx context.Context, pm *parsedMagnet) (*previewResult, error) {
+		return nil, &previewError{"no_peers", "没找到 peer"}
+	}
+	if n := prefetchPreviewResources([]Resource{mk(failHash)}); n != 1 {
+		t.Fatalf("fail queued = %d, want 1", n)
+	}
+	deadline2 := time.Now().Add(5 * time.Second)
+	for {
+		previewPrefetchMu.Lock()
+		_, failed := previewPrefetchFailedAt[failHash]
+		previewPrefetchMu.Unlock()
+		if failed {
+			break
+		}
+		if time.Now().After(deadline2) {
+			t.Fatal("prefetch failure not recorded")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if n := prefetchPreviewResources([]Resource{mk(failHash)}); n != 0 {
+		t.Fatalf("cooldown re-queue = %d, want 0", n)
+	}
+
+	// concurrency cap: 4 queued, only 2 fetches run at once
+	release := make(chan struct{})
+	started := make(chan string, 8)
+	previewFetch = func(ctx context.Context, pm *parsedMagnet) (*previewResult, error) {
+		started <- pm.Hex
+		<-release
+		return &previewResult{InfoHash: pm.Hex, FileCount: 1,
+			Files: []previewFile{{Path: "a.mkv", Size: 1}}, TotalSize: 1}, nil
+	}
+	var batch []Resource
+	for _, h := range []string{
+		"456789abcdef456789abcdef456789abcdef4567",
+		"56789abcdef56789abcdef56789abcdef56789ab",
+		"6789abcdef6789abcdef6789abcdef6789abcdef",
+		"789abcdef789abcdef789abcdef789abcdef789a",
+	} {
+		batch = append(batch, mk(h))
+	}
+	if n := prefetchPreviewResources(batch); n != 4 {
+		t.Fatalf("batch queued = %d, want 4", n)
+	}
+	for i := 0; i < previewPrefetchWorkers; i++ {
+		select {
+		case <-started:
+		case <-time.After(5 * time.Second):
+			t.Fatal("prefetch workers did not start")
+		}
+	}
+	select {
+	case h := <-started:
+		t.Fatalf("third concurrent prefetch fetch started: %s", h)
+	case <-time.After(200 * time.Millisecond):
+	}
+	close(release)
+	gotPut = map[string]bool{}
+	deadline = time.After(5 * time.Second)
+	for len(gotPut) < 4 {
+		select {
+		case h := <-put:
+			gotPut[h] = true
+		case <-deadline:
+			t.Fatalf("batch puts = %v, want 4", gotPut)
+		}
+	}
+	if previewPrefetchWorkers != 2 || previewPrefetchPerScene != 30 {
+		t.Fatal("prefetch limits changed without updating docs")
+	}
+	// wiring: search results (fresh + cached) trigger prefetch
+	src, err := os.ReadFile("resources.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(string(src), "prefetchPreviewResources(") != 2 {
+		t.Fatal("fetchResourcesMode must prefetch on fresh and cached results")
+	}
+}
+
 func TestPreviewFrontend(t *testing.T) {
 	html, err := os.ReadFile("web/index.html")
 	if err != nil {

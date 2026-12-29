@@ -1131,6 +1131,10 @@ func fetchResourcesMode(ctx context.Context, sc Scene, force bool, limiter *sour
 				d.CachedAt = hit.created
 				d.Notice = notice
 				logInfo("磁力资源命中缓存 code=%s 条数=%d", hit.key, len(d.Items))
+				// Warm preview_cache in the background so
+				// clicking 预览 opens instantly (also covers
+				// resources cached before prefetch existed).
+				prefetchPreviewResources(d.Items)
 				return d
 			}
 		}
@@ -1299,6 +1303,10 @@ func fetchResourcesMode(ctx context.Context, sc Scene, force bool, limiter *sour
 			 ON CONFLICT(code) DO UPDATE SET data=excluded.data,created=excluded.created`,
 			cacheKey, b, time.Now().Unix())
 	}
+	// Search just found these: unpack their magnets in the
+	// background into preview_cache, so 预览 reads the cache
+	// instead of waiting on DHT/BEP9. Non-blocking, best-effort.
+	prefetchPreviewResources(items)
 	return result
 }
 

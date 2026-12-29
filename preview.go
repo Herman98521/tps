@@ -1180,6 +1180,127 @@ func startPreviewJob(pm *parsedMagnet) *previewJob {
 	return job
 }
 
+// ---------- background prefetch: unpack as soon as resources are found ----------
+//
+// When a search (detail page or auto-crawl) returns resources, their
+// magnets are queued here so the metadata is unpacked in the
+// background and stored in preview_cache before anyone clicks
+// 预览 — the click then reads the cache and opens instantly
+// instead of waiting seconds for DHT/BEP9. Prefetch is strictly
+// best-effort: enqueueing never blocks the search, a full queue
+// drops the excess, and a failed unpack only records a cooldown
+// (manual 预览 can still retry immediately).
+//
+// Concurrency is capped twice: 2 prefetch workers, and they run
+// through the same startPreviewJob/previewSem (3) as manual clicks,
+// so at most 2 of the 3 fetch slots are ever taken by prefetch and
+// a manual click always has a slot. Same-hash jobs are shared with
+// manual clicks, so clicking a magnet that is being prefetched
+// joins the running job instead of starting a second fetch.
+
+const (
+	previewPrefetchWorkers      = 2
+	previewPrefetchQueueSize    = 1024
+	previewPrefetchPerScene     = 30 // top-ranked resources per scene
+	previewPrefetchFailCooldown = 30 * time.Minute
+)
+
+var (
+	previewPrefetchOnce     sync.Once
+	previewPrefetchQueue    = make(chan *parsedMagnet, previewPrefetchQueueSize)
+	previewPrefetchMu       sync.Mutex
+	previewPrefetchPending  = map[string]bool{}      // queued or running
+	previewPrefetchFailedAt = map[string]time.Time{} // last prefetch failure
+)
+
+// prefetchPreviewResources queues found resources for background
+// unpacking and returns how many were queued. It never blocks:
+// duplicates, placeholder hashes, recently-failed hashes and
+// queue overflow are skipped. Already-cached hashes are filtered
+// by the worker (a DB check per resource would slow the search).
+func prefetchPreviewResources(items []Resource) int {
+	if len(items) == 0 {
+		return 0
+	}
+	previewPrefetchOnce.Do(func() {
+		for i := 0; i < previewPrefetchWorkers; i++ {
+			go previewPrefetchWorker()
+		}
+	})
+	queued := 0
+	seen := map[string]bool{}
+	for _, r := range items {
+		if queued >= previewPrefetchPerScene {
+			break
+		}
+		magnet := strings.TrimSpace(r.Magnet)
+		if magnet == "" && r.Hash != "" {
+			magnet = "magnet:?xt=urn:btih:" + r.Hash
+		}
+		pm, err := parseMagnet(magnet)
+		if err != nil || !validBtihHash(pm.Hex) || seen[pm.Hex] {
+			continue
+		}
+		seen[pm.Hex] = true
+		previewPrefetchMu.Lock()
+		if previewPrefetchPending[pm.Hex] ||
+			time.Since(previewPrefetchFailedAt[pm.Hex]) < previewPrefetchFailCooldown {
+			previewPrefetchMu.Unlock()
+			continue
+		}
+		previewPrefetchPending[pm.Hex] = true
+		previewPrefetchMu.Unlock()
+		select {
+		case previewPrefetchQueue <- pm:
+			queued++
+		default: // queue full: drop, never block the search
+			previewPrefetchMu.Lock()
+			delete(previewPrefetchPending, pm.Hex)
+			previewPrefetchMu.Unlock()
+			logWarn("磁力预览后台提前解包队列已满，本批剩余跳过")
+			return queued
+		}
+	}
+	if queued > 0 {
+		logInfo("磁力预览后台提前解包：排队 %d 条", queued)
+	}
+	return queued
+}
+
+func previewPrefetchWorker() {
+	for pm := range previewPrefetchQueue {
+		runPreviewPrefetch(pm)
+	}
+}
+
+func runPreviewPrefetch(pm *parsedMagnet) {
+	defer func() {
+		previewPrefetchMu.Lock()
+		delete(previewPrefetchPending, pm.Hex)
+		previewPrefetchMu.Unlock()
+	}()
+	if _, ok := previewCacheGet(pm.Hex); ok {
+		return // already unpacked: clicking 预览 reads the cache
+	}
+	job := startPreviewJob(pm) // success is stored in preview_cache
+	<-job.done
+	if job.err != nil {
+		// Failure never affects the search result; just don't
+		// re-queue this hash for a while. Manual 预览 ignores
+		// the cooldown and retries right away.
+		previewPrefetchMu.Lock()
+		if len(previewPrefetchFailedAt) > 4096 {
+			for h, at := range previewPrefetchFailedAt {
+				if time.Since(at) >= previewPrefetchFailCooldown {
+					delete(previewPrefetchFailedAt, h)
+				}
+			}
+		}
+		previewPrefetchFailedAt[pm.Hex] = time.Now()
+		previewPrefetchMu.Unlock()
+	}
+}
+
 // handlePreview serves GET /api/preview?magnet=... (202 + job_id on a
 // cache miss) and GET /api/preview?job_id=... for polling.
 
