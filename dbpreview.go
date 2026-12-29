@@ -60,7 +60,7 @@ var dbPreviewOrder = []string{"resource_cache", "preview_cache", "settings", "pl
 // sensitiveSettingKey: settings values for these keys are never shown.
 func sensitiveSettingKey(k string) bool {
 	k = strings.ToLower(k)
-	for _, s := range []string{"key", "cookie", "pass", "token", "secret", "uid"} {
+	for _, s := range []string{"key", "cookie", "pass", "token", "secret", "uid", "avatar"} {
 		if strings.Contains(k, s) {
 			return true
 		}

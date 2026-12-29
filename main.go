@@ -11,6 +11,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	_ "embed"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -29,6 +30,13 @@ import (
 
 //go:embed assets/logo.png
 var logoPNG []byte
+
+// Builtin default avatar: a fresh Docker install shows this in the
+// top bar / sidebar until the user uploads or picks their own in
+// settings -> system (stored in the settings table as "avatar").
+//
+//go:embed assets/default-avatar.svg
+var defaultAvatarSVG []byte
 
 // Real multi-size ICO (16-128) + small PNGs: Docker Copilot and other
 // panels probe /favicon.ico on the container port and may reject a
@@ -53,7 +61,7 @@ var favicon180PNG []byte
 //go:embed assets/favicon-192.png
 var favicon192PNG []byte
 
-const version = "2026.12.29-1540"
+const version = "2026.12.29-1552"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -310,7 +318,7 @@ const loginHTML = `<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><titl
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
 <body style="background:#14161a;color:#eee;font-family:sans-serif;display:grid;place-items:center;height:100vh">
-<form method="post" action="/login"><img src="/logo.png" style="width:72px;border-radius:16px"><h2 style="margin-bottom:2px">TPS</h2><div style="color:#9ca3af;font-size:12px;margin-bottom:12px">2026.12.29-1540</div>
+<form method="post" action="/login"><img src="/logo.png" style="width:72px;border-radius:16px"><h2 style="margin-bottom:2px">TPS</h2><div style="color:#9ca3af;font-size:12px;margin-bottom:12px">2026.12.29-1552</div>
 <input type="password" name="password" placeholder="访问密码" style="padding:10px;border-radius:8px">
 <button style="padding:10px 18px;border-radius:8px">登录</button></form></body></html>`
 
@@ -329,11 +337,39 @@ var iconAssets = map[string]struct {
 	"/icon-192.png":                     {favicon192PNG, "image/png"},
 	"/icon-512.png":                     {logoPNG, "image/png"},
 	"/logo.png":                         {logoPNG, "image/png"},
+	"/default-avatar.svg":               {defaultAvatarSVG, "image/svg+xml"},
 }
 
 const webManifest = `{"name":"TPS","short_name":"TPS","start_url":"/","display":"standalone",` +
 	`"icons":[{"src":"/icon-192.png","sizes":"192x192","type":"image/png"},` +
 	`{"src":"/icon-512.png","sizes":"512x512","type":"image/png"}]}`
+
+// validAvatarSetting accepts "" (builtin default), "preset:N"
+// (frontend-drawn preset) or a small image data URL. The frontend
+// center-crops uploads to 128x128 PNG, so anything big or not really
+// an image is rejected instead of bloating the settings table.
+func validAvatarSetting(v string) error {
+	if v == "" {
+		return nil
+	}
+	if strings.HasPrefix(v, "preset:") {
+		n, err := strconv.Atoi(strings.TrimPrefix(v, "preset:"))
+		if err != nil || n < 0 || n > 7 {
+			return fmt.Errorf("预设头像编号不对")
+		}
+		return nil
+	}
+	for _, p := range []string{"data:image/png;base64,", "data:image/jpeg;base64,", "data:image/webp;base64,"} {
+		if strings.HasPrefix(v, p) {
+			raw, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(v, p))
+			if err != nil || len(raw) == 0 || len(raw) > 200*1024 {
+				return fmt.Errorf("头像图片太大或损坏（上限 200KB）")
+			}
+			return nil
+		}
+	}
+	return fmt.Errorf("头像只能是上传的图片或预设头像")
+}
 
 func handle(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
@@ -440,12 +476,16 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		sendJSON(w, 200, fetchResources(sc, q.Get("force") == "1"))
 	case path == "/api/preview":
 		handlePreview(w, r)
+	case path == "/api/avatar" && r.Method == "GET":
+		// Header avatar on every page load; empty = builtin default.
+		sendJSON(w, 200, map[string]any{"avatar": getSetting("avatar", "")})
 	case path == "/api/settings" && r.Method == "GET":
 		ck := cookie115()
 		sendJSON(w, 200, map[string]any{
 			"tpdb_key_set":  getSetting("tpdb_key", "TPDB_API_KEY") != "",
 			"cookie115_set": ck != "", "uid115": uid115(ck),
 			"version": version, "app_password_set": appPassword != "",
+			"avatar":                 getSetting("avatar", ""),
 			"proxy_url":              redactProxy(loadNetConfig().ProxyURL),
 			"proxy_user":             loadNetConfig().ProxyUser,
 			"proxy_pass_set":         loadNetConfig().ProxyPass != "",
@@ -593,6 +633,13 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			// Cron supersedes the legacy interval; clear it so the
 			// old value can never re-enable auto-update by itself.
 			setSetting("db_source_interval_hours", "0")
+		}
+		if v, ok := d["avatar"]; ok {
+			if err := validAvatarSetting(v); err != nil {
+				sendErr(w, err)
+				return
+			}
+			setSetting("avatar", v)
 		}
 		invalidateNetConfig()
 		sendJSON(w, 200, map[string]any{"ok": true})

@@ -4245,7 +4245,7 @@ func TestSettingsReorg(t *testing.T) {
 	}
 	h := string(html)
 	for _, want := range []string{
-		"const SET_TABS=[['network','🌐 网络'],['download','⬇ 115下载'],['plugins','🧩 插件'],['database','🗄 数据库'],['system','⚙ 系统']]",
+		"const SET_TABS=[['network','网络'],['download','115下载'],['plugins','插件'],['database','数据库'],['system','系统']]",
 		"network:[['api','API'],['proxy','代理'],['bypass','过 CF'],['qb','qBittorrent']]",
 		"download:[['login','115 登录'],['dirs','下载目录'],['rules','目录规则']]",
 		"plugins:[['plugins','资源站插件'],['match','资源匹配逻辑']]",
@@ -4282,5 +4282,71 @@ func TestSettingsReorg(t *testing.T) {
 		if strings.Contains(h, banned) {
 			t.Errorf("web/index.html still contains %q", banned)
 		}
+	}
+}
+
+func TestMenuGlassAndAvatar(t *testing.T) {
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := string(html)
+	for _, want := range []string{
+		// dark glass menu surfaces (original design, theme accent tint)
+		"--menu-glass:linear-gradient", "backdrop-filter:blur(16px) saturate(1.45)",
+		"header{position:sticky;top:10px;margin:10px 12px 0;background:var(--menu-glass)",
+		"border-radius:18px", "box-shadow:inset 0 -3px 0 var(--accent)",
+		// sidebar: floating rail, group titles, profile chip, narrow rail
+		`html[data-navpos="side"] header{position:fixed;left:12px;top:12px;bottom:12px;width:234px`,
+		"border-radius:22px", `html[data-navpos="side"] main{margin-left:258px}`,
+		`class="navgroup">菜单</div>`, `class="navgroup toolgroup">工具</div>`,
+		`class="profilechip"`, "TPS 用户", "自定义头像",
+		`html[data-navpos="side"][data-navcollapsed="1"] header{width:66px`,
+		`html[data-navpos="side"][data-navcollapsed="1"] main{margin-left:90px}`,
+		"box-shadow:inset 3px 0 0 var(--accent)",
+		// settings menu: glass panel, group caption, svg icons, highlight bar
+		".settabs{background:var(--menu-glass)", `.settabs .setgroup{`,
+		`<div class="setgroup">设置</div>`, "const SETICONS={", `class="seticon"`,
+		"const SET_TABS=[['network','网络'],['download','115下载'],['plugins','插件'],['database','数据库'],['system','系统']]",
+		// custom avatar: upload / presets / restore default, shown in bars
+		`id="avatarbtn"`, `class="useravatar-img" src="/default-avatar.svg"`,
+		"const AVATAR_PRESETS=[", "function presetAvatar(i)", "function avatarSrc(v)",
+		"return '/default-avatar.svg'", "function uploadAvatar(input)",
+		"function setAvatar(v)", "loadAvatar();", "api('/api/avatar')",
+		`id="avatarfile" accept="image/png,image/jpeg,image/webp"`,
+		"上传图片", "恢复默认", "没设置时用内置默认头像",
+		"c.width=c.height=128",
+	} {
+		if !strings.Contains(h, want) {
+			t.Errorf("web/index.html missing %q", want)
+		}
+	}
+	// builtin default avatar ships in the image (fresh Docker has one)
+	svg, err := os.ReadFile("assets/default-avatar.svg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(svg), "<svg") || len(defaultAvatarSVG) == 0 {
+		t.Error("builtin default avatar missing")
+	}
+	if iconAssets["/default-avatar.svg"].contentType != "image/svg+xml" {
+		t.Error("default avatar route not registered")
+	}
+	// avatar setting validation
+	for _, ok := range []string{"", "preset:0", "preset:7",
+		"data:image/png;base64,iVBORw0KGgo=", "data:image/jpeg;base64,/9j/4AAQ"} {
+		if err := validAvatarSetting(ok); err != nil {
+			t.Errorf("validAvatarSetting(%q) = %v, want nil", ok, err)
+		}
+	}
+	for _, bad := range []string{"preset:8", "preset:x", "https://example.com/a.png",
+		"data:image/gif;base64,R0lGODlh", "data:image/png;base64,!!!",
+		"data:image/png;base64," + strings.Repeat("A", 300*1024)} {
+		if err := validAvatarSetting(bad); err == nil {
+			t.Errorf("validAvatarSetting(%.30q) = nil, want error", bad)
+		}
+	}
+	if !sensitiveSettingKey("avatar") {
+		t.Error("avatar data URL must be masked in DB preview")
 	}
 }

@@ -93,7 +93,7 @@ ThePornDB 镜像站（Go + Postgres）：数据直连 ThePornDB API，
 | `TPDB_API_KEY` | 也可在网页设置页填（存数据库） |
 | `HTTP_PROXY` / `HTTPS_PROXY` | NAS 出网代理；115 域名建议放进 `NO_PROXY` 直连 |
 
-所有状态（设置、115 Cookie、目录、规则、缓存、任务、收藏标记）在 Postgres 里。
+所有状态（设置、115 Cookie、目录、规则、缓存、任务、收藏标记）在 Postgres 里。头像在设置 → 系统里可上传图片或选预设（显示在顶栏/侧边栏），没设置时用镜像内置的默认头像。
 **不要把数据库目录或 Cookie 发给任何人。**
 
 ## 已知限制
