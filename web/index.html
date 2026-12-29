@@ -411,7 +411,7 @@ body.listview .card{display:flex}body.listview .card .thumb{width:320px;flex:non
 .gchecks label{display:flex;gap:8px;align-items:center;padding:5px 2px;font-size:14px;color:var(--text2);cursor:pointer}
 .savebtn{background:var(--accent-soft);color:var(--accent-dark);border:1px solid var(--accent-border);border-radius:12px;padding:12px 28px;font-size:15px}
 
-/* ---- mobile responsive (2026.12.29-0853) ---- */
+/* ---- mobile responsive (2026.12.29-0930) ---- */
 @media(max-width:640px){
  html,body{overflow-x:hidden}
  main{padding:10px}
@@ -486,7 +486,7 @@ var _h=new Date().getHours();document.documentElement.dataset.theme=_t;
 document.documentElement.dataset.navpos=localStorage.getItem('tps_navpos')==='side'?'side':'top';
 document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_collapsed')==='1'?'1':'0';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
-<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.29-0853</div></div></div>
+<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.29-0930</div></div></div>
 <nav class="tabs" id="tabs"></nav>
 <button class="ghost" id="filterbtn" onclick="toggleFilter()" title="Filters 筛选">Filters</button>
 <button id="navcollapse" title="折叠侧栏" onclick="toggleNavCollapse()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg><span class="toolabel">折叠</span></button>
@@ -1393,7 +1393,7 @@ function renderDetail(){const s=cur;
  <div class="endpoint"><span class="eplabel">Endpoint</span><span class="epurl">${esc(endpoint)}</span>
  <a href="${esc(endpoint)}" target="_blank" rel="noopener">Run Query</a></div>
  <div class="rescard"><h3>资源链接</h3>
- <small>内置 AvGood / JavDB / SkrBT 与启用的插件磁力聚合（内置源可在设置 → 数据源 → 资源站开关），按 4K中字＞4K＞1080p中字＞1080p＞720p 排序；磁力结果永久缓存</small>
+ <small>启用的插件磁力聚合（TPS 无内置源，只靠上传插件搜索），按 4K中字＞4K＞1080p中字＞1080p＞720p 排序；磁力结果永久缓存，已有资源不重搜</small>
  <div class="row"><select id="dldir"><option value="">目录：默认</option>
  ${dirs.map(d=>`<option value="${d.id}">${esc(d.name)}</option>`).join('')}</select>
  <button class="ghost" onclick="loadRes(true)">重新搜索资源</button></div>
@@ -1510,16 +1510,7 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <div class="ctl"><input id="tpdb_key" placeholder="留空不改"></div></div></div>
   <div class="savebar"><button class="savebtn" onclick="saveSettings()">保存修改</button></div>`;
  else if(setTab==='source')body=`<div class="setcard"><h2>资源站</h2>
-  <p><small>内置源开关默认全开。三个内置源的搜索词由各自插件定义的 keyword_templates 控制（AvGood 默认只用点版番号如 BrazzersExxtra.20.11.11 搜索）；上传同名插件（AvGood/JavDB/SkrBT）即可覆盖对应内置源的搜索方式，不会重复搜索。关掉内置源后同名插件按普通插件运行；关掉的源不会出现在搜索记录里。三个内置源全关且无启用插件时，详情页会提示未启用任何资源源。</small></p>
-  <div class="setrow"><div class="lab"><b>内置 AvGood</b><small>欧美分类 c/513 磁力来源；地址站点换域名时改</small></div>
-  <div class="ctl"><span class="switch ${s.builtin_avgood_enabled===false?'':'on'}" id="builtin_avgood_enabled" title="启用/停用内置 AvGood" onclick="this.classList.toggle('on')"></span>
-  <input id="avgood_base" value="${esc(s.avgood_base)}"></div></div>
-  <div class="setrow"><div class="lab"><b>内置 JavDB</b><small>镜像地址，站点换域名时改这里</small></div>
-  <div class="ctl"><span class="switch ${s.builtin_javdb_enabled===false?'':'on'}" id="builtin_javdb_enabled" title="启用/停用内置 JavDB" onclick="this.classList.toggle('on')"></span>
-  <input id="javdb_base" value="${esc(s.javdb_base)}"></div></div>
-  <div class="setrow"><div class="lab"><b>内置 SkrBT</b><small>磁力搜索 skrbtso.cc，换域名时改这里</small></div>
-  <div class="ctl"><span class="switch ${s.builtin_skrbt_enabled===false?'':'on'}" id="builtin_skrbt_enabled" title="启用/停用内置 SkrBT" onclick="this.classList.toggle('on')"></span>
-  <input id="skrbt_base" value="${esc(s.skrbt_base||'https://skrbtso.cc')}"></div></div></div>
+  <p><small>TPS 已去掉内置 AvGood / JavDB / SkrBT，不再有内置源开关和站点地址设置，资源搜索只靠你在设置 → 插件上传并启用的插件。仓库 plugins/ 保留了 AvGood / JavDB / SkrBT 三个插件文件，需要时上传启用即可加回（搜索词由插件 keyword_templates 控制，如 AvGood 只用点版番号 BrazzersExxtra.20.11.11）。没有启用任何插件时，详情页会提示未启用任何资源源。原来已有资源的场景不重搜，只有手动点「重新搜索资源」才按当前插件重搜。</small></p></div>
   <div class="setcard"><h2>资源匹配逻辑</h2>
   <p><small>TPDB 一部场景由片商+日期+片名+演员共同确定。抓到资源后按资源名称核对，点「预览」后还会用解包出来的文件名再核对一次。任一强组合对上即判匹配：</small></p>
   <p><small><b>强匹配（任一命中即匹配）</b><br>
@@ -1534,10 +1525,9 @@ function renderSettings(){const s=window._set,rules=window._rules;
   · 日期对不上或置换日期（如 16.05.20 不是 2020-05-16）→ 日期不一致<br>
   · 番号是别的番号 → 番号不一致；合集/多视频 → 合集/打包；图片包/纯图片 → 图片包<br>
   · 时长差太多（不到一半或两倍以上）在已有其他原因时备注时长不一致<br>
-  · 演员缺失不单独判不一致（只有片商+日期+片名一样算对），仅片名也对不上时才备注演员不一致</small></p></div>
-  <div class="savebar"><button class="savebtn" onclick="saveSettings()">保存修改</button></div>`;
+  · 演员缺失不单独判不一致（只有片商+日期+片名一样算对），仅片名也对不上时才备注演员不一致</small></p></div>`;
  else if(setTab==='network'&&setSub==='proxy')body=`<div class="setcard"><h2>代理</h2>
-  <p><small>资源搜索三源与 TPDB API 走代理；图片 CDN 由浏览器直连不受影响。compose 的 HTTP_PROXY 作默认，这里填了优先。局域网地址与 NO_PROXY 不走代理。</small></p>
+  <p><small>插件资源搜索与 TPDB API 走代理；图片 CDN 由浏览器直连不受影响。compose 的 HTTP_PROXY 作默认，这里填了优先。局域网地址与 NO_PROXY 不走代理。</small></p>
   <div class="setrow"><div class="lab"><b>代理地址<span class="qtip" data-tip="资源搜索和 TPDB API 经这个代理出去。&#10;填 http:// 或 socks5:// 地址，如 Clash 的 http://10.10.10.1:7890。&#10;直连不通、被 Cloudflare 拦时需要；局域网地址不走代理。">?</span></b><small>如 http://10.10.10.1:7890 或 socks5://10.10.10.1:1080，清空保存即不用代理</small></div>
   <div class="ctl"><input id="proxy_url" value="${esc(s.proxy_url||'')}" placeholder="http://10.10.10.1:7890"></div></div>
   <div class="setrow"><div class="lab"><b>代理用户名</b><small>无认证留空</small></div>
@@ -1552,7 +1542,7 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <div class="ctl"><button class="ghost" onclick="testNet('udp_relay')">测试 UDP 中继</button><span id="test-udp_relay"></span></div></div></div>
   <div class="savebar"><button class="savebtn" onclick="saveSettings()">保存修改</button></div>`;
  else if(setTab==='network'&&setSub==='bypass')body=`<div class="setcard"><h2>过 CF（Cloudflare）</h2>
-  <p><small>资源搜索遇 CF 拦截时自动过墙：先 trawl 后 FlareSolverr。SkrBT 这类已知 CF 站配了过墙通道直接首抓，省一次 403。</small></p>
+  <p><small>插件搜索遇 CF 拦截时自动过墙：先 trawl 后 FlareSolverr（插件里 use_bypass=true 时生效）。</small></p>
   <div class="setrow"><div class="lab"><b>trawl 地址<span class="qtip" data-tip="过 Cloudflare 拦截的通道：资源站被 CF 拦时，先经 trawl 重试同一网址。&#10;填你 NAS 上 trawl 的代理地址，如 http://10.10.10.10:8192，不用加路径。">?</span></b><small>作代理重试同一网址，如 http://10.10.10.10:8192</small></div>
   <div class="ctl"><input id="trawl_url" value="${esc(s.trawl_url||'')}" placeholder="http://10.10.10.10:8192"></div></div>
   <div class="setrow"><div class="lab"><b>测试 trawl</b><small>先探 trawl 健康接口，必要时经 trawl 打开简单 HTTPS 页；过墙较慢，最长等 75 秒</small></div>
@@ -1622,7 +1612,8 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <select id="testsubtitle"><option value="">字幕（自动）</option><option value="中字">中字</option></select>
   <button onclick="testRules()">测试</button><span id="testresult" style="flex-basis:100%"></span></div></div></div>`;
  else if(setTab==='plugins')body=`<div class="setcard"><h2>资源站插件<span class="qtip" data-tip="插件 JSON 里 use_bypass=true 时，该站被 Cloudflare 拦会自动经 trawl/FlareSolverr 过墙重试。&#10;不写或 false 则只直连/走代理。">?</span></h2>
-  <p><small>声明式 JSON 插件（不执行代码）：keyword_templates 决定该源怎么搜，上传后启用的插件会与启用的内置源一起并发搜索。上传 AvGood/JavDB/SkrBT 同名插件会覆盖对应内置源的搜索词（不重复搜索）；内置源关掉时同名插件按普通插件运行。格式见仓库 PLUGIN.md。文件上限 256KB，同名插件上传会覆盖更新。</small></p>
+  <p><small>声明式 JSON 插件（不执行代码）：keyword_templates 决定该源怎么搜。TPS 已无内置源，资源搜索只靠这里上传并启用的插件并发搜索；AvGood / JavDB / SkrBT 也一样，仓库 plugins/ 保留了这三个插件文件，上传启用即可。格式见仓库 PLUGIN.md。文件上限 256KB，同名插件上传会覆盖更新。</small></p>
+  <p><small><b>搜索流程（插件定规则，TPS 执行）：</b>① 插件的 keyword_templates 定搜索词模板 → ② TPS 按模板渲染搜索词、请求 search_url 搜索 → ③ 插件的 detail_regex / magnet_regex 等选择器定进哪个详情页、抓哪块磁力 → ④ TPS 执行抓取（进详情页、提取磁力/资源名/大小）→ ⑤ TPS 做匹配判断：抓到的全部磁力由 TPS 按强组合规则判断是不是本片资源（纯片名、片商+日期、演员+片名等任一强组合命中即匹配，缺演员一项不单独判不一致），插件不参与判断 → ⑥ TPS hash 去重、按 4K中字＞4K＞1080p中字＞1080p＞720p 排序展示。缓存规则：原来已有资源的场景，模板变了也不自动重搜，只有手动点「重新搜索资源」才重搜；原来没搜到的，模板/源变更后自动按新词重搜。</small></p>
   ${(window._plugins||[]).map(p=>`<div class="setrow"><div class="lab"><b>${esc(p.name)} <small>v${esc(p.version)}</small></b>
   <small>${esc(p.description||'')} · ${esc(p.search_url)}</small></div>
   <div class="ctl"><span class="switch ${p.enabled?'on':''}" title="启用/停用" onclick="togglePlugin(${p.id},${p.enabled?'false':'true'})"></span>
@@ -1663,8 +1654,7 @@ async function saveSettings(){const v=id=>$(id)?$(id).value:'';
  const sw=id=>$(id)?($(id).classList.contains('on')?'1':'0'):(window._set[id]===false?'0':'1');
  try{await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
  tpdb_key:v('tpdb_key'),cookie115:v('cookie115'),
- builtin_avgood_enabled:sw('builtin_avgood_enabled'),builtin_javdb_enabled:sw('builtin_javdb_enabled'),builtin_skrbt_enabled:sw('builtin_skrbt_enabled'),preview_udp_relay:sw('preview_udp_relay'),
- javdb_base:v('javdb_base')||window._set.javdb_base,avgood_base:v('avgood_base')||window._set.avgood_base,skrbt_base:v('skrbt_base')||window._set.skrbt_base,
+ preview_udp_relay:sw('preview_udp_relay'),
  proxy_url:$('proxy_url')?v('proxy_url'):window._set.proxy_url,proxy_user:$('proxy_user')?v('proxy_user'):window._set.proxy_user,proxy_pass:v('proxy_pass'),
  flaresolverr_url:$('flaresolverr_url')?v('flaresolverr_url'):window._set.flaresolverr_url,trawl_url:$('trawl_url')?v('trawl_url'):window._set.trawl_url,
  qb_url:$('qb_url')?v('qb_url'):window._set.qb_url,qb_user:$('qb_user')?v('qb_user'):window._set.qb_user,qb_pass:v('qb_pass'),preview_mode:$('preview_mode')?v('preview_mode'):(window._set.preview_mode||'auto')})});
