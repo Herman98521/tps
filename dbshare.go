@@ -6,8 +6,13 @@ package main
 //
 //   - Export/import: one gzipped JSON file with resource_cache rows
 //     that have resources (empty results are skipped: sharing them
-//     would block the other side from searching) plus preview_cache.
-//     Settings/secrets/dirs/rules/tasks are never exported.
+//     would block the other side from searching), preview_cache, and
+//     the user/points data (users, uploaded resources, unlocks,
+//     likes/favorites/reports, points ledger, points rules) so
+//     migrating the site loses nothing. Secrets/dirs/rules/tasks
+//     and login sessions are never exported. The file contains
+//     password hashes and hidden links: private backup only, and
+//     GitHub auto-export refuses public repos when users exist.
 //   - Import merges, never wipes: a non-empty local row is only
 //     replaced by a newer non-empty imported row; an empty local row
 //     is filled by any imported row with resources.
@@ -42,7 +47,7 @@ import (
 
 const (
 	cacheExportFormat  = "tps-cache-export"
-	cacheExportVersion = 1
+	cacheExportVersion = 2
 	// Default database source / GitHub export target: the owner's
 	// cache repo. The weekly export writes this file, and a fresh
 	// install downloads from the same place by default.
@@ -77,6 +82,15 @@ type cacheExport struct {
 	TPSVersion    string           `json:"tps_version"`
 	ResourceCache []cacheExportRow `json:"resource_cache"`
 	PreviewCache  []cacheExportRow `json:"preview_cache"`
+	// User/points data (v2+, see dbshare_users.go). Absent in v1.
+	Users             []exportUser         `json:"users,omitempty"`
+	UserResources     []exportUserResource `json:"user_resources,omitempty"`
+	ResourceUnlocks   []exportRelation     `json:"resource_unlocks,omitempty"`
+	ResourceLikes     []exportRelation     `json:"resource_likes,omitempty"`
+	ResourceFavorites []exportRelation     `json:"resource_favorites,omitempty"`
+	ResourceReports   []exportRelation     `json:"resource_reports,omitempty"`
+	PointsLedger      []exportLedgerRow    `json:"points_ledger,omitempty"`
+	PointsSettings    map[string]string    `json:"points_settings,omitempty"`
 }
 
 // resourceItemCount counts items in a resource_cache data blob.
@@ -133,7 +147,15 @@ func buildCacheExport(ctx context.Context) (*cacheExport, error) {
 		r.Data = json.RawMessage(data)
 		exp.PreviewCache = append(exp.PreviewCache, r)
 	}
-	return exp, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	// Users/resources/points ride along (migration loses nothing).
+	if err := buildUserExport(ctx, exp); err != nil {
+		return nil, err
+	}
+	return exp, nil
 }
 
 func gzipCacheExport(exp *cacheExport) ([]byte, error) {
@@ -179,7 +201,10 @@ func parseCacheExport(raw []byte) (*cacheExport, error) {
 	if exp.Version > cacheExportVersion {
 		return nil, fmt.Errorf("导出文件版本 %d 比当前 TPS 支持的 %d 新，请先升级 TPS", exp.Version, cacheExportVersion)
 	}
-	if len(exp.ResourceCache)+len(exp.PreviewCache) > maxImportRows {
+	if len(exp.ResourceCache)+len(exp.PreviewCache)+len(exp.Users)+
+		len(exp.UserResources)+len(exp.ResourceUnlocks)+len(exp.ResourceLikes)+
+		len(exp.ResourceFavorites)+len(exp.ResourceReports)+
+		len(exp.PointsLedger) > maxImportRows {
 		return nil, fmt.Errorf("导出文件行数过多（超过 %d 行）", maxImportRows)
 	}
 	for _, r := range exp.ResourceCache {
@@ -192,15 +217,32 @@ func parseCacheExport(raw []byte) (*cacheExport, error) {
 			return nil, fmt.Errorf("导出文件里有损坏的 preview_cache 行")
 		}
 	}
+	for _, u := range exp.Users {
+		if u.ID == 0 || strings.TrimSpace(u.Username) == "" || u.PassHash == "" {
+			return nil, fmt.Errorf("导出文件里有损坏的用户行")
+		}
+	}
+	for _, r := range exp.UserResources {
+		if r.ID == 0 || r.UserID == 0 || r.SceneSlug == "" || r.Link == "" {
+			return nil, fmt.Errorf("导出文件里有损坏的用户资源行")
+		}
+	}
 	return &exp, nil
 }
 
 type importResult struct {
-	ResourceInserted int `json:"resource_inserted"`
-	ResourceUpdated  int `json:"resource_updated"`
-	ResourceSkipped  int `json:"resource_skipped"`
-	PreviewInserted  int `json:"preview_inserted"`
-	PreviewSkipped   int `json:"preview_skipped"`
+	ResourceInserted      int `json:"resource_inserted"`
+	ResourceUpdated       int `json:"resource_updated"`
+	ResourceSkipped       int `json:"resource_skipped"`
+	PreviewInserted       int `json:"preview_inserted"`
+	PreviewSkipped        int `json:"preview_skipped"`
+	UsersInserted         int `json:"users_inserted"`
+	UsersUpdated          int `json:"users_updated"`
+	UsersSkipped          int `json:"users_skipped"`
+	UserResourcesInserted int `json:"user_resources_inserted"`
+	UserResourcesSkipped  int `json:"user_resources_skipped"`
+	RelationsInserted     int `json:"relations_inserted"`
+	PointsLedgerInserted  int `json:"points_ledger_inserted"`
 }
 
 // importCacheExport merges an export into the local caches in one
@@ -253,12 +295,16 @@ ON CONFLICT(infohash) DO NOTHING`, r.Key, []byte(r.Data), r.Created)
 			res.PreviewSkipped++
 		}
 	}
+	if err := importUserExport(ctx, tx, exp, &res); err != nil {
+		return res, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return res, err
 	}
-	logInfo("缓存导入完成: 资源 新增=%d 更新=%d 跳过=%d, 预览 新增=%d 跳过=%d",
+	logInfo("缓存导入完成: 资源 新增=%d 更新=%d 跳过=%d, 预览 新增=%d 跳过=%d, 用户 新增=%d 更新=%d, 用户资源 新增=%d, 积分流水 新增=%d",
 		res.ResourceInserted, res.ResourceUpdated, res.ResourceSkipped,
-		res.PreviewInserted, res.PreviewSkipped)
+		res.PreviewInserted, res.PreviewSkipped, res.UsersInserted,
+		res.UsersUpdated, res.UserResourcesInserted, res.PointsLedgerInserted)
 	return res, nil
 }
 
@@ -352,6 +398,21 @@ func exportToGitHub(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// The export now carries user accounts (password hashes) and
+	// hidden links: never write it to a public repo.
+	if len(exp.Users) > 0 {
+		var repoInfo struct {
+			Private bool `json:"private"`
+		}
+		if err := httpJSONTimeout("GET",
+			"https://api.github.com/repos/"+cfg.GitHubRepo, nil,
+			githubHeaders(cfg.GitHubToken), &repoInfo, 60*time.Second); err != nil {
+			return "", fmt.Errorf("无法确认 GitHub 仓库 %s 是否私有，已停止导出（导出含用户账号数据，不能公开）: %w", cfg.GitHubRepo, err)
+		}
+		if !repoInfo.Private {
+			return "", fmt.Errorf("GitHub 仓库 %s 是公开的，导出文件含用户账号（密码哈希）、积分和隐藏链接，已停止自动导出；请把仓库改成私有，或改用手动导出备份", cfg.GitHubRepo)
+		}
+	}
 	gz, err := gzipCacheExport(exp)
 	if err != nil {
 		return "", err
@@ -370,8 +431,8 @@ func exportToGitHub(ctx context.Context) (string, error) {
 		sha = existing.SHA
 	}
 	payload := map[string]any{
-		"message": fmt.Sprintf("TPS cache export %s (%d scenes, %d previews)",
-			time.Now().Format("2006-01-02 15:04"), len(exp.ResourceCache), len(exp.PreviewCache)),
+		"message": fmt.Sprintf("TPS cache export %s (%d scenes, %d previews, %d users)",
+			time.Now().Format("2006-01-02 15:04"), len(exp.ResourceCache), len(exp.PreviewCache), len(exp.Users)),
 		"content": base64.StdEncoding.EncodeToString(gz),
 		"branch":  cfg.GitHubBranch,
 	}
@@ -388,8 +449,8 @@ func exportToGitHub(ctx context.Context) (string, error) {
 		githubHeaders(cfg.GitHubToken), &out, 180*time.Second); err != nil {
 		return "", fmt.Errorf("导出到 GitHub 失败: %w", err)
 	}
-	msg := fmt.Sprintf("已导出 %d 部场景资源 + %d 条预览缓存到 %s/%s（%s）",
-		len(exp.ResourceCache), len(exp.PreviewCache), cfg.GitHubRepo, cfg.GitHubPath,
+	msg := fmt.Sprintf("已导出 %d 部场景资源 + %d 条预览缓存 + %d 个用户（含积分/VIP/用户资源）到 %s/%s（%s）",
+		len(exp.ResourceCache), len(exp.PreviewCache), len(exp.Users), cfg.GitHubRepo, cfg.GitHubPath,
 		out.Content.HTMLURL)
 	logInfo("GitHub 自动导出: %s", msg)
 	return msg, nil
@@ -438,9 +499,10 @@ func updateFromSource(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	msg := fmt.Sprintf("数据库源更新完成：资源 新增 %d、更新 %d、跳过 %d；预览 新增 %d、跳过 %d",
+	msg := fmt.Sprintf("数据库源更新完成：资源 新增 %d、更新 %d、跳过 %d；预览 新增 %d、跳过 %d；用户 新增 %d、更新 %d；用户资源 新增 %d；积分流水 新增 %d",
 		res.ResourceInserted, res.ResourceUpdated, res.ResourceSkipped,
-		res.PreviewInserted, res.PreviewSkipped)
+		res.PreviewInserted, res.PreviewSkipped, res.UsersInserted,
+		res.UsersUpdated, res.UserResourcesInserted, res.PointsLedgerInserted)
 	logInfo("%s", msg)
 	return msg, nil
 }
