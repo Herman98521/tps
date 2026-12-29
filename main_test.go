@@ -1392,7 +1392,7 @@ func TestNoBuiltinSourcesInFrontend(t *testing.T) {
 			t.Fatalf("web/index.html still has built-in source UI %q", banned)
 		}
 	}
-	for _, want := range []string{"TPS 已去掉内置 AvGood / JavDB / SkrBT", "只靠上传插件搜索", "未启用任何资源源"} {
+	for _, want := range []string{"TPS 已无内置源", "只靠这里上传并启用的插件", "暂无插件，上传或粘贴一个 JSON 插件开始"} {
 		if !strings.Contains(string(html), want) {
 			t.Fatalf("web/index.html missing %q", want)
 		}
@@ -4230,5 +4230,57 @@ func TestAutoCrawlDayPartitionsAntiMiss(t *testing.T) {
 	// Recent-days catch-up window clamp (default 7).
 	if clampRecentDays(0) != 7 || clampRecentDays(3) != 3 || clampRecentDays(999) != 90 {
 		t.Error("clampRecentDays wrong")
+	}
+}
+
+// Settings reorg (2026-12-29): API under 网络, no 资源站 page, matching
+// logic under the standalone 插件 category, 目录规则 under 115下载,
+// no 日志 in settings (top-right button only), 数据库预览/导入导出
+// under their own 数据库 category, compact two-row tabs, old links
+// redirect to the new locations.
+func TestSettingsReorg(t *testing.T) {
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := string(html)
+	for _, want := range []string{
+		"const SET_TABS=[['network','🌐 网络'],['download','⬇ 115下载'],['plugins','🧩 插件'],['database','🗄 数据库'],['system','⚙ 系统']]",
+		"network:[['api','API'],['proxy','代理'],['bypass','过 CF'],['qb','qBittorrent']]",
+		"download:[['login','115 登录'],['dirs','下载目录'],['rules','目录规则']]",
+		"plugins:[['plugins','资源站插件'],['match','资源匹配逻辑']]",
+		"database:[['db','数据库预览'],['dbshare','导入导出数据库']]",
+		"system:[['system','系统'],['crawl','自动获取资源']]",
+		"setTab==='network'&&setSub==='api'", "<h2>API</h2>", "ThePornDB API Key",
+		"setTab==='plugins'&&setSub==='match'", "资源匹配逻辑",
+		"setTab==='download'&&setSub==='rules'", "settingsPage('download','rules')",
+		"setTab==='database'&&setSub==='db'", "setTab==='database'&&setSub==='dbshare'",
+		"if(setTab==='database'&&setSub==='db')loadDbPreview()",
+		// old bookmarks redirect
+		"if(tab==='source')", "tab='plugins';sub='match'", "tab='network';sub='api'",
+		"else if(tab==='rules'){tab='download';sub='rules'}",
+		"else if(tab==='system'&&(sub==='db'||sub==='dbshare')){tab='database'}",
+		"navTo('/settings/network')",
+		// compact tabs
+		".settabs{", "padding:8px;margin-bottom:14px",
+		"grid-template-columns:repeat(5,1fr);gap:4px",
+		"grid-template-columns:repeat(${subs.length},1fr)",
+		// top-right log button stays
+		`title="日志" onclick="openLogs()"`,
+	} {
+		if !strings.Contains(h, want) {
+			t.Errorf("web/index.html missing %q", want)
+		}
+	}
+	for _, banned := range []string{
+		"['source','🗄 数据源']", "['rules','📁 目录规则']",
+		"['resource','资源站']", "<h2>资源站</h2>", "<h2>数据源</h2>",
+		"['logs','日志']", "setSub==='logs'",
+		"settingsPage('rules','rules')", "navTo('/settings/source')",
+		"repeat(6,1fr)", "'<span></span>'.repeat",
+	} {
+		if strings.Contains(h, banned) {
+			t.Errorf("web/index.html still contains %q", banned)
+		}
 	}
 }

@@ -9,7 +9,7 @@ ThePornDB 镜像站（Go + Postgres）：数据直连 ThePornDB API，
 新增资源站插件见 [PLUGIN.md](PLUGIN.md)（声明式 JSON 插件，后台上传；
 仓库 `plugins/` 有 AvGood / JavDB / SkrBT 现成插件，支持进详情页抓磁力）。
 从其他站爬的番号/磁力导入合并见 [IMPORT.md](IMPORT.md)（通俗说明，
-下载模板表格照着填；设置 → 系统 → 导入导出数据库也可下载模板表格）。
+下载模板表格照着填；设置 → 数据库 → 导入导出数据库也可下载模板表格）。
 
 ## 功能
 
