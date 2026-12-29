@@ -369,8 +369,23 @@ html[data-cardmark="f"] .card.hasres{box-shadow:0 0 0 2px var(--accent),0 0 12px
 html[data-cardmark="f"] .card.hasres .rescountbadge{display:inline-flex}
 .perfhero{overflow:hidden;background:var(--border);border-radius:8px}
 .perfhero img{width:100%;aspect-ratio:3/4;object-fit:cover;display:block}
-.pill.f{background:var(--accent-soft);color:var(--heading);border:1px solid var(--accent-border)}.pill.f .sym{color:var(--accent-dark);font-weight:700}
-.pill.m{background:var(--accent-soft);color:var(--heading);border:1px solid var(--accent-border)}.pill.m .sym{color:var(--accent-dark);font-weight:700}
+/* ---- performer gender colors (fixed across all 18 themes, day+night):
+   female pink / male blue / transgender purple / non-binary yellow /
+   intersex teal / unknown gray. Symbol sits in a filled circle so it
+   reads at a glance on scene cards, tables and Similar Scenes. ---- */
+.pill{display:inline-flex;align-items:center;gap:6px;border:1px solid transparent}
+.pill .sym{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;color:#fff;font-size:12px;font-weight:800;line-height:1;flex:none}
+.pill.gf{background:rgba(236,72,153,.15);border-color:rgba(236,72,153,.6);color:var(--heading)}.pill.gf .sym{background:#ec4899}
+.pill.gm{background:rgba(59,130,246,.15);border-color:rgba(59,130,246,.6);color:var(--heading)}.pill.gm .sym{background:#3b82f6}
+.pill.gtf,.pill.gtm{background:rgba(168,85,247,.16);border-color:rgba(168,85,247,.65);color:var(--heading)}.pill.gtf .sym,.pill.gtm .sym{background:#a855f7}
+.pill.gnb{background:rgba(234,179,8,.18);border-color:rgba(202,138,4,.7);color:var(--heading)}.pill.gnb .sym{background:#ca8a04}
+.pill.gi{background:rgba(20,184,166,.15);border-color:rgba(20,184,166,.6);color:var(--heading)}.pill.gi .sym{background:#14b8a6}
+.pill.gu{background:rgba(156,163,175,.16);border-color:rgba(156,163,175,.55);color:var(--heading)}.pill.gu .sym{background:#9ca3af}
+.gsym{display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:50%;color:#fff;font-size:13px;font-weight:800;line-height:1;vertical-align:-3px;flex:none}
+.gsym.gf{background:#ec4899}.gsym.gm{background:#3b82f6}.gsym.gtf,.gsym.gtm{background:#a855f7}
+.gsym.gnb{background:#ca8a04}.gsym.gi{background:#14b8a6}.gsym.gu{background:#9ca3af}
+.gchecks label{display:flex;align-items:center;gap:7px}
+.perfcard .pname .gsym{margin-right:5px}
 .pick{display:none;position:absolute;top:8px;left:8px;width:22px;height:22px;accent-color:var(--accent);z-index:2}
 body.multi .pick{display:block}
 .suggest{position:relative}
@@ -595,6 +610,7 @@ html[data-navpos="top"] #langbtn .langlabel,html[data-navpos="top"] #langbtn .la
 html[data-navpos="top"] #langbtn .flag svg{width:23px;height:16px}
 @media(max-width:900px){html[data-navpos="side"] #langbtn{width:42px;padding:0;border-radius:50%}html[data-navpos="side"] #langbtn .langlabel,html[data-navpos="side"] #langbtn .langcaret{display:none}}
 .scenetablewrap{overflow-x:auto;background:var(--card);border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.grid>.scenetablewrap{grid-column:1/-1;width:100%;min-width:0;box-sizing:border-box}
 .scenetable{border-collapse:collapse;width:100%;min-width:900px;font-size:15px}
 .scenetable th{text-align:left;font-weight:600;color:var(--text2);padding:16px 12px;border-bottom:1px solid var(--border);white-space:nowrap}
 .scenetable td{padding:14px 12px;border-bottom:1px solid var(--border);vertical-align:middle;color:var(--text2)}
@@ -839,6 +855,27 @@ html[data-theme="violet"] #langmenu{background:linear-gradient(158deg,rgba(74,32
  .fpanel{position:static;width:100%;max-height:none;overflow:visible;overscroll-behavior:auto;touch-action:pan-y}
  nav.tabs{overflow-x:auto;overflow-y:hidden;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;overscroll-behavior-y:auto}
  .scenetablewrap,.dbwrap,.dtabs,.attempts{touch-action:pan-x pan-y;overscroll-behavior-y:auto;-webkit-overflow-scrolling:touch}
+ .layout>.content{width:100%;min-width:0}
+ .scenetable{min-width:0;width:100%;font-size:13px;table-layout:fixed}
+ .scenetable th:nth-child(1),.scenetable td:nth-child(1){width:46px}
+ .scenetable th:nth-child(2),.scenetable td:nth-child(2){width:24%}
+ .scenetable th:nth-child(3),.scenetable td:nth-child(3){width:50px}
+ .scenetable th:nth-child(7),.scenetable td:nth-child(7){width:24px}
+ .scenetable th:nth-child(8),.scenetable td:nth-child(8){width:52px}
+ .scenetable .pill{white-space:normal;word-break:break-word;max-width:100%}
+ .scenetable th{white-space:normal;word-break:break-word}
+ .scenetable th{font-size:12px;padding:8px 4px}
+ .scenetable th:nth-child(1),.scenetable th:nth-child(7),.scenetable th:nth-child(8){font-size:0}
+ .scenetable th:nth-child(7)::after{content:'✓';font-size:13px}
+ .scenetable .tdate{font-size:11px;word-break:break-all}
+ .scenetable th,.scenetable td{padding:9px 6px}
+ .scenetable th:nth-child(4),.scenetable td:nth-child(4),
+ .scenetable th:nth-child(5),.scenetable td:nth-child(5){display:none}
+ .scenetable .tthumb{width:46px}.scenetable .tthumb img{width:44px;height:44px}
+ .scenetable .ttitle{max-width:none;min-width:110px}
+ .scenetable .ttitle a{white-space:normal;word-break:break-word;line-height:1.4}
+ .scenetable .tdate{white-space:normal;font-size:12px}
+ .scenetable .viewbtn{padding:7px 10px;font-size:13px}
  .modal,.dirpick .tree,.preview .pvlist,.dbdetail,#logbody{-webkit-overflow-scrolling:touch}
 }
 /* hide every scrollbar (page, filter panel, tables, menus, log):
@@ -851,7 +888,7 @@ document.documentElement.dataset.navpos=localStorage.getItem('tps_navpos')==='si
 document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_collapsed')==='1'?'1':'0';
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
-<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.29-2334</div></div></div>
+<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.29-2347</div></div></div>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
 <nav class="tabs" id="tabs"></nav>
@@ -1136,16 +1173,24 @@ function fmtNum(n){return Number(n||0).toLocaleString('en-US')}
 function fmtDur(sec){if(!sec)return'';sec=+sec;const h=String(Math.floor(sec/3600)).padStart(2,'0'),
  m=String(Math.floor(sec%3600/60)).padStart(2,'0'),s=String(sec%60).padStart(2,'0');return `${h}:${m}:${s}`}
 function perfPath(p){return '/performers/'+encodeURIComponent(p.slug||p.id||p.name)}
+// gender kind: gf female(pink) / gm male(blue) / gtf+gtm transgender
+// (purple) / gnb non-binary(yellow) / gi intersex(teal) / gu unknown(gray)
+function genderKind(g){g=String(g||'').toUpperCase().replace(/[\s-]+/g,'_');
+ if(g.includes('TRANSGENDER')||g.startsWith('TRANS_'))return g.includes('FEMALE')?'gtf':'gtm';
+ if(g==='FEMALE'||g.endsWith('_FEMALE'))return 'gf';
+ if(g==='MALE'||g.endsWith('_MALE'))return 'gm';
+ if(g.includes('NON_BINARY')||g==='NB')return 'gnb';
+ if(g.includes('INTERSEX'))return 'gi';
+ return 'gu'}
+const GENDER_META={gf:['♀','Female'],gm:['♂','Male'],gtf:['⚧','Transgender Female'],
+ gtm:['⚧','Transgender Male'],gnb:['◐','Non-Binary'],gi:['⚥','Intersex'],gu:['?','Unknown']};
+function genderLabel(g){const k=genderKind(g);return GENDER_META[k][1]}
 function performerPills(s){const list=s.performer_list||[];
- return list.map(p=>{const g=String(p.gender||'').toUpperCase();
-  const click=`onclick="event.stopPropagation();navTo('${perfPath(p)}')" title="演员详情"`;
-  if(g.includes('FEMALE'))return `<span class="pill f" ${click}><span class="sym">♀</span> ${esc(p.name)}</span>`;
-  if(g==='MALE'||g.endsWith('_MALE'))return `<span class="pill m" ${click}><span class="sym">♂</span> ${esc(p.name)}</span>`;
-  return `<span class="pill" ${click}>${esc(p.name)}</span>`}).join('')}
-function genderSym(g){g=String(g||'').toUpperCase();
- if(g.includes('FEMALE'))return '<span style="color:#c2703d;font-weight:700">♀</span>';
- if(g==='MALE'||g.endsWith('_MALE'))return '<span style="color:#4a7fc1;font-weight:700">♂</span>';
- return ''}
+ return list.map(p=>{const k=genderKind(p.gender),m=GENDER_META[k];
+  const click=`onclick="event.stopPropagation();navTo('${perfPath(p)}')" title="${m[1]} · 演员详情"`;
+  return `<span class="pill ${k}" ${click}><span class="sym">${m[0]}</span>${esc(p.name)}</span>`}).join('')}
+function genderSym(g){if(!String(g||'').trim())return '';const k=genderKind(g),m=GENDER_META[k];
+ return `<span class="gsym ${k}" title="${m[1]}">${m[0]}</span>`}
 // ---- match highlighting: site/date/performer/title/resolution chips ----
 function hlFlex(word){ // letters with optional separators between, e.g. Valentina.Nappi
  return word.split('').map(c=>c.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('[^A-Za-z0-9]*')}
@@ -1548,7 +1593,7 @@ function filterPanelHTML(){const genders=['Female','Male','Transgender Female','
  ${fitem('Tags',entityBody('tag'))}
  ${fitem('Performers',entityBody('performer'))}
  ${fitem('Performer Genders','<div class="gchecks">'+genders.map(g=>
-  `<label><input type="checkbox" class="gcheck" value="${g}" style="width:auto"> ${g}</label>`).join('')+'</div>')}
+  `<label><input type="checkbox" class="gcheck" value="${g}" style="width:auto"> ${genderSym(g)} ${g}</label>`).join('')+'</div>')}
  ${fitem('Date',`<div class="datewrap" id="datewrap">
  <input type="text" id="f_date" placeholder="Select Date" autocomplete="off" inputmode="numeric" spellcheck="false">
  <button type="button" class="dateclear" id="f_date_clear" title="清除日期" onclick="clearDate(event)">×</button>
@@ -2008,7 +2053,7 @@ function renderDetail(){const s=cur;
  const perf=(s.performer_list||[]).map(p=>`<div class="perfcard" onclick="navTo('${perfPath(p)}')" title="演员详情">
   <div class="pthumb"><img loading="lazy" src="${p.image||placeholder}" onerror="imgErr(this)">
   <div class="pbar"><span>${p.age?p.age+' y/o in this scene':''}</span><span>${genderSym(p.gender)}</span></div></div>
-  <div class="pname">${esc(p.name)}</div></div>`).join('');
+  <div class="pname">${genderSym(p.gender)}${esc(p.name)}</div></div>`).join('');
  const tags=(s.tag_list&&s.tag_list.length?s.tag_list:(s.tags||[]).map(n=>({id:0,name:n}))).map(t=>
   `<button onclick="navTo('/scenes?tags[${t.id}]=${encodeURIComponent(t.name)}')"><span class="chk">✓</span> ${esc(t.name)}</button>`).join('');
  const endpoint='https://api.theporndb.net/scenes/'+s.id;

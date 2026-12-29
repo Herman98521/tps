@@ -3306,7 +3306,7 @@ console.log('theme/festival js ok');`
 		".hl-site{", ".hl-date{", ".hl-perf{", ".hl-title{", ".hl-res{",
 		`html[data-mode="night"] .hl-site{background:#7c2d12;color:#ffedd5}`,
 		`html[data-theme="green"][data-mode="night"] .res.mismatch{background:#0e2a1c}`,
-		`html[data-theme="green"][data-mode="night"] .res.mismatch .preview{background:#091f14}`, ".endpoint .epurl{flex:1;min-width:240px;background:#1f2937;color:#e5e7eb;", ".pill.m{background:var(--accent-soft);color:var(--heading)",
+		`html[data-theme="green"][data-mode="night"] .res.mismatch .preview{background:#091f14}`, ".endpoint .epurl{flex:1;min-width:240px;background:#1f2937;color:#e5e7eb;", ".pill.gm{background:rgba(59,130,246,.15)",
 	} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("frontend missing highlight %q", want)
@@ -4613,7 +4613,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`animation:cardFloat 7s ease-in-out infinite`,
 		`<form class="card" method="post" action="/login">`,
 		`name="password"`,
-		`2026.12.29-2334`,
+		`2026.12.29-2347`,
 		`@media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}`,
 	} {
 		if !strings.Contains(loginHTML, want) {
@@ -4676,7 +4676,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`linear-gradient(158deg,#241055,#170a3d 55%,#1a0c3a)`,
 		`html[data-navpos="side"] .tools button,html[data-navpos="side"] #filterbtn`,
 		`@media(prefers-reduced-motion:reduce){header,.settabs,header::before,header::after,.settabs::before{animation:none}}`,
-		`2026.12.29-2334`,
+		`2026.12.29-2347`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -4767,7 +4767,7 @@ func TestMobileScrollFix(t *testing.T) {
 		`if(_fc===null){document.body.classList.toggle('filter-collapsed',window.innerWidth<=900)}`,
 		`*{scrollbar-width:none;-ms-overflow-style:none}`,
 		`*::-webkit-scrollbar{display:none;width:0;height:0}`,
-		`2026.12.29-2334`,
+		`2026.12.29-2347`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -4831,5 +4831,48 @@ func TestTPDBRetryEOF(t *testing.T) {
 	}
 	if !isTransientTPDBError(io.EOF) || isTransientTPDBError(&httpError{Status: 401}) {
 		t.Fatal("transient classification wrong")
+	}
+}
+
+func TestPerformerGenderColors(t *testing.T) {
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := string(html)
+	for _, want := range []string{
+		// female pink / male blue / transgender purple /
+		// non-binary yellow / intersex teal / unknown gray,
+		// fixed colors across all themes, filled symbol circle
+		`.pill.gf{background:rgba(236,72,153,.15);border-color:rgba(236,72,153,.6)`,
+		`.pill.gf .sym{background:#ec4899}`,
+		`.pill.gm{background:rgba(59,130,246,.15);border-color:rgba(59,130,246,.6)`,
+		`.pill.gm .sym{background:#3b82f6}`,
+		`.pill.gtf,.pill.gtm{background:rgba(168,85,247,.16)`,
+		`.pill.gtf .sym,.pill.gtm .sym{background:#a855f7}`,
+		`.pill.gnb{background:rgba(234,179,8,.18)`,
+		`.pill.gnb .sym{background:#ca8a04}`,
+		`.pill.gi{background:rgba(20,184,166,.15)`,
+		`.pill.gu{background:rgba(156,163,175,.16)`,
+		`.gsym.gf{background:#ec4899}.gsym.gm{background:#3b82f6}`,
+		`.grid>.scenetablewrap{grid-column:1/-1;width:100%`,
+		`.scenetable{min-width:0;width:100%;font-size:13px`,
+		`.scenetable .ttitle{max-width:none;min-width:110px}`,
+		`function genderKind(g)`,
+		`gtf:['⚧','Transgender Female']`,
+		`gnb:['◐','Non-Binary'],gi:['⚥','Intersex'],gu:['?','Unknown']`,
+		`class="pill ${k}"`,
+		`${genderSym(g)} ${g}`, // filter checkboxes colored too
+		`<div class="pname">${genderSym(p.gender)}${esc(p.name)}</div>`,
+		`2026.12.29-2347`,
+	} {
+		if !strings.Contains(h, want) {
+			t.Errorf("web/index.html missing gender color %q", want)
+		}
+	}
+	for _, gone := range []string{".pill.f{", ".pill.m{", "color:#c2703d", "2026.12.29-2334"} {
+		if strings.Contains(h, gone) {
+			t.Errorf("web/index.html still has %q", gone)
+		}
 	}
 }

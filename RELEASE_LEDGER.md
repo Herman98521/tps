@@ -1,5 +1,14 @@
-# Release ledger — 2026.12.29-2334（2306 图标/光效/TPDB 重试 + 2317 五主题/八套双色 + 2326 双色按主色/强调色重做，同批一起发）
+# Release ledger — 2026.12.29-2347（演员性别颜色区分 + 手机表格满宽）
 
+追加：「演员性别要做好区分。」（2026-12-29 23:44，附 Similar Scenes 截图：男女标签同色）+「女粉、男蓝、跨性别紫、非二元黄、未知灰，全覆盖。」+「手机版表格要修一下（表格只占左半屏、标题截断）。」（2334 已发，本批在其上叠加）
+
+- [x] 根因：.pill.f/.pill.m 两条 CSS 完全相同（都用主题 accent 色），性别只靠小符号区分
+- [x] 性别固定配色（十八套主题白天/黑夜一致）：女粉 #ec4899 / 男蓝 #3b82f6 / 跨性别（女/男）紫 #a855f7 / 非二元黄 #ca8a04 / 间性青 #14b8a6 / 未知灰 #9ca3af；标签底色+边框同色系、符号在实心圆里（♀/♂/⚧/◐/⚥/?），悬停显示性别名；genderKind 统一判定（TRANSGENDER_FEMALE 等枚举、空格/连字符写法都认）
+- [x] 覆盖位置：场景卡片、Similar Scenes、表格、演员列表/详情标题、场景详情演员卡片（名字旁+底栏）、筛选性别复选框
+- [x] 手机表格：根因是表格渲染在 .grid 里只占一列（手机两列网格=左半屏）；.grid>.scenetablewrap 跨满整行；≤900px 取消 min-width:900、table-layout:fixed 列宽、标题完整换行不截断、隐藏时长/片商列、演员标签换行、表头精简；.layout>.content 手机满宽
+- [x] 预览图 ~/workspace/tps-gender-colors-preview.png（白天+黑夜）+ ~/workspace/tps-mobile-table-preview.png（390px，真实 CSS 渲染，已目检）
+- [x] 版本号改 2026.12.29-2347 三处（main.go const+登录页 / web/index.html / docker.yml）+ CHANGELOG 条目，代码无 2334 残留（台账/CHANGELOG 历史与负断言除外）；TestPerformerGenderColors 断言六色/符号/覆盖位置/手机表格，旧 .pill.m 断言同步
+- [x] 测试 gofmt 无输出、go vet/test/build + 前端 2 个 script 块 node --check 通过；不上传（等确认）；NAS 实机待拉新版看性别颜色与手机表格
 追加：「还抓不到呢。」（2026-12-29 23:06，Docker Copilot 仍探测不到 TPS 图标；1858 已发，本批在其上叠加）
 
 - [x] 核查：/favicon.ico 路由/Content-Type(image/x-icon)/鉴权白名单/index.html 与登录页 icon link/manifest/OCI logo 标签原本都在且正确（1015 已修真 ICO）；剩余可疑点：ICO 37KB（128 档占 22KB）可能超探测器大小上限、条目 planes=0 不规范、图标响应无跨域头（面板跨域 fetch 会被浏览器拦）、无 /favicon.svg 与 /assets|static|public 别名、标签只有 OCI logo 一种
