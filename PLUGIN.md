@@ -2,11 +2,14 @@
 
 TPS 支持**声明式资源站插件**：一个 JSON 文件描述「怎么搜一个站、怎么从结果页/详情页提取磁力链接」，
 上传到后台即可新增资源站，和启用的内置 AvGood / JavDB / SkrBT 一起并发搜索。
+**每个源怎么搜完全由其插件定义的 `keyword_templates` 控制**，没有写死的搜索词组。
 
-仓库 `plugins/` 有 AvGood / JavDB / SkrBT 三个现成插件。装了同名插件后，
-到 **设置 → 数据源 → 资源站** 关掉对应内置源（默认全开），即可避免同一站
-被内置源和插件重复搜索；关掉的内置源不会出现在搜索记录里，
-改开关后磁力缓存会按新源组合自动重搜。
+三个内置源本身就是插件定义：仓库 `plugins/` 的 AvGood / JavDB / SkrBT
+JSON 内嵌进程序，内置源按其 `keyword_templates` 搜索。**上传同名插件
+（如 `AvGood`）即覆盖对应内置源的搜索方式**（搜索词以你上传的模板为准，
+不会同一站重复搜索）；在 **设置 → 数据源 → 资源站** 关掉对应内置源后，
+同名插件则按普通插件运行。关掉的内置源不会出现在搜索记录里。
+改模板/开关后，旧的空结果缓存自动按新搜索词重搜，已有资源的缓存不重搜。
 
 插件**不执行任何代码**——没有脚本、没有表达式求值。TPS 只会按插件声明的
 `search_url` 发起 HTTP 请求，再用正则从返回的 HTML 里提取磁力链接。
@@ -20,7 +23,7 @@ TPS 支持**声明式资源站插件**：一个 JSON 文件描述「怎么搜一
    确认能命中磁力。
 4. 之后打开任意场景详情页，启用的插件会和启用的内置源一起搜索，
    结果统一匹配打分、hash 去重、按 4K中字＞4K＞1080p中字＞1080p＞720p 排序；
-   详情页「搜索记录」里每个插件每个关键词一行，含失败原因。
+   详情页「搜索记录」里每个源每个关键词一行，含失败原因。
 
 同名插件再次上传会覆盖更新（按 `name` 去重）。插件存在 Postgres 里，
 重启容器不丢失。停用/删除在插件列表里操作。
@@ -61,7 +64,7 @@ TPS 支持**声明式资源站插件**：一个 JSON 文件描述「怎么搜一
 | `description` | 否 | 一句话说明 |
 | `type` | 否 | 只能是 `"resource"`（资源站插件），可省略 |
 | `search_url` | 是 | 搜索网址模板，必须含 `{keyword}` 占位符；关键词会 URL 编码后替换；必须是 http/https |
-| `keyword_templates` | 是 | 搜索词模板数组，1–8 个，实际搜索取前 5 个逐个尝试；可用下表变量组合 |
+| `keyword_templates` | 是 | 搜索词模板数组，1–12 个，按顺序渲染，实际搜索取渲染后前 5 个逐个尝试（渲染为空的模板不占位）；可用下表变量组合 |
 | `magnet_regex` | 否 | 从结果页提取磁力的正则；捕获组 1（或整个匹配）可以是完整 magnet 链接或裸 btih hash（40 位十六进制 / 32 位 base32） |
 | `result_regex` | 否 | 同 `magnet_regex`，二者填一个即可；都填时用 `magnet_regex` |
 | `title_regex` | 否 | 在每条磁力附近文本里提取资源名（捕获组 1）；不填则用 magnet 的 `dn` 参数 |
@@ -87,19 +90,40 @@ TPS 支持**声明式资源站插件**：一个 JSON 文件描述「怎么搜一
 | `{code_space}` | 空格版番号 | `vixen 26 09 29` |
 | `{code_dash}` | 连字符版番号 | `vixen-26-09-29` |
 | `{code_compact}` | 无分隔番号 | `vixen260929` |
+| `{western_code_dot}` | 仅欧美：点版番号；日韩场景渲染为空（跳过） | `BrazzersExxtra.20.11.11` |
+| `{western_code_space}` | 仅欧美：空格版番号；日韩为空 | `vixen 26 09 29` |
+| `{jp_code}` | 仅日韩：番号；欧美场景为空 | `ABC-123` |
+| `{jp_compact}` / `{jp_underscore}` / `{jp_space}` | 仅日韩：番号紧凑/下划线/空格版；欧美为空 | `ABC123` / `ABC_123` / `ABC 123` |
 | `{site}` | 片商名 | `vixen` |
 | `{site_compact}` | 片商名去空格/标点 | `brazzersexxtra` |
 | `{title}` | 完整标题 | `Horny Babe Needs Cum` |
 | `{title_keywords}` | 标题关键词（去停用词，最多 4 个） | `horny babe needs cum` |
+| `{title_keywords2}` / `{title_keywords3}` | 标题关键词最多 2 / 3 个 | `horny babe` |
 | `{performer}` | 第一位演员 | `Haley Spades` |
 | `{date}` | 场景日期 | `2026-09-29` |
 | `{date_compact}` | 日期紧凑版 YYMMDD | `260929` |
+| `{date_dotted}` | 日期点版 YY.MM.DD | `20.11.11` |
 | `{year}` | 年份 | `2026` |
+| `{western_site_title}` | 仅欧美：片商+完整标题；日韩为空 | `vixen Horny Babe Needs Cum` |
+| `{western_performer_site}` / `{western_site_performer}` | 仅欧美：演员+片商 / 片商+演员；日韩为空 | `Haley Spades vixen` |
+| `{western_site_title_keywords}` | 仅欧美：片商+标题关键词；日韩为空 | `vixen horny babe needs cum` |
+| `{jp_site_title_keywords3}` | 仅日韩：片商+标题关键词（3 个）；欧美为空 | `Studio some title here` |
 
 组合示例：`"{site} {performer}"`、`"{code_dash} {title_keywords}"`、
-`"{site_compact} {date_compact}"`。变量为空时该词会被跳过/合并空格，
-重复的搜索词只搜一次，每插件最多搜 5 个词。内置 AvGood / SkrBT 插件的
-模板在片商+片名之后带了纯片名 `{title}`，只按片名收录的资源也能搜到。
+`"{site_compact}.{date_dotted}"`（如 `brazzersexxtra.20.11.11`）。
+变量为空时该词会被跳过/合并空格，渲染为空的模板不占 5 个搜索词名额，
+重复的搜索词只搜一次，每源最多搜 5 个词。模板写什么就搜什么，
+程序不会再自动补词（旧版自动补纯片名的行为已去掉）。
+
+### 内置源默认模板
+
+- **AvGood**（`plugins/avgood.json` v1.4.0）：只用点版番号搜索
+  `["{western_code_dot}", "{jp_code}"]`，如 `BrazzersExxtra.20.11.11`；
+  日韩场景用番号兜底。想多搜几种格式，上传同名 AvGood 插件改模板即可。
+- **JavDB**（v1.3.0）：日韩番号四种写法 + 纯片名；欧美走点版番号 →
+  片商+标题 → 纯片名 → 演员+片商 → 空格版番号。
+- **SkrBT**（v1.5.0）：片商+演员 → 片商+标题关键词 → 纯片名 → 点版番号 →
+  演员+标题关键词；日韩走番号两种写法 + 纯片名等。
 
 ## 详情页抓取
 
@@ -128,8 +152,8 @@ TPS 会先搜搜索页提取磁力，再按名称精确匹配（番号日期顺�
 - **去重**：按磁力 btih hash 去重，同一条多站都有时标注全部来源。
 - **排序**：4K中字＞4K＞1080p中字＞1080p＞720p，同级大小降序；
   分辨率/中字只影响排序，不影响匹配分。
-- **缓存**：磁力结果永久缓存；新增/启用/停用插件、开关内置源后，
-  缓存按新源组合自动失效重搜。
+- **缓存**：磁力结果永久缓存；新增/启用/停用插件、改搜索模板、开关内置源后，
+  旧的空结果自动按新搜索词重搜，已有资源的缓存不重搜。
 
 ## 安全说明
 

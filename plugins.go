@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -64,17 +65,57 @@ func pluginVars(sc Scene, codes []string) map[string]string {
 		year = m[1]
 	}
 	site := siteDisplay(sc)
+	perf := firstPerformer(sc)
+	// Conditional variants render empty for the other scene kind, so
+	// one template list can serve western and JP scenes: empty
+	// renders are skipped and never consume a keyword slot.
+	jp := jpCodes(codes)
+	western := len(jp) == 0
+	cond := func(on bool, s string) string {
+		if on {
+			return s
+		}
+		return ""
+	}
+	jpCode, jpCompact, jpUnderscore, jpSpace := "", "", "", ""
+	if len(jp) > 0 {
+		jpCode = jp[0]
+		jpCompact = strings.ToUpper(normKey(jp[0]))
+		jpUnderscore = strings.Replace(jp[0], "-", "_", 1)
+		jpSpace = strings.Replace(jp[0], "-", " ", 1)
+	}
+	dateDotted := ""
+	if m := isoDateRe.FindStringSubmatch(sc.Date); m != nil {
+		dateDotted = m[1][2:] + "." + m[2] + "." + m[3]
+	}
+	join := func(a, b string) string {
+		if a == "" || b == "" {
+			return ""
+		}
+		return a + " " + b
+	}
 	return map[string]string{
 		"code": code, "code_space": codeSpace, "code_dash": codeDash,
 		"code_compact": normKey(code),
 		"site":         site, "site_compact": normKey(site),
 		"title": sc.Title, "title_keywords": titleKeywords(sc.Title, 4),
-		"performer": firstPerformer(sc), "date": date,
-		"date_compact": dateCompact, "year": year,
+		"title_keywords2": titleKeywords(sc.Title, 2),
+		"title_keywords3": titleKeywords(sc.Title, 3),
+		"performer":       perf, "date": date,
+		"date_compact": dateCompact, "date_dotted": dateDotted, "year": year,
+		"western_code_dot":   cond(western, findCode(codes, dotCodeRe)),
+		"western_code_space": cond(western, findCode(codes, spaceCodeRe)),
+		"jp_code":            jpCode, "jp_compact": jpCompact,
+		"jp_underscore": jpUnderscore, "jp_space": jpSpace,
+		"western_site_title":          cond(western, join(site, sc.Title)),
+		"western_performer_site":      cond(western, join(perf, site)),
+		"western_site_performer":      cond(western, join(site, perf)),
+		"western_site_title_keywords": cond(western, join(site, titleKeywords(sc.Title, 4))),
+		"jp_site_title_keywords3":     cond(!western, join(site, titleKeywords(sc.Title, 3))),
 	}
 }
 
-var pluginVarRe = regexp.MustCompile(`\{([a-z_]+)\}`)
+var pluginVarRe = regexp.MustCompile(`\{([a-z0-9_]+)\}`)
 
 func knownPluginVar(name string) bool {
 	_, ok := pluginVars(Scene{}, nil)[name]
@@ -131,8 +172,8 @@ func parsePlugin(raw []byte) (Plugin, error) {
 	if len(p.KeywordTemplates) == 0 {
 		return p, fmt.Errorf("keyword_templates 必填，至少一个，如 [\"{code}\", \"{site} {performer}\"]")
 	}
-	if len(p.KeywordTemplates) > 8 {
-		return p, fmt.Errorf("keyword_templates 最多 8 个（实际搜索取前 4 个）")
+	if len(p.KeywordTemplates) > 12 {
+		return p, fmt.Errorf("keyword_templates 最多 12 个（实际搜索取渲染后前 5 个，空渲染不占位）")
 	}
 	for _, t := range p.KeywordTemplates {
 		if strings.TrimSpace(t) == "" || len(t) > 200 {
@@ -140,7 +181,7 @@ func parsePlugin(raw []byte) (Plugin, error) {
 		}
 		for _, m := range pluginVarRe.FindAllStringSubmatch(t, -1) {
 			if !knownPluginVar(m[1]) {
-				return p, fmt.Errorf("keyword_templates 用了未知变量 {%s}，可用: {code} {code_space} {code_dash} {code_compact} {site} {site_compact} {title} {title_keywords} {performer} {date} {date_compact} {year}", m[1])
+				return p, fmt.Errorf("keyword_templates 用了未知变量 {%s}，可用: {code} {code_space} {code_dash} {code_compact} {western_code_dot} {western_code_space} {jp_code} {jp_compact} {jp_underscore} {jp_space} {site} {site_compact} {title} {title_keywords} {title_keywords2} {title_keywords3} {performer} {date} {date_compact} {date_dotted} {year} {western_site_title} {western_performer_site} {western_site_performer} {western_site_title_keywords} {jp_site_title_keywords3}", m[1])
 			}
 		}
 	}
@@ -239,7 +280,7 @@ func pluginFingerprint(plugins []Plugin) string {
 	}
 	parts := []string{}
 	for _, p := range plugins {
-		parts = append(parts, fmt.Sprintf("%s@%s:%s:%s:%d", p.Name, p.Version, p.SearchURL, p.DetailRegex, p.MaxDetailPages))
+		parts = append(parts, fmt.Sprintf("%s@%s:%s:%s:%d:%s", p.Name, p.Version, p.SearchURL, p.DetailRegex, p.MaxDetailPages, strings.Join(p.KeywordTemplates, "|")))
 	}
 	sort.Strings(parts)
 	sum := sha256.Sum256([]byte(strings.Join(parts, ",")))
@@ -255,40 +296,74 @@ func renderKeyword(tmpl string, vars map[string]string) string {
 	return spaceRe.ReplaceAllString(strings.TrimSpace(out), " ")
 }
 
+// pluginKeywords renders a plugin's keyword_templates exactly as
+// declared: the plugin alone controls how its source searches.
+// Templates rendering empty (conditional western/JP variants) are
+// skipped, duplicates removed, at most 5 keywords searched.
 func pluginKeywords(p Plugin, sc Scene, codes []string) []string {
 	vars := pluginVars(sc, codes)
-	templates := p.KeywordTemplates
-	// Old bundled AvGood/SkrBT plugins (uploaded before the
-	// pure-title term existed) have no {title} template: inject
-	// it after site+title_keywords so they gain pure-title
-	// search without the user re-uploading the plugin file.
-	injected := false
-	if len(templates) >= 3 && (strings.EqualFold(p.Name, "AvGood") || strings.EqualFold(p.Name, "SkrBT")) {
-		hasTitle := false
-		for _, t := range templates {
-			if strings.TrimSpace(t) == "{title}" {
-				hasTitle = true
-			}
-		}
-		if !hasTitle && sc.Title != "" {
-			at := len(templates)
-			for i, t := range templates {
-				if strings.Contains(t, "{site}") && strings.Contains(t, "title") {
-					at = i + 1
-				}
-			}
-			templates = append(append(append([]string{}, templates[:at]...), "{title}"), templates[at:]...)
-			injected = true
-		}
-	}
 	var b termBuilder
-	for _, t := range templates {
+	for _, t := range p.KeywordTemplates {
 		b.add(renderKeyword(t, vars))
 	}
-	if injected {
-		return b.cap(6)
-	}
 	return b.cap(5)
+}
+
+// ---------- built-in sources as embedded plugin definitions ----------
+// The three built-in sources search with the keyword_templates of
+// the plugin JSON embedded from plugins/*.json, exactly like an
+// uploaded plugin. Uploading a same-named plugin overrides the
+// built-in definition's search terms (and the duplicate generic
+// plugin job is suppressed while that built-in source is enabled);
+// turning the built-in source off makes the uploaded plugin run as
+// a plain plugin instead.
+
+//go:embed plugins/avgood.json
+var builtinAvGoodJSON []byte
+
+//go:embed plugins/javdb.json
+var builtinJavDBJSON []byte
+
+//go:embed plugins/skrbt.json
+var builtinSkrBTJSON []byte
+
+func builtinPluginDefs() map[string]Plugin {
+	defs := map[string]Plugin{}
+	for _, raw := range [][]byte{builtinAvGoodJSON, builtinJavDBJSON, builtinSkrBTJSON} {
+		if p, err := parsePlugin(raw); err == nil {
+			defs[strings.ToLower(p.Name)] = p
+		}
+	}
+	return defs
+}
+
+// splitBuiltinOverrides partitions enabled plugins into same-named
+// overrides of enabled built-in sources and standalone plugins.
+func splitBuiltinOverrides(plugins []Plugin, builtin builtinSources) (overrides map[string]Plugin, standalone []Plugin) {
+	enabled := map[string]bool{
+		"avgood": builtin.AvGood, "javdb": builtin.JavDB, "skrbt": builtin.SkrBT,
+	}
+	overrides = map[string]Plugin{}
+	for _, p := range plugins {
+		if enabled[strings.ToLower(p.Name)] {
+			overrides[strings.ToLower(p.Name)] = p
+		} else {
+			standalone = append(standalone, p)
+		}
+	}
+	return overrides, standalone
+}
+
+// builtinTerms renders the search terms for one built-in source from
+// its effective plugin definition (uploaded override wins).
+func builtinTerms(name string, overrides map[string]Plugin, sc Scene, codes []string) []string {
+	if p, ok := overrides[strings.ToLower(name)]; ok {
+		return pluginKeywords(p, sc, codes)
+	}
+	if p, ok := builtinPluginDefs()[strings.ToLower(name)]; ok {
+		return pluginKeywords(p, sc, codes)
+	}
+	return nil
 }
 
 func pluginSearchURL(p Plugin, keyword string) string {

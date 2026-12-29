@@ -1043,7 +1043,8 @@ func (b builtinSources) fingerprint() string {
 // resourceCacheVersion is STABLE across releases: do not bump it
 // just because the app version changed, or users re-search every
 // scene after each update. Only bump when extraction logic truly
-// changes what a cached row contains (v13 pure-title search terms:
+// changes what a cached row contains (v14 plugin-controlled search
+// terms, AvGood dot-code only; v13 pure-title search terms:
 // legacy EMPTY results are discarded and re-searched once, legacy
 // non-empty results still migrate; v12 strong-combination
 // verify; v11 match status/reasons; v10 AvGood magnet-item size;
@@ -1051,7 +1052,7 @@ func (b builtinSources) fingerprint() string {
 // v7 real names/sizes/page_url). Even then, legacy keys are read
 // as fallback and migrated (see legacyResourceCacheKeys), with
 // match status re-verified locally, so old caches keep serving.
-const resourceCacheVersion = "v13"
+const resourceCacheVersion = "v14"
 
 func resourceCacheKey(sc Scene, codes []string, plugins []Plugin, builtin builtinSources) string {
 	key := normKey(sc.Title)
@@ -1071,7 +1072,7 @@ func legacyResourceCacheKeys(cacheKey string) []string {
 	}
 	suffix := strings.TrimPrefix(cacheKey, resourceCacheVersion)
 	keys := []string{}
-	for v := 12; v >= 1; v-- {
+	for v := 13; v >= 1; v-- {
 		keys = append(keys, "v"+strconv.Itoa(v)+suffix)
 	}
 	return keys
@@ -1137,8 +1138,8 @@ func fetchResources(sc Scene, force bool) resourceResult {
 				continue
 			}
 			if k != cacheKey && len(d.Items) == 0 {
-				// Legacy empty result was searched without the
-				// pure-title term (v13): discard and re-search
+				// Legacy empty result was searched with older
+				// search terms (pre-v14): discard and re-search
 				// instead of serving "没找到" forever.
 				continue
 			}
@@ -1165,14 +1166,14 @@ func fetchResources(sc Scene, force bool) resourceResult {
 	javdb := strings.TrimRight(settingOr("javdb_base", "JAVDB_BASE", "https://javdb.com"), "/")
 	skrbt := strings.TrimRight(settingOr("skrbt_base", "SKRBT_BASE", "https://skrbtso.cc"), "/")
 	javdbCookie := getSetting("javdb_cookie", "JAVDB_COOKIE")
-	termsAll := buildSearchTerms(sc, codes)
-	terms := termsAll
-	if len(terms) > 4 {
-		terms = terms[:4]
-	}
-	avTerms := avgoodTerms(sc, codes, termsAll)
-	javTerms := javdbTerms(sc, codes, termsAll)
-	skrTerms := skrbtTerms(sc, codes, termsAll)
+	// Search terms come from each source's plugin definition:
+	// embedded plugins/*.json for built-ins, overridden by an
+	// uploaded same-named plugin (which then does not also run
+	// as a duplicate standalone job).
+	overrides, standalone := splitBuiltinOverrides(plugins, builtin)
+	avTerms := builtinTerms("AvGood", overrides, sc, codes)
+	javTerms := builtinTerms("JavDB", overrides, sc, codes)
+	skrTerms := builtinTerms("SkrBT", overrides, sc, codes)
 	// built-in sources + enabled plugins concurrently, failure-isolated
 	var wg sync.WaitGroup
 	// CF bypass: on challenge/403 retry via trawl -> FlareSolverr.
@@ -1189,7 +1190,7 @@ func fetchResources(sc Scene, force bool) resourceResult {
 		func() sourceHit {
 			return searchSkrBT(skrbt, skrTerms, sc, codes, cfBypassFetcher("SkrBT", true, nil))
 		})
-	for _, p := range plugins {
+	for _, p := range standalone {
 		p := p
 		jobs = append(jobs, sourceJob{p.Name, func() sourceHit {
 			return searchPlugin(p, sc, codes, nil)

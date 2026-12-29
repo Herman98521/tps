@@ -530,19 +530,16 @@ func TestSearchTermsOrderAndAvGood(t *testing.T) {
 	sc := Scene{Title: "Horny Babe Needs Cum", Date: "2026-09-29", Site: "Vixen",
 		SiteShort: "vixen", Performers: []string{"Haley Spades"}}
 	codes := deriveCodes(sc)
-	terms := buildSearchTerms(sc, codes)
-	want := []string{"vixen.26.09.29", "vixen Horny Babe Needs Cum",
-		"Horny Babe Needs Cum", "Haley Spades vixen", "vixen 26 09 29"}
-	for i, w := range want {
-		if i >= len(terms) || terms[i] != w {
-			t.Fatalf("terms=%v want prefix %v", terms, want)
-		}
+	// Built-in AvGood searches ONLY the dot code (plugin definition).
+	av := builtinTerms("AvGood", nil, sc, codes)
+	if len(av) != 1 || av[0] != "vixen.26.09.29" {
+		t.Fatalf("avgood terms=%v want dot code only", av)
 	}
-	av := avgoodTerms(sc, codes, terms)
-	if len(av) != 5 || av[0] != "vixen.26.09.29" || av[1] != "vixen 26 09 29" ||
-		av[2] != "vixen horny babe needs" || av[3] != "Horny Babe Needs Cum" ||
-		av[4] != "Haley Spades horny babe" {
-		t.Fatalf("avgood terms=%v", av)
+	// User example: BrazzersExxtra.20.11.11 style.
+	be := Scene{Title: "Some Scene", Date: "2020-11-11", Site: "Brazzers Exxtra",
+		SiteShort: "BrazzersExxtra", Performers: []string{"Jane Doe"}}
+	if got := builtinTerms("AvGood", nil, be, deriveCodes(be)); len(got) != 1 || got[0] != "BrazzersExxtra.20.11.11" {
+		t.Fatalf("avgood brazzers terms=%v", got)
 	}
 	if !isWesternScene(sc, codes) {
 		t.Fatal("vixen scene should be western")
@@ -851,7 +848,7 @@ func TestPerSourceTerms(t *testing.T) {
 	jp := Scene{Title: "Some Title Here", Date: "2024-01-01", Site: "Studio",
 		Performers: []string{"Aoi Sora"}}
 	jpCodes := []string{"ABC-123"}
-	jt := javdbTerms(jp, jpCodes, buildSearchTerms(jp, jpCodes))
+	jt := builtinTerms("JavDB", nil, jp, jpCodes)
 	if len(jt) != 5 || jt[0] != "ABC-123" || jt[1] != "ABC123" ||
 		jt[4] != "Some Title Here" {
 		t.Fatalf("javdb terms=%v", jt)
@@ -859,7 +856,7 @@ func TestPerSourceTerms(t *testing.T) {
 	sc := Scene{Title: "Horny Babe Needs Cum", Date: "2026-09-29", Site: "Vixen",
 		SiteShort: "vixen", Performers: []string{"Haley Spades"}}
 	codes := deriveCodes(sc)
-	st := skrbtTerms(sc, codes, buildSearchTerms(sc, codes))
+	st := builtinTerms("SkrBT", nil, sc, codes)
 	want := []string{"vixen Haley Spades", "vixen horny babe needs cum",
 		"Horny Babe Needs Cum", "vixen.26.09.29", "Haley Spades horny babe needs"}
 	if len(st) != 5 {
@@ -870,32 +867,47 @@ func TestPerSourceTerms(t *testing.T) {
 			t.Fatalf("skrbt terms=%v want %v", st, want)
 		}
 	}
+	// Same-named uploaded plugin overrides built-in search terms and
+	// is not also run as a duplicate standalone job.
+	ov, err := parsePlugin([]byte(`{"name":"AvGood","version":"9.9.9",
+	 "search_url":"https://avgood.com/c/s/?q={keyword}",
+	 "keyword_templates":["{site_compact}.{date_dotted}","{title}"]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	overrides, standalone := splitBuiltinOverrides([]Plugin{ov, {Name: "Other"}},
+		builtinSources{AvGood: true, JavDB: true, SkrBT: true})
+	if len(standalone) != 1 || standalone[0].Name != "Other" {
+		t.Fatalf("standalone=%v", standalone)
+	}
+	if got := builtinTerms("AvGood", overrides, sc, codes); len(got) != 2 ||
+		got[0] != "vixen.26.09.29" || got[1] != "Horny Babe Needs Cum" {
+		t.Fatalf("override terms=%v", got)
+	}
+	// Built-in off: same-named plugin runs standalone as before.
+	_, standalone = splitBuiltinOverrides([]Plugin{ov},
+		builtinSources{AvGood: false, JavDB: true, SkrBT: true})
+	if len(standalone) != 1 {
+		t.Fatalf("builtin-off standalone=%v", standalone)
+	}
 }
 
-// Pure-title term: a scene indexed only under its bare title must be
-// searched that way by every source, right after site+title, with
-// performer+title kept.
+// Pure-title term survives in sources whose plugin templates carry
+// {title} (SkrBT/JavDB); AvGood now searches dot-code only, and a
+// plugin's templates are honored exactly (no injected terms).
 func TestPureTitleSearchTerm(t *testing.T) {
 	sc := Scene{Title: "Beautiful Brunette Fucks Her Butler", Date: "2026-08-30",
 		Site: "Vixen", SiteShort: "vixen", Performers: []string{"Anna Bella"}}
 	codes := deriveCodes(sc)
-	terms := buildSearchTerms(sc, codes)
-	// generic: dot code, site+title, pure title, ...
-	if len(terms) < 3 || terms[1] != "vixen Beautiful Brunette Fucks Her Butler" ||
-		terms[2] != "Beautiful Brunette Fucks Her Butler" {
-		t.Fatalf("terms=%v", terms)
+	if av := builtinTerms("AvGood", nil, sc, codes); len(av) != 1 || av[0] != "vixen.26.08.30" {
+		t.Fatalf("avgood terms=%v want dot code only", av)
 	}
-	av := avgoodTerms(sc, codes, terms)
-	if len(av) != 5 || av[3] != "Beautiful Brunette Fucks Her Butler" ||
-		!strings.HasPrefix(av[4], "Anna Bella ") {
-		t.Fatalf("avgood terms=%v", av)
-	}
-	st := skrbtTerms(sc, codes, terms)
+	st := builtinTerms("SkrBT", nil, sc, codes)
 	if len(st) != 5 || st[2] != "Beautiful Brunette Fucks Her Butler" ||
 		!strings.HasPrefix(st[4], "Anna Bella ") {
 		t.Fatalf("skrbt terms=%v", st)
 	}
-	jt := javdbTerms(sc, codes, terms)
+	jt := builtinTerms("JavDB", nil, sc, codes)
 	found := false
 	for _, x := range jt {
 		if x == "Beautiful Brunette Fucks Her Butler" {
@@ -905,29 +917,22 @@ func TestPureTitleSearchTerm(t *testing.T) {
 	if !found {
 		t.Fatalf("javdb terms=%v", jt)
 	}
-	// plugin templates: {title} as 4th of 5 must survive the cap
-	p, err := parsePlugin([]byte(`{"name":"AvGood","version":"1.3.0",
-	 "search_url":"https://avgood.com/c/s/?q={keyword}",
-	 "keyword_templates":["{code}","{code_space}","{site} {title_keywords}","{title}","{performer} {title_keywords}"]}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	kws := pluginKeywords(p, sc, codes)
-	if len(kws) != 5 || kws[3] != "Beautiful Brunette Fucks Her Butler" {
-		t.Fatalf("plugin keywords=%v", kws)
-	}
-	// Old bundled AvGood plugin without {title}: pure title is
-	// injected after site+title_keywords, no re-upload needed.
+	// Plugin templates honored exactly: no {title} template, no
+	// pure-title keyword injected behind the plugin's back.
 	old, err := parsePlugin([]byte(`{"name":"AvGood","version":"1.2.0",
 	 "search_url":"https://avgood.com/c/s/?q={keyword}",
 	 "keyword_templates":["{code}","{code_space}","{site} {title_keywords}","{performer} {title_keywords}"]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	kws = pluginKeywords(old, sc, codes)
-	if len(kws) != 5 || kws[3] != "Beautiful Brunette Fucks Her Butler" ||
-		!strings.HasPrefix(kws[4], "Anna Bella ") {
-		t.Fatalf("old plugin keywords=%v", kws)
+	kws := pluginKeywords(old, sc, codes)
+	if len(kws) != 4 {
+		t.Fatalf("plugin keywords=%v want exactly its 4 templates", kws)
+	}
+	for _, k := range kws {
+		if k == "Beautiful Brunette Fucks Her Butler" {
+			t.Fatalf("pure title injected into plugin keywords=%v", kws)
+		}
 	}
 }
 
@@ -1288,13 +1293,13 @@ func TestBuiltinFingerprintAndCacheKey(t *testing.T) {
 	all := builtinSources{AvGood: true, JavDB: true, SkrBT: true}
 	sc := Scene{Title: "Some Title"}
 	codes := []string{"vixen.26.09.29"}
-	// Cache key v13 (pure-title terms): legacy non-empty results
+	// Cache key v14 (plugin-controlled terms): legacy non-empty results
 	// fall back + migrate, legacy empty results are discarded.
-	if got, want := resourceCacheKey(sc, codes, nil, all), "v13:"+normKey(codes[0]); got != want {
+	if got, want := resourceCacheKey(sc, codes, nil, all), "v14:"+normKey(codes[0]); got != want {
 		t.Fatalf("all-on cache key=%q want %q", got, want)
 	}
 	legacy := legacyResourceCacheKeys(resourceCacheKey(sc, codes, nil, all))
-	if len(legacy) != 12 || legacy[0] != "v12:"+normKey(codes[0]) || legacy[11] != "v1:"+normKey(codes[0]) {
+	if len(legacy) != 13 || legacy[0] != "v13:"+normKey(codes[0]) || legacy[12] != "v1:"+normKey(codes[0]) {
 		t.Fatalf("legacy keys = %v", legacy)
 	}
 	if legacyResourceCacheKeys("bogus") != nil {
@@ -1333,7 +1338,7 @@ func TestBuiltinSwitchesInFrontend(t *testing.T) {
 	for _, want := range []string{
 		`id="builtin_avgood_enabled"`, `id="builtin_javdb_enabled"`, `id="builtin_skrbt_enabled"`,
 		"builtin_avgood_enabled:sw('builtin_avgood_enabled')",
-		"关掉对应内置源", "未启用任何资源源",
+		"覆盖对应内置源的搜索方式", "未启用任何资源源",
 	} {
 		if !strings.Contains(string(html), want) {
 			t.Fatalf("web/index.html missing %q", want)
