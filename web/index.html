@@ -607,7 +607,7 @@ document.documentElement.dataset.navpos=localStorage.getItem('tps_navpos')==='si
 document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_collapsed')==='1'?'1':'0';
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
-<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.29-1245</div></div></div>
+<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.29-1321</div></div></div>
 <nav class="tabs" id="tabs"></nav>
 <button class="ghost" id="filterbtn" onclick="toggleFilter()" title="Filters 筛选">Filters</button>
 <button id="navcollapse" title="折叠侧栏" onclick="toggleNavCollapse()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg><span class="toolabel">折叠</span></button>
@@ -1789,7 +1789,7 @@ function attemptsHTML(d){
  const rows=at.map(a=>`<tr><td style="white-space:nowrap">${esc(a.source)}</td>
  <td>${esc(a.keyword)}</td>
  <td class="st-${esc(a.status)}">${esc(a.reason)}${a.via&&a.via!=='direct'?` <span class="via">（${esc(VIA_LABEL[a.via]||a.via)}${a.elapsed_ms?`，耗时 ${a.elapsed_ms>=1000?(a.elapsed_ms/1000).toFixed(1)+'s':a.elapsed_ms+'ms'}`:''}）</span>`:''}</td></tr>`).join('');
- const open=(d.items&&d.items.length)?'':' open';
+ const open=(d.items&&d.items.some(r=>r.match_status!=='mismatch'))?'':' open';
  return `<details class="attempts"${open}><summary>搜索记录（${at.length} 次）</summary>
  <table><thead><tr><th>资源站</th><th>关键词</th><th>结果 / 失败原因</th></tr></thead>
  <tbody>${rows}</tbody></table></details>`}
@@ -1800,7 +1800,7 @@ async function loadRes(force){const box=$('res');if(!box)return;box.textContent=
  const cacheNote=d.cached?`（来自缓存${d.cached_at?'，缓存于 '+new Date(d.cached_at*1000).toLocaleString():'，'}点「重新搜索资源」刷新）`:'';
  box.innerHTML=`<small>搜索番号：${esc((d.codes||[]).join(' / '))}${cacheNote}</small>`+
  (d.notice?`<div style="color:var(--warn)"><small>${esc(d.notice)}</small></div>`:'')+
- (curRes.length?`<div><small>共 ${curRes.length} 条资源，按 4K中字＞4K＞1080p中字＞1080p＞720p、同级大小降序</small></div>`:'')+
+ (curRes.length?(()=>{const mm=curRes.filter(r=>r.match_status==='mismatch').length;return `<div><small>共 ${curRes.length} 条资源${mm?`（匹配 ${curRes.length-mm} 条，不匹配 ${mm} 条已红色标记列在下方并说明原因）`:''}，按 4K中字＞4K＞1080p中字＞1080p＞720p、同级大小降序，不匹配的沉底</small></div>`})():'')+
  ((!d.attempts||!d.attempts.length)&&(d.notes||[]).length?`<p>${esc(d.notes.join('；'))}</p>`:'')+
  (curRes.map((r,i)=>{const isMag=!r.link_type||r.link_type==='magnet';
   return `<div class="res${r.match_status==='mismatch'?' mismatch':''}" id="resrow${i}"><div class="resrow">${r.uploaded?`<span class="uavatar" title="${esc(r.uploader||'随机用户')} 上传"><img src="${avatarSVG(r.uploader||'随机用户')}" alt=""></span>`:`<span class="magicon" title="磁力链接">🧲</span>`}
@@ -1813,7 +1813,7 @@ async function loadRes(force){const box=$('res');if(!box)return;box.textContent=
   ${r.upload_source?`<span class="badge src">${esc(r.upload_source)}</span>`:''}
   ${r.resolution&&r.resolution!=='未知'?`<span class="badge res1080">${esc(r.resolution)}</span>`:''}
   ${(r.sources&&r.sources.length?r.sources:[r.source]).filter(x=>x&&x!=='用户上传').map(x=>`<span class="badge src">${esc(SRC_LABEL[x]||x)}</span>`).join('')}
-  ${r.match_status==='mismatch'?`<span class="badge mismatch" id="mmbadge${i}">⚠ 与本片不一致：${esc((r.mismatch_reasons||[]).join('、'))}</span>`:''}</div>
+  ${r.match_status==='mismatch'?`<span class="badge mismatch" id="mmbadge${i}">⚠ 与本片不一致：${esc((r.mismatch_reasons||[]).join('、')||'未对上强组合')}</span>`:''}</div>
   ${r.note?`<div class="uresnote">${esc(r.note)}</div>`:''}</div>
   <div class="resbtns">${isMag?`<button class="ghost" id="pvbtn${i}" onclick="togglePreview(${i})">预览</button>`:''}${(r.page_url||r.page)?`<a class="ghost" style="text-decoration:none;background:var(--muted-bg);color:var(--text)" href="${esc(r.page_url||r.page)}" target="_blank" rel="noopener">原站</a>`:''}
   <button class="ghost" onclick="navigator.clipboard.writeText(curRes[${i}].magnet);toast('链接已复制')">${isMag?'复制磁链':'复制链接'}</button>
@@ -1832,7 +1832,7 @@ function applyMatchMark(i,d){const r=(d&&d.result)||d;if(!r||!r.match_status)ret
  let b=$('mmbadge'+i);
  if(r.match_status==='mismatch'){if(!b){b=document.createElement('span');b.className='badge mismatch';b.id='mmbadge'+i;
    row.querySelector('.restags').appendChild(b)}
-  b.textContent='⚠ 与本片不一致：'+(r.mismatch_reasons||[]).join('、')}
+  b.textContent='⚠ 与本片不一致：'+((r.mismatch_reasons||[]).join('、')||'未对上强组合')}
  else if(b)b.remove()}
 async function togglePreview(i){const box=$('pv'+i),btn=$('pvbtn'+i);if(!box)return;
  if(!box.hidden){box.hidden=true;if(btn)btn.textContent='预览';return}
@@ -2277,7 +2277,7 @@ async function testPlugin(id){const box=$('plugtest-'+id);const kw=($('plugkw-'+
    }
   }
   const d=job.result||{};
-  if(box){box.style.color=d.ok?'var(--ok)':'var(--danger)';
+  if(box){box.style.color=d.ok?(d.count?'var(--ok)':'var(--muted)'):'var(--danger)';
   box.textContent=(d.message||'测试无结果')+'（耗时 '+Math.max(1,Math.round((d.elapsed_ms||job.elapsed_ms||0)/1000))+'s）'
    +((d.samples||[]).length?' 样例：'+d.samples.map(x=>x.name).join('；'):'')}
  }catch(e){if(box){box.textContent=e.message;box.style.color='var(--danger)'}}
@@ -2348,12 +2348,13 @@ async function delUpload(i){const r=curRes[i];if(!r||!confirm('删除这条上�
  body:JSON.stringify({scene:cur,hash:r.hash})});toast('已删除');loadRes(false)}catch(e){toast(e.message)}}
 
 // ---- auto-crawl: background resource fetching ----
-// Newest scene -> oldest, only enabled plugins, per-source
-// threads + cooldown + failure backoff. Manual start/stop,
-// progress and history below.
+// Newest scene -> oldest. Each source has its own crawl switch
+// here, independent of the plugin switch: on here crawls even if
+// the plugin is off, off here never crawls. Per-source threads +
+// cooldown + failure backoff. Manual start/stop, progress/history.
 let crawlTimer=null;
 function crawlSettingsHTML(){return `<div class="setcard"><h2>自动获取资源</h2>
- <p><small>后台从最新场景一页页爬到最后一个场景，逐部用已启用的插件搜索资源并存入本地数据库（已有资源的场景自动跳过，没搜到过的才搜）。只用你上传并启用的插件，TPS 没有内置源。运行中可以手动关，当前场景搜完就停。</small></p>
+ <p><small>后台按发布日期<b>一天一天往前爬</b>到最旧场景，逐部搜索资源并存入本地数据库（已有资源的场景自动跳过，没搜到过的才搜）。<b>防漏：</b>不按页码偏移爬（新片插入会把页码顶偏、列表总数还有上限，按页爬会漏）；改成每天一个分区用日期精确查询，每一天复扫到不再出现新场景为止，已处理的场景逐部记进数据库去重，爬的过程中有新片进来只会重复、不会被顶漏。<b>有新片怎么办：</b>每轮先「补新」重扫最近几天（新片都落在今天/最近日期，填下面补新天数，默认 7 天），再从上次保存的进度断点「续爬往前」（进度存数据库，停止/重启不丢），往前每爬 30 天就回头补一遍新片，新片在持续爬取中就处理掉；<b>一直爬到爬完最后一部、不分轮停</b>，全部爬完后每 30 分钟补新一轮，只有手动点停止才停。起始日期留空 = 自动续爬；填了日期 = 从那天起往前重爬（仍先补新）。<b>每源在这里单独开关，和插件页的开关互不影响</b>：这里打开「自动获取启用」就爬，插件本身关着也能爬；这里关了就不爬，哪怕插件开着。没在这里动过的源默认跟随插件开关。只用你上传的插件，TPS 没有内置源。运行中可以手动关，当前场景搜完就停。</small></p>
  <p><small><b>防风控（每源单独设置）：</b>线程 = 这个源同时搜几部；冷却 = 每搜完一部，这个线程休息几分钟再搜下一部；搜失败/被拦还会自动退避（休息时间翻倍，最长 30 分钟）。默认保守值：JavDB 线程 1、冷却 2 分钟；SkrBT 线程 1、冷却 3 分钟；AvGood 线程 2、冷却 1 分钟；其他源线程 1、冷却 1 分钟。没有哪种设置能保证永不被限流/封 IP，越慢越稳；比如某站想线程 3、冷却 5 分钟，就在下面对应源填 3 和 5。</small></p>
  <div id="crawlbox">加载中…</div></div>
  <div class="setcard"><h2>爬取历史</h2><div id="crawlhistory">加载中…</div></div>`}
@@ -2368,47 +2369,54 @@ async function loadCrawl(){const box=$('crawlbox');if(!box)return;
   }catch(e){}},3000)}
 function renderCrawl(d){const box=$('crawlbox');if(!box)return;
  const p=d.progress||{};const pct=p.total_scenes?Math.min(100,Math.round(p.processed/p.total_scenes*100)):0;
- const settings=(d.settings||[]).map(s=>`<div class="setrow"><div class="lab"><b>${esc(s.name)}${s.enabled?'':'（未启用）'}</b>
-  <small>线程 1-8，冷却填分钟（0 = 不休息，失败仍自动退避）</small></div>
-  <div class="ctl"><label><small>线程</small> <input id="crawl-th-${esc(s.name)}" type="number" min="1" max="8" value="${s.threads}" style="max-width:80px"></label>
+ const settings=(d.settings||[]).map(s=>`<div class="setrow"><div class="lab"><b>${esc(s.name)}${s.plugin_enabled?'':'（插件未启用）'}</b>
+  <small>${s.enabled?'自动获取会爬这个源':'自动获取不爬这个源'} · 线程 1-8，冷却填分钟（0 = 不休息，失败仍自动退避）</small></div>
+  <div class="ctl"><label><small>自动获取启用</small> <span class="switch ${s.enabled?'on':''}" id="crawl-on-${esc(s.name)}" role="switch" aria-checked="${!!s.enabled}" title="自动获取启用（与插件开关独立）" onclick="this.classList.toggle('on');this.setAttribute('aria-checked',this.classList.contains('on'))"></span></label>
+  <label><small>线程</small> <input id="crawl-th-${esc(s.name)}" type="number" min="1" max="8" value="${s.threads}" style="max-width:80px"></label>
   <label><small>冷却（分钟）</small> <input id="crawl-cd-${esc(s.name)}" type="number" min="0" step="0.5" value="${s.cooldown_sec/60}" style="max-width:100px"></label></div></div>`).join('')
-  ||'<p><small>暂无插件，先到设置 → 插件上传并启用。</small></p>';
+  ||'<p><small>暂无插件，先到设置 → 插件上传。</small></p>';
  box.innerHTML=`
  <div class="setrow"><div class="lab"><b>${p.running?(p.stopping?'正在停止…':'正在自动获取'):'未运行'}</b>
- <small>${esc(p.message||'点开始后从最新场景爬到最后一个')}${p.current?' · 当前：'+esc(p.current):''}</small></div>
- <div class="ctl"><label><small>起始页</small> <input id="crawlpage" type="number" min="1" value="${p.page||1}" style="max-width:90px"></label>
- ${p.running?'<button onclick="stopCrawl()">停止</button>':'<button onclick="startCrawl()">开始自动获取</button>'}</div></div>
+ <small>${esc(p.message||'点开始后持续爬取：先补新，再一天一天往前，手动停才停')}${p.current?' · 当前：'+esc(p.current):''}</small></div>
+ <div class="ctl"><label><small>补新天数</small> <input id="crawlrecent" type="number" min="1" max="90" value="${p.recent_days||7}" style="max-width:70px"></label>
+ <label><small>起始日期（留空续爬）</small> <input id="crawldate" type="text" placeholder="YYYY-MM-DD" style="max-width:130px"></label>
+ ${p.running?'<button onclick="stopCrawl()">停止</button>':'<button onclick="startCrawl()">开始自动获取</button><button onclick="resetCrawlProgress()">清除续爬进度</button>'}</div></div>
  <div class="crawlbar"><i style="width:${pct}%"></i></div>
- <div class="crawlstats"><span>进度 <b>${p.processed||0} / ${p.total_scenes||'?'} 部（${pct}%）</b></span>
- <span>第 <b>${p.page||1} / ${p.total_pages||'?'} 页</b></span>
+ <div class="crawlstats"><span>已处理 <b>${p.processed||0} 部</b></span>
+ <span>阶段 <b>${esc(p.phase||'—')}</b></span>
+ <span>正在爬 <b>${esc(p.partition||p.cursor_date||'—')}</b>（该日第 ${p.page||1} 页）</span>
+ <span>续爬断点 <b>${p.backfill_done?'已全部爬完':esc(p.backfill_next||'未开始')}</b></span>
+ <span>重复跳过 <b>${p.duplicates||0}</b></span>
  <span>找到 <b>${p.found_scenes||0} 部 · ${p.found_resources||0} 条</b></span>
  <span>没找到 <b>${p.empty||0}</b></span><span>已有跳过 <b>${p.skipped||0}</b></span>
  <span>失败 <b>${p.errors||0}</b></span></div>
- <h3>每源线程 / 冷却</h3>${settings}
- <div class="savebar"><button class="savebtn" onclick="saveCrawlSettings()">保存线程/冷却设置</button></div>`;
+ <h3>每源开关 / 线程 / 冷却</h3>${settings}
+ <div class="savebar"><button class="savebtn" onclick="saveCrawlSettings()">保存每源设置</button></div>`;
  window._crawlSettings=d.settings||[]}
 function renderCrawlHistory(h){const box=$('crawlhistory');if(!box)return;
  const stLabel={found:'找到',empty:'没找到',skipped:'已有跳过',error:'失败',stopped:'已停止',
   running:'运行中',done:'已完成'};
  box.innerHTML='<h3>最近运行</h3>'+((h.runs||[]).map(r=>
   `<div class="ledgerrow"><span>#${r.id} ${new Date(r.started*1000).toLocaleString()} · ${esc(stLabel[r.status]||r.status)}${r.message?' · '+esc(r.message):''}</span>
-   <span>处理 ${r.processed}/${r.total_scenes||'?'} · 找到 ${r.found_scenes} 部 ${r.found_resources} 条 · 跳过 ${r.skipped} · 失败 ${r.errors}</span></div>`).join('')
+   <span>处理 ${r.processed} · 找到 ${r.found_scenes} 部 ${r.found_resources} 条 · 跳过 ${r.skipped} · 失败 ${r.errors}${r.cursor_date?' · 爬到 '+esc(r.cursor_date):''}</span></div>`).join('')
   ||'<p><small>暂无运行记录</small></p>')
  +'<h3>最近爬取的场景</h3>'+((h.items||[]).slice(0,50).map(it=>
   `<div class="ledgerrow"><span>${esc(it.scene_site)} ${esc(it.scene_title)}<br><small>${esc(it.scene_date)} · ${new Date(it.created*1000).toLocaleString()}${it.message?' · '+esc(it.message):''}</small></span>
    <span>${esc(stLabel[it.status]||it.status)}${it.resources?' · '+it.resources+' 条':''}</span></div>`).join('')
   ||'<p><small>暂无爬取历史</small></p>')}
 async function startCrawl(){try{await saveCrawlSettings(true);
- const page=+$('crawlpage').value||1;
  const d=await api('/api/crawl/start',{method:'POST',headers:{'Content-Type':'application/json'},
- body:JSON.stringify({start_page:page})});
+ body:JSON.stringify({start_date:$('crawldate').value,recent_days:+$('crawlrecent').value||7})});
  toast('自动获取已开始');renderCrawl({progress:d.progress,settings:window._crawlSettings});loadCrawl()}
  catch(e){toast(e.message)}}
+async function resetCrawlProgress(){try{await api('/api/crawl/reset-progress',{method:'POST'});
+ toast('续爬进度已清除，下次从最近日期重新往前爬');loadCrawl()}catch(e){toast(e.message)}}
 async function stopCrawl(){try{const d=await api('/api/crawl/stop',{method:'POST'});
  toast('正在停止，当前场景搜完就停');renderCrawl({progress:d.progress,settings:window._crawlSettings})}
  catch(e){toast(e.message)}}
 async function saveCrawlSettings(silent){const list=(window._crawlSettings||[]).map(s=>({
- name:s.name,threads:+($('crawl-th-'+s.name)||{}).value||s.threads,
+ name:s.name,enabled:($('crawl-on-'+s.name)||{classList:{contains:()=>s.enabled}}).classList.contains('on'),
+ threads:+($('crawl-th-'+s.name)||{}).value||s.threads,
  cooldown_sec:Math.round((+($('crawl-cd-'+s.name)||{}).value||0)*60)}));
  const d=await api('/api/crawl/settings',{method:'POST',headers:{'Content-Type':'application/json'},
  body:JSON.stringify({settings:list})});
