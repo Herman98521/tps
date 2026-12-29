@@ -79,10 +79,16 @@ ThePornDB 镜像站（Go + Postgres）：数据直连 ThePornDB API，
 
 镜像：`ghcr.io/herman98521/tps:latest`
 
-容器图标：TPS 在容器端口免登录提供 `/favicon.ico`、`/favicon.png`、
-`/apple-touch-icon.png`（TPS logo），镜像也带
-`org.opencontainers.image.logo`（https://raw.githubusercontent.com/Herman98521/tps/main/assets/logo.png）等 OCI 标签；Docker Copilot 等面板
-更新/重建容器后即可探测并显示 TPS logo，不再是默认方块图标。
+容器图标：TPS 在容器端口免登录提供 `/favicon.ico`（真多尺寸 ICO，
+约 15KB）、`/favicon.png`、`/favicon.svg`、`/apple-touch-icon.png`、
+`/icon-192.png`、`/logo.png` 及 `/assets/`、`/static/`、`/public/`
+下的同名别名（TPS logo），全部带跨域头（面板在别的域名下用
+fetch 抓图标也不会被浏览器拦），页面和登录页 head、`/site.webmanifest`
+也都链了图标；镜像带 `org.opencontainers.image.logo` / `.icon` /
+`net.unraid.docker.icon` 标签（https://raw.githubusercontent.com/Herman98521/tps/main/assets/logo.png）。
+Docker Copilot 等面板更新/重建容器后刷新即可探测并显示 TPS logo；
+若面板缓存了旧的探测失败结果，重启面板容器或在面板里手动把自定义
+图标填上面的直链。
 
 ## 配置
 

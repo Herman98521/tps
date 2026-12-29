@@ -9,7 +9,9 @@ FROM alpine:3.20
 LABEL org.opencontainers.image.title="TPS (ThePornStash)" \
       org.opencontainers.image.description="ThePornDB mirror with magnet aggregation and 115 offline download" \
       org.opencontainers.image.source="https://github.com/Herman98521/tps" \
-      org.opencontainers.image.logo="https://raw.githubusercontent.com/Herman98521/tps/main/assets/logo.png"
+      org.opencontainers.image.logo="https://raw.githubusercontent.com/Herman98521/tps/main/assets/logo.png" \
+      org.opencontainers.image.icon="https://raw.githubusercontent.com/Herman98521/tps/main/assets/logo.png" \
+      net.unraid.docker.icon="https://raw.githubusercontent.com/Herman98521/tps/main/assets/logo.png"
 RUN apk add --no-cache ca-certificates wget tzdata \
  && adduser -D -u 1000 app && mkdir -p /cache && chown app:app /cache
 WORKDIR /app

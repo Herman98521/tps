@@ -1,4 +1,36 @@
-# Release ledger — 2026.12.29-1858（自动刷新修复，发版中）
+# Release ledger — 2026.12.29-2334（2306 图标/光效/TPDB 重试 + 2317 五主题/八套双色 + 2326 双色按主色/强调色重做，同批一起发）
+
+追加：「还抓不到呢。」（2026-12-29 23:06，Docker Copilot 仍探测不到 TPS 图标；1858 已发，本批在其上叠加）
+
+- [x] 核查：/favicon.ico 路由/Content-Type(image/x-icon)/鉴权白名单/index.html 与登录页 icon link/manifest/OCI logo 标签原本都在且正确（1015 已修真 ICO）；剩余可疑点：ICO 37KB（128 档占 22KB）可能超探测器大小上限、条目 planes=0 不规范、图标响应无跨域头（面板跨域 fetch 会被浏览器拦）、无 /favicon.svg 与 /assets|static|public 别名、标签只有 OCI logo 一种
+- [x] 修复：ICO 重做 16/24/32/48/64 五档约 15KB、planes=1；新增 assets/favicon-128.png、assets/favicon.svg，路由补 /favicon.svg、/icon-128.png 及 /assets/、/static/、/public/ 下 favicon.ico/png、logo.png 别名，全部免登录；图标与 manifest 响应加 Access-Control-Allow-Origin:*、Cross-Origin-Resource-Policy:cross-origin、ETag（ServeContent 支持 HEAD/range/条件请求）；index.html 与登录页 head 补 shortcut icon(type=image/x-icon)/svg/192 链接；manifest 图标 64/128/192/512；Dockerfile/workflow/compose 加 org.opencontainers.image.icon + net.unraid.docker.icon 标签；README 图标说明同步（含面板缓存失败时重启面板/手动填直链）
+- [x] 版本号改 2026.12.29-2306（main.go const+登录页 / web/index.html / docker.yml）+ CHANGELOG 条目，代码无 1858 残留（台账/CHANGELOG 历史除外）；TestFaviconUnauthenticated 断言别名/svg/128 路由、CORS/CORP/ETag、ICO<32KB 与 planes=1、shortcut/svg 链接，OCI 标签断言补 icon/unraid
+- [x] 追加：前四个主题也有紫色，弄回原来的（只有紫霞主题紫，其他恢复原配色）+ 前四个主题也加入跟紫色主题一样的光效：--menu-*/--violet-* 默认改主题变量（bar/accent），紫色变量只在 html[data-theme="violet"] 下生效；body 紫背景只留紫霞，其他主题原 bg 加主题色晕染；卡片/开关/滑杆/导航文字/语言菜单改主题色；光带/描边/辉光（header/settabs ::before/::after、glassFloat）改 --glow/--glow2 跟随主题色，五主题都有光效；预览图 ~/workspace/tps-themes-glow-preview.png
+- [x] 追加：ThePornDB 请求老失败 EOF，查原因加重试容错：根因多为 LAN 代理关闲置隧道后复用死连接（Transport 无 IdleConnTimeout、自定义 Dial 未开 HTTP/2）；tpdbJSON 重试封装（4 次、0.4/1/2.5s 退避、每次新 cache-bust、重试前 CloseIdleConnections），EOF/ErrUnexpectedEOF/reset/broken pipe/超时/429/5xx 重试、401/404 不重试；列表/详情/演员/tpdbGET 全走 tpdbJSON；Transport 调优 ForceAttemptHTTP2+IdleConnTimeout 30s（代理/direct/httpClient 三处）；TestTPDBRetryEOF 断言掉线两次后成功、503 重试 4 次、401/404 只试 1 次
+- [x] 测试 go vet/test/build + node --check 通过；不上传（等确认）；NAS 实机待拉新版后 Copilot 刷新验证，仍抓不到则重启面板清缓存或手动填自定义图标直链
+
+追加：「再加一个红色，黄色，青色，粉色，黑色。」（2026-12-29 23:17，主题；2306 未上传，本批在其上叠加）
+
+- [x] 新增红/黄/青/粉/黑五套主题（共十套，白天+黑夜）：web/index.html 主题变量块（深色玻璃 bar、accent/soft/border/bg 全套）+ 每套 --glow/--glow2 辉光色（红 #ef4444/#f97316、黄 #facc15/#f59e0b、青 #22d3ee/#38bdf8、粉 #ec4899/#f472b6、黑银白 #d4d4d8/#a1a1aa），光带/描边/辉光/毛玻璃卡/背景晕染走通用 --glow 层与紫色主题同款；THEMES 列表加五项（黑色色点灰黑渐变，夜里也看得见），调色板色点 10 个换行 5+5 两排，设置文案「十套主题」；新主题 logo 浅色调（深色 bar 上看得清），黄色选中胶囊文字深棕（白字压黄看不清）；不匹配资源夜模式底色补五主题
+- [x] 预览图 ~/workspace/tps-themes-new-preview.png（五新主题夜模式，真实 CSS 渲染，已目检）
+- [x] 版本号改 2026.12.29-2317（main.go const+登录页 / web/index.html / docker.yml）+ CHANGELOG 条目，代码无 2306 残留（台账/CHANGELOG 历史除外）；TestThemesAndFestivalFrontend 断言五新主题 day/night 变量/辉光色/THEMES 项/色点换行/黄色胶囊，旧「五套主题」断言改十套
+- [x] 测试 gofmt 无输出、go vet/test/build + 前端 2 个 script 块 node --check 通过；不上传（等确认）；NAS 实机待拉新版后逐套切新主题（白天/黑夜、顶栏/侧栏、调色板两排色点）验证
+
+追加：「追加配色主题：马尔斯绿#01847F+玫瑰粉#F9D2E4、碧绡#C0D392+桃霞粉#FFA6A0、青岚#73AE52+云腴#FBF1D7、青蓝#00B7C7+沧浪#B1D5C9、玫瑰粉#D87888+月白#E8F0F2、沧溟蓝#0E61AC+玉釉杏#FAF2E0、缃云黄#F4DC84+晴川蓝#79BEDF、霜纨白#FCF9E8+岫烟青#00B7C7。每个做一个主题。」（2026-12-29 23:20；2317 未上传，同批叠加，版号不变）
+
+- [x] 八套双色配色主题（共十八套，白天+黑夜）：marsgreen 马尔斯绿·玫瑰粉 / bixiao 碧绡·桃霞粉 / qinglan 青岚·云腴 / qingblue 青蓝·沧浪 / rosepink 玫瑰粉·月白 / cangming 沧溟蓝·玉釉杏 / xiangyun 缃云黄·晴川蓝 / shuangwan 霜纨白·岫烟青；配色按给定两色推导（accent 取饱和色、bar 主色压深、bg/soft 取浅色晕染、--glow/--glow2 两色辉光走通用光效层、色点双色渐变、logo 浅色调、不匹配夜底色补齐）；调色板色点改每排 6 个（18 个三排），设置文案「十八套主题」
+- [x] 预览图 ~/workspace/tps-themes-pairs-preview.png（八套双色主题夜模式+十八套调色板，真实 CSS 渲染，已目检）
+- [x] 测试断言补八套 day/night/THEMES 双色渐变/辉光，旧十套文案与色点宽度断言同步；gofmt/vet/test/build + node --check 通过（见下）
+
+追加：「你这也不是按照我发给你的配色来的呀。完完全全按照这个配色来。上面的为主色，下面的为强调色。比如青岚色是主色，云萸色是强调色。」（2026-12-29 23:26；2317 未上传，同批叠加，版号改 2326）
+
+- [x] 八套双色主题重做：主色（上）原值 = --bar（顶栏/侧栏/设置菜单）/--deco/--glow，背景/边框/文字由主色推导；强调色（下）原值 = --accent（选中胶囊/按钮/开关/滑杆/角标）/--deco2/--glow2/--accent-soft，logo 用强调色原值（碧绡桃霞粉压浅绿看不清，logo 用压深强调色）；选中胶囊渐变 = 强调色→强调色混主色；浅强调色文字走 --on-accent 深色（通用变量，默认白，其他主题不变）；黑夜版主色压深做 bg/card/bar、强调色原值不变；不匹配夜底色同步
+- [x] 预览图 ~/workspace/tps-themes-pairs2-preview.png（八套白天+黑夜，真实 CSS 渲染，已目检主/强调色）
+- [x] 版本号改 2026.12.29-2326 三处 + CHANGELOG 条目，代码无 2317 残留；测试断言改主/强调色原值（--bar 主色、--accent 强调色、--glow/--glow2）
+- [x] 发版上传适配：push-files 只接受 UTF-8、二进制 favicon.ico/favicon-128.png 推不上去且缺 embed 文件会让 Docker 构建失败，故两图标改 base64 内嵌 favicon_data.go（字节与 assets/ 一致），favicon.svg 照常文本上传
+- [x] 发版：版本号改 2026.12.29-2334 三处（main.go const+登录页 / web/index.html / docker.yml）+ main_test.go 断言，CHANGELOG 将未发版的 2306/2317/2326 合并为 2334 一条，代码无 2326 残留（台账/CHANGELOG 历史除外）
+- [x] 测试 gofmt 无输出、go vet/test/build + 前端 2 个 script 块 node --check 通过；NAS 实机待拉新版逐套切双色主题（白天/黑夜）验证
+
 
 用户原话：「然后给我加一个数据库导出和导入功能。应用场景是比如我重新docker或者我的朋友新建docker我可以把我已经缓存的资源分享给他，他就不用再重新搜索了。然后再加一个，每周一8点，自动导出数据库到github。设置里需要可以填写github的key等信息。还有一个功能就是自定义数据库源。默认写我的数据库源。别人安装完新docker之后可以手动触发一次下载更新数据库。然后可以设置多久更新一次数据库。」（2026-12-29 09:42）
 追加：「弄好渲染预览图 ~/workspace/tps-dbshare-preview.png 给用户看。」

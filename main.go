@@ -14,6 +14,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -38,14 +39,11 @@ var logoPNG []byte
 //go:embed assets/default-avatar.svg
 var defaultAvatarSVG []byte
 
-// Real multi-size ICO (16-128) + small PNGs: Docker Copilot and other
+// Real multi-size ICO (16-64, ~15KB: some probers cap icon size) + small PNGs: Docker Copilot and other
 // panels probe /favicon.ico on the container port and may reject a
 // 512px PNG served under an .ico name, so each icon route serves its
 // own correctly-typed, right-sized file.
 //
-//go:embed assets/favicon.ico
-var faviconICO []byte
-
 //go:embed assets/favicon-16.png
 var favicon16PNG []byte
 
@@ -61,14 +59,20 @@ var favicon180PNG []byte
 //go:embed assets/favicon-192.png
 var favicon192PNG []byte
 
-const version = "2026.12.29-1858"
+//go:embed assets/favicon.svg
+var faviconSVG []byte
+
+const version = "2026.12.29-2334"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
 var (
 	pool        *pgxpool.Pool
 	appPassword = os.Getenv("APP_PASSWORD")
-	httpClient  = &http.Client{Timeout: 35 * time.Second} // proxy via HTTP(S)_PROXY env
+	httpClient  = &http.Client{Timeout: 35 * time.Second, Transport: &http.Transport{
+		Proxy: http.ProxyFromEnvironment, ForceAttemptHTTP2: true,
+		IdleConnTimeout: 30 * time.Second, MaxIdleConns: 20, MaxIdleConnsPerHost: 4,
+	}}
 )
 
 func main() {
@@ -224,6 +228,59 @@ func httpJSONTimeoutH(method, rawurl string, body io.Reader, headers map[string]
 	return hdr, nil
 }
 
+// tpdbRetrySleep is a var so tests can skip the backoff.
+var tpdbRetrySleep = time.Sleep
+
+// isTransientTPDBError: EOF / reset / timeout / 429 / 5xx are worth a
+// retry (stale keep-alive connections through the LAN proxy are the
+// usual EOF cause: the proxy closes idle tunnels, Go reuses the dead
+// connection once and the request dies with EOF). 4xx like 401/404
+// will not fix themselves, so they return immediately.
+func isTransientTPDBError(err error) bool {
+	var he *httpError
+	if errors.As(err, &he) {
+		return he.Status == 429 || he.Status >= 500
+	}
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return true
+	}
+	msg := err.Error()
+	for _, frag := range []string{"EOF", "connection reset", "broken pipe",
+		"TLS handshake timeout", "i/o timeout", "deadline exceeded",
+		"server closed idle connection", "connection refused"} {
+		if strings.Contains(msg, frag) {
+			return true
+		}
+	}
+	return false
+}
+
+// tpdbJSON GETs one TPDB endpoint with retry: up to 4 attempts,
+// backoff 0.4s/1s/2.5s, a fresh cache-bust URL per attempt (makeURL),
+// and idle connections dropped between attempts so a stale pooled
+// connection (the EOF source) is never reused twice.
+func tpdbJSON(makeURL func() string, key string, out any, timeout time.Duration) (http.Header, error) {
+	backoff := []time.Duration{400 * time.Millisecond, time.Second, 2500 * time.Millisecond}
+	var hdr http.Header
+	var err error
+	for attempt := 0; ; attempt++ {
+		rawurl := makeURL()
+		hdr, err = httpJSONTimeoutH("GET", rawurl, nil, tpdbHeaders(key), out, timeout)
+		if err == nil {
+			if attempt > 0 {
+				logInfo("TPDB 重试成功（第 %d 次尝试）", attempt+1)
+			}
+			return hdr, nil
+		}
+		if attempt >= len(backoff) || !isTransientTPDBError(err) {
+			return hdr, err
+		}
+		logWarn("TPDB 请求失败（%v），%s 后重试（第 %d/%d 次）", err, backoff[attempt], attempt+2, len(backoff)+1)
+		outboundClient(rawurl).CloseIdleConnections()
+		tpdbRetrySleep(backoff[attempt])
+	}
+}
+
 // tpdbHeaders: no-cache request headers so no proxy/CDN layer serves a
 // stale TPDB API response.
 func tpdbHeaders(key string) map[string]string {
@@ -312,7 +369,10 @@ func bodyJSON(r *http.Request, v any) error {
 }
 
 const loginHTML = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TPS 登录</title>
-<link rel="icon" href="/favicon.ico" sizes="16x16 24x24 32x32 48x48 64x64 128x128">
+<link rel="shortcut icon" type="image/x-icon" href="/favicon.ico">
+<link rel="icon" type="image/x-icon" href="/favicon.ico" sizes="16x16 24x24 32x32 48x48 64x64">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
@@ -333,7 +393,7 @@ body{margin:0;background:radial-gradient(920px 560px at 85% -10%,rgba(124,58,237
 .card button:hover{filter:brightness(1.1)}
 @media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}
 </style></head><body>
-<form class="card" method="post" action="/login"><img src="/logo.png" alt="TPS"><h2>TPS</h2><div class="ver">2026.12.29-1858</div>
+<form class="card" method="post" action="/login"><img src="/logo.png" alt="TPS"><h2>TPS</h2><div class="ver">2026.12.29-2334</div>
 <input type="password" name="password" placeholder="访问密码" autocomplete="current-password">
 <button type="submit">登录</button></form></body></html>`
 
@@ -349,15 +409,30 @@ var iconAssets = map[string]struct {
 	"/favicon-32x32.png":                {favicon32PNG, "image/png"},
 	"/apple-touch-icon.png":             {favicon180PNG, "image/png"},
 	"/apple-touch-icon-precomposed.png": {favicon180PNG, "image/png"},
+	"/favicon.svg":                      {faviconSVG, "image/svg+xml"},
+	"/icon-128.png":                     {favicon128PNG, "image/png"},
 	"/icon-192.png":                     {favicon192PNG, "image/png"},
 	"/icon-512.png":                     {logoPNG, "image/png"},
 	"/logo.png":                         {logoPNG, "image/png"},
-	"/default-avatar.svg":               {defaultAvatarSVG, "image/svg+xml"},
+	// Aliases panels commonly probe when /favicon.ico is not the
+	// first path they try (static/public/assets conventions).
+	"/assets/favicon.ico": {faviconICO, "image/x-icon"},
+	"/assets/favicon.png": {favicon64PNG, "image/png"},
+	"/assets/logo.png":    {logoPNG, "image/png"},
+	"/static/favicon.ico": {faviconICO, "image/x-icon"},
+	"/static/favicon.png": {favicon64PNG, "image/png"},
+	"/static/logo.png":    {logoPNG, "image/png"},
+	"/public/favicon.ico": {faviconICO, "image/x-icon"},
+	"/public/favicon.png": {favicon64PNG, "image/png"},
+	"/public/logo.png":    {logoPNG, "image/png"},
+	"/default-avatar.svg": {defaultAvatarSVG, "image/svg+xml"},
 }
 
 const webManifest = `{"name":"TPS","short_name":"TPS","start_url":"/","display":"standalone",` +
-	`"icons":[{"src":"/icon-192.png","sizes":"192x192","type":"image/png"},` +
-	`{"src":"/icon-512.png","sizes":"512x512","type":"image/png"}]}`
+	`"icons":[{"src":"/favicon.png","sizes":"64x64","type":"image/png","purpose":"any"},` +
+	`{"src":"/icon-128.png","sizes":"128x128","type":"image/png","purpose":"any"},` +
+	`{"src":"/icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},` +
+	`{"src":"/icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}]}`
 
 // validAvatarSetting accepts "" (builtin default), "preset:N"
 // (frontend-drawn preset) or a small image data URL. The frontend
@@ -402,6 +477,14 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		a := iconAssets[path]
 		w.Header().Set("Content-Type", a.contentType)
 		w.Header().Set("Cache-Control", "public, max-age=86400")
+		// Panels run on another origin: if they fetch() the icon
+		// (instead of an <img> tag) the browser blocks it without
+		// CORS, and CORP can block embedding — allow both, plus an
+		// ETag so conditional re-probes answer 304 instead of failing.
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Cross-Origin-Resource-Policy", "cross-origin")
+		sum := sha256.Sum256(a.data)
+		w.Header().Set("ETag", `"`+hex.EncodeToString(sum[:8])+`"`)
 		http.ServeContent(w, r, path, time.Time{}, bytes.NewReader(a.data))
 		return
 	case path == "/site.webmanifest" || path == "/manifest.json":
@@ -409,6 +492,8 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		// container icon must reach it (and its icons) without login.
 		w.Header().Set("Content-Type", "application/manifest+json")
 		w.Header().Set("Cache-Control", "public, max-age=86400")
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Cross-Origin-Resource-Policy", "cross-origin")
 		_, _ = w.Write([]byte(webManifest))
 		return
 	case path == "/login" && r.Method == "POST":

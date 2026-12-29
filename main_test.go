@@ -18,6 +18,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -2026,6 +2027,12 @@ func TestFaviconUnauthenticated(t *testing.T) {
 			if cl := rec.Header().Get("Content-Length"); cl != strconv.Itoa(len(w.data)) {
 				t.Fatalf("%s content-length=%q want %d", path, cl, len(w.data))
 			}
+			// Cross-origin panels fetch()ing the icon need CORS/CORP.
+			if rec.Header().Get("Access-Control-Allow-Origin") != "*" ||
+				rec.Header().Get("Cross-Origin-Resource-Policy") != "cross-origin" ||
+				rec.Header().Get("ETag") == "" {
+				t.Fatalf("%s missing CORS/CORP/ETag headers: %v", path, rec.Header())
+			}
 			if method == "GET" && !bytes.Equal(rec.Body.Bytes(), w.data) {
 				t.Fatalf("%s body mismatch (%d vs %d bytes)", path, rec.Body.Len(), len(w.data))
 			}
@@ -2035,6 +2042,15 @@ func TestFaviconUnauthenticated(t *testing.T) {
 	if len(faviconICO) < 6 || faviconICO[0] != 0 || faviconICO[1] != 0 ||
 		faviconICO[2] != 1 || faviconICO[3] != 0 || faviconICO[4] < 2 {
 		t.Fatalf("favicon.ico is not a multi-size ICO: % x", faviconICO[:6])
+	}
+	// Small enough for probers that cap icon size, planes=1 entries.
+	if len(faviconICO) > 32*1024 {
+		t.Fatalf("favicon.ico too big for strict probers: %d bytes", len(faviconICO))
+	}
+	for i := 0; i < int(faviconICO[4]); i++ {
+		if faviconICO[6+i*16+4] != 1 { // ICONDIRENTRY planes
+			t.Fatalf("favicon.ico entry %d planes=%d want 1", i, faviconICO[6+i*16+4])
+		}
 	}
 	// Manifest + its icons reachable without login.
 	for _, path := range []string{"/site.webmanifest", "/manifest.json"} {
@@ -2050,7 +2066,8 @@ func TestFaviconUnauthenticated(t *testing.T) {
 	if rec.Code != 401 {
 		t.Fatalf("api unauth status=%d want 401", rec.Code)
 	}
-	for _, link := range []string{`href="/favicon.ico"`, `href="/favicon-32x32.png"`,
+	for _, link := range []string{`rel="shortcut icon" type="image/x-icon" href="/favicon.ico"`,
+		`href="/favicon.svg"`, `href="/icon-192.png"`, `href="/favicon-32x32.png"`,
 		`href="/apple-touch-icon.png"`, `href="/site.webmanifest"`} {
 		if !strings.Contains(loginHTML, link) {
 			t.Fatalf("login page missing icon link %s", link)
@@ -2074,7 +2091,8 @@ func TestUI2000LogoCollapseTitleSort(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		`<link rel="icon" href="/favicon.ico"`,
+		`<link rel="shortcut icon" type="image/x-icon" href="/favicon.ico">`,
+		`<link rel="icon" type="image/svg+xml" href="/favicon.svg">`,
 		`<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">`,
 		`<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">`,
 		`<link rel="manifest" href="/site.webmanifest">`,
@@ -2107,6 +2125,14 @@ func TestUI2000LogoCollapseTitleSort(t *testing.T) {
 		}
 		if !strings.Contains(string(b), logo) || !strings.Contains(string(b), raw) {
 			t.Fatalf("%s missing OCI logo label/url", f)
+		}
+	}
+	for _, f := range []string{"Dockerfile", ".github/workflows/docker.yml", "docker-compose.yml"} {
+		b, _ := os.ReadFile(f)
+		for _, k := range []string{"org.opencontainers.image.icon", "net.unraid.docker.icon"} {
+			if !strings.Contains(string(b), k) {
+				t.Fatalf("%s missing %s", f, k)
+			}
 		}
 	}
 	for _, f := range []string{"Dockerfile", ".github/workflows/docker.yml"} {
@@ -3164,14 +3190,63 @@ func TestThemesAndFestivalFrontend(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(html)
-	// 5 themes x day/night variable blocks, orange default
+	// 18 themes x day/night variable blocks, orange default
 	for _, want := range []string{
 		`html[data-theme="orange"][data-mode="night"]`,
 		`html[data-theme="blue"]`, `html[data-theme="blue"][data-mode="night"]`,
 		`html[data-theme="deep"]`, `html[data-theme="deep"][data-mode="night"]`,
 		`html[data-theme="green"]`, `html[data-theme="green"][data-mode="night"]`,
 		"--accent:#f97316", "--accent:#33649f", "--accent:#35639c", "--accent:#2b617f", "--accent:#2f6585", "--accent:#27684f", "--accent:#1e5f47", "--danger:", "var(--ok)", "var(--muted)",
-		"桔红活力", "Yori 蓝白", "暗夜深蓝", "草绿清新",
+		"桔红活力", "Yori 蓝白", "暗夜深蓝", "草绿清新", "紫霞玻璃",
+		// red/yellow/cyan/pink/black added 2317, day+night, glow follows
+		`html[data-theme="red"]{--bg:#fdf2f2;--card:#ffffff;--accent:#dc2626;`,
+		`html[data-theme="red"][data-mode="night"]{--bg:#1d0a0a;`,
+		`html[data-theme="yellow"]{--bg:#fdf8e7;--card:#ffffff;--accent:#ca8a04;`,
+		`html[data-theme="yellow"][data-mode="night"]{--bg:#1c1607;`,
+		`html[data-theme="cyan"]{--bg:#ecfeff;--card:#ffffff;--accent:#0891b2;`,
+		`html[data-theme="cyan"][data-mode="night"]{--bg:#04181f;`,
+		`html[data-theme="pink"]{--bg:#fdf2f8;--card:#ffffff;--accent:#db2777;`,
+		`html[data-theme="pink"][data-mode="night"]{--bg:#200812;`,
+		`html[data-theme="black"]{--bg:#f4f4f5;--card:#ffffff;--accent:#27272a;`,
+		`html[data-theme="black"][data-mode="night"]{--bg:#09090b;`,
+		`--glow:#ef4444;--glow2:#f97316`, `--glow:#facc15;--glow2:#f59e0b`,
+		`--glow:#22d3ee;--glow2:#38bdf8`, `--glow:#ec4899;--glow2:#f472b6`,
+		`--glow:#d4d4d8;--glow2:#a1a1aa`,
+		`['red','红色','#dc2626']`, `['yellow','黄色','#eab308']`,
+		`['cyan','青色','#06b6d4']`, `['pink','粉色','#ec4899']`,
+		`['black','黑色','linear-gradient(135deg,#52525b,#09090b)']`,
+		// 10 picker dots wrap 5 per row; yellow capsule text stays readable
+		`.dots{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;max-width:290px;`,
+		`html[data-theme="yellow"] nav.tabs a.on,html[data-theme="yellow"] .settabs .row1 button.on`,
+		`html[data-theme="black"] .logo{color:#fafafa}`,
+		// paired-color themes added 2317 (user-specified hex pairs),
+		// day+night, pair-gradient swatches, glow from the pair
+		// paired themes redone 2326: top color = main (--bar/--glow exact),
+		// bottom color = accent (--accent/--glow2 exact), day+night
+		`html[data-theme="marsgreen"]{--bg:#dbeeed;--card:#ffffff;--accent:#F9D2E4;`,
+		`--bar:#01847F;`, `--bar:#C0D392;`, `--bar:#73AE52;`, `--bar:#00B7C7;`,
+		`--bar:#D87888;`, `--bar:#0E61AC;`, `--bar:#F4DC84;`, `--bar:#FCF9E8;`,
+		`--accent:#FFA6A0;`, `--accent:#FBF1D7;`, `--accent:#B1D5C9;`,
+		`--accent:#E8F0F2;`, `--accent:#FAF2E0;`, `--accent:#79BEDF;`, `--accent:#00B7C7;`,
+		`--glow:#73AE52;--glow2:#FBF1D7`, `--on-accent:`, `--violet-grad:linear-gradient(100deg,#FBF1D7,`,
+		`html[data-theme="marsgreen"][data-mode="night"]`,
+		`html[data-theme="bixiao"]`, `html[data-theme="bixiao"][data-mode="night"]`,
+		`html[data-theme="qinglan"]`, `html[data-theme="qinglan"][data-mode="night"]`,
+		`html[data-theme="qingblue"]`, `html[data-theme="qingblue"][data-mode="night"]`,
+		`html[data-theme="rosepink"]`, `html[data-theme="rosepink"][data-mode="night"]`,
+		`html[data-theme="cangming"]`, `html[data-theme="cangming"][data-mode="night"]`,
+		`html[data-theme="xiangyun"]`, `html[data-theme="xiangyun"][data-mode="night"]`,
+		`html[data-theme="shuangwan"]`, `html[data-theme="shuangwan"][data-mode="night"]`,
+		`['marsgreen','马尔斯绿·玫瑰粉','linear-gradient(135deg,#01847F,#F9D2E4)']`,
+		`['bixiao','碧绡·桃霞粉','linear-gradient(135deg,#C0D392,#FFA6A0)']`,
+		`['qinglan','青岚·云腴','linear-gradient(135deg,#73AE52,#FBF1D7)']`,
+		`['qingblue','青蓝·沧浪','linear-gradient(135deg,#00B7C7,#B1D5C9)']`,
+		`['rosepink','玫瑰粉·月白','linear-gradient(135deg,#D87888,#E8F0F2)']`,
+		`['cangming','沧溟蓝·玉釉杏','linear-gradient(135deg,#0E61AC,#FAF2E0)']`,
+		`['xiangyun','缃云黄·晴川蓝','linear-gradient(135deg,#F4DC84,#79BEDF)']`,
+		`['shuangwan','霜纨白·岫烟青','linear-gradient(135deg,#FCF9E8,#00B7C7)']`,
+		`--glow:#01847F;--glow2:#F9D2E4`, `--glow:#F4DC84;--glow2:#79BEDF`, `--glow:#FCF9E8;--glow2:#00B7C7`,
+		`background:var(--accent);color:var(--on-accent)`, `background:var(--violet-grad);color:var(--on-accent)`,
 		"tps_theme", "tps_mode", "tps_festival",
 		`id="themebtn"`, `id="themepanel"`, "toggleThemePanel(event)", "renderThemePanel()", "明亮", "暗黑", "#themebtn{width:40px", "tb.title='主题 · '",
 		"setTheme('${k}')", "setMode(this.value)", "setFestival(!festPref())",
@@ -4505,10 +4580,10 @@ func TestTopNav1552FlagOnly(t *testing.T) {
 		// 1552 top layout restored: horizontal icon+label menu,
 		// violet capsule selection, tool pill buttons with icons
 		`nav.tabs{display:flex;gap:4px;flex-wrap:wrap;align-items:center}`,
-		`nav.tabs a{color:rgba(237,233,255,.82);border-radius:999px;padding:8px 12px;font-size:15px;text-decoration:none;display:inline-flex;flex-direction:row;align-items:center;gap:8px;`,
-		`nav.tabs a.on{background:var(--violet-grad);color:#fff;font-weight:700;`,
+		`nav.tabs a{color:var(--bar-muted);border-radius:999px;padding:8px 12px;font-size:15px;text-decoration:none;display:inline-flex;flex-direction:row;align-items:center;gap:8px;`,
+		`nav.tabs a.on{background:var(--violet-grad);color:var(--on-accent);font-weight:700;`,
 		`.tools .toolicon{display:inline-flex;vertical-align:-3px;margin-right:6px}`,
-		`header .tools button.ghost{background:rgba(255,255,255,.06);border:1px solid var(--violet-line);`,
+		`header .tools button.ghost{background:var(--violet-chip);border:1px solid var(--violet-line);`,
 		`html[data-navpos="side"] header nav.tabs a{flex-direction:row;gap:8px;padding:8px 12px}`,
 		// top bar language: flag icon only, no text
 		`html[data-navpos="top"] #langbtn{width:42px;padding:0;border-radius:50%}`,
@@ -4538,7 +4613,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`animation:cardFloat 7s ease-in-out infinite`,
 		`<form class="card" method="post" action="/login">`,
 		`name="password"`,
-		`2026.12.29-1858`,
+		`2026.12.29-2334`,
 		`@media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}`,
 	} {
 		if !strings.Contains(loginHTML, want) {
@@ -4562,24 +4637,33 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`--violet-grad:linear-gradient(100deg,#7c3aed,#9333ea 55%,#6d28d9)`,
 		`--glass-violet:linear-gradient(158deg,rgba(74,32,140,.96),rgba(46,18,96,.97) 48%,rgba(26,12,58,.98))`,
 		`border:1px solid var(--violet-line);backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px) saturate(1.3);border-radius:26px;animation:glassFloat 7s ease-in-out infinite}`,
-		`html[data-navpos="side"] header{background:radial-gradient(130% 58% at 88% -6%,rgba(196,181,253,.14),transparent 56%)`,
-		`html[data-navpos="side"] nav.tabs a.on{background:var(--violet-grad);color:#fff;border-radius:999px;`,
+		`html[data-navpos="side"] header{background:radial-gradient(130% 58% at 88% -6%,color-mix(in srgb,var(--glow) 20%,transparent),transparent 56%)`,
+		`html[data-navpos="side"] nav.tabs a.on{background:var(--violet-grad);color:var(--on-accent);border-radius:999px;`,
 		`html[data-navpos="side"] .profilechip{order:11;`,
 		// settings: deep-purple tabs, white-text capsule, frosted cards
-		`.settabs{position:relative;background:radial-gradient(130% 110% at 10% -30%,rgba(196,181,253,.15),transparent 54%)`,
-		`.settabs .row1 button.on{background:var(--violet-grad);color:#fff;border-radius:999px;`,
-		`.settabs .row2 button.on{background:var(--violet-grad);color:#fff;border-radius:999px;`,
-		`.setcard,.fpanel,.showing,.scenetablewrap,.card,.bcard,.dcard,.rescard,.infocard,.sheet,.dirpick .box,#themepanel{background:linear-gradient(150deg,color-mix(in srgb,#a855f7 13%,var(--card))`,
+		`.settabs{position:relative;background:radial-gradient(130% 110% at 10% -30%,color-mix(in srgb,var(--glow) 20%,transparent),transparent 54%)`,
+		`.settabs .row1 button.on{background:var(--violet-grad);color:var(--on-accent);border-radius:999px;`,
+		`.settabs .row2 button.on{background:var(--violet-grad);color:var(--on-accent);border-radius:999px;`,
+		`.setcard,.fpanel,.showing,.scenetablewrap,.card,.bcard,.dcard,.rescard,.infocard,.sheet,.dirpick .box,#themepanel{background:linear-gradient(150deg,color-mix(in srgb,var(--glow) 10%,var(--card))`,
 		`.setcard{border-radius:24px}`,
 		// purple switches + sliders
 		`.switch.on{background:var(--violet-grad);`,
-		`input[type=range]{accent-color:#7c3aed;`,
+		`input[type=range]{accent-color:var(--accent);`,
 		`input[type=range]::-webkit-slider-thumb{`,
 		// violet theme in theme picker (5th theme, day+night)
 		`html[data-theme="violet"]{--bg:#efeafd;--card:#ffffff;--accent:#7c3aed;`,
 		`html[data-theme="violet"][data-mode="night"]{--bg:#17102b;`,
 		`['violet','紫霞玻璃','#7c3aed']`,
-		`五套主题，即时生效`,
+		// first four themes keep original colors; purple only under violet,
+		// light effects (flow band/glow) follow each theme's accent
+		`html[data-theme="violet"]{--violet:#8b5cf6;--violet-grad:linear-gradient(100deg,#7c3aed`,
+		`--menu-glass:var(--bar)`,
+		`--violet-grad:linear-gradient(100deg,var(--accent),var(--accent-dark))`,
+		`html[data-theme="violet"] body{background:radial-gradient(980px 580px at 88% -14%,rgba(124,58,237,.28)`,
+		`header::before{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;clip-path:inset(0 round 26px);background:linear-gradient(115deg,transparent 28%,color-mix(in srgb,var(--glow) 30%,transparent)`,
+		`@keyframes glassFloat{0%,100%{box-shadow:0 24px 54px color-mix(in srgb,var(--glow) 26%,transparent)`,
+		`nav.tabs a{color:var(--bar-muted)`,
+		`十八套主题，即时生效`,
 		// settings icon is a gear (button + system tab), no sun-spoke icon
 		`M19.4 15a1.65 1.65 0 0 0 .33 1.82`,
 		`html[data-navpos="side"] #langbtn .langlabel,html[data-navpos="side"] #langbtn .langcaret{display:none}`,
@@ -4592,7 +4676,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`linear-gradient(158deg,#241055,#170a3d 55%,#1a0c3a)`,
 		`html[data-navpos="side"] .tools button,html[data-navpos="side"] #filterbtn`,
 		`@media(prefers-reduced-motion:reduce){header,.settabs,header::before,header::after,.settabs::before{animation:none}}`,
-		`2026.12.29-1858`,
+		`2026.12.29-2334`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -4683,7 +4767,7 @@ func TestMobileScrollFix(t *testing.T) {
 		`if(_fc===null){document.body.classList.toggle('filter-collapsed',window.innerWidth<=900)}`,
 		`*{scrollbar-width:none;-ms-overflow-style:none}`,
 		`*::-webkit-scrollbar{display:none;width:0;height:0}`,
-		`2026.12.29-1858`,
+		`2026.12.29-2334`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -4696,5 +4780,56 @@ func TestMobileScrollFix(t *testing.T) {
 	// rules so it wins the cascade at <=900px
 	if strings.Index(h, "mobile scroll fix") < strings.Index(h, "overscroll-behavior:contain") {
 		t.Error("mobile scroll fix must override desktop overscroll rule")
+	}
+}
+
+func TestTPDBRetryEOF(t *testing.T) {
+	oldSleep := tpdbRetrySleep
+	tpdbRetrySleep = func(time.Duration) {}
+	defer func() { tpdbRetrySleep = oldSleep }()
+	// Server drops the connection (EOF) twice, then answers.
+	var hits int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := atomic.AddInt32(&hits, 1)
+		if n <= 2 {
+			if hj, ok := w.(http.Hijacker); ok {
+				conn, _, err := hj.Hijack()
+				if err == nil {
+					conn.Close()
+					return
+				}
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":[]}`))
+	}))
+	defer srv.Close()
+	var out struct {
+		Data []any `json:"data"`
+	}
+	if _, err := tpdbJSON(func() string { return srv.URL + "/scenes" }, "k", &out, 5*time.Second); err != nil {
+		t.Fatalf("tpdbJSON should recover from EOF: %v", err)
+	}
+	if hits != 3 {
+		t.Fatalf("hits=%d want 3 (2 EOF + success)", hits)
+	}
+	// 503 retries, 401 does not.
+	for _, tc := range []struct {
+		status int
+		want   int32
+	}{{503, 4}, {401, 1}, {404, 1}} {
+		hits = 0
+		srv2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			atomic.AddInt32(&hits, 1)
+			w.WriteHeader(tc.status)
+		}))
+		_, err := tpdbJSON(func() string { return srv2.URL }, "k", &out, 5*time.Second)
+		srv2.Close()
+		if err == nil || hits != tc.want {
+			t.Fatalf("status %d hits=%d want %d err=%v", tc.status, hits, tc.want, err)
+		}
+	}
+	if !isTransientTPDBError(io.EOF) || isTransientTPDBError(&httpError{Status: 401}) {
+		t.Fatal("transient classification wrong")
 	}
 }

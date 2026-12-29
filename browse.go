@@ -52,8 +52,9 @@ func tpdbGET(path string, params url.Values, timeout time.Duration) ([]map[strin
 			Total    int `json:"total"`
 		} `json:"meta"`
 	}
-	hdr, err := httpJSONTimeoutH("GET", "https://api.theporndb.net/"+path+"?"+cacheBust(params).Encode(), nil,
-		tpdbHeaders(key), &d, timeout)
+	hdr, err := tpdbJSON(func() string {
+		return "https://api.theporndb.net/" + path + "?" + cacheBust(params).Encode()
+	}, key, &d, timeout)
 	if err == nil {
 		logInfo("TPDB %s 成功 条数=%d %s", path, len(d.Data), upstreamCacheNote(hdr))
 	}
@@ -335,8 +336,9 @@ func performerDetail(slug string) (PerformerDetail, error) {
 	var d struct {
 		Data map[string]any `json:"data"`
 	}
-	err := httpJSONTimeout("GET", "https://api.theporndb.net/performers/"+url.PathEscape(slug)+"?"+cacheBust(url.Values{}).Encode(), nil,
-		tpdbHeaders(key), &d, 15*time.Second)
+	_, err := tpdbJSON(func() string {
+		return "https://api.theporndb.net/performers/" + url.PathEscape(slug) + "?" + cacheBust(url.Values{}).Encode()
+	}, key, &d, 15*time.Second)
 	if err != nil {
 		return PerformerDetail{}, fmt.Errorf("ThePornDB 演员请求失败: %w", err)
 	}

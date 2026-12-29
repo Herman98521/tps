@@ -822,8 +822,9 @@ func tpdbScenesChunk(f Filters, page, perPage int, force bool) (items []Scene, t
 			} `json:"meta"`
 		}
 		// Always cache-bust: TPDB CDN caches by exact URL (see cacheBust).
-		hdr, herr := httpJSONTimeoutH("GET", "https://api.theporndb.net/scenes?"+cacheBust(params).Encode(), nil,
-			tpdbHeaders(key), &d, 15*time.Second)
+		hdr, herr := tpdbJSON(func() string {
+			return "https://api.theporndb.net/scenes?" + cacheBust(params).Encode()
+		}, key, &d, 15*time.Second)
 		err = herr
 		if err == nil {
 			for _, s := range d.Data {
@@ -880,8 +881,9 @@ func sceneDetail(slug string) (Scene, error) {
 	var d struct {
 		Data map[string]any `json:"data"`
 	}
-	err := httpJSONTimeout("GET", "https://api.theporndb.net/scenes/"+url.PathEscape(slug)+"?"+cacheBust(url.Values{}).Encode(), nil,
-		tpdbHeaders(key), &d, 15*time.Second)
+	_, err := tpdbJSON(func() string {
+		return "https://api.theporndb.net/scenes/" + url.PathEscape(slug) + "?" + cacheBust(url.Values{}).Encode()
+	}, key, &d, 15*time.Second)
 	if err != nil {
 		return Scene{}, fmt.Errorf("ThePornDB 详情请求失败: %w", err)
 	}

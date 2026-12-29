@@ -8,6 +8,8 @@ services:
     # 下面 labels 是给只认标签的面板的兜底，可删。
     labels:
       - "org.opencontainers.image.logo=https://raw.githubusercontent.com/Herman98521/tps/main/assets/logo.png"
+      - "org.opencontainers.image.icon=https://raw.githubusercontent.com/Herman98521/tps/main/assets/logo.png"
+      - "net.unraid.docker.icon=https://raw.githubusercontent.com/Herman98521/tps/main/assets/logo.png"
     restart: unless-stopped
     # 用 root 运行以保证能写 NAS 上的 cache 卷目录（威联通新建目录默认 root 所有）
     user: "0:0"

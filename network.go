@@ -161,9 +161,14 @@ func clientForProxy(proxyRaw, user, pass string, insecure bool) (*http.Client, e
 	tr := &http.Transport{
 		Proxy:                 nil,
 		DialContext:           (&net.Dialer{Timeout: 15 * time.Second}).DialContext,
+		ForceAttemptHTTP2:     true,
 		TLSHandshakeTimeout:   15 * time.Second,
 		ResponseHeaderTimeout: bypassTimeout,
+		MaxIdleConns:          20,
 		MaxIdleConnsPerHost:   4,
+		// Shorter than typical proxy idle-tunnel timeouts: reusing a
+		// connection the proxy already closed is the classic EOF.
+		IdleConnTimeout: 30 * time.Second,
 	}
 	if insecure {
 		// trawl is a LAN MITM proxy with its own CA; the user configured
@@ -322,7 +327,10 @@ func outboundClient(target string) *http.Client {
 	return c
 }
 
-var directClient = &http.Client{Transport: &http.Transport{Proxy: nil}, Timeout: 90 * time.Second}
+var directClient = &http.Client{Transport: &http.Transport{
+	Proxy: nil, ForceAttemptHTTP2: true, IdleConnTimeout: 30 * time.Second,
+	MaxIdleConns: 20, MaxIdleConnsPerHost: 4,
+}, Timeout: 90 * time.Second}
 
 // ---------- Cloudflare bypass: trawl first, then FlareSolverr ----------
 
