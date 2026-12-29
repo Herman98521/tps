@@ -29,7 +29,7 @@ import (
 //go:embed assets/logo.png
 var logoPNG []byte
 
-const version = "2026.12.29-0930"
+const version = "2026.12.29-0954"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -66,6 +66,7 @@ func main() {
 		}
 		time.Sleep(3 * time.Second)
 	}
+	go dbShareScheduler() // weekly GitHub export + database-source updates
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", handle)
 	logInfo("TPS %s 启动，监听 :%s", version, port)
@@ -275,7 +276,7 @@ const loginHTML = `<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><titl
 <link rel="icon" type="image/png" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <body style="background:#14161a;color:#eee;font-family:sans-serif;display:grid;place-items:center;height:100vh">
-<form method="post" action="/login"><img src="/logo.png" style="width:72px;border-radius:16px"><h2 style="margin-bottom:2px">TPS</h2><div style="color:#9ca3af;font-size:12px;margin-bottom:12px">2026.12.29-0930</div>
+<form method="post" action="/login"><img src="/logo.png" style="width:72px;border-radius:16px"><h2 style="margin-bottom:2px">TPS</h2><div style="color:#9ca3af;font-size:12px;margin-bottom:12px">2026.12.29-0954</div>
 <input type="password" name="password" placeholder="访问密码" style="padding:10px;border-radius:8px">
 <button style="padding:10px 18px;border-radius:8px">登录</button></form></body></html>`
 
@@ -379,16 +380,30 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			"tpdb_key_set":  getSetting("tpdb_key", "TPDB_API_KEY") != "",
 			"cookie115_set": ck != "", "uid115": uid115(ck),
 			"version": version, "app_password_set": appPassword != "",
-			"proxy_url":         redactProxy(loadNetConfig().ProxyURL),
-			"proxy_user":        loadNetConfig().ProxyUser,
-			"proxy_pass_set":    loadNetConfig().ProxyPass != "",
-			"flaresolverr_url":  loadNetConfig().FlareURL,
-			"trawl_url":         loadNetConfig().TrawlURL,
-			"preview_udp_relay": loadNetConfig().PreviewUDPRelay,
-			"qb_url":            loadNetConfig().QBURL,
-			"qb_user":           loadNetConfig().QBUser,
-			"qb_pass_set":       loadNetConfig().QBPass != "",
-			"preview_mode":      loadNetConfig().PreviewMode,
+			"proxy_url":              redactProxy(loadNetConfig().ProxyURL),
+			"proxy_user":             loadNetConfig().ProxyUser,
+			"proxy_pass_set":         loadNetConfig().ProxyPass != "",
+			"flaresolverr_url":       loadNetConfig().FlareURL,
+			"trawl_url":              loadNetConfig().TrawlURL,
+			"preview_udp_relay":      loadNetConfig().PreviewUDPRelay,
+			"qb_url":                 loadNetConfig().QBURL,
+			"qb_user":                loadNetConfig().QBUser,
+			"qb_pass_set":            loadNetConfig().QBPass != "",
+			"preview_mode":           loadNetConfig().PreviewMode,
+			"gh_export_enabled":      loadDBShareConfig().GitHubEnabled,
+			"gh_token_set":           loadDBShareConfig().GitHubToken != "",
+			"gh_repo":                loadDBShareConfig().GitHubRepo,
+			"gh_branch":              loadDBShareConfig().GitHubBranch,
+			"gh_path":                loadDBShareConfig().GitHubPath,
+			"gh_cron":                loadDBShareConfig().GitHubCron,
+			"gh_cron_next":           nextGitHubExport(),
+			"gh_last_result":         getSetting("gh_last_result", ""),
+			"db_source_url":          loadDBShareConfig().SourceURL,
+			"db_source_token_set":    loadDBShareConfig().SourceToken != "",
+			"db_source_cron_enabled": loadDBShareConfig().SourceEnabled,
+			"db_source_cron":         loadDBShareConfig().SourceCron,
+			"db_source_cron_next":    nextSourceUpdate(),
+			"db_source_result":       getSetting("db_source_result", ""),
 		})
 	case path == "/api/settings" && r.Method == "POST":
 		var d map[string]string
@@ -454,6 +469,64 @@ func handle(w http.ResponseWriter, r *http.Request) {
 				sendErr(w, fmt.Errorf("preview_mode 只能是 auto/qb/noqb"))
 				return
 			}
+		}
+		// database sharing: tokens 留空不改、不回显; present-but-empty
+		// repo/branch/path/source_url falls back to defaults on read.
+		if v, ok := d["gh_export_enabled"]; ok {
+			n, valid := normalizeSwitchSetting(v)
+			if !valid {
+				sendErr(w, fmt.Errorf("gh_export_enabled 只能是 1/0（开/关）"))
+				return
+			}
+			setSetting("gh_export_enabled", n)
+		}
+		if v, ok := d["gh_cron"]; ok {
+			cronExpr := strings.Join(strings.Fields(v), " ")
+			if cronExpr == "" {
+				cronExpr = defaultGitHubCron // empty restores the default
+			}
+			if _, err := parseCron(cronExpr); err != nil {
+				sendErr(w, err)
+				return
+			}
+			setSetting("gh_cron", cronExpr)
+		}
+		for _, k := range []string{"gh_repo", "gh_branch", "gh_path", "db_source_url"} {
+			if v, ok := d[k]; ok {
+				setSetting(k, strings.TrimSpace(v))
+			}
+		}
+		if v := strings.TrimSpace(d["gh_repo"]); v != "" && !strings.Contains(v, "/") {
+			sendErr(w, fmt.Errorf("GitHub 仓库格式应为 owner/repo"))
+			return
+		}
+		if strings.TrimSpace(d["gh_token"]) != "" {
+			setSetting("gh_token", strings.TrimSpace(d["gh_token"]))
+		}
+		if strings.TrimSpace(d["db_source_token"]) != "" {
+			setSetting("db_source_token", strings.TrimSpace(d["db_source_token"]))
+		}
+		if v, ok := d["db_source_cron_enabled"]; ok {
+			n, valid := normalizeSwitchSetting(v)
+			if !valid {
+				sendErr(w, fmt.Errorf("db_source_cron_enabled 只能是 1/0（开/关）"))
+				return
+			}
+			setSetting("db_source_cron_enabled", n)
+		}
+		if v, ok := d["db_source_cron"]; ok {
+			cronExpr := strings.Join(strings.Fields(v), " ")
+			if cronExpr == "" {
+				cronExpr = defaultSourceCron // empty restores the default
+			}
+			if _, err := parseCron(cronExpr); err != nil {
+				sendErr(w, err)
+				return
+			}
+			setSetting("db_source_cron", cronExpr)
+			// Cron supersedes the legacy interval; clear it so the
+			// old value can never re-enable auto-update by itself.
+			setSetting("db_source_interval_hours", "0")
 		}
 		invalidateNetConfig()
 		sendJSON(w, 200, map[string]any{"ok": true})
@@ -796,6 +869,10 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		sendJSON(w, 200, tasks)
+	case path == "/api/dbpreview" || path == "/api/dbpreview/rows":
+		dbPreviewHandler(w, r)
+	case strings.HasPrefix(path, "/api/dbshare/"):
+		dbShareHandler(w, r)
 	case path == "/api/logs":
 		sendJSON(w, 200, map[string]any{"logs": recentLogs()})
 	case path == "/api/logs/export":

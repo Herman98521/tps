@@ -1,0 +1,762 @@
+package main
+
+// Database sharing: export/import the permanent magnet caches so a
+// fresh TPS (rebuilt container, or a friend's new install) does not
+// have to re-search scenes that were already found.
+//
+//   - Export/import: one gzipped JSON file with resource_cache rows
+//     that have resources (empty results are skipped: sharing them
+//     would block the other side from searching) plus preview_cache.
+//     Settings/secrets/dirs/rules/tasks are never exported.
+//   - Import merges, never wipes: a non-empty local row is only
+//     replaced by a newer non-empty imported row; an empty local row
+//     is filled by any imported row with resources.
+//   - GitHub auto-export: on a user-set 5-field cron schedule
+//     (default "0 8 * * 1", Monday 08:00 local time; catching up
+//     after downtime) the export file is committed to a GitHub repo
+//     via the Contents API. Token/repo/branch/path/cron are settings.
+//   - Custom database source: download an export file from a URL
+//     (default: the owner's GitHub raw file) manually, or on a
+//     user-set 5-field cron schedule, and merge it the same way.
+//     All TPS scheduled tasks use 5-field cron (minute hour
+//     day-of-month month day-of-week; no seconds, no year) and
+//     share the visual cron editor in the settings page.
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+const (
+	cacheExportFormat  = "tps-cache-export"
+	cacheExportVersion = 1
+	// Default database source / GitHub export target: the owner's
+	// cache repo. The weekly export writes this file, and a fresh
+	// install downloads from the same place by default.
+	defaultGitHubRepo   = "Herman98521/tps-cache"
+	defaultGitHubBranch = "main"
+	defaultGitHubPath   = "tps-cache.json.gz"
+	defaultDBSourceURL  = "https://raw.githubusercontent.com/Herman98521/tps-cache/main/tps-cache.json.gz"
+
+	maxImportBytes    = 512 << 20 // decompressed import cap
+	maxImportRows     = 2000000
+	githubContentsMax = 95 << 20 // Contents API practical limit ~100MB
+	dbShareTickEvery  = time.Minute
+	// Default auto-export schedule: Monday 08:00 local time.
+	// Users can change it to any 5-field cron expression.
+	defaultGitHubCron = "0 8 * * 1"
+	// Default database-source auto-update schedule (off until the
+	// user enables it): Monday 09:00, an hour after the default
+	// export so a fresh export is what gets downloaded.
+	defaultSourceCron = "0 9 * * 1"
+)
+
+type cacheExportRow struct {
+	Key     string          `json:"key"`
+	Data    json.RawMessage `json:"data"`
+	Created int64           `json:"created"`
+}
+
+type cacheExport struct {
+	Format        string           `json:"format"`
+	Version       int              `json:"version"`
+	ExportedAt    int64            `json:"exported_at"`
+	TPSVersion    string           `json:"tps_version"`
+	ResourceCache []cacheExportRow `json:"resource_cache"`
+	PreviewCache  []cacheExportRow `json:"preview_cache"`
+}
+
+// resourceItemCount counts items in a resource_cache data blob.
+func resourceItemCount(data json.RawMessage) int {
+	var d struct {
+		Items []json.RawMessage `json:"items"`
+	}
+	if json.Unmarshal(data, &d) != nil {
+		return 0
+	}
+	return len(d.Items)
+}
+
+// buildCacheExport reads both caches. Resource rows with no items
+// are skipped (see file header).
+func buildCacheExport(ctx context.Context) (*cacheExport, error) {
+	exp := &cacheExport{
+		Format: cacheExportFormat, Version: cacheExportVersion,
+		ExportedAt: time.Now().Unix(), TPSVersion: version,
+		ResourceCache: []cacheExportRow{}, PreviewCache: []cacheExportRow{},
+	}
+	rows, err := pool.Query(ctx, `SELECT code,data,created FROM resource_cache ORDER BY code`)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var r cacheExportRow
+		var data []byte
+		if err := rows.Scan(&r.Key, &data, &r.Created); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if resourceItemCount(data) == 0 {
+			continue
+		}
+		r.Data = json.RawMessage(data)
+		exp.ResourceCache = append(exp.ResourceCache, r)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows, err = pool.Query(ctx, `SELECT infohash,data,created FROM preview_cache ORDER BY infohash`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var r cacheExportRow
+		var data []byte
+		if err := rows.Scan(&r.Key, &data, &r.Created); err != nil {
+			return nil, err
+		}
+		r.Data = json.RawMessage(data)
+		exp.PreviewCache = append(exp.PreviewCache, r)
+	}
+	return exp, rows.Err()
+}
+
+func gzipCacheExport(exp *cacheExport) ([]byte, error) {
+	raw, err := json.Marshal(exp)
+	if err != nil {
+		return nil, err
+	}
+	var buf bytes.Buffer
+	gz, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+	if _, err := gz.Write(raw); err != nil {
+		return nil, err
+	}
+	if err := gz.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// parseCacheExport accepts gzipped or plain JSON and validates the
+// envelope. Row data must be JSON objects; resource rows must carry
+// an items array (empty ones are dropped by the importer).
+func parseCacheExport(raw []byte) (*cacheExport, error) {
+	if len(raw) >= 2 && raw[0] == 0x1f && raw[1] == 0x8b {
+		gz, err := gzip.NewReader(bytes.NewReader(raw))
+		if err != nil {
+			return nil, fmt.Errorf("导出文件不是有效的 gzip: %v", err)
+		}
+		raw, err = io.ReadAll(io.LimitReader(gz, maxImportBytes+1))
+		if err != nil {
+			return nil, fmt.Errorf("解压导出文件失败: %v", err)
+		}
+		if len(raw) > maxImportBytes {
+			return nil, fmt.Errorf("导出文件过大（解压后超过 %d MB）", maxImportBytes>>20)
+		}
+	}
+	var exp cacheExport
+	if err := json.Unmarshal(raw, &exp); err != nil {
+		return nil, fmt.Errorf("不是 TPS 缓存导出文件（JSON 解析失败）: %v", err)
+	}
+	if exp.Format != cacheExportFormat {
+		return nil, fmt.Errorf("不是 TPS 缓存导出文件（format=%q）", exp.Format)
+	}
+	if exp.Version > cacheExportVersion {
+		return nil, fmt.Errorf("导出文件版本 %d 比当前 TPS 支持的 %d 新，请先升级 TPS", exp.Version, cacheExportVersion)
+	}
+	if len(exp.ResourceCache)+len(exp.PreviewCache) > maxImportRows {
+		return nil, fmt.Errorf("导出文件行数过多（超过 %d 行）", maxImportRows)
+	}
+	for _, r := range exp.ResourceCache {
+		if r.Key == "" || !json.Valid(r.Data) {
+			return nil, fmt.Errorf("导出文件里有损坏的 resource_cache 行")
+		}
+	}
+	for _, r := range exp.PreviewCache {
+		if r.Key == "" || !json.Valid(r.Data) {
+			return nil, fmt.Errorf("导出文件里有损坏的 preview_cache 行")
+		}
+	}
+	return &exp, nil
+}
+
+type importResult struct {
+	ResourceInserted int `json:"resource_inserted"`
+	ResourceUpdated  int `json:"resource_updated"`
+	ResourceSkipped  int `json:"resource_skipped"`
+	PreviewInserted  int `json:"preview_inserted"`
+	PreviewSkipped   int `json:"preview_skipped"`
+}
+
+// importCacheExport merges an export into the local caches in one
+// transaction. Existing resources are never wiped: a resource row is
+// replaced only when the local row is empty and the imported row has
+// items, or both have items and the imported row is newer.
+func importCacheExport(ctx context.Context, exp *cacheExport) (importResult, error) {
+	var res importResult
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return res, err
+	}
+	defer tx.Rollback(ctx)
+	for _, r := range exp.ResourceCache {
+		if resourceItemCount(r.Data) == 0 {
+			res.ResourceSkipped++
+			continue
+		}
+		var inserted bool
+		err := tx.QueryRow(ctx, `
+INSERT INTO resource_cache(code,data,created) VALUES($1,$2,$3)
+ON CONFLICT(code) DO UPDATE SET data=excluded.data, created=excluded.created
+WHERE jsonb_array_length(COALESCE(resource_cache.data->'items','[]'::jsonb)) = 0
+   OR excluded.created > resource_cache.created
+RETURNING (xmax = 0)`, r.Key, []byte(r.Data), r.Created).Scan(&inserted)
+		if errors.Is(err, pgx.ErrNoRows) {
+			// Conflict and the WHERE kept the local row.
+			res.ResourceSkipped++
+			continue
+		}
+		if err != nil {
+			return res, err
+		}
+		if inserted {
+			res.ResourceInserted++
+		} else {
+			res.ResourceUpdated++
+		}
+	}
+	for _, r := range exp.PreviewCache {
+		tag, err := tx.Exec(ctx, `
+INSERT INTO preview_cache(infohash,data,created) VALUES($1,$2,$3)
+ON CONFLICT(infohash) DO NOTHING`, r.Key, []byte(r.Data), r.Created)
+		if err != nil {
+			return res, err
+		}
+		if tag.RowsAffected() > 0 {
+			res.PreviewInserted++
+		} else {
+			res.PreviewSkipped++
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return res, err
+	}
+	logInfo("缓存导入完成: 资源 新增=%d 更新=%d 跳过=%d, 预览 新增=%d 跳过=%d",
+		res.ResourceInserted, res.ResourceUpdated, res.ResourceSkipped,
+		res.PreviewInserted, res.PreviewSkipped)
+	return res, nil
+}
+
+// ---------- settings ----------
+type dbShareConfig struct {
+	GitHubEnabled bool
+	GitHubToken   string
+	GitHubRepo    string
+	GitHubBranch  string
+	GitHubPath    string
+	GitHubCron    string
+	SourceURL     string
+	SourceToken   string
+	SourceEnabled bool
+	SourceCron    string
+}
+
+// legacyIntervalCron maps the pre-cron source-update interval
+// (hours) to the closest 5-field cron expression, so users who
+// had auto-update on keep it after upgrading to cron scheduling.
+func legacyIntervalCron(hours int) (string, bool) {
+	switch hours {
+	case 24:
+		return "0 8 * * *", true // daily 08:00
+	case 72:
+		return "0 8 */3 * *", true // every 3 days 08:00
+	case 168:
+		return "0 8 * * 1", true // Monday 08:00
+	case 720:
+		return "0 8 1 * *", true // monthly, 1st 08:00
+	}
+	return "", false
+}
+
+func loadDBShareConfig() dbShareConfig {
+	// Source auto-update is cron-scheduled like every TPS timer.
+	// Until the user saves the new settings, a legacy interval
+	// (>0 hours) means enabled with the mapped cron expression.
+	sourceCron := getSetting("db_source_cron", "")
+	sourceEnabled := getSetting("db_source_cron_enabled", "") == "1"
+	if sourceCron == "" {
+		interval, _ := strconv.Atoi(getSetting("db_source_interval_hours", ""))
+		if mapped, ok := legacyIntervalCron(interval); ok {
+			sourceCron, sourceEnabled = mapped, true
+		} else {
+			sourceCron = defaultSourceCron
+		}
+	}
+	return dbShareConfig{
+		GitHubEnabled: getSetting("gh_export_enabled", "") == "1",
+		GitHubToken:   getSetting("gh_token", ""),
+		GitHubRepo:    settingOr("gh_repo", "", defaultGitHubRepo),
+		GitHubBranch:  settingOr("gh_branch", "", defaultGitHubBranch),
+		GitHubPath:    settingOr("gh_path", "", defaultGitHubPath),
+		GitHubCron:    settingOr("gh_cron", "", defaultGitHubCron),
+		SourceURL:     settingOr("db_source_url", "", defaultDBSourceURL),
+		SourceToken:   getSetting("db_source_token", ""),
+		SourceEnabled: sourceEnabled,
+		SourceCron:    sourceCron,
+	}
+}
+
+// ---------- GitHub export ----------
+func githubContentsURL(repo, path string) string {
+	parts := strings.Split(strings.Trim(path, "/"), "/")
+	for i, p := range parts {
+		parts[i] = url.PathEscape(p)
+	}
+	return "https://api.github.com/repos/" + repo + "/contents/" + strings.Join(parts, "/")
+}
+
+func githubHeaders(token string) map[string]string {
+	return map[string]string{
+		"Authorization":        "Bearer " + token,
+		"Accept":               "application/vnd.github+json",
+		"X-GitHub-Api-Version": "2022-11-28",
+	}
+}
+
+// exportToGitHub builds the export file and commits it to the
+// configured repo via the Contents API (create or update in place).
+func exportToGitHub(ctx context.Context) (string, error) {
+	cfg := loadDBShareConfig()
+	if cfg.GitHubToken == "" {
+		return "", fmt.Errorf("未填写 GitHub Token（设置 → 系统 → 导入导出数据库）")
+	}
+	if !strings.Contains(cfg.GitHubRepo, "/") {
+		return "", fmt.Errorf("GitHub 仓库格式应为 owner/repo，当前 %q", cfg.GitHubRepo)
+	}
+	exp, err := buildCacheExport(ctx)
+	if err != nil {
+		return "", err
+	}
+	gz, err := gzipCacheExport(exp)
+	if err != nil {
+		return "", err
+	}
+	if len(gz) > githubContentsMax {
+		return "", fmt.Errorf("导出文件 %d MB，超过 GitHub Contents API 上限，请改用手动导出分享", len(gz)>>20)
+	}
+	apiURL := githubContentsURL(cfg.GitHubRepo, cfg.GitHubPath)
+	// Existing file sha is required to update it.
+	sha := ""
+	var existing struct {
+		SHA string `json:"sha"`
+	}
+	if err := httpJSONTimeout("GET", apiURL+"?ref="+url.QueryEscape(cfg.GitHubBranch),
+		nil, githubHeaders(cfg.GitHubToken), &existing, 60*time.Second); err == nil {
+		sha = existing.SHA
+	}
+	payload := map[string]any{
+		"message": fmt.Sprintf("TPS cache export %s (%d scenes, %d previews)",
+			time.Now().Format("2006-01-02 15:04"), len(exp.ResourceCache), len(exp.PreviewCache)),
+		"content": base64.StdEncoding.EncodeToString(gz),
+		"branch":  cfg.GitHubBranch,
+	}
+	if sha != "" {
+		payload["sha"] = sha
+	}
+	body, _ := json.Marshal(payload)
+	var out struct {
+		Content struct {
+			HTMLURL string `json:"html_url"`
+		} `json:"content"`
+	}
+	if err := httpJSONTimeout("PUT", apiURL, bytes.NewReader(body),
+		githubHeaders(cfg.GitHubToken), &out, 180*time.Second); err != nil {
+		return "", fmt.Errorf("导出到 GitHub 失败: %w", err)
+	}
+	msg := fmt.Sprintf("已导出 %d 部场景资源 + %d 条预览缓存到 %s/%s（%s）",
+		len(exp.ResourceCache), len(exp.PreviewCache), cfg.GitHubRepo, cfg.GitHubPath,
+		out.Content.HTMLURL)
+	logInfo("GitHub 自动导出: %s", msg)
+	return msg, nil
+}
+
+// ---------- database source update ----------
+// updateFromSource downloads the export file from the configured
+// source URL and merges it into the local caches.
+func updateFromSource(ctx context.Context) (string, error) {
+	cfg := loadDBShareConfig()
+	if cfg.SourceURL == "" {
+		return "", fmt.Errorf("未填写数据库源地址（设置 → 系统 → 导入导出数据库）")
+	}
+	headers := map[string]string{}
+	if cfg.SourceToken != "" {
+		headers["Authorization"] = "Bearer " + cfg.SourceToken
+	}
+	// Not doHTTPTimeout: that caps bodies at 8MB, exports can be bigger.
+	reqCtx, cancel := context.WithTimeout(ctx, 300*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(reqCtx, "GET", cfg.SourceURL, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("User-Agent", userAgent)
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	resp, err := outboundClient(cfg.SourceURL).Do(req)
+	if err != nil {
+		return "", fmt.Errorf("下载数据库源失败: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", fmt.Errorf("下载数据库源失败: HTTP %d（%s）", resp.StatusCode, cfg.SourceURL)
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxImportBytes+1))
+	if err != nil {
+		return "", fmt.Errorf("下载数据库源失败: %w", err)
+	}
+	exp, err := parseCacheExport(raw)
+	if err != nil {
+		return "", err
+	}
+	res, err := importCacheExport(ctx, exp)
+	if err != nil {
+		return "", err
+	}
+	msg := fmt.Sprintf("数据库源更新完成：资源 新增 %d、更新 %d、跳过 %d；预览 新增 %d、跳过 %d",
+		res.ResourceInserted, res.ResourceUpdated, res.ResourceSkipped,
+		res.PreviewInserted, res.PreviewSkipped)
+	logInfo("%s", msg)
+	return msg, nil
+}
+
+// ---------- scheduler ----------
+// 5-field cron: minute hour day-of-month month day-of-week.
+// Supports *, lists (1,15), ranges (1-5), steps (*/6, 1-30/2) and
+// English names (JAN-DEC, SUN-SAT); day-of-week 0 and 7 are Sunday.
+// Standard cron day rule: when both day-of-month and day-of-week
+// are restricted, a day matches if either matches.
+type cronSchedule struct {
+	minute, hour, dom, month, dow map[int]bool
+	domRestricted, dowRestricted  bool
+}
+
+var cronMonthNames = map[string]int{
+	"JAN": 1, "FEB": 2, "MAR": 3, "APR": 4, "MAY": 5, "JUN": 6,
+	"JUL": 7, "AUG": 8, "SEP": 9, "OCT": 10, "NOV": 11, "DEC": 12,
+}
+var cronDowNames = map[string]int{
+	"SUN": 0, "MON": 1, "TUE": 2, "WED": 3, "THU": 4, "FRI": 5, "SAT": 6,
+}
+
+func parseCronField(field string, min, max int, names map[string]int) (map[int]bool, error) {
+	out := map[int]bool{}
+	value := func(tok string) (int, error) {
+		if names != nil {
+			if v, ok := names[strings.ToUpper(tok)]; ok {
+				return v, nil
+			}
+		}
+		v, err := strconv.Atoi(tok)
+		if err != nil || v < min || v > max {
+			return 0, fmt.Errorf("%q 不在 %d-%d 范围内", tok, min, max)
+		}
+		return v, nil
+	}
+	for _, part := range strings.Split(field, ",") {
+		base, step := part, 1
+		if i := strings.Index(part, "/"); i >= 0 {
+			base = part[:i]
+			n, err := strconv.Atoi(part[i+1:])
+			if err != nil || n < 1 {
+				return nil, fmt.Errorf("步长 %q 无效", part[i+1:])
+			}
+			step = n
+		}
+		lo, hi := min, max
+		switch {
+		case base == "*":
+		case strings.Contains(base, "-"):
+			ab := strings.SplitN(base, "-", 2)
+			var err error
+			if lo, err = value(ab[0]); err != nil {
+				return nil, err
+			}
+			if hi, err = value(ab[1]); err != nil {
+				return nil, err
+			}
+			if lo > hi {
+				return nil, fmt.Errorf("范围 %q 起始大于结束", base)
+			}
+		default:
+			v, err := value(base)
+			if err != nil {
+				return nil, err
+			}
+			lo, hi = v, v
+			if step > 1 { // "2/6" means from 2 to max step 6
+				hi = max
+			}
+		}
+		for v := lo; v <= hi; v += step {
+			out[v] = true
+		}
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("字段 %q 为空", field)
+	}
+	return out, nil
+}
+
+func parseCron(expr string) (*cronSchedule, error) {
+	fields := strings.Fields(expr)
+	if len(fields) != 5 {
+		return nil, fmt.Errorf("cron 表达式应为 5 位（分 时 日 月 周），如 %q（每周一 08:00）", defaultGitHubCron)
+	}
+	specs := []struct {
+		min, max int
+		names    map[string]int
+		label    string
+	}{
+		{0, 59, nil, "分钟"}, {0, 23, nil, "小时"}, {1, 31, nil, "日"},
+		{1, 12, cronMonthNames, "月"}, {0, 7, cronDowNames, "周"},
+	}
+	sets := make([]map[int]bool, 5)
+	for i, sp := range specs {
+		set, err := parseCronField(fields[i], sp.min, sp.max, sp.names)
+		if err != nil {
+			return nil, fmt.Errorf("cron 第 %d 位（%s）无效: %v", i+1, sp.label, err)
+		}
+		sets[i] = set
+	}
+	if sets[4][7] { // 7 = Sunday, same as 0
+		sets[4][0] = true
+		delete(sets[4], 7)
+	}
+	return &cronSchedule{
+		minute: sets[0], hour: sets[1], dom: sets[2], month: sets[3], dow: sets[4],
+		domRestricted: fields[2] != "*", dowRestricted: fields[4] != "*",
+	}, nil
+}
+
+func (c *cronSchedule) matchesDay(t time.Time) bool {
+	if !c.month[int(t.Month())] {
+		return false
+	}
+	domOK, dowOK := c.dom[t.Day()], c.dow[int(t.Weekday())]
+	switch {
+	case c.domRestricted && c.dowRestricted:
+		return domOK || dowOK
+	case c.domRestricted:
+		return domOK
+	case c.dowRestricted:
+		return dowOK
+	default:
+		return true
+	}
+}
+
+// prevCronSlot returns the latest cron slot at or before now
+// (searching back up to ~5 years so Feb-29 schedules resolve).
+func prevCronSlot(expr string, now time.Time) (time.Time, bool) {
+	c, err := parseCron(expr)
+	if err != nil {
+		return time.Time{}, false
+	}
+	now = now.Truncate(time.Minute)
+	for d := 0; d < 366*5; d++ {
+		day := now.AddDate(0, 0, -d)
+		if !c.matchesDay(day) {
+			continue
+		}
+		for h := 23; h >= 0; h-- {
+			if !c.hour[h] {
+				continue
+			}
+			for m := 59; m >= 0; m-- {
+				if !c.minute[m] {
+					continue
+				}
+				slot := time.Date(day.Year(), day.Month(), day.Day(), h, m, 0, 0, now.Location())
+				if !slot.After(now) {
+					return slot, true
+				}
+			}
+		}
+	}
+	return time.Time{}, false
+}
+
+// nextCronSlot returns the first cron slot strictly after now.
+func nextCronSlot(expr string, now time.Time) (time.Time, bool) {
+	c, err := parseCron(expr)
+	if err != nil {
+		return time.Time{}, false
+	}
+	for d := 0; d < 366*5; d++ {
+		day := now.AddDate(0, 0, d)
+		if !c.matchesDay(day) {
+			continue
+		}
+		for h := 0; h < 24; h++ {
+			if !c.hour[h] {
+				continue
+			}
+			for m := 0; m < 60; m++ {
+				if !c.minute[m] {
+					continue
+				}
+				slot := time.Date(day.Year(), day.Month(), day.Day(), h, m, 0, 0, now.Location())
+				if slot.After(now) {
+					return slot, true
+				}
+			}
+		}
+	}
+	return time.Time{}, false
+}
+
+// cronDue: the latest cron slot has not run yet (catches up once
+// if the container was off at the slot). Shared by every TPS
+// scheduled task; all of them are 5-field cron.
+func cronDue(now time.Time, lastRun int64, expr string) bool {
+	slot, ok := prevCronSlot(expr, now)
+	return ok && lastRun < slot.Unix()
+}
+
+func settingUnix(k string) int64 {
+	v, _ := strconv.ParseInt(getSetting(k, ""), 10, 64)
+	return v
+}
+
+// dbShareScheduler runs the cron-scheduled GitHub export and the periodic
+// database-source update. Results land in settings for the UI.
+func dbShareScheduler() {
+	for {
+		time.Sleep(dbShareTickEvery)
+		cfg := loadDBShareConfig()
+		now := time.Now()
+		if cfg.GitHubEnabled && cfg.GitHubToken != "" &&
+			cronDue(now, settingUnix("gh_last_export"), cfg.GitHubCron) {
+			msg, err := exportToGitHub(context.Background())
+			// Record the attempt either way: a missed slot catches
+			// up once, a failure waits for the next slot instead of
+			// retrying every minute.
+			setSetting("gh_last_export", strconv.FormatInt(now.Unix(), 10))
+			if err != nil {
+				logError("GitHub 自动导出失败: %v", err)
+				setSetting("gh_last_result", "失败 "+now.Format("2006-01-02 15:04")+": "+err.Error())
+			} else {
+				setSetting("gh_last_result", "成功 "+now.Format("2006-01-02 15:04")+": "+msg)
+			}
+		}
+		if cfg.SourceEnabled && cronDue(now, settingUnix("db_source_last"), cfg.SourceCron) {
+			msg, err := updateFromSource(context.Background())
+			// Record the attempt either way so a broken source is
+			// retried at the next cron slot, not every minute.
+			setSetting("db_source_last", strconv.FormatInt(now.Unix(), 10))
+			if err != nil {
+				logError("数据库源自动更新失败: %v", err)
+				setSetting("db_source_result", "失败 "+now.Format("2006-01-02 15:04")+": "+err.Error())
+			} else {
+				setSetting("db_source_result", "成功 "+now.Format("2006-01-02 15:04")+": "+msg)
+			}
+		}
+	}
+}
+
+// nextGitHubExport formats the next scheduled auto-export for the
+// settings page ("" when the expression has no slot in ~5 years).
+func nextGitHubExport() string {
+	slot, ok := nextCronSlot(loadDBShareConfig().GitHubCron, time.Now())
+	if !ok {
+		return ""
+	}
+	return slot.Format("2006-01-02 15:04")
+}
+
+// nextSourceUpdate formats the next scheduled source auto-update.
+func nextSourceUpdate() string {
+	slot, ok := nextCronSlot(loadDBShareConfig().SourceCron, time.Now())
+	if !ok {
+		return ""
+	}
+	return slot.Format("2006-01-02 15:04")
+}
+
+// ---------- HTTP handlers ----------
+func dbShareHandler(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	switch {
+	case r.URL.Path == "/api/dbshare/export" && r.Method == "GET":
+		exp, err := buildCacheExport(ctx)
+		if err != nil {
+			sendErr(w, err)
+			return
+		}
+		gz, err := gzipCacheExport(exp)
+		if err != nil {
+			sendErr(w, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/gzip")
+		w.Header().Set("Content-Disposition",
+			"attachment; filename=tps-cache-"+time.Now().Format("20060102-150405")+".json.gz")
+		_, _ = w.Write(gz)
+	case r.URL.Path == "/api/dbshare/import" && r.Method == "POST":
+		raw, err := io.ReadAll(io.LimitReader(r.Body, maxImportBytes+1))
+		if err != nil {
+			sendErr(w, err)
+			return
+		}
+		exp, err := parseCacheExport(raw)
+		if err != nil {
+			sendErr(w, err)
+			return
+		}
+		res, err := importCacheExport(ctx, exp)
+		if err != nil {
+			sendErr(w, err)
+			return
+		}
+		sendJSON(w, 200, res)
+	case r.URL.Path == "/api/dbshare/github-export" && r.Method == "POST":
+		msg, err := exportToGitHub(ctx)
+		if err != nil {
+			sendErr(w, err)
+			return
+		}
+		now := time.Now()
+		setSetting("gh_last_export", strconv.FormatInt(now.Unix(), 10))
+		setSetting("gh_last_result", "成功 "+now.Format("2006-01-02 15:04")+": "+msg)
+		sendJSON(w, 200, map[string]any{"ok": true, "message": msg})
+	case r.URL.Path == "/api/dbshare/source-update" && r.Method == "POST":
+		msg, err := updateFromSource(ctx)
+		now := time.Now()
+		setSetting("db_source_last", strconv.FormatInt(now.Unix(), 10))
+		if err != nil {
+			setSetting("db_source_result", "失败 "+now.Format("2006-01-02 15:04")+": "+err.Error())
+			sendErr(w, err)
+			return
+		}
+		setSetting("db_source_result", "成功 "+now.Format("2006-01-02 15:04")+": "+msg)
+		sendJSON(w, 200, map[string]any{"ok": true, "message": msg})
+	default:
+		sendJSON(w, 404, map[string]any{"error": "not found"})
+	}
+}

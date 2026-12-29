@@ -3221,3 +3221,257 @@ func TestTemplateChangeKeepsExistingResources(t *testing.T) {
 		t.Fatalf("suffix = %q", sceneCacheSuffix(sc, codes))
 	}
 }
+
+// User requirement (2026-12-29): database preview is view-only —
+// table structure + cached resources, no download, no editing,
+// headers clickable to sort asc/desc, page size 25/50/100.
+func TestDBPreviewReadOnly(t *testing.T) {
+	// Non-GET is rejected before touching the DB.
+	for _, method := range []string{"POST", "PUT", "DELETE", "PATCH"} {
+		rec := httptest.NewRecorder()
+		dbPreviewHandler(rec, httptest.NewRequest(method, "/api/dbpreview", nil))
+		if rec.Code != 405 {
+			t.Fatalf("%s /api/dbpreview = %d, want 405", method, rec.Code)
+		}
+	}
+	// Secrets masked, plain settings visible.
+	row := sanitizeDBRow("settings", map[string]any{"k": "tpdb_key", "v": "supersecretvalue"})
+	if strings.Contains(row["v"].(string), "supersecret") {
+		t.Fatalf("settings secret leaked: %v", row["v"])
+	}
+	row = sanitizeDBRow("settings", map[string]any{"k": "proxy_url", "v": "http://10.10.10.1:7890"})
+	if row["v"] != "http://10.10.10.1:7890" {
+		t.Fatalf("plain setting should stay visible: %v", row["v"])
+	}
+	// Task magnets masked to a short prefix.
+	row = sanitizeDBRow("tasks", map[string]any{"magnet": "magnet:?xt=urn:btih:0123456789ABCDEF0123456789ABCDEF01234567&dn=x"})
+	if strings.Contains(row["magnet"].(string), "0123456789ABCDEF0123") {
+		t.Fatalf("task magnet leaked: %v", row["magnet"])
+	}
+	// Resource cache summary: names visible, full magnet/hash absent.
+	data, _ := json.Marshal(resourceResult{
+		Codes: []string{"BrazzersExxtra.20.11.11"},
+		Items: []Resource{{Name: "BrazzersExxtra.20.11.11.4K", Source: "AvGood",
+			Magnet: "magnet:?xt=urn:btih:0123456789ABCDEF0123456789ABCDEF01234567",
+			Hash:   "0123456789abcdef0123456789abcdef01234567", Resolution: "4K", Subtitle: true, MatchStatus: "ok"}},
+		Attempts: []searchAttempt{{Source: "AvGood", Keyword: "BrazzersExxtra.20.11.11", Status: "hit", Count: 1}},
+	})
+	sum := summarizeResourceCache(data)
+	blob, _ := json.Marshal(sum)
+	if strings.Contains(string(blob), "0123456789ABCDEF0123") || strings.Contains(string(blob), "0123456789abcdef0123") {
+		t.Fatalf("cache summary leaked magnet/hash: %s", blob)
+	}
+	if sum["item_count"] != 1 || !strings.Contains(string(blob), "BrazzersExxtra.20.11.11.4K") {
+		t.Fatalf("cache summary missing resource: %s", blob)
+	}
+	// Whitelist covers the cache tables; unknown tables rejected by map.
+	for _, name := range []string{"resource_cache", "preview_cache"} {
+		if _, ok := dbPreviewTables[name]; !ok {
+			t.Fatalf("whitelist missing %s", name)
+		}
+	}
+	if _, ok := dbPreviewTables["pg_shadow"]; ok {
+		t.Fatal("system table must not be whitelisted")
+	}
+	// Page size: only 25/50/100, anything else falls back to 25.
+	for in, want := range map[int]int{25: 25, 50: 50, 100: 100, 20: 25, 0: 25, 999: 25} {
+		if got := normalizePerPage(in); got != want {
+			t.Errorf("normalizePerPage(%d) = %d, want %d", in, got, want)
+		}
+	}
+	// Frontend: page entry, sortable headers, no export/edit actions.
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"数据库预览", "只能看，不能下载、不能导出、不能修改",
+		"点列名表头可升/降序排序", "function dbSort", "sortable", "/api/dbpreview/rows",
+		"function dbPerPage", "tps_db_per_page", "per_page='+dbState.perPage", "[25,50,100]"} {
+		if !strings.Contains(string(html), want) {
+			t.Errorf("web/index.html missing db preview %q", want)
+		}
+	}
+}
+
+func TestDBShare(t *testing.T) {
+	// Export/import envelope roundtrip (gzip + plain).
+	exp := &cacheExport{
+		Format: cacheExportFormat, Version: cacheExportVersion, ExportedAt: 1,
+		ResourceCache: []cacheExportRow{
+			{Key: "v14:x:scene1", Data: json.RawMessage(`{"codes":["X"],"items":[{"magnet":"magnet:?xt=urn:btih:abc","name":"X"}]}`), Created: 100},
+			{Key: "v14:x:empty", Data: json.RawMessage(`{"items":[]}`), Created: 100},
+		},
+		PreviewCache: []cacheExportRow{
+			{Key: "abc", Data: json.RawMessage(`{"files":[]}`), Created: 100},
+		},
+	}
+	gz, err := gzipCacheExport(exp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := parseCacheExport(gz)
+	if err != nil || len(got.ResourceCache) != 2 || len(got.PreviewCache) != 1 {
+		t.Fatalf("gzip roundtrip: %+v err=%v", got, err)
+	}
+	if resourceItemCount(got.ResourceCache[0].Data) != 1 || resourceItemCount(got.ResourceCache[1].Data) != 0 {
+		t.Fatal("resourceItemCount wrong")
+	}
+	// Wrong format / newer version / garbage are rejected.
+	if _, err := parseCacheExport([]byte(`{"format":"other"}`)); err == nil {
+		t.Fatal("wrong format accepted")
+	}
+	if _, err := parseCacheExport([]byte(`{"format":"tps-cache-export","version":99}`)); err == nil {
+		t.Fatal("newer version accepted")
+	}
+	if _, err := parseCacheExport([]byte(`not json`)); err == nil {
+		t.Fatal("garbage accepted")
+	}
+	// Merge rule lives in the upsert WHERE: local empty fills, newer
+	// wins, otherwise local kept. Guard the SQL text.
+	src, _ := os.ReadFile("dbshare.go")
+	for _, want := range []string{
+		"jsonb_array_length(COALESCE(resource_cache.data->'items','[]'::jsonb)) = 0",
+		"excluded.created > resource_cache.created",
+		"ON CONFLICT(infohash) DO NOTHING",
+		// Secrets/settings are never exported.
+		"SELECT code,data,created FROM resource_cache",
+		"SELECT infohash,data,created FROM preview_cache",
+	} {
+		if !strings.Contains(string(src), want) {
+			t.Errorf("dbshare.go missing %q", want)
+		}
+	}
+	if strings.Contains(string(src), "FROM settings") && strings.Contains(string(src), "cookie115") {
+		t.Error("export must not read secrets")
+	}
+	// Defaults: owner's repo + raw source URL line up.
+	if defaultGitHubRepo != "Herman98521/tps-cache" ||
+		defaultDBSourceURL != "https://raw.githubusercontent.com/Herman98521/tps-cache/main/tps-cache.json.gz" {
+		t.Fatal("default source/repo changed")
+	}
+	if githubContentsURL("o/r", "a b/c.json.gz") != "https://api.github.com/repos/o/r/contents/a%20b/c.json.gz" {
+		t.Fatal("githubContentsURL escaping wrong")
+	}
+}
+
+func TestDBShareSchedule(t *testing.T) {
+	loc := time.FixedZone("CST", 8*3600)
+	// 2026-12-28 is a Monday; 2026-12-29 Tuesday.
+	mon9 := time.Date(2026, 12, 28, 9, 0, 0, 0, loc)
+	mon7 := time.Date(2026, 12, 28, 7, 0, 0, 0, loc)
+	tue := time.Date(2026, 12, 29, 10, 0, 0, 0, loc)
+	slot := time.Date(2026, 12, 28, 8, 0, 0, 0, loc).Unix()
+	prevSlot := time.Date(2026, 12, 21, 8, 0, 0, 0, loc).Unix()
+	// Default cron = Monday 08:00.
+	if defaultGitHubCron != "0 8 * * 1" {
+		t.Fatalf("defaultGitHubCron = %q", defaultGitHubCron)
+	}
+	for now, want := range map[time.Time]int64{mon9: slot, tue: slot, mon7: prevSlot} {
+		got, ok := prevCronSlot(defaultGitHubCron, now)
+		if !ok || got.Unix() != want {
+			t.Fatalf("prevCronSlot(default, %v) = %v,%v want %d", now, got, ok, want)
+		}
+	}
+	// Due when the latest slot not yet exported (incl. catch-up),
+	// not due again after exporting.
+	if !cronDue(mon9, 0, defaultGitHubCron) || !cronDue(tue, prevSlot, defaultGitHubCron) {
+		t.Fatal("githubExportDue should catch up")
+	}
+	if cronDue(mon9, slot, defaultGitHubCron) || cronDue(tue, slot+3600, defaultGitHubCron) {
+		t.Fatal("githubExportDue repeated after export")
+	}
+	// Custom schedules: daily, weekly Friday, every 6 hours, names,
+	// lists/ranges/steps, Sunday as 7.
+	cases := []struct {
+		expr string
+		now  time.Time
+		want time.Time
+	}{
+		{"0 8 * * *", tue, time.Date(2026, 12, 29, 8, 0, 0, 0, loc)},
+		{"30 22 * * 5", tue, time.Date(2026, 12, 25, 22, 30, 0, 0, loc)}, // last Friday
+		{"0 */6 * * *", tue, time.Date(2026, 12, 29, 6, 0, 0, 0, loc)},
+		{"0 8 * * MON", tue, time.Date(2026, 12, 28, 8, 0, 0, 0, loc)},
+		{"15,45 9-17/2 * * 1-5", tue, time.Date(2026, 12, 29, 9, 45, 0, 0, loc)},
+		{"0 8 * * 7", tue, time.Date(2026, 12, 27, 8, 0, 0, 0, loc)}, // Sunday
+		{"0 0 29 2 *", tue, time.Date(2024, 2, 29, 0, 0, 0, 0, loc)}, // leap day
+		// dom+dow both restricted: either matches (standard cron).
+		{"0 8 1 * 1", tue, time.Date(2026, 12, 28, 8, 0, 0, 0, loc)},
+	}
+	for _, c := range cases {
+		got, ok := prevCronSlot(c.expr, c.now)
+		if !ok || !got.Equal(c.want) {
+			t.Errorf("prevCronSlot(%q) = %v,%v want %v", c.expr, got, ok, c.want)
+		}
+	}
+	// Next slot for the settings page.
+	if got, ok := nextCronSlot(defaultGitHubCron, tue); !ok ||
+		!got.Equal(time.Date(2027, 1, 4, 8, 0, 0, 0, loc)) {
+		t.Errorf("nextCronSlot(default, Tue) = %v,%v want 2027-01-04 08:00", got, ok)
+	}
+	// Invalid expressions are rejected (settings save validates).
+	for _, bad := range []string{"", "0 8 * *", "0 8 * * 1 extra", "60 8 * * 1",
+		"0 24 * * 1", "0 8 0 * *", "0 8 * 13 *", "0 8 * * 8", "*/0 * * * *",
+		"0 8 * * FOO", "5-2 * * * *", "a b c d e"} {
+		if _, err := parseCron(bad); err == nil {
+			t.Errorf("parseCron(%q) accepted", bad)
+		}
+		if cronDue(tue, 0, bad) {
+			t.Errorf("githubExportDue with invalid cron %q", bad)
+		}
+	}
+	// Source auto-update is cron too (no interval timers left):
+	// due when the latest slot has not run, not again after it.
+	if !cronDue(tue, 0, defaultSourceCron) {
+		t.Fatal("never updated should be due at the latest slot")
+	}
+	srcSlot, _ := prevCronSlot(defaultSourceCron, tue)
+	if cronDue(tue, srcSlot.Unix(), defaultSourceCron) {
+		t.Fatal("cronDue repeated after source update")
+	}
+	// Legacy interval hours map to the closest cron expression so
+	// an enabled auto-update survives the upgrade; 0 = manual only.
+	for hours, want := range map[int]string{
+		24: "0 8 * * *", 72: "0 8 */3 * *", 168: "0 8 * * 1", 720: "0 8 1 * *",
+	} {
+		if got, ok := legacyIntervalCron(hours); !ok || got != want {
+			t.Errorf("legacyIntervalCron(%d) = %q,%v want %q", hours, got, ok, want)
+		}
+	}
+	if _, ok := legacyIntervalCron(0); ok {
+		t.Fatal("legacyIntervalCron(0) must stay manual only")
+	}
+}
+
+func TestDBShareFrontend(t *testing.T) {
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"['dbshare','导入导出数据库']", "导入导出数据库", "自动导出到 GitHub",
+		"导出时间（cron）", "0 8 * * 1", "gh_cron", "GitHub Token", "立即导出到 GitHub",
+		"数据库源（下载更新）", "立即下载更新数据库", "更新时间（cron）", "db_source_cron",
+		// Visual cron editor: 5 fields only （分 时 日 月 周）, live preview.
+		"cronEditorHTML", "cronFieldInput", "cronExprInput", "cronPreview",
+		"initCronEditors", "下次执行", "不要秒和年", "每周一 08:00",
+		"Herman98521/tps-cache", "/api/dbshare/export", "/api/dbshare/import",
+		"/api/dbshare/github-export", "/api/dbshare/source-update",
+		"公开的，任何人都能下载",
+	} {
+		if !strings.Contains(string(html), want) {
+			t.Errorf("web/index.html missing dbshare %q", want)
+		}
+	}
+	for _, banned := range []string{"db_source_interval_hours", "自动更新间隔", "{label:'秒'", "{label:'年'"} {
+		if strings.Contains(string(html), banned) {
+			t.Errorf("web/index.html still contains %q (cron is 5 fields, timers are cron)", banned)
+		}
+	}
+	// Tokens are write-only in settings: *_set flags, never values.
+	main, _ := os.ReadFile("main.go")
+	for _, want := range []string{`"gh_token_set"`, `"db_source_token_set"`, `"gh_cron"`, `"db_source_cron"`, "parseCron(cronExpr)", "dbShareScheduler()"} {
+		if !strings.Contains(string(main), want) {
+			t.Errorf("main.go missing %q", want)
+		}
+	}
+}
