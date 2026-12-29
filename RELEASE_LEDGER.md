@@ -1,4 +1,4 @@
-# Release ledger — 2026.12.29-1552（菜单设计+头像，未上传）
+# Release ledger — 2026.12.29-1714（深紫玻璃主题+导出插件，未上传）
 
 用户原话：「然后给我加一个数据库导出和导入功能。应用场景是比如我重新docker或者我的朋友新建docker我可以把我已经缓存的资源分享给他，他就不用再重新搜索了。然后再加一个，每周一8点，自动导出数据库到github。设置里需要可以填写github的key等信息。还有一个功能就是自定义数据库源。默认写我的数据库源。别人安装完新docker之后可以手动触发一次下载更新数据库。然后可以设置多久更新一次数据库。」（2026-12-29 09:42）
 追加：「弄好渲染预览图 ~/workspace/tps-dbshare-preview.png 给用户看。」
@@ -240,3 +240,113 @@
 追加：「就这样，发版」（2026-12-29 15:52）1544 未上传，本批按发版时间改版本号 2026.12.29-1552。
 
 - [x] 版本号改 2026.12.29-1552（按发版时间定版，main.go const+登录页 / web/index.html / docker.yml / 台账标题同步），CHANGELOG 条目改 1552，代码无 1544 残留（台账历史条目除外）
+
+追加：「滑动条有bug，侧边栏去掉滑动条，其他有滑动条的位置不要有这种bug，侧边栏一页放完，改紧凑紧凑，改调整间距调整间距。」+「弄好了给我预览。」（2026-12-29 16:15，附侧边栏粗橙滑动条溢出圆角、设置按钮被挤出截图）1552 已发，本批在其上叠加，版本号改 2026.12.29-1615。
+
+- [x] 侧边栏去掉滑动条（web/index.html side header overflow:hidden，原 overflow-y:auto）：间距紧凑一页放完——header gap 10→0 靠 margin 排版、padding 18/14→12、品牌行/头像卡（头像 44→38）/菜单·工具分组/导航项（padding 10→7）/筛选按钮/工具网格/折叠按钮行距全收紧，设置按钮不再被挤出；折叠窄栏同步紧凑；窗口高度 <=680px 再自动收紧一档（头像 32、导航 padding 5、隐藏头像卡小字），仍一页放完无滑动条；窄屏 <=900px 回顶栏布局不变（gap 恢复 10）
+- [x] 折叠窄栏溢出修复（追加截图）：工具网格改 minmax(0,1fr) 可收缩、子项 min-width:0/max-width:100%/overflow:hidden，语言下拉窄栏去箭头居中 12px 不挤压、折叠时所有图标（导航/筛选/工具/折叠/头像）强制居中，侧栏 overflow:hidden 后底部横向滑动条一并消失；展开态工具网格同步 minmax(0,1fr) 防挤出
+- [x] 其他滑动条位置修 bug：全局滑动条改细条内缩（8px 槽、滑块 2px 透明边 + background-clip:padding-box，四周留空不贴边不溢出圆角、圆头、颜色改主题色 48% 淡色、hover 加深、corner 透明、无按钮；Firefox scrollbar-color 同步淡色），筛选面板/下拉/目录树/预览列表/数据库详情/场景表格/数据库表/日志 overscroll-behavior:contain 不串滚
+- [x] 版本号改 2026.12.29-1615（main.go const+登录页 / web/index.html / docker.yml / 台账标题同步），CHANGELOG 新增 1615 条目，代码无 1552 残留（台账/CHANGELOG 历史条目除外）
+- [x] 测试 go vet/test/build + node --check 通过（新增 TestSidebarNoScrollbar，见汇报）
+- [x] 渲染预览图 ~/workspace/tps-sidebar-scrollbar-preview.png 给用户看
+- [ ] 不上传（等确认）；NAS 实机待验证：侧边栏一页放完无滑动条、筛选面板等滑动条细条不溢圆角
+
+追加：「占用太多位置了。不好看。」（2026-12-29 16:19，附预览图红框：折叠窄栏工具按钮一列太长）1615 未上传，本批在其上叠加，版本号改 2026.12.29-1619。
+
+- [x] 折叠窄栏工具区紧凑（web/index.html）：工具一列整宽大按钮改两列小图标控制垫（grid repeat(2,26px)、gap 4、按钮 26x30 圆角 9、图标 15/16px 居中，语言格 26x30 显示中文 10px，设置按钮 grid-column 横跨一行 56px 收尾）；筛选/折叠按钮收成同宽 56px 小横条（30/28px 高）居中；窄栏宽 66→68、内边距 12/8→10/6、主区左距 90→92，导航行距 9→7、头像 40→38；底部工具区高度约砍半。展开侧栏/顶栏不变，<=900px 回顶栏时小格宽高重置不串样式
+- [x] 版本号改 2026.12.29-1619（main.go const+登录页 / web/index.html / docker.yml / 台账标题同步），CHANGELOG 新增 1619 条目，代码无 1615 残留（台账/CHANGELOG 历史条目除外）
+- [x] 测试 go vet/test/build + node --check 通过（TestSidebarNoScrollbar 断言同步两列小图标垫）
+- [x] 渲染预览图 ~/workspace/tps-collapsed-tools-preview.png 给用户看
+- [ ] 不上传（等确认）；NAS 实机待验证：折叠窄栏工具区紧凑、图标居中、语言格可点选
+
+追加：「改成这样的」（2026-12-29 16:23，附深色玻璃侧边栏截图：分组小标题、选中整行高亮、折叠窄栏图标居中分组保留、底部紧凑）1619 未上传，本批在其上叠加，版本号改 2026.12.29-1623。借版式思路原创，不照抄品牌/图形。
+
+- [x] 侧边栏深色玻璃面板（web/index.html）：宽 234→228、padding 16/14/12、圆角 22→18、深炭渐变+斜向微光 radial、细描边 rgba(255,255,255,.09)、深阴影；main 左距 258→252（festfoot/themepanel 同步）
+- [x] 分组小标题+整行菜单：.navgroup margin 17/10/6、11px/600/字距 .10em/灰 rgba(255,255,255,.42)；nav 项 padding 9/11、圆角 9、图标 17px、文字 rgba(255,255,255,.78)，hover 白 6% 底；选中整行主题色渐变高亮+白字+主题色投影（去掉浅底+左侧 3px 小条）；筛选按钮改同款整行菜单项（透明底、左对齐）
+- [x] 底部紧凑：头像资料卡挪栏底（order 9、无卡片框、头像 34px），工具两列小格（高 34、圆角 9、白 4.5% 底、设置横跨一行），语言下拉同格样式，折叠按钮底部一行小字（透明底左对齐）；矮窗口 <=680px 同步收紧
+- [x] 折叠窄栏：分组小标题保留（9px 居中、字距 .14em、不换行，菜单/工具都在），导航图标 44x40 整格居中、选中整格主题色高亮，筛选 44x36、折叠 44x32 居中，头像 34px 居中，工具两列 26px 小图标垫不变；<=900px 回顶栏时窄栏宽高/分组/筛选样式重置不串
+- [x] 版本号改 2026.12.29-1623（main.go const+登录页 / web/index.html / docker.yml / 台账标题同步），CHANGELOG 新增 1623 条目，代码无 1619 残留（台账/CHANGELOG 历史条目除外）
+- [x] 测试 go vet/test/build + node --check 通过（TestSidebarNoScrollbar/TestMenuGlassAndAvatar 断言同步整行高亮/分组保留/新宽距）
+- [x] 渲染预览图 ~/workspace/tps-sidebar-glass-preview.png 给用户看
+- [ ] 不上传（等确认）；NAS 实机待验证：展开/折叠侧栏版式、选中整行高亮、底部紧凑、窄屏回顶栏
+
+追加：「中文换成国旗。」（2026-12-29 16:28）1623 未上传，本批在其上叠加，版本号改 2026.12.29-1628。
+
+- [x] 语言选项换国旗（web/index.html）：原生下拉 select 换成国旗按钮+下拉菜单，按钮显示当前语言国旗（内嵌 SVG：中文=中国国旗红底黄星、English=美国国旗星条、日本語=日本国旗白底红日）+名称+▾，菜单三项国旗+名称、当前项整行主题色高亮+✓；国旗不用 emoji（Windows Chrome 不渲染国旗 emoji 会变字母），SVG 各平台一致
+- [x] 各布局适配：顶栏胶囊按钮；侧边栏展开工具格内整宽、菜单向上弹出；折叠窄栏只显示国旗图标居中（26x30 格、隐藏名称/箭头），菜单 fixed 定位弹到窄栏右侧不被侧栏 overflow:hidden 裁掉；窄屏回顶栏恢复名称；点菜单外/Esc/缩放关闭；aria-haspopup/expanded、role=listbox/option
+- [x] renderLangBtn 防 MutationObserver 循环（语言没变不重写菜单 DOM）；setLang/applyLang/tps_lang 记住选择行为不变
+- [x] 版本号改 2026.12.29-1628（main.go const+登录页 / web/index.html / docker.yml / 台账标题同步），CHANGELOG 新增 1628 条目，代码无 1623 残留（台账/CHANGELOG 历史条目除外）
+- [x] 测试 go vet/test/build + node --check 通过（TestTableViewAndI18n/TestSidebarNoScrollbar 断言同步国旗按钮）
+- [x] 渲染预览图 ~/workspace/tps-lang-flag-preview.png 给用户看
+- [ ] 不上传（等确认）；NAS 实机待验证：顶栏/侧栏/折叠窄栏国旗显示、菜单弹出位置、三语切换
+
+追加：「https://pin.it/mWoi6kgX4顶部导航栏改成这种。预览图给我看。要想他一样丝滑的切换过度。」（2026-12-29 16:25，Pinterest 视频：选中图标在凸起圆钮里、栏体弧形缺口、圆钮连缺口丝滑滑动、图标变色抬起）+「追加：顶部栏语言也只有国旗图标，不要文字。」1628 未上传，本批在其上叠加，版本号改 2026.12.29-1630。借效果思路原创实现，不照抄图形/品牌。
+
+- [x] 顶栏流体导航（web/index.html）：nav.tabs 改圆角栏（menu-chip 底、圆角 22、margin-top 14 给凸起留位），菜单项改图标上/标签下纵排；.navfluid 凸起圆钮（44px 主题色渐变圆 + ::before 58px menu-glass 弧形缺口盘）绝对定位，transform translateX(var(--fx)) .55s cubic-bezier(.34,1.25,.4,1) 弹性滑动；选中图标 translateY(-14px) scale(1.08) 抬进圆钮变白、标签变主题色，同曲线过渡；renderTabs 插入 .navfluid、positionFluid 按 a.on offsetLeft+width/2 写 --fx（--fx 存在 nav 元素上，innerHTML 重渲染后圆钮从旧位置滑到新位置），resize 重定位，无选中项（设置页）nofluid 淡出；prefers-reduced-motion 关动画
+- [x] 侧边栏不变：side 布局 nav 透明无栏、菜单横排整行高亮、.navfluid display:none、图标不抬起；<=900px 回顶栏时流体栏/圆钮/抬起恢复（header 提高特异性防 side reset 覆盖）；<=640px 栏横向滚动、菜单项纵排紧凑
+- [x] 顶部栏语言只国旗：html[data-navpos="top"] #langbtn 42px 圆形、隐藏 .langlabel/.langcaret、国旗 23x16；<=900px side 回顶栏同样只国旗；侧栏展开仍国旗+名称、折叠窄栏只国旗不变；下拉菜单国旗+名称不变
+- [x] 版本号改 2026.12.29-1630（main.go const+登录页 / web/index.html / docker.yml / 台账标题同步），CHANGELOG 新增 1630 条目，代码无 1628 残留（台账/CHANGELOG 历史条目除外）
+- [x] 测试 go vet/test/build + node --check 通过（新增 TestTopFluidNavFlagOnly，见汇报）
+- [x] 渲染预览图 ~/workspace/tps-top-fluid-preview.png 给用户看
+- [ ] 不上传（等确认）；NAS 实机待验证：顶栏圆钮滑动丝滑度、缺口观感、语言只国旗、侧栏/窄屏不串样式
+
+追加：「https://www.pinterest.com/pin/936537685025189929/登录页弄成这样的效果。」+「侧栏和顶栏也参考这个效果去做。」（2026-12-29 16:34，Pinterest 视频效果：纯黑背景深色玻璃卡、液态金属虹彩环带穿插、卡片轻微 3D 悬浮摆动）1630 未上传，本批在其上叠加，版本号改 2026.12.29-1634。借效果思路原创实现，不照抄图形/品牌。
+
+- [x] 登录页黑玻璃虹彩（main.go loginHTML）：纯黑背景、两道 conic 虹彩环（mask 环带、rotateX 斜置穿插、hue-rotate 缓转）、深色毛玻璃卡（blur 18、虹彩描边 mask、3D cardFloat 摆动 rotateX/Y+上下浮）、暗色输入框虹彩聚焦圈、虹彩渐变登录按钮；表单 action/name 不变，favicon/manifest 链接保留
+- [x] 侧栏/顶栏同效果（web/index.html）：--glass-black 纯黑玻璃底 + --iridescent 虹彩渐变令牌；header::before 虹彩光带斜穿流动（clip-path 圆角裁切不溢出）、header::after 虹彩细描边（mask xor），glassFloat 阴影呼吸悬浮；header 本身不做 transform（内含 fixed 语言菜单，transform 会改其定位基准）；顶栏流体圆钮 .navfluid::after 叠虹彩 soft-light；设置菜单 .settabs 同步黑玻璃+虹彩光带+悬浮阴影；prefers-reduced-motion 关全部新动画
+- [x] 版本号改 2026.12.29-1634（main.go const+登录页 / web/index.html / docker.yml / 台账标题同步），CHANGELOG 新增 1634 条目，代码无 1630 残留（台账/CHANGELOG 历史条目除外）
+- [x] 测试 go vet/test/build + node --check 通过（新增 TestGlassIridescent，见汇报）
+- [x] 渲染预览图 ~/workspace/tps-glass-iridescent-preview.png 给用户看
+- [ ] 不上传（等确认）；NAS 实机待验证：登录页环带/卡片摆动、侧栏顶栏光带流动、窄屏不串样式
+
+追加：「按照这个来吧」（2026-12-29 16:39，附紫蓝渐变玻璃外观设置截图）后改第二张图（深紫音乐 App 风：深紫渐变大圆角面板、侧栏深紫、选中白字、底部头像），用户说这个最好看、以这张为准；追加「加一个这个紫色的主题（主题选择里新增紫色主题）」+「设置的图标用齿轮图标」。1634 未上传，本批在其上叠加，版本号改 2026.12.29-1639。借版式/配色思路原创实现，不照抄品牌/图形。
+
+- [x] 深紫玻璃（web/index.html）：--glass-violet 深紫渐变（#4a208c→#2e1260→#1a0c3a）+ --violet-grad 紫色胶囊渐变令牌；顶栏大圆角 26、侧栏深紫大圆角 28（折叠 24）、光带/描边 clip-path 同步圆角不溢出；侧栏选中紫色胶囊+白字（color:#fff、圆角 999，折叠窄栏圆角 14）；头像资料行沉底（profilechip order:11、玻璃底+紫描边圆角 16，折叠窄栏同样沉底居中）；顶栏流体圆钮紫色渐变、选中标签浅紫；语言菜单深紫底、选中紫色胶囊
+- [x] 设置页：.settabs 深紫大圆角 26、一级/二级选中紫色胶囊白字；卡片毛玻璃（.setcard/.fpanel/.showing/.scenetablewrap/.card/.bcard/.dcard/.rescard/.infocard/.sheet/.dirpick .box/#themepanel 半透明渐变+blur 16+紫描边，setcard 圆角 24、场景卡 18）；设置输入框半透明玻璃；页面背景紫蓝云霞晕染（日夜两档浓度）
+- [x] 开关/滑杆紫色：.switch 打开紫色渐变+紫辉光、白钮；input[type=range] 紫色渐变轨道+白钮紫边（webkit/moz），accent-color 紫；自动获取进度条紫色渐变
+- [x] 登录页（main.go loginHTML）：深紫渐变背景（#2a0a5e→#1c0b45→#241055 + 紫/靛/粉晕染）、大圆角 30 紫色玻璃卡、紫色渐变登录按钮、紫色聚焦圈；表单 action/name 不变
+- [x] 主题选择新增紫色主题：第五套「紫霞玻璃」violet（白天 #efeafd 底/紫 accent #7c3aed、黑夜 #17102b 底/#a855f7），THEMES 列表+顶栏调色板圆点+设置页主题按钮同步，文案改「五套主题」；原四套保留、默认仍桔红
+- [x] 设置图标齿轮：侧栏/顶栏设置按钮 + 设置页「系统」分类图标换成齿轮 SVG（原太阳放射状图标去掉，2 处）
+- [x] 版本号改 2026.12.29-1639（main.go const+登录页 / web/index.html / docker.yml / 台账标题同步），CHANGELOG 新增 1639 条目，代码无 1634/--glass-black/--iridescent 残留（台账/CHANGELOG 历史条目除外）
+- [x] 测试 gofmt 无输出、go vet/test/build + node --check（2 个 script 块）通过（TestDeepPurpleGlass 断言深紫面板/选中白字/头像沉底/毛玻璃卡/紫开关滑杆/紫霞主题/齿轮图标×2/无 1634 残留）
+- [x] 渲染预览图 ~/workspace/tps-purple-glass-preview.png 给用户看（侧栏/顶栏+设置/登录三格，已目检）
+- [ ] 不上传（等确认）；NAS 实机待验证：侧栏深紫大圆角/选中白字/头像沉底、顶栏、设置页毛玻璃卡/开关滑杆、登录页、紫霞玻璃主题切换、齿轮图标、窄屏不串样式
+
+
+追加：「中文两个字去掉，还有配色跟他差太多了吧。高级一点。」（2026-12-29 16:42，红框侧栏语言格「中文」+ 对比深紫参考图）1639 未上传，本批在其上叠加，版本号改 2026.12.29-1642。
+
+- [x] 侧栏语言只国旗（web/index.html）：侧边栏展开时 #langbtn 也隐藏 .langlabel/.langcaret、只显示国旗（24x17 居中），与顶栏/折叠窄栏一致；下拉菜单仍国旗+名称
+- [x] 配色高级化（更接近参考深紫层次光泽）：--glass-violet 提亮（116,64,205→82,40,160→54,27,116→79,40,152）、--violet-grad 更亮（#7c3aed→#a855f7→#6366f1）、新增 --violet-line/--violet-chip 令牌；body 背景改深紫渐变（#4c1d95→#2e1065→#3b1478）+更强紫/靛/粉晕染（白天薰衣草渐变）；header/.settabs 左上高光+右下靛反光+薰衣草描边+blur20/saturate1.55，glassFloat 阴影带紫辉光+内高光+底部暗影；侧栏菜单文字浅薰衣草白、hover 提亮，工具/筛选/折叠按钮半透明玻璃格，头像行玻璃渐变，nav.tabs 内层提亮，设置一二级未选中浅薰衣草白；毛玻璃卡紫浓度提高（#c084fc 24%/#6d28d9 16%/#4338ca 13% 混卡底）+亮描边+内高光；语言菜单提亮深紫
+- [x] 追加：眼睛还用原来的图标（eyeOpen/eyeOff 原 SVG 不变，测试断言锁定）；侧栏收窄 228→188（padding 16/14/12→14/12/10，主区/festfoot/themepanel 左距 252→212 同步，折叠窄栏不变）
+- [x] 登录页同步提亮（main.go loginHTML）：背景 #5b21b6→#3b1478→#4c1d95，玻璃卡更透亮紫（139,92,246 .46 起）+亮描边+内高光/底部暗影；表单不变
+- [x] 版本号改 2026.12.29-1642（main.go const+登录页 / web/index.html / docker.yml / 台账标题同步），CHANGELOG 新增 1642 条目，代码无 1639 残留（台账/CHANGELOG 历史条目除外）
+- [x] 测试 gofmt 无输出、go vet/test/build + node --check（2 个 script 块）通过（TestDeepPurpleGlass 断言同步新配色/侧栏语言只国旗/无 1639 残留）
+- [x] 渲染预览图 ~/workspace/tps-purple-premium-preview.png 给用户看（侧栏/顶栏+设置/登录三格，已目检）
+- [ ] 不上传（等确认）；NAS 实机待验证：配色层次光泽、侧栏语言只国旗、顶栏/设置/登录页、白天模式、窄屏不串样式
+
+追加：「图标去掉，再窄一点，配色用之前的。」（2026-12-29 16:46，红框侧栏菜单图标列）+「登录页白条（环带）也去掉。」+「配色用深紫玻璃主题预览那版（1639）。」1642 未上传，本批在其上叠加，版本号改 2026.12.29-1646。
+
+- [x] 侧栏菜单图标去掉（web/index.html）：展开侧栏 `html[data-navpos="side"]:not([data-navcollapsed="1"]) nav.tabs .navicon{display:none}` 只留文字；折叠窄栏图标保留居中；≤900px 回顶栏流体导航图标恢复显示（原 media 里 side navicon display:none 改 inline-flex，避免流体圆钮没图标）
+- [x] 侧栏再收窄 188→164（padding 14/12/10→14/10/10，主区/festfoot/themepanel 左距 212→188 同步，折叠窄栏 68 不变）
+- [x] 配色恢复 1639 深紫玻璃：--glass-violet 回 rgba(74,32,140)→(46,18,96)→(26,12,58)（#4a208c→#2e1260→#1a0c3a）、--violet-grad 回 #7c3aed→#9333ea→#6d28d9、--violet-line/chip 压暗；body 背景回深紫（#241055→#170a3d→#1a0c3a + 弱晕染，白天薰衣草弱晕染）；header/.settabs 高光减弱、blur 20/saturate1.55→16/1.3；glassFloat 阴影压暗去底部暗影；毛玻璃卡紫浓度 24/16/13%→13/9/7%、blur 18→16；工具/筛选/折叠按钮、头像行、nav.tabs 内层、语言菜单（回 74,32,140→38,16,84）同步压回深紫。侧栏语言只国旗、眼睛原图标保留
+- [x] 登录页（main.go loginHTML）：配色回 1639（背景 #2a0a5e→#1c0b45→#241055、玻璃卡 74,32,140 起、blur16）；白色环带去掉（.ring/.ring1/.ring2/ringSpin CSS + 两个 ring div 全删，测试断言无 ring1/ringSpin）；表单不变
+- [x] 版本号改 2026.12.29-1646（main.go const+登录页 / web/index.html / docker.yml / 台账标题同步），CHANGELOG 新增 1646 条目，代码无 1642 残留（台账/CHANGELOG 历史条目除外）
+- [x] 测试 gofmt 无输出、go vet/test/build + node --check（2 个 script 块）通过（TestDeepPurpleGlass 断言同步 1639 配色/侧栏无图标/164 窄栏/登录无环带/无 1642 残留）
+- [x] 渲染预览图 ~/workspace/tps-purple-1639-preview.png 给用户看（侧栏/顶栏+设置/登录三格，已目检）
+- [ ] 不上传（等确认）；NAS 实机待验证：侧栏无图标+164 一页放完、折叠窄栏图标、1639 配色、登录页无白环、窄屏流体图标
+
+追加：「顶部还用图片这样。配色用这版」（2026-12-29 16:50，截图为 NAS 上 1552 版顶栏：横排菜单+工具按钮；配色指 1639 深紫玻璃预览版）1646 未上传，本批在其上叠加，版本号改 2026.12.29-1650。
+
+- [x] 顶栏恢复 1552 版式（web/index.html）：去掉流体导航（.navfluid 凸起圆钮/弧形缺口/positionFluid JS 全删），nav.tabs 改横排图标+文字（padding 8/12、圆角 999、gap 8），选中项紫色胶囊白字（--violet-grad）；工具按钮恢复图标+文字胶囊（.tools .toolicon 顶栏显示，日志/设置带图标），头像/眼睛/国旗（语言仍只国旗）/主题在右；≤900px side 回顶栏同步横排（不再流体），手机 ≤640px 菜单横向滚动 padding 同步
+- [x] 配色用 1639 深紫玻璃这版：顶栏深紫渐变面板/光带/描边不变，菜单文字浅薰衣草白、悬停半透明玻璃，工具按钮半透明玻璃格+紫描边；侧栏/设置/登录页不变
+- [x] 版本号改 2026.12.29-1650（main.go const+登录页 / web/index.html / docker.yml / 台账标题同步），CHANGELOG 新增 1650 条目，代码无 1646/navfluid 残留（台账/CHANGELOG 历史条目除外）
+- [x] 测试 gofmt 无输出、go vet/test/build + node --check（2 个 script 块）通过（TestTopNav1552FlagOnly 断言横排菜单/紫胶囊/工具图标/语言只国旗/无 navfluid）
+- [x] 渲染预览图 ~/workspace/tps-top-1552-purple-preview.png 给用户看（顶栏/侧栏/设置三格，已目检）
+- [ ] 不上传（等确认）；NAS 实机待验证：顶栏横排菜单+工具按钮、选中紫胶囊、窄屏/手机横滚、侧栏不受影响
+
+追加：「加一个导出插件的按钮。」（2026-12-29 17:14）1650 未上传，本批在其上叠加，版本号改 2026.12.29-1714。只加导出按钮，不动顶栏/配色（用户上一句说顶栏用原来的，保守不动 1650 顶栏版式，待他确认）。
+
+- [x] 导出插件（plugins.go servePluginExport + main.go 路由 GET /api/plugins/export）：插件页每个插件行加「导出」按钮，下载单个插件 .json 文件（文件名=插件名-v版本号.json，特殊字符替换、中文名 UTF-8 文件名；内容与上传格式一致、去掉本地 id、保留启用状态，导出的文件可直接重新上传导入）；插件页下方加「导出全部插件」按钮（有插件时才显示），全部插件打包 tps-plugins-日期时间.zip、每个插件一个 .json（同名自动加序号）；无插件/插件不存在返回 404 提示；导出/导出全部插件文案进三语词典
+- [x] 版本号改 2026.12.29-1714（main.go const+登录页 / web/index.html / docker.yml / 台账标题同步），CHANGELOG 新增 1714 条目，代码无 1650 残留（台账/CHANGELOG 历史条目除外）
+- [x] 测试 gofmt/vet/test/build + node --check 通过（新增 TestPluginExport：导出可重新导入、文件名、zip 形状、页面按钮/路由断言）
+- [ ] 不上传（等确认）；NAS 实机待验证：单个导出下载、导出全部 zip、导出文件重新上传导入

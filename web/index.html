@@ -1,8 +1,8 @@
 <!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>TPS</title><link rel="icon" href="/favicon.ico" sizes="16x16 24x24 32x32 48x48 64x64 128x128"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png"><link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link rel="manifest" href="/site.webmanifest">
 <style>
-/* ---- themes: 4 themes x day/night, CSS variables ---- */
-:root{--bg:#f3f4f6;--card:#ffffff;--accent:#f97316;--accent-dark:#ea580c;--accent-soft:#ffedd5;--accent-border:#fed7aa;--accent-bg:#fff7ed;--text:#1f2937;--text2:#374151;--muted:#6b7280;--faint:#9ca3af;--heading:#111827;--border:#e5e7eb;--input-border:#d1d5db;--muted-bg:#f3f4f6;--bar:#1f2937;--bar-text:#ffffff;--bar-muted:#d1d5db;--bar-btn:#374151;--deco:#fdba74;--deco2:#ffedd5;--danger:#a93226;--ok:#27684f;--warn:#96682a;--focus:rgba(249,115,22,.35);--accent-shadow:rgba(249,115,22,.15);--menu-text:#f4f6fb;--menu-muted:#a9b2c3;--menu-line:rgba(255,255,255,.10);--menu-chip:rgba(255,255,255,.07);--menu-chip2:rgba(255,255,255,.14);--menu-glass:linear-gradient(125deg,color-mix(in srgb,var(--accent) 17%,rgba(26,29,37,.93)),rgba(15,17,22,.95) 55%,color-mix(in srgb,var(--accent) 10%,rgba(12,14,18,.96)))}
+/* ---- themes: 5 themes x day/night, CSS variables ---- */
+:root{--bg:#f3f4f6;--card:#ffffff;--accent:#f97316;--accent-dark:#ea580c;--accent-soft:#ffedd5;--accent-border:#fed7aa;--accent-bg:#fff7ed;--text:#1f2937;--text2:#374151;--muted:#6b7280;--faint:#9ca3af;--heading:#111827;--border:#e5e7eb;--input-border:#d1d5db;--muted-bg:#f3f4f6;--bar:#1f2937;--bar-text:#ffffff;--bar-muted:#d1d5db;--bar-btn:#374151;--deco:#fdba74;--deco2:#ffedd5;--danger:#a93226;--ok:#27684f;--warn:#96682a;--focus:rgba(249,115,22,.35);--accent-shadow:rgba(249,115,22,.15);--menu-text:#f4f6fb;--menu-muted:#c9bce8;--menu-line:rgba(216,180,254,.20);--menu-chip:rgba(255,255,255,.08);--menu-chip2:rgba(255,255,255,.16);--menu-glass:linear-gradient(150deg,rgba(124,58,237,.46),rgba(76,29,149,.58) 45%,rgba(30,27,75,.74) 80%,rgba(67,56,202,.60))}
 html[data-theme="orange"]{--bg:#f3f4f6;--card:#ffffff;--accent:#f97316;--accent-dark:#ea580c;--accent-soft:#ffedd5;--accent-border:#fed7aa;--accent-bg:#fff7ed;--text:#1f2937;--text2:#374151;--muted:#6b7280;--faint:#9ca3af;--heading:#111827;--border:#e5e7eb;--input-border:#d1d5db;--muted-bg:#f3f4f6;--bar:#1f2937;--bar-text:#ffffff;--bar-muted:#d1d5db;--bar-btn:#374151;--deco:#fdba74;--deco2:#ffedd5;--danger:#a93226;--ok:#27684f;--warn:#96682a;--focus:rgba(249,115,22,.35);--accent-shadow:rgba(249,115,22,.15)}
 html[data-theme="orange"][data-mode="night"]{--bg:#1c1410;--card:#2a1d15;--accent:#fb923c;--accent-dark:#fdba74;--accent-soft:#3d2716;--accent-border:#7c4a21;--accent-bg:#33200f;--text:#fdeeda;--text2:#ecd9c2;--muted:#c4a488;--faint:#9a7d63;--heading:#fff7ed;--border:#4a3120;--input-border:#5d4028;--muted-bg:#241810;--bar:#140d09;--bar-text:#fdeeda;--bar-muted:#c4a488;--bar-btn:#33200f;--deco:#f97316;--deco2:#fed7aa;--danger:#f0a49c;--ok:#7fbfa3;--warn:#d9b380;--focus:rgba(251,146,60,.4);--accent-shadow:rgba(251,146,60,.2)}
 html[data-theme="blue"]{--bg:#eef2f8;--card:#ffffff;--accent:#33649f;--accent-dark:#2c558f;--accent-soft:#dbe7f5;--accent-border:#b8cfe8;--accent-bg:#f0f5fb;--text:#1e293b;--text2:#334155;--muted:#64748b;--faint:#94a3b8;--heading:#0f172a;--border:#dde6f2;--input-border:#c3d2e4;--muted-bg:#e9eff7;--bar:#ffffff;--bar-text:#111827;--bar-muted:#64748b;--bar-btn:#e4ecf6;--deco:#8fb0d8;--deco2:#dbe7f5;--danger:#a93226;--ok:#27684f;--warn:#96682a;--focus:rgba(51,100,159,.3);--accent-shadow:rgba(51,100,159,.15)}
@@ -11,6 +11,8 @@ html[data-theme="deep"]{--bg:#edf3f9;--card:#ffffff;--accent:#2b617f;--accent-da
 html[data-theme="deep"][data-mode="night"]{--bg:#0a1626;--card:#13253c;--accent:#2f6585;--accent-dark:#7fb0cc;--accent-soft:#173750;--accent-border:#24526f;--accent-bg:#102a40;--text:#e4eef7;--text2:#c6d9ea;--muted:#8fabbf;--faint:#5f7d94;--heading:#f0f6fb;--border:#213c56;--input-border:#2c4f6e;--muted-bg:#0f2034;--bar:#060f1c;--bar-text:#e4eef7;--bar-muted:#8fabbf;--bar-btn:#17314c;--deco:#2b617f;--deco2:#7fb0cc;--danger:#f0a49c;--ok:#7fbfa3;--warn:#d9b380;--focus:rgba(47,101,133,.4);--accent-shadow:rgba(47,101,133,.2)}
 html[data-theme="green"]{--bg:#eef4ee;--card:#ffffff;--accent:#27684f;--accent-dark:#1f5c40;--accent-soft:#d9ecdf;--accent-border:#a9d2ba;--accent-bg:#eff7f1;--text:#1c3524;--text2:#2c4a36;--muted:#68796a;--faint:#99ad9c;--heading:#173d2a;--border:#d5e6d8;--input-border:#b3cdb9;--muted-bg:#e4efe3;--bar:#ffffff;--bar-text:#173d2a;--bar-muted:#68796a;--bar-btn:#dfeee2;--deco:#7fbfa3;--deco2:#d9ecdf;--danger:#a93226;--ok:#27684f;--warn:#96682a;--focus:rgba(39,104,79,.3);--accent-shadow:rgba(39,104,79,.15)}
 html[data-theme="green"][data-mode="night"]{--bg:#0a1710;--card:#12241a;--accent:#1e5f47;--accent-dark:#7fbfa3;--accent-soft:#1a3828;--accent-border:#28543c;--accent-bg:#102a1e;--text:#dfefe4;--text2:#c0dccb;--muted:#8db39c;--faint:#618571;--heading:#edf7f0;--border:#21402e;--input-border:#2b5540;--muted-bg:#0e1f15;--bar:#060f0a;--bar-text:#dfefe4;--bar-muted:#8db39c;--bar-btn:#16301f;--deco:#27684f;--deco2:#7fbfa3;--danger:#f0a49c;--ok:#7fbfa3;--warn:#d9b380;--focus:rgba(30,95,71,.4);--accent-shadow:rgba(30,95,71,.2)}
+html[data-theme="violet"]{--bg:#efeafd;--card:#ffffff;--accent:#7c3aed;--accent-dark:#6d28d9;--accent-soft:#ede9fe;--accent-border:#c4b5fd;--accent-bg:#f5f3ff;--text:#2e1065;--text2:#4c1d95;--muted:#7c6aae;--faint:#a78bca;--heading:#2a0a5e;--border:#ddd0f7;--input-border:#c4b5fd;--muted-bg:#e9e2fb;--bar:#4c1d95;--bar-text:#ffffff;--bar-muted:#ddd6fe;--bar-btn:#6d28d9;--deco:#a855f7;--deco2:#ede9fe;--danger:#a93226;--ok:#27684f;--warn:#96682a;--focus:rgba(124,58,237,.35);--accent-shadow:rgba(124,58,237,.18)}
+html[data-theme="violet"][data-mode="night"]{--bg:#17102b;--card:#251847;--accent:#a855f7;--accent-dark:#d8b4fe;--accent-soft:#3b2166;--accent-border:#6d28d9;--accent-bg:#2a1a4d;--text:#f1eafd;--text2:#ddd0f7;--muted:#b3a1d9;--faint:#8b76b8;--heading:#faf7ff;--border:#3d2766;--input-border:#553585;--muted-bg:#1e1338;--bar:#120a24;--bar-text:#f1eafd;--bar-muted:#b3a1d9;--bar-btn:#2a1a4d;--deco:#7c3aed;--deco2:#c4b5fd;--danger:#f0a49c;--ok:#7fbfa3;--warn:#d9b380;--focus:rgba(168,85,247,.42);--accent-shadow:rgba(168,85,247,.22)}
 /* ---- festival decorations (original SVG/CSS, theme-tinted) ---- */
 .logo-s{position:relative;display:inline-block}
 #logodeco{position:absolute;top:-22px;right:-19px;width:26px;height:31px;pointer-events:none;display:none;transform:rotate(14deg);transform-origin:20% 90%;z-index:2;filter:drop-shadow(0 2px 3px rgba(0,0,0,.3))}
@@ -75,8 +77,19 @@ header{position:sticky;top:10px;margin:10px 12px 0;background:var(--menu-glass);
 .profilechip small{display:block;color:var(--menu-muted);font-size:12px;margin-top:2px}
 #avatarbtn{width:40px;height:38px;padding:0;border-radius:50%;overflow:hidden;flex:none}
 #avatarbtn img{width:100%;height:100%;object-fit:cover;display:block}
-#langsel{background:var(--menu-chip);color:var(--menu-text);border:1px solid var(--menu-line);border-radius:999px;padding:8px 10px;font-size:13.5px}
-#langsel option{color:#111827}
+.langwrap{position:relative;flex:none}
+#langbtn{display:flex;align-items:center;justify-content:center;gap:7px;background:var(--menu-chip);color:var(--menu-text);border:1px solid var(--menu-line);border-radius:999px;padding:8px 11px;font-size:13.5px;cursor:pointer}
+#langbtn:hover{background:var(--menu-chip2)}
+.flag{display:inline-flex;flex:none;line-height:0}
+.flag svg{width:21px;height:15px;border-radius:3px;box-shadow:0 0 0 1px rgba(0,0,0,.18),0 1px 3px rgba(0,0,0,.30)}
+.langcaret{font-size:10px;opacity:.75}
+#langmenu{position:fixed;z-index:90;width:168px;padding:6px;display:none;background:linear-gradient(160deg,rgba(43,45,52,.97),rgba(14,15,19,.98));border:1px solid rgba(255,255,255,.12);border-radius:14px;box-shadow:0 22px 50px rgba(0,0,0,.50),inset 0 1px 0 rgba(255,255,255,.10);backdrop-filter:blur(16px) saturate(1.4);-webkit-backdrop-filter:blur(16px) saturate(1.4)}
+#langmenu.open{display:block}
+#langmenu button{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;background:transparent;border:0;border-radius:9px;color:rgba(255,255,255,.86);font-size:14px;text-align:left;cursor:pointer}
+#langmenu button:hover{background:rgba(255,255,255,.09);color:#fff}
+#langmenu button.on{background:linear-gradient(90deg,var(--accent),color-mix(in srgb,var(--accent) 82%,#fff));color:#fff;font-weight:650}
+#langmenu .flag svg{width:24px;height:17px}
+#langmenu .langcheck{margin-left:auto;font-size:13px}
 .avatarpick{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .avatarpick .avopt{width:46px;height:46px;border-radius:50%;padding:0;overflow:hidden;border:2px solid var(--border);background:transparent;flex:none}
 .avatarpick .avopt img{width:100%;height:100%;object-fit:cover;display:block}
@@ -84,73 +97,117 @@ header{position:sticky;top:10px;margin:10px 12px 0;background:var(--menu-glass);
 .avatarcur{width:64px;height:64px;border-radius:50%;object-fit:cover;border:2px solid var(--accent-border);box-shadow:0 4px 14px rgba(0,0,0,.18)}
 .brandrow{display:flex;align-items:center;gap:10px}
 .tools{display:flex;gap:10px;align-items:center}
-/* thin theme-tinted scrollbars, both nav layouts */
-*{scrollbar-width:thin;scrollbar-color:var(--accent-border) transparent}
-*::-webkit-scrollbar{width:6px;height:6px}
+/* thin theme-tinted scrollbars: thumb is inset by a transparent border
+   (background-clip:padding-box) so it never sits flush on a rounded
+   container's edge/corner as a thick square bar */
+*{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--accent) 42%,transparent) transparent}
+*::-webkit-scrollbar{width:8px;height:8px}
 *::-webkit-scrollbar-track{background:transparent}
-*::-webkit-scrollbar-thumb{background:var(--accent-border);border-radius:3px}
-*::-webkit-scrollbar-thumb:hover{background:var(--accent)}
+*::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--accent) 48%,transparent);border:2px solid transparent;background-clip:padding-box;border-radius:999px}
+*::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--accent) 78%,transparent);border:2px solid transparent;background-clip:padding-box}
+*::-webkit-scrollbar-corner{background:transparent}
+*::-webkit-scrollbar-button{display:none;width:0;height:0}
+/* rounded scroll containers: keep scrolling inside, no chaining out */
+.fpanel,.suggest .drop,.dirpick .tree,.preview .pvlist,.dbdetail,.scenetablewrap,.dbwrap,#logbody{overscroll-behavior:contain}
 /* ---- side navigation layout (settings -> system, default top) ---- */
-html[data-navpos="side"] header{position:fixed;left:12px;top:12px;bottom:12px;width:234px;margin:0;flex-direction:column;align-items:stretch;flex-wrap:nowrap;padding:18px 14px;overflow-y:auto;border-radius:22px;background:linear-gradient(170deg,color-mix(in srgb,var(--accent) 16%,rgba(27,30,38,.94)),rgba(15,17,22,.96) 52%,color-mix(in srgb,var(--accent) 9%,rgba(11,13,17,.97)))}
-html[data-navpos="side"] body.fest header{padding-top:48px}
-html[data-navpos="side"] .brandrow{padding:2px 4px 14px;border-bottom:1px solid var(--menu-line)}
-html[data-navpos="side"] .profilechip{display:flex;margin-top:14px}
-html[data-navpos="side"] .navgroup{display:block;margin:18px 10px 7px}
+html[data-navpos="side"] header{position:fixed;left:12px;top:12px;bottom:12px;width:164px;margin:0;flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:0;padding:14px 10px 10px;overflow:hidden;border-radius:18px;border-color:rgba(255,255,255,.09);background:radial-gradient(120% 55% at 85% -5%,rgba(255,255,255,.10),transparent 55%),linear-gradient(155deg,rgba(43,45,52,.94),rgba(18,19,24,.96) 46%,rgba(10,11,14,.97));box-shadow:0 24px 55px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.09)}
+html[data-navpos="side"] body.fest header{padding-top:38px}
+html[data-navpos="side"] .brandrow{padding:2px 6px 4px}
+html[data-navpos="side"] .profilechip{display:flex;order:9;margin-top:8px;padding:7px 9px;background:transparent;border-color:transparent;border-radius:11px}
+html[data-navpos="side"] .profilechip img{width:34px;height:34px;border-width:1px}
+html[data-navpos="side"] .navgroup{display:block;margin:17px 10px 6px;font-size:11px;font-weight:600;letter-spacing:.10em;color:rgba(255,255,255,.42)}
 html[data-navpos="side"] #avatarbtn{display:none}
-html[data-navpos="side"] #langsel{width:100%;border-radius:11px;padding:9px 10px}
+html[data-navpos="side"] .langwrap{width:100%}
+html[data-navpos="side"] #langbtn{width:100%;height:34px;border-radius:9px;padding:0 8px;background:rgba(255,255,255,.045);border-color:rgba(255,255,255,.07)}
+html[data-navpos="side"] #langbtn .langlabel,html[data-navpos="side"] #langbtn .langcaret{display:none}
+html[data-navpos="side"] #langbtn .flag svg{width:24px;height:17px}
 html[data-navpos="side"] .headspacer{order:6}html[data-navpos="side"] .toolgroup{order:7}
-html[data-navpos="side"] .tools{order:8}html[data-navpos="side"] #navcollapse{order:9;margin-top:10px}
+html[data-navpos="side"] .tools{order:8}html[data-navpos="side"] #navcollapse{order:10;margin-top:2px}
 html[data-navpos="side"] nav.tabs{flex-direction:column;flex-wrap:nowrap;gap:3px;margin-top:0}
-html[data-navpos="side"] nav.tabs a{padding:10px 12px;border-radius:11px;position:relative}
-html[data-navpos="side"] nav.tabs a.on{font-weight:700;box-shadow:inset 3px 0 0 var(--accent),inset 0 1px 0 rgba(255,255,255,.10)}
-html[data-navpos="side"] #filterbtn{margin-top:14px}
-html[data-navpos="side"] .headspacer{flex:1}
-html[data-navpos="side"] .tools{display:grid;grid-template-columns:1fr 1fr;gap:8px;border-top:1px solid var(--menu-line);padding-top:14px}
-html[data-navpos="side"] .tools button{width:100%}
+html[data-navpos="side"] nav.tabs a{padding:9px 11px;border-radius:9px;position:relative;font-size:14px;color:rgba(255,255,255,.78);border-color:transparent}
+html[data-navpos="side"] nav.tabs a:hover{background:rgba(255,255,255,.06);color:#fff}
+html[data-navpos="side"] nav.tabs a.on{background:linear-gradient(90deg,var(--accent),color-mix(in srgb,var(--accent) 82%,#fff));color:#fff;border-color:transparent;font-weight:650;box-shadow:0 8px 20px color-mix(in srgb,var(--accent) 34%,transparent),inset 0 1px 0 rgba(255,255,255,.22)}
+html[data-navpos="side"] #filterbtn{margin-top:3px;padding:9px 11px;background:transparent;border:1px solid transparent;border-radius:9px;color:rgba(255,255,255,.78);text-align:left;font-size:14px}
+html[data-navpos="side"] #filterbtn:hover{background:rgba(255,255,255,.06);color:#fff}
+html[data-navpos="side"] .headspacer{flex:1;min-height:6px}
+html[data-navpos="side"] .tools{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5px;border-top:1px solid rgba(255,255,255,.08);padding-top:8px}
+html[data-navpos="side"] .tools button{width:100%;min-width:0;height:34px;padding:0 6px;border-radius:9px;background:rgba(255,255,255,.045);border-color:rgba(255,255,255,.07)}
+html[data-navpos="side"] .tools button:hover{background:rgba(255,255,255,.09)}
+html[data-navpos="side"] .tools button:last-child{grid-column:1/-1}
+html[data-navpos="side"] .tools>*{min-width:0;max-width:100%}
 html[data-navpos="side"] #maskbtn,html[data-navpos="side"] #themebtn{width:100%;border-radius:8px}
-html[data-navpos="side"] main{margin-left:258px}
-html[data-navpos="side"] #festfoot{margin-left:258px;width:calc(100% - 258px)}
+html[data-navpos="side"] main{margin-left:188px}
+html[data-navpos="side"] #festfoot{margin-left:188px;width:calc(100% - 188px)}
 html[data-navpos="side"] .fpanel{top:16px;max-height:calc(100vh - 32px)}
-html[data-navpos="side"] #themepanel{left:258px;right:auto;top:auto;bottom:16px}
+html[data-navpos="side"] #themepanel{left:188px;right:auto;top:auto;bottom:16px}
 nav.tabs .navicon{display:inline-flex;flex:none}
 nav.tabs .navicon svg{width:17px;height:17px}
 #navcollapse{display:none}
-html[data-navpos="side"] nav.tabs a{display:flex;align-items:center;gap:10px}
-html[data-navpos="side"] nav.tabs .navicon{display:inline-flex;flex:none}
-html[data-navpos="side"] nav.tabs .navicon svg{width:19px;height:19px}
-html[data-navpos="side"] #navcollapse{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:14px;background:var(--menu-chip);color:var(--menu-text);border:1px solid var(--menu-line);border-radius:11px;padding:9px}
+html[data-navpos="side"] nav.tabs a{display:flex;align-items:center;gap:11px}
+html[data-navpos="side"]:not([data-navcollapsed="1"]) nav.tabs .navicon{display:none}
+html[data-navpos="side"][data-navcollapsed="1"] nav.tabs .navicon{display:inline-flex;flex:none}
+html[data-navpos="side"] nav.tabs .navicon svg{width:17px;height:17px}
+html[data-navpos="side"] #navcollapse{display:flex;align-items:center;justify-content:flex-start;gap:9px;margin-top:2px;background:transparent;color:rgba(255,255,255,.62);border:1px solid transparent;border-radius:9px;padding:7px 11px;font-size:13px}
+html[data-navpos="side"] #navcollapse:hover{background:rgba(255,255,255,.06);color:#fff}
 html[data-navpos="side"] #navcollapse svg{width:17px;height:17px;flex:none}
-.tools .toolicon{display:none}
 html[data-navpos="side"] .tools .toolicon{display:inline-flex;vertical-align:-3px;margin-right:6px}
 html[data-navpos="side"] .tools .toolicon svg{width:17px;height:17px}
 /* collapsed sidebar: narrow, icons only, tooltips via title */
-html[data-navpos="side"][data-navcollapsed="1"] header{width:66px;padding:16px 9px;border-radius:20px}
-html[data-navpos="side"][data-navcollapsed="1"] main{margin-left:90px}
-html[data-navpos="side"][data-navcollapsed="1"] #festfoot{margin-left:90px;width:calc(100% - 90px)}
-html[data-navpos="side"][data-navcollapsed="1"] #themepanel{left:90px}
+html[data-navpos="side"][data-navcollapsed="1"] header{width:68px;padding:14px 6px 10px;border-radius:18px}
+html[data-navpos="side"][data-navcollapsed="1"] main{margin-left:92px}
+html[data-navpos="side"][data-navcollapsed="1"] #festfoot{margin-left:92px;width:calc(100% - 92px)}
+html[data-navpos="side"][data-navcollapsed="1"] #themepanel{left:92px}
 html[data-navpos="side"][data-navcollapsed="1"] .brand{display:none}
-html[data-navpos="side"][data-navcollapsed="1"] .brandrow{justify-content:center;padding:2px 0 14px}
-html[data-navpos="side"][data-navcollapsed="1"] nav.tabs a{justify-content:center;padding:11px 0}
-html[data-navpos="side"][data-navcollapsed="1"] .navgroup{display:none}
-html[data-navpos="side"][data-navcollapsed="1"] .profilechip{justify-content:center;padding:6px 0;background:transparent;border:0}
+html[data-navpos="side"][data-navcollapsed="1"] .brandrow{justify-content:center;padding:0 0 2px}
+html[data-navpos="side"][data-navcollapsed="1"] nav.tabs a{justify-content:center;width:44px;height:40px;margin:0 auto;padding:0;border-radius:10px}
+html[data-navpos="side"][data-navcollapsed="1"] .navgroup{display:block;margin:15px 0 6px;text-align:center;font-size:9px;font-weight:600;letter-spacing:.14em;color:rgba(255,255,255,.40);white-space:nowrap}
+html[data-navpos="side"][data-navcollapsed="1"] .profilechip{justify-content:center;width:44px;margin:7px auto 0;padding:5px 0;background:transparent;border:0}
 html[data-navpos="side"][data-navcollapsed="1"] .profilechip .pmeta{display:none}
-html[data-navpos="side"][data-navcollapsed="1"] .profilechip img{width:40px;height:40px}
+html[data-navpos="side"][data-navcollapsed="1"] .profilechip img{width:34px;height:34px}
 html[data-navpos="side"][data-navcollapsed="1"] nav.tabs .navlabel{display:none}
-html[data-navpos="side"][data-navcollapsed="1"] #filterbtn{font-size:0;padding:10px 0}
+html[data-navpos="side"][data-navcollapsed="1"] #filterbtn{font-size:0;width:44px;height:36px;margin:3px auto 0;padding:0;border-radius:10px;align-self:center;text-align:center}
 html[data-navpos="side"][data-navcollapsed="1"] #filterbtn::before{content:'⧩';font-size:17px}
-html[data-navpos="side"][data-navcollapsed="1"] .tools{grid-template-columns:1fr}
+html[data-navpos="side"][data-navcollapsed="1"] .tools{grid-template-columns:repeat(2,26px);justify-content:center;gap:4px;width:100%;padding-top:7px;border-top-color:rgba(255,255,255,.08)}
+html[data-navpos="side"][data-navcollapsed="1"] .tools>*{min-width:0;max-width:100%;overflow:hidden}
+html[data-navpos="side"][data-navcollapsed="1"] .tools button{width:26px;height:30px;padding:0;border-radius:9px}
+html[data-navpos="side"][data-navcollapsed="1"] .tools button{display:flex;align-items:center;justify-content:center;text-align:center}
+html[data-navpos="side"][data-navcollapsed="1"] .tools .toolicon{margin-right:0;justify-content:center}
+html[data-navpos="side"][data-navcollapsed="1"] nav.tabs a,html[data-navpos="side"][data-navcollapsed="1"] #filterbtn,html[data-navpos="side"][data-navcollapsed="1"] #navcollapse,html[data-navpos="side"][data-navcollapsed="1"] .profilechip,html[data-navpos="side"][data-navcollapsed="1"] .brandrow{text-align:center}
+html[data-navpos="side"][data-navcollapsed="1"] .langwrap{width:26px}
+html[data-navpos="side"][data-navcollapsed="1"] #langbtn{width:26px;height:30px;padding:0;border-radius:9px}
+html[data-navpos="side"][data-navcollapsed="1"] #langbtn .langlabel,html[data-navpos="side"][data-navcollapsed="1"] #langbtn .langcaret{display:none}
+html[data-navpos="side"][data-navcollapsed="1"] #langbtn .flag svg{width:19px;height:14px}
+html[data-navpos="side"][data-navcollapsed="1"] nav.tabs a,html[data-navpos="side"][data-navcollapsed="1"] #filterbtn,html[data-navpos="side"][data-navcollapsed="1"] #navcollapse{max-width:100%;overflow:hidden}
 html[data-navpos="side"][data-navcollapsed="1"] .tools .toolabel{display:none}
+html[data-navpos="side"][data-navcollapsed="1"] .tools .toolicon svg{width:15px;height:15px}
+html[data-navpos="side"][data-navcollapsed="1"] #maskbtn,html[data-navpos="side"][data-navcollapsed="1"] #themebtn{width:26px;height:30px;border-radius:9px}
+html[data-navpos="side"][data-navcollapsed="1"] #maskbtn svg,html[data-navpos="side"][data-navcollapsed="1"] #themebtn svg{width:16px;height:16px}
+html[data-navpos="side"][data-navcollapsed="1"] .tools button:last-child{grid-column:1/-1;width:56px}
+html[data-navpos="side"][data-navcollapsed="1"] #navcollapse{width:44px;height:32px;margin:3px auto 0;padding:0;border-radius:10px;align-self:center;justify-content:center}
  .tools .toolicon{display:inline-flex;vertical-align:-3px}
  .tools .toolicon svg{width:18px;height:18px}
 html[data-navpos="side"][data-navcollapsed="1"] .tools .toolicon{margin-right:0}
 html[data-navpos="side"][data-navcollapsed="1"] #navcollapse .toolabel{display:none}
 html[data-navpos="side"][data-navcollapsed="1"] #navcollapse svg{transform:rotate(180deg)}
+@media(min-width:901px) and (max-height:680px){
+ html[data-navpos="side"] header{padding:10px}
+ html[data-navpos="side"] .brandrow{padding-bottom:6px}
+ html[data-navpos="side"] .profilechip{margin-top:5px;padding:4px 9px}
+ html[data-navpos="side"] .profilechip img{width:32px;height:32px}
+ html[data-navpos="side"] .profilechip small{display:none}
+ html[data-navpos="side"] .navgroup{margin:9px 10px 3px}
+ html[data-navpos="side"] nav.tabs a{padding:6px 11px}
+ html[data-navpos="side"] #filterbtn{margin-top:2px;padding:6px 11px}
+ html[data-navpos="side"] .tools{padding-top:6px;gap:5px}
+ html[data-navpos="side"] .tools button{height:30px;padding:0 6px}
+ html[data-navpos="side"] #langbtn{height:30px}
+ html[data-navpos="side"] #navcollapse{margin-top:5px;padding:5px}}
 @media(max-width:900px){
  html[data-navpos="side"] #navcollapse{display:none}
  html[data-navpos="side"] .profilechip{display:none}
  html[data-navpos="side"] .navgroup{display:none}
  html[data-navpos="side"] #avatarbtn{display:block}
- html[data-navpos="side"] nav.tabs .navicon{display:none}
+ html[data-navpos="side"] nav.tabs .navicon{display:inline-flex}
  html[data-navpos="side"][data-navcollapsed="1"] header{width:auto;padding:8px 16px}
  html[data-navpos="side"][data-navcollapsed="1"] main{margin-left:0}
  html[data-navpos="side"][data-navcollapsed="1"] #festfoot{margin-left:0;width:100%}
@@ -159,12 +216,21 @@ html[data-navpos="side"][data-navcollapsed="1"] #navcollapse svg{transform:rotat
  html[data-navpos="side"][data-navcollapsed="1"] #filterbtn{font-size:14px;padding:8px 14px}
  html[data-navpos="side"][data-navcollapsed="1"] #filterbtn::before{content:''}
  html[data-navpos="side"][data-navcollapsed="1"] .tools{grid-template-columns:none}
+ html[data-navpos="side"][data-navcollapsed="1"] .tools button,html[data-navpos="side"][data-navcollapsed="1"] #maskbtn,html[data-navpos="side"][data-navcollapsed="1"] #themebtn,html[data-navpos="side"][data-navcollapsed="1"] #langbtn{width:auto;height:auto}
+ html[data-navpos="side"][data-navcollapsed="1"] .langwrap{width:auto}
+ html[data-navpos="side"][data-navcollapsed="1"] #langbtn .langlabel,html[data-navpos="side"][data-navcollapsed="1"] #langbtn .langcaret{display:none}
+ html[data-navpos="side"][data-navcollapsed="1"] #filterbtn{width:auto;height:auto;margin-top:0}
  html[data-navpos="side"][data-navcollapsed="1"] .tools .toolabel{display:inline}
- html[data-navpos="side"] header{position:sticky;top:10px;width:auto;margin:10px 12px 0;flex-direction:row;align-items:center;flex-wrap:wrap;padding:9px 14px;overflow:visible;border-radius:18px}
+ html[data-navpos="side"] header{position:sticky;top:10px;width:auto;margin:10px 12px 0;flex-direction:row;align-items:center;flex-wrap:wrap;gap:10px;padding:9px 14px;overflow:visible;border-radius:18px}
  html[data-navpos="side"] .brandrow{padding:0;border-bottom:0}
- html[data-navpos="side"] nav.tabs{flex-direction:row;flex-wrap:wrap;margin-top:0}
- html[data-navpos="side"] nav.tabs a{padding:7px 13px}
- html[data-navpos="side"] #filterbtn{margin-top:0}
+ html[data-navpos="side"] header nav.tabs{flex-direction:row;flex-wrap:wrap;align-items:center;margin-top:0;padding:0;background:transparent;border:0;border-radius:0;box-shadow:none}
+ html[data-navpos="side"] header nav.tabs a{flex-direction:row;gap:8px;padding:8px 12px}
+ html[data-navpos="side"] header nav.tabs a .navlabel{font-size:15px}
+ html[data-navpos="side"] header nav.tabs a.on{background:var(--violet-grad);color:#fff;box-shadow:0 10px 24px rgba(109,40,217,.42),inset 0 1px 0 rgba(255,255,255,.22)}
+ html[data-navpos="side"] header nav.tabs a.on .navicon{transform:none}
+ html[data-navpos="side"] header nav.tabs a.on .navlabel{color:#fff}
+ html[data-navpos="side"][data-navcollapsed="1"] nav.tabs a{width:auto;height:auto;margin:0}
+ html[data-navpos="side"] #filterbtn{margin-top:0;padding:8px 14px;background:var(--menu-chip);border-color:var(--menu-line);text-align:center}
  html[data-navpos="side"] .tools{display:flex;border-top:0;padding-top:0}
  html[data-navpos="side"] .tools button{width:auto}
  html[data-navpos="side"] #maskbtn,html[data-navpos="side"] #themebtn{width:40px;border-radius:50%}
@@ -179,9 +245,23 @@ header button.ghost{background:var(--menu-chip);color:var(--menu-text);border:1p
 header button.ghost:hover{background:var(--menu-chip2)}
 button.ghost.on{background:var(--accent);color:#fff}
 main{padding:16px;max-width:1600px;margin:auto}
+/* ---- top navigation (1552 layout): horizontal icon+label menu,
+   tool pill buttons on the right; deep-purple glass colors ---- */
 nav.tabs{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
-nav.tabs a{color:var(--menu-muted);border-radius:999px;padding:7px 13px;font-size:15px;text-decoration:none;display:inline-flex;align-items:center;gap:8px;border:1px solid transparent;transition:background .18s,color .18s}
-nav.tabs a:hover{color:var(--menu-text);background:var(--menu-chip)}nav.tabs a.on{background:var(--menu-chip2);color:#fff;border-color:var(--menu-line);box-shadow:inset 0 -3px 0 var(--accent),inset 0 1px 0 rgba(255,255,255,.12);font-weight:700}
+nav.tabs a{color:rgba(237,233,255,.82);border-radius:999px;padding:8px 12px;font-size:15px;text-decoration:none;display:inline-flex;flex-direction:row;align-items:center;gap:8px;border:1px solid transparent;transition:background .25s,color .25s}
+nav.tabs a:hover{color:#fff;background:rgba(255,255,255,.08)}
+nav.tabs a .navicon svg{width:18px;height:18px}
+nav.tabs a .navlabel{font-size:15px;line-height:1.25}
+nav.tabs a.on{background:var(--violet-grad);color:#fff;font-weight:700;box-shadow:0 10px 24px rgba(109,40,217,.42),inset 0 1px 0 rgba(255,255,255,.22)}
+nav.tabs a.on .navlabel{color:#fff}
+.tools .toolicon{display:inline-flex;vertical-align:-3px;margin-right:6px}
+.tools .toolicon svg{width:17px;height:17px}
+html[data-navpos="side"][data-navcollapsed="1"] .tools .toolicon{margin-right:0}
+/* side layout keeps its own menu */
+html[data-navpos="side"] nav.tabs{background:transparent;border:0;border-radius:0;margin-top:0;padding:0;align-items:stretch}
+html[data-navpos="side"] nav.tabs a{flex-direction:row;gap:11px}
+html[data-navpos="side"] nav.tabs a .navlabel{font-size:14px}
+html[data-navpos="side"] nav.tabs a.on .navlabel{color:#fff}
 h1.pagetitle{font-size:30px;font-weight:700;color:var(--heading);margin:6px 0 14px}
 .layout{display:flex;gap:16px;align-items:flex-start}
 .fpanel{background:var(--card);border-radius:12px;padding:6px 16px 16px;width:300px;flex:none;box-shadow:0 1px 3px rgba(0,0,0,.08);position:sticky;top:88px;max-height:calc(100vh - 104px);overflow-y:auto}
@@ -469,7 +549,12 @@ html[data-mode="night"] .badge.sub{background:#0d3f3a;border-color:#14524b;color
 .sortmenu div{padding:10px 18px;cursor:pointer;font-size:15px;color:var(--text)}
 .sortmenu div:hover{background:var(--muted-bg)}.sortmenu div.on{font-weight:700;background:var(--accent-bg)}
 body.listview .grid{grid-template-columns:1fr}
-#langsel{height:38px;border-radius:19px;padding:0 10px;font-size:13px;background:transparent;color:inherit;border:1px solid var(--border);cursor:pointer}
+#langbtn{height:38px;border-radius:19px;padding:0 11px;font-size:13px}
+/* top bar language: flag icon only, no text/caret (dropdown keeps names) */
+html[data-navpos="top"] #langbtn{width:42px;padding:0;border-radius:50%}
+html[data-navpos="top"] #langbtn .langlabel,html[data-navpos="top"] #langbtn .langcaret{display:none}
+html[data-navpos="top"] #langbtn .flag svg{width:23px;height:16px}
+@media(max-width:900px){html[data-navpos="side"] #langbtn{width:42px;padding:0;border-radius:50%}html[data-navpos="side"] #langbtn .langlabel,html[data-navpos="side"] #langbtn .langcaret{display:none}}
 .scenetablewrap{overflow-x:auto;background:var(--card);border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .scenetable{border-collapse:collapse;width:100%;min-width:900px;font-size:15px}
 .scenetable th{text-align:left;font-weight:600;color:var(--text2);padding:16px 12px;border-bottom:1px solid var(--border);white-space:nowrap}
@@ -549,7 +634,7 @@ body.masked .scenetable .tthumb img{filter:blur(14px) saturate(.85)}
  main{padding:10px}
  header{padding:8px 10px;gap:8px;margin:8px 8px 0;border-radius:16px;top:8px}
  .brandrow{gap:8px}.logo{font-size:18px}
- nav.tabs{order:3;width:100%;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:2px}
+ nav.tabs{order:3;width:100%;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:2px}
  nav.tabs a{flex:none;padding:7px 10px;font-size:14px}
  .headspacer{display:none}
  .tools{margin-left:auto;gap:8px}
@@ -637,13 +722,66 @@ html[data-mode="night"] .badge.upload{background:#123324;border-color:#1f5c3a;co
 .crawlstats b{color:var(--heading)}
 .ledgerrow{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--muted-bg);font-size:14px}
 @media(max-width:640px){.sharefoot button{padding:12px 6px}}
+
+/* ---- deep-purple glass (sidebar / topbar / settings / cards) ----
+   Original take on the reference mood (second reference wins):
+   deep-purple gradient large-radius panels, deep-purple sidebar,
+   white-text selection, avatar row at the sidebar bottom, frosted
+   cards, purple switches and sliders. No brand/artwork copied.
+   Header gets no transform (it hosts fixed-position menus). */
+:root{--violet:#8b5cf6;--violet-grad:linear-gradient(100deg,#7c3aed,#9333ea 55%,#6d28d9);--glass-violet:linear-gradient(158deg,rgba(74,32,140,.96),rgba(46,18,96,.97) 48%,rgba(26,12,58,.98));--violet-line:rgba(196,181,253,.18);--violet-chip:rgba(255,255,255,.06);--violet-chip2:rgba(255,255,255,.10)}
+@keyframes violetFlow{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
+@keyframes glassFloat{0%,100%{box-shadow:0 24px 54px rgba(20,8,50,.45),inset 0 1px 0 rgba(255,255,255,.16)}50%{box-shadow:0 30px 64px rgba(30,12,70,.50),0 0 0 1px rgba(168,85,247,.18),inset 0 1px 0 rgba(255,255,255,.20)}}
+body{background:radial-gradient(980px 580px at 88% -14%,rgba(124,58,237,.28),transparent 62%),radial-gradient(900px 560px at -14% 112%,rgba(67,56,202,.26),transparent 62%),radial-gradient(700px 460px at 55% 120%,rgba(168,85,247,.14),transparent 62%),linear-gradient(158deg,#241055,#170a3d 55%,#1a0c3a);background-attachment:fixed}
+html[data-mode="day"] body{background:radial-gradient(980px 580px at 88% -14%,rgba(167,139,250,.22),transparent 62%),radial-gradient(900px 560px at -14% 112%,rgba(129,140,248,.18),transparent 62%),linear-gradient(158deg,#f1ebfd,#e6def9 55%,#ece4fb);background-attachment:fixed}
+header{background:radial-gradient(130% 90% at 12% -20%,rgba(196,181,253,.16),transparent 52%),var(--glass-violet);border:1px solid var(--violet-line);backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px) saturate(1.3);border-radius:26px;animation:glassFloat 7s ease-in-out infinite}
+header::before{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;clip-path:inset(0 round 26px);background:linear-gradient(115deg,transparent 28%,rgba(216,180,254,.22) 42%,rgba(129,140,248,.24) 52%,rgba(244,114,182,.16) 62%,transparent 74%);background-size:220% 220%;animation:violetFlow 9s ease-in-out infinite;z-index:0}
+header::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;padding:1px;background:linear-gradient(115deg,rgba(216,180,254,.85),rgba(124,58,237,.55) 40%,rgba(99,102,241,.7) 70%,rgba(244,114,182,.6));background-size:220% 220%;animation:violetFlow 9s ease-in-out infinite;opacity:.7;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;z-index:2}
+header>*{position:relative;z-index:1}
+.logo{color:#e9d5ff;text-shadow:0 2px 14px rgba(168,85,247,.55)}
+html[data-navpos="side"] header{background:radial-gradient(130% 58% at 88% -6%,rgba(196,181,253,.14),transparent 56%),var(--glass-violet);border-radius:28px}
+html[data-navpos="side"] header::before{clip-path:inset(0 round 28px)}
+html[data-navpos="side"][data-navcollapsed="1"] header{border-radius:24px}
+html[data-navpos="side"] .profilechip{order:11;margin-top:10px;padding:9px;background:rgba(255,255,255,.06);border:1px solid var(--violet-line);border-radius:16px}
+html[data-navpos="side"][data-navcollapsed="1"] .profilechip{order:11;margin:8px auto 0;padding:5px 0;background:transparent;border:0}
+html[data-navpos="side"] nav.tabs a.on{background:var(--violet-grad);color:#fff;border-radius:999px;box-shadow:0 10px 24px rgba(109,40,217,.42),inset 0 1px 0 rgba(255,255,255,.22)}
+html[data-navpos="side"][data-navcollapsed="1"] nav.tabs a.on{border-radius:14px}
+#langmenu button.on{background:var(--violet-grad)}
+#langmenu{background:linear-gradient(160deg,rgba(76,29,149,.94),rgba(30,27,75,.96))}
+.settabs{position:relative;background:radial-gradient(130% 110% at 10% -30%,rgba(196,181,253,.15),transparent 54%),var(--glass-violet);border:1px solid var(--violet-line);backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px) saturate(1.3);border-radius:26px;animation:glassFloat 8s ease-in-out infinite}
+.settabs::before{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;clip-path:inset(0 round 26px);background:linear-gradient(115deg,transparent 32%,rgba(216,180,254,.18) 46%,rgba(129,140,248,.20) 56%,transparent 70%);background-size:220% 220%;animation:violetFlow 10s ease-in-out infinite}
+.settabs>*{position:relative;z-index:1}
+.settabs .row1 button.on{background:var(--violet-grad);color:#fff;border-radius:999px;box-shadow:0 10px 24px rgba(109,40,217,.40),inset 0 1px 0 rgba(255,255,255,.22)}
+.settabs .row2 button.on{background:var(--violet-grad);color:#fff;border-radius:999px;box-shadow:0 8px 20px rgba(109,40,217,.38),inset 0 1px 0 rgba(255,255,255,.20)}
+.settabs .row2 button.on:after{background:#e9d5ff}
+.setcard,.fpanel,.showing,.scenetablewrap,.card,.bcard,.dcard,.rescard,.infocard,.sheet,.dirpick .box,#themepanel{background:linear-gradient(150deg,color-mix(in srgb,#a855f7 13%,var(--card)),color-mix(in srgb,#6d28d9 9%,var(--card)) 58%,color-mix(in srgb,#4338ca 7%,var(--card)));border:1px solid color-mix(in srgb,#c4b5fd 24%,var(--border));backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px) saturate(1.3);box-shadow:0 18px 42px rgba(30,12,70,.20),inset 0 1px 0 rgba(255,255,255,.18)}
+.setcard input,.setcard select,.setcard textarea{background:color-mix(in srgb,var(--card) 58%,transparent)}
+.switch{background:color-mix(in srgb,#7c3aed 24%,var(--input-border))}
+.switch.on{background:var(--violet-grad);box-shadow:0 6px 16px rgba(124,58,237,.42)}
+.switch:after{background:#fff;box-shadow:0 2px 6px rgba(76,29,149,.35)}
+input[type=range]{accent-color:#7c3aed;-webkit-appearance:none;appearance:none;height:6px;border-radius:999px;background:linear-gradient(90deg,#7c3aed,#a855f7,#6366f1);outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:18px;height:18px;border-radius:50%;background:#fff;border:2px solid #7c3aed;box-shadow:0 3px 10px rgba(124,58,237,.45);cursor:pointer}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:#fff;border:2px solid #7c3aed;box-shadow:0 3px 10px rgba(124,58,237,.45);cursor:pointer}
+input[type=range]::-moz-range-track{height:6px;border-radius:999px;background:linear-gradient(90deg,#7c3aed,#a855f7,#6366f1)}
+.crawlbar>i{background:var(--violet-grad)}
+.setcard{border-radius:24px}.fpanel{border-radius:20px}.card,.bcard{border-radius:18px}.sheet,.dirpick .box{border-radius:24px}#themepanel{border-radius:24px}#langmenu{border-radius:18px}
+html[data-navpos="side"] nav.tabs a{color:rgba(237,233,255,.78)}
+html[data-navpos="side"] nav.tabs a:hover{background:rgba(255,255,255,.07);color:#fff}
+html[data-navpos="side"] .tools button,html[data-navpos="side"] #filterbtn,html[data-navpos="side"] #navcollapse{background:var(--violet-chip);border:1px solid var(--violet-line)}
+html[data-navpos="side"] .tools button:hover,html[data-navpos="side"] #filterbtn:hover{background:var(--violet-chip2);color:#fff}
+header .tools button.ghost{background:rgba(255,255,255,.06);border:1px solid var(--violet-line);color:rgba(237,233,255,.92)}
+header .tools button.ghost:hover{background:rgba(255,255,255,.11);color:#fff}
+.settabs .row1 button,.settabs .row2 button{color:rgba(237,233,255,.78)}
+.settabs .row1 button:hover,.settabs .row2 button:hover{background:rgba(255,255,255,.08);color:#fff}
+#langmenu{background:linear-gradient(158deg,rgba(74,32,140,.97),rgba(38,16,84,.98) 70%,rgba(46,18,96,.97));border:1px solid var(--violet-line);box-shadow:0 24px 54px rgba(20,8,50,.50)}
+@media(prefers-reduced-motion:reduce){header,.settabs,header::before,header::after,.settabs::before{animation:none}}
 </style><script>try{var _t=localStorage.getItem('tps_theme')||'orange',_m=localStorage.getItem('tps_mode')||'auto';
 var _h=new Date().getHours();document.documentElement.dataset.theme=_t;
 document.documentElement.dataset.navpos=localStorage.getItem('tps_navpos')==='side'?'side':'top';
 document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_collapsed')==='1'?'1':'0';
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
-<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.29-1552</div></div></div>
+<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.29-1714</div></div></div>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
 <nav class="tabs" id="tabs"></nav>
@@ -652,11 +790,11 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <span class="headspacer" style="flex:1"></span>
 <div class="navgroup toolgroup">工具</div>
 <div class="tools"><button id="avatarbtn" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"></button><button class="ghost" id="maskbtn" title="遮罩模式：模糊封面" onclick="toggleMask()"></button>
-<select id="langsel" title="语言 / Language / 言語" aria-label="语言" onchange="setLang(this.value)"><option value="zh">中文</option><option value="en">English</option><option value="ja">日本語</option></select>
+<span class="langwrap"><button class="ghost" id="langbtn" title="语言 / Language / 言語" aria-label="语言" aria-haspopup="listbox" aria-expanded="false" onclick="toggleLangMenu(event)"><span class="flag" id="langflag"></span><span class="langlabel" id="langlabel">中文</span><span class="langcaret">▾</span></button></span>
 <button class="ghost" id="themebtn" title="主题" aria-label="主题" onclick="toggleThemePanel(event)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21a9 9 0 1 1 9-9c0 2-1.6 3-3.6 3H15a2.6 2.6 0 0 0-2.1 4.1c.3.6-.4 1.9-.9 1.9z"/><circle cx="7.5" cy="10.5" r="1.3" fill="#f97316" stroke="none"/><circle cx="12" cy="7.5" r="1.3" fill="#33649f" stroke="none"/><circle cx="16.5" cy="10.5" r="1.3" fill="#27684f" stroke="none"/><circle cx="9" cy="15" r="1.3" fill="#c2708f" stroke="none"/></svg></button>
 <button class="ghost" title="日志" onclick="openLogs()"><span class="toolicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 3h9l4 4v14H6z"/><path d="M9 9h7M9 13h7M9 17h4"/></svg></span><span class="toolabel">日志</span></button>
-<button class="ghost" title="设置" onclick="navTo('/settings/network')"><span class="toolicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></span><span class="toolabel">设置</span></button></div></header>
-<div id="themepanel"></div><main><div id="festbanner"></div><div id="app"></div></main><footer id="festfoot"></footer>
+<button class="ghost" title="设置" onclick="navTo('/settings/network')"><span class="toolicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span><span class="toolabel">设置</span></button></div></header>
+<div id="themepanel"></div><div id="langmenu" role="listbox" aria-label="语言"></div><main><div id="festbanner"></div><div id="app"></div></main><footer id="festfoot"></footer>
 <div class="modal" id="logs"><div class="sheet">
  <div class="row"><button class="ghost" onclick="closeLogs()">关闭</button>
  <button class="ghost" onclick="loadLogs()">刷新</button>
@@ -726,7 +864,7 @@ const I18N={
 'Not Found':['未找到','Not Found','見つかりません'],
 '设置':['设置','Settings','設定'],'菜单':['菜单','Menu','メニュー'],'工具':['工具','Tools','ツール'],'TPS 用户':['TPS 用户','TPS User','TPS ユーザー'],'自定义头像':['自定义头像','Custom avatar','カスタムアバター'],'头像设置':['头像设置','Avatar settings','アバター設定'],'头像':['头像','Avatar','アバター'],'上传图片':['上传图片','Upload image','画像をアップロード'],'恢复默认':['恢复默认','Restore default','デフォルトに戻す'],'网络':['网络','Network','ネットワーク'],'插件':['插件','Plugins','プラグイン'],'数据库':['数据库','Database','データベース'],'系统':['系统','System','システム'],'日志':['日志','Logs','ログ'],'主题':['主题','Theme','テーマ'],
 '折叠':['折叠','Collapse','折りたたむ'],'关闭':['关闭','Close','閉じる'],
-'刷新':['刷新','Refresh','更新'],'导出日志':['导出日志','Export logs','ログを書き出す'],
+'刷新':['刷新','Refresh','更新'],'导出日志':['导出日志','Export logs','ログを書き出す'],'导出':['导出','Export','書き出す'],'导出全部插件':['导出全部插件','Export all plugins','全プラグインを書き出す'],
 '加载中…':['加载中…','Loading…','読み込み中…'],'多选':['多选','Select','複数選択'],
 '取消多选':['取消多选','Cancel','キャンセル'],'全选':['全选','Select all','すべて選択'],
 '批量下载':['批量下载','Batch download','一括ダウンロード'],'重试':['重试','Retry','再試行'],
@@ -744,6 +882,37 @@ const I18N={
 'Filters 筛选':['筛选','Filters','フィルター']};
 const LANGS=['zh','en','ja'];
 let curLang='zh';try{const l=localStorage.getItem('tps_lang');if(LANGS.includes(l))curLang=l}catch(e){}
+// Language flags as inline SVG (flag emoji don't render on Windows).
+const FLAG_SVG={
+zh:'<svg viewBox="0 0 30 20" aria-hidden="true"><rect width="30" height="20" fill="#de2910"/><path d="M5 2.6l1.1 3.4h3.6L6.8 8.1l1.1 3.4L5 9.4 2.1 11.5 3.2 8.1.3 6h3.6z" fill="#ffde00"/><circle cx="12.2" cy="3.4" r="1.05" fill="#ffde00"/><circle cx="13.7" cy="6" r="1.05" fill="#ffde00"/><circle cx="13.7" cy="9.2" r="1.05" fill="#ffde00"/><circle cx="12.2" cy="11.6" r="1.05" fill="#ffde00"/></svg>',
+en:'<svg viewBox="0 0 30 20" aria-hidden="true"><rect width="30" height="20" fill="#fff"/><path d="M0 0h30v2.9H0zM0 5.7h30v2.9H0zM0 11.4h30v2.9H0zM0 17.1h30V20H0z" fill="#b22234"/><rect width="13" height="10" fill="#3c3b6e"/><g fill="#fff"><circle cx="2.4" cy="2" r=".85"/><circle cx="5.6" cy="2" r=".85"/><circle cx="8.8" cy="2" r=".85"/><circle cx="11.4" cy="2" r=".85"/><circle cx="4" cy="4.4" r=".85"/><circle cx="7.2" cy="4.4" r=".85"/><circle cx="10.2" cy="4.4" r=".85"/><circle cx="2.4" cy="6.8" r=".85"/><circle cx="5.6" cy="6.8" r=".85"/><circle cx="8.8" cy="6.8" r=".85"/><circle cx="11.4" cy="6.8" r=".85"/></g></svg>',
+ja:'<svg viewBox="0 0 30 20" aria-hidden="true"><rect width="30" height="20" fill="#fff"/><circle cx="15" cy="10" r="4.6" fill="#bc002d"/></svg>'};
+const LANG_NAMES={zh:'中文',en:'English',ja:'日本語'};
+function renderLangBtn(){
+ const f=$('langflag'),l=$('langlabel'),menu=$('langmenu');
+ if(menu&&menu.dataset.lang===curLang&&f&&f.innerHTML)return;
+ if(f)f.innerHTML=FLAG_SVG[curLang];
+ if(l)l.textContent=LANG_NAMES[curLang];
+ if(menu){menu.dataset.lang=curLang;menu.innerHTML=LANGS.map(v=>`<button type="button" role="option" aria-selected="${v===curLang}" class="${v===curLang?'on':''}" onclick="pickLang('${v}')"><span class="flag">${FLAG_SVG[v]}</span>${LANG_NAMES[v]}${v===curLang?'<span class="langcheck">✓</span>':''}</button>`).join('')}}
+function closeLangMenu(){const m=$('langmenu'),b=$('langbtn');
+ if(m)m.classList.remove('open');if(b)b.setAttribute('aria-expanded','false')}
+function toggleLangMenu(e){e.stopPropagation();
+ const m=$('langmenu'),b=$('langbtn');if(!m||!b)return;
+ if(m.classList.contains('open')){closeLangMenu();return}
+ renderLangBtn();m.classList.add('open');b.setAttribute('aria-expanded','true');
+ const r=b.getBoundingClientRect(),mw=m.offsetWidth,mh=m.offsetHeight;
+ const side=document.documentElement.dataset.navpos==='side';
+ const collapsed=side&&document.documentElement.dataset.navcollapsed==='1'&&innerWidth>900;
+ let left,top;
+ if(collapsed){left=r.right+10;top=Math.min(r.top,innerHeight-mh-10)}
+ else if(side&&innerWidth>900){left=Math.max(10,r.right-mw);top=r.top-mh-8}
+ else{left=Math.min(Math.max(10,r.right-mw),innerWidth-mw-10);top=r.bottom+8}
+ m.style.left=left+'px';m.style.top=Math.max(10,top)+'px'}
+function pickLang(v){closeLangMenu();setLang(v)}
+document.addEventListener('click',e=>{const m=$('langmenu');
+ if(m&&m.classList.contains('open')&&!m.contains(e.target))closeLangMenu()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeLangMenu()});
+addEventListener('resize',closeLangMenu);
 const _i18nOrig=new WeakMap(),_i18nAttr=new WeakMap();
 function trText(src){
  const t=src.trim();if(!t)return src;
@@ -768,7 +937,7 @@ function applyLang(){
  if(_i18nBusy)return;_i18nBusy=true;
  try{
   document.documentElement.lang=curLang==='zh'?'zh-CN':curLang;
-  const sel=$('langsel');if(sel&&sel.value!==curLang)sel.value=curLang;
+  renderLangBtn();
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
   const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);
   for(const n of nodes){
@@ -941,11 +1110,11 @@ function highlightMatch(name){
  for(const[a,b,cls]of keep){out+=esc(name.slice(pos,a))+
   `<span class="hl ${cls}" title="${label[cls]}">${esc(name.slice(a,b))}</span>`;pos=b}
  return out+esc(name.slice(pos))}
-// ---- themes (4 x day/night) + festival decorations ----
+// ---- themes (5 x day/night) + festival decorations ----
 // Decorations are original inline-SVG drawings (lanterns, ornaments,
 // crescents, pennants...) tinted by the current theme's --deco colors.
 const THEMES=[['orange','桔红活力','#f97316'],['blue','Yori 蓝白','#33649f'],
- ['deep','暗夜深蓝','#2b617f'],['green','草绿清新','#27684f']];
+ ['deep','暗夜深蓝','#2b617f'],['green','草绿清新','#27684f'],['violet','紫霞玻璃','#7c3aed']];
 const MODES=[['auto','◐ 自动'],['day','☀ 白天'],['night','☾ 黑夜']];
 function themePref(){try{return localStorage.getItem('tps_theme')||'orange'}catch(e){return 'orange'}}
 function modePref(){try{return localStorage.getItem('tps_mode')||'auto'}catch(e){return 'auto'}}
@@ -1243,7 +1412,8 @@ const NAVICONS={
 const TABS=[['scenes','Scenes','/scenes'],['performers','Performers','/performers'],
  ['performer-sites','Performer-Sites','/performer-sites'],['sites','Sites','/sites'],['tags','Tags','/tags']];
 function navTo(path){history.pushState(null,'',path);route()}
-function renderTabs(active){$('tabs').innerHTML=TABS.map(([k,label,path])=>
+function renderTabs(active){const nav=$('tabs');
+ nav.innerHTML=TABS.map(([k,label,path])=>
  `<a href="${path}" title="${label}" class="${k===active?'on':''}" onclick="event.preventDefault();navTo('${path}')"><span class="navicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${NAVICONS[k]||''}</svg></span><span class="navlabel">${label}</span></a>`).join('')}
 window.addEventListener('popstate',route);
 let dirs=[];
@@ -1897,7 +2067,7 @@ async function downloadOne(i){toast('正在添加 115 离线任务…');
 // ---- settings page (Yori style) ----
 let setTab='network';
 const SET_TABS=[['network','网络'],['download','115下载'],['plugins','插件'],['database','数据库'],['system','系统']];
-const SETICONS={network:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/>',download:'<path d="M12 3v11m0 0l-4.5-4.5M12 14l4.5-4.5"/><path d="M4 17v2.5A1.5 1.5 0 0 0 5.5 21h13A1.5 1.5 0 0 0 20 19.5V17"/>',plugins:'<path d="M9 3.5a2.5 2.5 0 0 1 5 0V6h4.5v4.5H21a2.5 2.5 0 0 1 0 5h-2.5V20H13v-2.5a2.5 2.5 0 0 1-5 0V20H3.5v-4.5H6a2.5 2.5 0 0 1 0-5H3.5V6H9z" transform="scale(.92) translate(1 1)"/>',database:'<ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.6 3.4 2.8 7.5 2.8s7.5-1.2 7.5-2.8v-13"/><path d="M4.5 12c0 1.6 3.4 2.8 7.5 2.8s7.5-1.2 7.5-2.8"/>',system:'<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/>'};
+const SETICONS={network:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/>',download:'<path d="M12 3v11m0 0l-4.5-4.5M12 14l4.5-4.5"/><path d="M4 17v2.5A1.5 1.5 0 0 0 5.5 21h13A1.5 1.5 0 0 0 20 19.5V17"/>',plugins:'<path d="M9 3.5a2.5 2.5 0 0 1 5 0V6h4.5v4.5H21a2.5 2.5 0 0 1 0 5h-2.5V20H13v-2.5a2.5 2.5 0 0 1-5 0V20H3.5v-4.5H6a2.5 2.5 0 0 1 0-5H3.5V6H9z" transform="scale(.92) translate(1 1)"/>',database:'<ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.6 3.4 2.8 7.5 2.8s7.5-1.2 7.5-2.8v-13"/><path d="M4.5 12c0 1.6 3.4 2.8 7.5 2.8s7.5-1.2 7.5-2.8"/>',system:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>'};
 const SET_SUB={network:[['api','API'],['proxy','代理'],['bypass','过 CF'],['qb','qBittorrent']],
  download:[['login','115 登录'],['dirs','下载目录'],['rules','目录规则']],
  plugins:[['plugins','资源站插件'],['match','资源匹配逻辑']],
@@ -2038,9 +2208,12 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <div class="ctl"><span class="switch ${p.enabled?'on':''}" title="启用/停用" onclick="togglePlugin(${p.id},${p.enabled?'false':'true'})"></span>
   <input id="plugkw-${p.id}" placeholder="测试关键词" style="max-width:170px">
   <button class="ghost" onclick="testPlugin(${p.id})">测试搜索</button>
+  <a href="/api/plugins/export?id=${p.id}" download><button class="ghost" type="button">导出</button></a>
   <button class="ghost" onclick="delPlugin(${p.id})">删除</button>
   <span id="plugtest-${p.id}" style="flex-basis:100%"></span></div></div>`).join('')
   ||'<p><small>暂无插件，上传或粘贴一个 JSON 插件开始。</small></p>'}
+  ${(window._plugins||[]).length?`<div class="setrow"><div class="lab"><b>导出全部插件</b><small>把全部插件打包成一个压缩包，每个插件一个文件，解压后可逐个上传导入</small></div>
+  <div class="ctl"><a href="/api/plugins/export" download><button type="button">导出全部插件</button></a></div></div>`:''}
   <div class="setrow"><div class="lab"><b>上传插件文件</b><small>.json 文件，校验通过后保存</small></div>
   <div class="ctl"><input type="file" id="plugfile" accept=".json,application/json" onchange="uploadPluginFile(this)"></div></div>
   <div class="setrow"><div class="lab"><b>粘贴插件 JSON</b><small>粘贴完整插件 JSON 后点保存</small></div>
@@ -2096,7 +2269,7 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <button class="ghost" onclick="document.getElementById('avatarfile').click()">上传图片</button>
   <input type="file" id="avatarfile" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="uploadAvatar(this)">
   <button class="ghost" onclick="setAvatar('')">恢复默认</button><span id="avatarmsg"></span></div></div>
-  <div class="setrow"><div class="lab"><b>主题</b><small>四套主题，即时生效，保存在本机浏览器</small></div>
+  <div class="setrow"><div class="lab"><b>主题</b><small>五套主题，即时生效，保存在本机浏览器</small></div>
   <div class="ctl"><div class="themebtns">${THEMES.map(([k,label,c])=>`<button class="themebtn ${themePref()===k?'on':''}" onclick="setTheme('${k}')"><span class="sw" style="background:${c}"></span>${label}</button>`).join('')}</div></div></div>
   <div class="setrow"><div class="lab"><b>白天 / 黑夜</b><small>自动按系统时间（7:00–19:00 白天，其余黑夜），也可手动固定</small></div>
   <div class="ctl"><select onchange="setMode(this.value)">${MODES.map(([k,label])=>`<option value="${k}" ${modePref()===k?'selected':''}>${label}</option>`).join('')}</select></div></div>

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"crypto/sha1"
@@ -1873,9 +1874,11 @@ func TestTableViewAndI18n(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		`id="langsel"`, `onchange="setLang(this.value)"`,
-		`<option value="zh">中文</option>`, `<option value="en">English</option>`,
-		`<option value="ja">日本語</option>`, "function setLang(v)", "function applyLang()",
+		`id="langbtn"`, `onclick="toggleLangMenu(event)"`, `id="langflag"`, `id="langmenu"`,
+		"const FLAG_SVG={", "zh:'<svg", "en:'<svg", "ja:'<svg",
+		"const LANG_NAMES={zh:'中文',en:'English',ja:'日本語'}",
+		"function renderLangBtn()", "function toggleLangMenu(e)", "function pickLang(v)",
+		"function setLang(v)", "function applyLang()",
 		"localStorage.getItem('tps_lang')", "localStorage.setItem('tps_lang',v)",
 		"'Collected':['已收集','Collected','収集済み']",
 		"'Scenes':['场景','Scenes','シーン']",
@@ -1888,7 +1891,7 @@ func TestTableViewAndI18n(t *testing.T) {
 		}
 	}
 	// language selector sits right after the eye (mask) button
-	if strings.Index(string(html), `id="maskbtn"`) > strings.Index(string(html), `id="langsel"`) {
+	if strings.Index(string(html), `id="maskbtn"`) > strings.Index(string(html), `id="langbtn"`) {
 		t.Fatal("lang selector must be next to eye button")
 	}
 }
@@ -3065,7 +3068,7 @@ func TestThemesAndFestivalFrontend(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(html)
-	// 4 themes x day/night variable blocks, orange default
+	// 5 themes x day/night variable blocks, orange default
 	for _, want := range []string{
 		`html[data-theme="orange"][data-mode="night"]`,
 		`html[data-theme="blue"]`, `html[data-theme="blue"][data-mode="night"]`,
@@ -3079,10 +3082,10 @@ func TestThemesAndFestivalFrontend(t *testing.T) {
 		// nav position: default top, side sidebar + collapse, remembered
 		"tps_navpos", "tps_nav_collapsed", "data-navpos", "data-navcollapsed",
 		"导航位置", "setNavPos(this.value)", "navPref()", "applyNav()",
-		`html[data-navpos="side"] header{position:fixed`, "width:234px",
+		`html[data-navpos="side"] header{position:fixed`, "width:164px",
 		"toggleNavCollapse()", `id="navcollapse"`, "折叠侧栏", "展开侧栏",
-		`html[data-navpos="side"][data-navcollapsed="1"] header{width:66px`,
-		"navicon", "navlabel", "NAVICONS", "scrollbar-width:thin", "::-webkit-scrollbar{width:6px",
+		`html[data-navpos="side"][data-navcollapsed="1"] header{width:68px`,
+		"navicon", "navlabel", "NAVICONS", "scrollbar-width:thin", "::-webkit-scrollbar{width:8px",
 		// multi-place original decorations
 		`id="logodeco"`, `id="garland"`, `id="festbanner"`, `id="festfoot"`,
 		"garlandSVG", "sceneSVG", "ornament", "applyFestival",
@@ -4297,13 +4300,13 @@ func TestMenuGlassAndAvatar(t *testing.T) {
 		"header{position:sticky;top:10px;margin:10px 12px 0;background:var(--menu-glass)",
 		"border-radius:18px", "box-shadow:inset 0 -3px 0 var(--accent)",
 		// sidebar: floating rail, group titles, profile chip, narrow rail
-		`html[data-navpos="side"] header{position:fixed;left:12px;top:12px;bottom:12px;width:234px`,
-		"border-radius:22px", `html[data-navpos="side"] main{margin-left:258px}`,
+		`html[data-navpos="side"] header{position:fixed;left:12px;top:12px;bottom:12px;width:164px`,
+		"border-radius:18px", `html[data-navpos="side"] main{margin-left:188px}`,
 		`class="navgroup">菜单</div>`, `class="navgroup toolgroup">工具</div>`,
 		`class="profilechip"`, "TPS 用户", "自定义头像",
-		`html[data-navpos="side"][data-navcollapsed="1"] header{width:66px`,
-		`html[data-navpos="side"][data-navcollapsed="1"] main{margin-left:90px}`,
-		"box-shadow:inset 3px 0 0 var(--accent)",
+		`html[data-navpos="side"][data-navcollapsed="1"] header{width:68px`,
+		`html[data-navpos="side"][data-navcollapsed="1"] main{margin-left:92px}`,
+		`html[data-navpos="side"] nav.tabs a.on{background:linear-gradient(90deg,var(--accent)`,
 		// settings menu: glass panel, group caption, svg icons, highlight bar
 		".settabs{background:var(--menu-glass)", `.settabs .setgroup{`,
 		`<div class="setgroup">设置</div>`, "const SETICONS={", `class="seticon"`,
@@ -4348,5 +4351,213 @@ func TestMenuGlassAndAvatar(t *testing.T) {
 	}
 	if !sensitiveSettingKey("avatar") {
 		t.Error("avatar data URL must be masked in DB preview")
+	}
+}
+
+func TestSidebarNoScrollbar(t *testing.T) {
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := string(html)
+	for _, want := range []string{
+		// sidebar: no scrollbar, compact one-page spacing
+		`html[data-navpos="side"] header{position:fixed;left:12px;top:12px;bottom:12px;width:164px;margin:0;flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:0;padding:14px 10px 10px;overflow:hidden;border-radius:18px`,
+		// screenshot-style sidebar: dark glass, group titles, full-row selected
+		`background:radial-gradient(120% 55% at 85% -5%,rgba(255,255,255,.10),transparent 55%),linear-gradient(155deg,rgba(43,45,52,.94),rgba(18,19,24,.96) 46%,rgba(10,11,14,.97))`,
+		`html[data-navpos="side"] nav.tabs a.on{background:linear-gradient(90deg,var(--accent)`,
+		`html[data-navpos="side"][data-navcollapsed="1"] .navgroup{display:block;margin:15px 0 6px;text-align:center;font-size:9px`,
+		`html[data-navpos="side"][data-navcollapsed="1"] nav.tabs a{justify-content:center;width:44px;height:40px;margin:0 auto;padding:0;border-radius:10px}`,
+		`html[data-navpos="side"] .profilechip{display:flex;order:9;margin-top:8px;padding:7px 9px;background:transparent;border-color:transparent;border-radius:11px}`,
+		`html[data-navpos="side"] .profilechip img{width:34px;height:34px;border-width:1px}`,
+		`html[data-navpos="side"] .navgroup{display:block;margin:17px 10px 6px;font-size:11px;font-weight:600;letter-spacing:.10em;color:rgba(255,255,255,.42)}`,
+		`html[data-navpos="side"] nav.tabs a{padding:9px 11px;border-radius:9px`,
+		`html[data-navpos="side"] #filterbtn{margin-top:3px;padding:9px 11px;background:transparent`,
+		`html[data-navpos="side"] .tools{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5px`,
+		`@media(min-width:901px) and (max-height:680px)`,
+		// other scrollbars: inset thin thumb, never flush on rounded corners
+		"*::-webkit-scrollbar{width:8px;height:8px}",
+		"border:2px solid transparent;background-clip:padding-box;border-radius:999px",
+		"*::-webkit-scrollbar-corner{background:transparent}",
+		"overscroll-behavior:contain",
+		// collapsed narrow rail: tools/lang flag fit, no horizontal scrollbar
+		`html[data-navpos="side"][data-navcollapsed="1"] .tools{grid-template-columns:repeat(2,26px);justify-content:center;gap:4px;width:100%;padding-top:7px;border-top-color:rgba(255,255,255,.08)}`,
+		`html[data-navpos="side"][data-navcollapsed="1"] .tools button{width:26px;height:30px;padding:0;border-radius:9px}`,
+		`html[data-navpos="side"][data-navcollapsed="1"] .tools button:last-child{grid-column:1/-1;width:56px}`,
+		`html[data-navpos="side"][data-navcollapsed="1"] #filterbtn{font-size:0;width:44px;height:36px;margin:3px auto 0;padding:0;border-radius:10px;align-self:center;text-align:center}`,
+		`html[data-navpos="side"][data-navcollapsed="1"] #navcollapse{width:44px;height:32px;margin:3px auto 0;padding:0;border-radius:10px;align-self:center;justify-content:center}`,
+		`html[data-navpos="side"][data-navcollapsed="1"] #langbtn{width:26px;height:30px;padding:0;border-radius:9px}`,
+		`html[data-navpos="side"][data-navcollapsed="1"] #langbtn .langlabel,html[data-navpos="side"][data-navcollapsed="1"] #langbtn .langcaret{display:none}`,
+		`html[data-navpos="side"][data-navcollapsed="1"] .tools button{display:flex;align-items:center;justify-content:center;text-align:center}`,
+	} {
+		if !strings.Contains(h, want) {
+			t.Errorf("web/index.html missing %q", want)
+		}
+	}
+	if strings.Contains(h, `flex-wrap:nowrap;padding:18px 14px;overflow-y:auto`) {
+		t.Error("sidebar still scrolls with old spacing")
+	}
+}
+
+func TestTopNav1552FlagOnly(t *testing.T) {
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := string(html)
+	for _, want := range []string{
+		// 1552 top layout restored: horizontal icon+label menu,
+		// violet capsule selection, tool pill buttons with icons
+		`nav.tabs{display:flex;gap:4px;flex-wrap:wrap;align-items:center}`,
+		`nav.tabs a{color:rgba(237,233,255,.82);border-radius:999px;padding:8px 12px;font-size:15px;text-decoration:none;display:inline-flex;flex-direction:row;align-items:center;gap:8px;`,
+		`nav.tabs a.on{background:var(--violet-grad);color:#fff;font-weight:700;`,
+		`.tools .toolicon{display:inline-flex;vertical-align:-3px;margin-right:6px}`,
+		`header .tools button.ghost{background:rgba(255,255,255,.06);border:1px solid var(--violet-line);`,
+		`html[data-navpos="side"] header nav.tabs a{flex-direction:row;gap:8px;padding:8px 12px}`,
+		// top bar language: flag icon only, no text
+		`html[data-navpos="top"] #langbtn{width:42px;padding:0;border-radius:50%}`,
+		`html[data-navpos="top"] #langbtn .langlabel,html[data-navpos="top"] #langbtn .langcaret{display:none}`,
+		`html[data-navpos="top"] #langbtn .flag svg{width:23px;height:16px}`,
+	} {
+		if !strings.Contains(h, want) {
+			t.Errorf("web/index.html missing %q", want)
+		}
+	}
+	for _, gone := range []string{"navfluid", "positionFluid", "2026.12.29-1650"} {
+		if strings.Contains(h, gone) {
+			t.Errorf("web/index.html still has %q", gone)
+		}
+	}
+}
+
+func TestDeepPurpleGlass(t *testing.T) {
+	// login page: deep-purple gradient backdrop, purple glass card
+	// (large radius), gentle 3D floating sway, form unchanged
+	for _, want := range []string{
+		`linear-gradient(158deg,#2a0a5e,#1c0b45 52%,#241055)`,
+		`border-radius:30px;background:linear-gradient(160deg,rgba(74,32,140,.44),rgba(46,18,96,.52) 55%,rgba(26,12,58,.60))`,
+		`background:linear-gradient(90deg,#7c3aed,#a855f7 55%,#6366f1)`,
+		`@keyframes cardFloat{0%,100%{transform:rotateX(4deg) rotateY(-5deg) translateY(0)}50%{transform:rotateX(-2deg) rotateY(4deg) translateY(-10px)}}`,
+		`backdrop-filter:blur(16px) saturate(1.3)`,
+		`animation:cardFloat 7s ease-in-out infinite`,
+		`<form class="card" method="post" action="/login">`,
+		`name="password"`,
+		`2026.12.29-1714`,
+		`@media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}`,
+	} {
+		if !strings.Contains(loginHTML, want) {
+			t.Errorf("loginHTML missing %q", want)
+		}
+	}
+	if strings.Contains(loginHTML, "2026.12.29-1650") {
+		t.Error("loginHTML still has old version 1650")
+	}
+	if strings.Contains(loginHTML, "ring1") || strings.Contains(loginHTML, "ringSpin") {
+		t.Error("loginHTML still has white ring band")
+	}
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := string(html)
+	for _, want := range []string{
+		// deep-purple gradient large-radius panels, sidebar deep purple,
+		// white-text capsule selection, avatar row at sidebar bottom
+		`--violet-grad:linear-gradient(100deg,#7c3aed,#9333ea 55%,#6d28d9)`,
+		`--glass-violet:linear-gradient(158deg,rgba(74,32,140,.96),rgba(46,18,96,.97) 48%,rgba(26,12,58,.98))`,
+		`border:1px solid var(--violet-line);backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px) saturate(1.3);border-radius:26px;animation:glassFloat 7s ease-in-out infinite}`,
+		`html[data-navpos="side"] header{background:radial-gradient(130% 58% at 88% -6%,rgba(196,181,253,.14),transparent 56%)`,
+		`html[data-navpos="side"] nav.tabs a.on{background:var(--violet-grad);color:#fff;border-radius:999px;`,
+		`html[data-navpos="side"] .profilechip{order:11;`,
+		// settings: deep-purple tabs, white-text capsule, frosted cards
+		`.settabs{position:relative;background:radial-gradient(130% 110% at 10% -30%,rgba(196,181,253,.15),transparent 54%)`,
+		`.settabs .row1 button.on{background:var(--violet-grad);color:#fff;border-radius:999px;`,
+		`.settabs .row2 button.on{background:var(--violet-grad);color:#fff;border-radius:999px;`,
+		`.setcard,.fpanel,.showing,.scenetablewrap,.card,.bcard,.dcard,.rescard,.infocard,.sheet,.dirpick .box,#themepanel{background:linear-gradient(150deg,color-mix(in srgb,#a855f7 13%,var(--card))`,
+		`.setcard{border-radius:24px}`,
+		// purple switches + sliders
+		`.switch.on{background:var(--violet-grad);`,
+		`input[type=range]{accent-color:#7c3aed;`,
+		`input[type=range]::-webkit-slider-thumb{`,
+		// violet theme in theme picker (5th theme, day+night)
+		`html[data-theme="violet"]{--bg:#efeafd;--card:#ffffff;--accent:#7c3aed;`,
+		`html[data-theme="violet"][data-mode="night"]{--bg:#17102b;`,
+		`['violet','紫霞玻璃','#7c3aed']`,
+		`五套主题，即时生效`,
+		// settings icon is a gear (button + system tab), no sun-spoke icon
+		`M19.4 15a1.65 1.65 0 0 0 .33 1.82`,
+		`html[data-navpos="side"] #langbtn .langlabel,html[data-navpos="side"] #langbtn .langcaret{display:none}`,
+		`html[data-navpos="side"] #langbtn .flag svg{width:24px;height:17px}`,
+		`const eyeOpen='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>'`,
+		`html[data-navpos="side"] main{margin-left:188px}`,
+		`html[data-navpos="side"]:not([data-navcollapsed="1"]) nav.tabs .navicon{display:none}`,
+		`html[data-navpos="side"][data-navcollapsed="1"] nav.tabs .navicon{display:inline-flex;flex:none}`,
+		`width:164px;margin:0;flex-direction:column`,
+		`linear-gradient(158deg,#241055,#170a3d 55%,#1a0c3a)`,
+		`html[data-navpos="side"] .tools button,html[data-navpos="side"] #filterbtn`,
+		`@media(prefers-reduced-motion:reduce){header,.settabs,header::before,header::after,.settabs::before{animation:none}}`,
+		`2026.12.29-1714`,
+	} {
+		if !strings.Contains(h, want) {
+			t.Errorf("web/index.html missing %q", want)
+		}
+	}
+	if strings.Count(h, "M19.4 15a1.65") != 2 {
+		t.Error("gear icon should appear twice (settings button + system tab)")
+	}
+	for _, gone := range []string{"2026.12.29-1650", "--glass-black", "--iridescent", "M12 2.8v3", "rgba(116,64,205", "#4c1d95,#2e1065"} {
+		if strings.Contains(h, gone) {
+			t.Errorf("web/index.html still has %q", gone)
+		}
+	}
+}
+
+func TestPluginExport(t *testing.T) {
+	p := Plugin{ID: 7, Name: "示例站", Version: "1.2.0", SearchURL: "https://example.com/s?q={keyword}",
+		KeywordTemplates: []string{"{code}"}, Enabled: true}
+	data := exportPluginJSON(p)
+	back, err := parsePlugin(data)
+	if err != nil {
+		t.Fatalf("exported plugin should re-import: %v", err)
+	}
+	if back.ID != 0 || back.Name != p.Name || back.Version != p.Version || !back.Enabled {
+		t.Errorf("export round-trip mismatch: %+v", back)
+	}
+	if fn := pluginExportFilename(p); fn != "示例站-v1.2.0.json" {
+		t.Errorf("filename = %q", fn)
+	}
+	if fn := pluginExportFilename(Plugin{Name: "a/b:c"}); strings.ContainsAny(fn, "/:") {
+		t.Errorf("filename not sanitized: %q", fn)
+	}
+	// zip shape used by export-all: one .json per plugin
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	fw, _ := zw.Create(pluginExportFilename(p))
+	_, _ = fw.Write(data)
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	if err != nil || len(zr.File) != 1 || !strings.HasSuffix(zr.File[0].Name, ".json") {
+		t.Errorf("export-all zip wrong: %v %+v", err, zr)
+	}
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`/api/plugins/export?id=${p.id}`, `>导出</button>`,
+		`<a href="/api/plugins/export" download>`, `导出全部插件`,
+	} {
+		if !strings.Contains(string(html), want) {
+			t.Errorf("web/index.html missing %q", want)
+		}
+	}
+	main, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(main), `path == "/api/plugins/export" && r.Method == "GET"`) {
+		t.Error("main.go missing plugin export route")
 	}
 }

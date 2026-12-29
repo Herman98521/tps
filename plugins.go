@@ -1,12 +1,15 @@
 package main
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"html"
+	"net/http"
 	"net/url"
 	"regexp"
 	"sort"
@@ -260,6 +263,83 @@ func listPlugins(enabledOnly bool) []Plugin {
 		}
 	}
 	return out
+}
+
+// ---------- plugin export ----------
+// exportPluginJSON renders one plugin as a standalone .json file
+// (same format as upload/paste, minus the local id) so it can be
+// backed up, shared, and re-imported on another TPS.
+func exportPluginJSON(p Plugin) []byte {
+	p.ID = 0
+	data, _ := json.MarshalIndent(p, "", "  ")
+	return append(data, '\n')
+}
+
+func pluginExportFilename(p Plugin) string {
+	name := strings.TrimSpace(p.Name)
+	if name == "" {
+		name = "plugin"
+	}
+	name = strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9',
+			r == '-', r == '_', r == '.', r > 127:
+			return r
+		}
+		return '-'
+	}, name)
+	if v := strings.TrimSpace(p.Version); v != "" {
+		name += "-v" + v
+	}
+	return name + ".json"
+}
+
+func pluginAttachment(w http.ResponseWriter, filename, contentType string) {
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Content-Disposition",
+		"attachment; filename*=UTF-8''"+url.PathEscape(filename))
+}
+
+// servePluginExport downloads one plugin (?id=) as .json, or all
+// plugins as a .zip of .json files when no id is given.
+func servePluginExport(w http.ResponseWriter, id int64) {
+	if id > 0 {
+		p, ok := getPlugin(id)
+		if !ok {
+			sendJSON(w, 404, map[string]any{"error": "插件不存在"})
+			return
+		}
+		pluginAttachment(w, pluginExportFilename(p), "application/json")
+		_, _ = w.Write(exportPluginJSON(p))
+		return
+	}
+	plugins := listPlugins(false)
+	if len(plugins) == 0 {
+		sendJSON(w, 404, map[string]any{"error": "暂无插件可导出"})
+		return
+	}
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	used := map[string]int{}
+	for _, p := range plugins {
+		name := pluginExportFilename(p)
+		used[name]++
+		if used[name] > 1 {
+			name = strings.TrimSuffix(name, ".json") + "-" + fmt.Sprint(used[name]) + ".json"
+		}
+		fw, err := zw.Create(name)
+		if err != nil {
+			sendErr(w, err)
+			return
+		}
+		_, _ = fw.Write(exportPluginJSON(p))
+	}
+	if err := zw.Close(); err != nil {
+		sendErr(w, err)
+		return
+	}
+	pluginAttachment(w, "tps-plugins-"+time.Now().Format("20060102-150405")+".zip", "application/zip")
+	_, _ = w.Write(buf.Bytes())
 }
 
 func getPlugin(id int64) (Plugin, bool) {

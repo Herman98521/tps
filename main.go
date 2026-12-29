@@ -61,7 +61,7 @@ var favicon180PNG []byte
 //go:embed assets/favicon-192.png
 var favicon192PNG []byte
 
-const version = "2026.12.29-1552"
+const version = "2026.12.29-1714"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -311,16 +311,31 @@ func bodyJSON(r *http.Request, v any) error {
 	return json.NewDecoder(io.LimitReader(r.Body, 4<<20)).Decode(v)
 }
 
-const loginHTML = `<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><title>TPS 登录</title>
+const loginHTML = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TPS 登录</title>
 <link rel="icon" href="/favicon.ico" sizes="16x16 24x24 32x32 48x48 64x64 128x128">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
-<body style="background:#14161a;color:#eee;font-family:sans-serif;display:grid;place-items:center;height:100vh">
-<form method="post" action="/login"><img src="/logo.png" style="width:72px;border-radius:16px"><h2 style="margin-bottom:2px">TPS</h2><div style="color:#9ca3af;font-size:12px;margin-bottom:12px">2026.12.29-1552</div>
-<input type="password" name="password" placeholder="访问密码" style="padding:10px;border-radius:8px">
-<button style="padding:10px 18px;border-radius:8px">登录</button></form></body></html>`
+<style>
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;background:radial-gradient(920px 560px at 85% -10%,rgba(124,58,237,.34),transparent 62%),radial-gradient(840px 540px at -10% 112%,rgba(67,56,202,.30),transparent 62%),linear-gradient(158deg,#2a0a5e,#1c0b45 52%,#241055);color:#f4f6fb;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;display:grid;place-items:center;overflow:hidden;perspective:1100px}
+@keyframes cardFloat{0%,100%{transform:rotateX(4deg) rotateY(-5deg) translateY(0)}50%{transform:rotateX(-2deg) rotateY(4deg) translateY(-10px)}}
+.card{position:relative;width:min(360px,calc(100vw - 40px));padding:38px 34px 32px;text-align:center;border-radius:30px;background:linear-gradient(160deg,rgba(74,32,140,.44),rgba(46,18,96,.52) 55%,rgba(26,12,58,.60));border:1px solid rgba(196,181,253,.28);box-shadow:0 34px 80px rgba(12,4,36,.60),inset 0 1px 0 rgba(255,255,255,.20);backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px) saturate(1.3);transform-style:preserve-3d;animation:cardFloat 7s ease-in-out infinite}
+.card::before{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;padding:1px;background:linear-gradient(115deg,#e9d5ff,#c084fc,#7c3aed,#6366f1,#f472b6);background-size:220% 220%;animation:bandFlow 8s ease-in-out infinite;opacity:.75;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude}
+@keyframes bandFlow{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+.card img{width:72px;height:72px;border-radius:18px;box-shadow:0 14px 34px rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.18)}
+.card h2{margin:14px 0 2px;font-size:26px;letter-spacing:.06em}
+.ver{color:rgba(255,255,255,.48);font-size:12px;margin-bottom:22px}
+.card input{width:100%;padding:13px 15px;border-radius:13px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#fff;font-size:15px;outline:none}
+.card input:focus{border-color:rgba(216,180,254,.85);box-shadow:0 0 0 3px rgba(168,85,247,.35)}
+.card button{width:100%;margin-top:14px;padding:13px;border:0;border-radius:13px;font-size:15.5px;font-weight:700;color:#fff;cursor:pointer;background:linear-gradient(90deg,#7c3aed,#a855f7 55%,#6366f1);background-size:200% 200%;animation:bandFlow 7s ease-in-out infinite;box-shadow:0 14px 32px rgba(124,58,237,.48)}
+.card button:hover{filter:brightness(1.1)}
+@media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}
+</style></head><body>
+<form class="card" method="post" action="/login"><img src="/logo.png" alt="TPS"><h2>TPS</h2><div class="ver">2026.12.29-1714</div>
+<input type="password" name="password" placeholder="访问密码" autocomplete="current-password">
+<button type="submit">登录</button></form></body></html>`
 
 // iconAssets maps every well-known icon path a browser/panel may probe
 // to its embedded file. All are served without login (see handle).
@@ -711,6 +726,9 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		sendJSON(w, 200, map[string]any{"ok": true})
+	case path == "/api/plugins/export" && r.Method == "GET":
+		id, _ := strconv.ParseInt(q.Get("id"), 10, 64)
+		servePluginExport(w, id)
 	case path == "/api/plugins/toggle" && r.Method == "POST":
 		var d struct {
 			ID      int64 `json:"id"`
