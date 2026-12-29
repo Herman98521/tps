@@ -3153,3 +3153,25 @@ func TestRuleTestFrontend(t *testing.T) {
 		}
 	}
 }
+
+func TestMobileResponsiveFrontend(t *testing.T) {
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(html)
+	for _, want := range []string{
+		"@media(max-width:640px)",
+		".res .resrow{flex-direction:column;align-items:stretch;gap:8px}",
+		".res .resname{white-space:normal;overflow:visible;text-overflow:clip;word-break:break-word;line-height:1.45}",
+		".badge{white-space:normal;word-break:break-word;line-height:1.45;border-radius:8px;padding:2px 8px}",
+		".res .resbtns{width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}",
+		"nav.tabs{order:3;width:100%;flex-wrap:nowrap;overflow-x:auto",
+		".setrow{flex-direction:column;align-items:stretch;gap:10px}",
+		"@media(max-width:380px)",
+	} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("frontend missing mobile style %q", want)
+		}
+	}
+}
