@@ -805,7 +805,7 @@ document.documentElement.dataset.navpos=localStorage.getItem('tps_navpos')==='si
 document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_collapsed')==='1'?'1':'0';
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
-<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.29-1800</div></div></div>
+<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.29-1833</div></div></div>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
 <nav class="tabs" id="tabs"></nav>
@@ -2027,13 +2027,21 @@ function attemptsHTML(d){
  <table><thead><tr><th>资源站</th><th>关键词</th><th>结果 / 失败原因</th></tr></thead>
  <tbody>${rows}</tbody></table></details>`}
 function fmtSize(b){if(!b)return '大小未知';if(b>=1073741824)return (b/1073741824).toFixed(2)+' GB';if(b>=1048576)return (b/1048576).toFixed(1)+' MB';return Math.max(1,Math.round(b/1024))+' KB'}
-async function loadRes(force){const box=$('res');if(!box)return;box.textContent='搜索中…';
+let resPollTimer=null,resPollCount=0;
+async function loadRes(force,silent){const box=$('res');if(!box)return;
+ if(resPollTimer){clearTimeout(resPollTimer);resPollTimer=null}
+ if(!silent){box.textContent='搜索中…';resPollCount=0}
+ const slug=cur.slug||cur.id;
+ // A preview still loading pins its row index: defer silent re-sort.
+ if(silent&&(curRes||[]).some((r,i)=>{const b=$('pv'+i);return b&&!b.hidden&&!pvCache[r.magnet]})){
+  if(resPollCount<30)resPollTimer=setTimeout(()=>{if((cur.slug||cur.id)===slug&&$('res')){resPollCount++;loadRes(false,true)}},6000);return}
+ const openMagnets=new Set((curRes||[]).filter((r,i)=>{const b=$('pv'+i);return b&&!b.hidden&&pvCache[r.magnet]}).map(r=>r.magnet));
  try{const d=await api(`/api/resources?id=${encodeURIComponent(cur.slug||cur.id)}&force=${force?1:0}`);
  curRes=d.items||[];curCodes=d.codes||[];
  const cacheNote=d.cached?`（来自缓存${d.cached_at?'，缓存于 '+new Date(d.cached_at*1000).toLocaleString():'，'}点「重新搜索资源」刷新）`:'';
  box.innerHTML=`<small>搜索番号：${esc((d.codes||[]).join(' / '))}${cacheNote}</small>`+
  (d.notice?`<div style="color:var(--warn)"><small>${esc(d.notice)}</small></div>`:'')+
- (curRes.length?(()=>{const mm=curRes.filter(r=>r.match_status==='mismatch').length;return `<div><small>共 ${curRes.length} 条资源${mm?`（匹配 ${curRes.length-mm} 条，不匹配 ${mm} 条已红色标记列在下方并说明原因）`:''}，按 4K中字＞4K＞1080p中字＞1080p＞720p、同级大小降序，不匹配的沉底</small></div>`})():'')+
+ (curRes.length?(()=>{const mm=curRes.filter(r=>r.match_status==='mismatch').length;return `<div><small>共 ${curRes.length} 条资源${mm?`（匹配 ${curRes.length-mm} 条，不匹配 ${mm} 条已红色标记列在下方并说明原因）`:''}，抓到后自动后台解包并匹配真实体积，按优先级 4K中字＞4K＞1080p中字＞1080p＞720p、同级体积大的在前面，不匹配的沉底${d.unpack_pending?`；已解包 ${d.unpacked||0} 条，还有 ${d.unpack_pending} 条后台解包中，解完自动重新排序`:''}</small></div>`})():'')+
  ((!d.attempts||!d.attempts.length)&&(d.notes||[]).length?`<p>${esc(d.notes.join('；'))}</p>`:'')+
  (curRes.map((r,i)=>{const isMag=!r.link_type||r.link_type==='magnet';
   return `<div class="res${r.match_status==='mismatch'?' mismatch':''}" id="resrow${i}"><div class="resrow">${r.uploaded?`<span class="uavatar" title="${esc(r.uploader||'随机用户')} 上传"><img src="${avatarSVG(r.uploader||'随机用户')}" alt=""></span>`:`<span class="magicon" title="磁力链接">🧲</span>`}
@@ -2041,6 +2049,7 @@ async function loadRes(force){const box=$('res');if(!box)return;box.textContent=
   <div class="restags">${r.uploaded?`<span class="badge upload">用户上传 · ${esc(r.uploader||'随机用户')}${r.created?' · '+new Date(r.created*1000).toLocaleDateString():''}</span>`:''}
   ${r.link_type&&r.link_type!=='magnet'?`<span class="badge ltype">${esc(r.link_type.toUpperCase())}</span>`:''}
   ${r.size_bytes?`<span class="badge size">${fmtSize(r.size_bytes)}</span>`:''}
+  ${r.unpacked?`<span class="badge sub">已解包${r.file_count?' · '+r.file_count+' 文件':''}</span>`:''}
   ${r.subtitle?'<span class="badge sub">中字</span>':''}
   ${r.sub_lang?`<span class="badge sub">${esc(r.sub_lang)}${r.sub_type?' · '+esc(r.sub_type):''}</span>`:''}
   ${r.upload_source?`<span class="badge src">${esc(r.upload_source)}</span>`:''}
@@ -2053,7 +2062,9 @@ async function loadRes(force){const box=$('res');if(!box)return;box.textContent=
   ${isMag?`<button onclick="downloadOne(${i})">下载到 115</button>`:(r.link_type==='http'?`<a href="${esc(r.magnet)}" target="_blank" rel="noopener"><button>打开链接</button></a>`:'')}
   ${r.uploaded?`<button class="ghost" onclick="delUpload(${i})">删除</button>`:''}</div></div><div class="preview" id="pv${i}" hidden></div></div>`}).join('')||((d.attempts&&d.attempts.length)?'<p>没找到资源，失败原因见下方搜索记录，可稍后重新搜索，或点「我来分享」上传。</p>':''))+
  attemptsHTML(d);
- }catch(e){box.innerHTML='<span style="color:var(--danger)">'+esc(e.message)+'</span> <button class="ghost" onclick="loadRes(true)">重试</button>'}}
+ curRes.forEach((r,i)=>{if(openMagnets.has(r.magnet))togglePreview(i)});
+ if(d.unpack_pending>0&&resPollCount<30)resPollTimer=setTimeout(()=>{if((cur.slug||cur.id)===slug&&$('res')){resPollCount++;loadRes(false,true)}},6000);
+ }catch(e){if(silent)return;box.innerHTML='<span style="color:var(--danger)">'+esc(e.message)+'</span> <button class="ghost" onclick="loadRes(true)">重试</button>'}}
 const pvCache={};
 function pvRender(i,d){const box=$('pv'+i);if(!box)return;const r=d.result||d;
  box.innerHTML=`<div class="pvhead">共 ${r.file_count} 个文件 · 总大小 ${fmtSize(r.total_size)}${r.cached?'（来自缓存）':''}${r.truncated?' · 文件太多，只显示前 '+r.files.length+' 个':''}</div>`+

@@ -1,4 +1,4 @@
-# Release ledger — 2026.12.29-1800（手机端滚动修复，未上传）
+# Release ledger — 2026.12.29-1833（资源自动解包匹配体积排序，未上传）
 
 用户原话：「然后给我加一个数据库导出和导入功能。应用场景是比如我重新docker或者我的朋友新建docker我可以把我已经缓存的资源分享给他，他就不用再重新搜索了。然后再加一个，每周一8点，自动导出数据库到github。设置里需要可以填写github的key等信息。还有一个功能就是自定义数据库源。默认写我的数据库源。别人安装完新docker之后可以手动触发一次下载更新数据库。然后可以设置多久更新一次数据库。」（2026-12-29 09:42）
 追加：「弄好渲染预览图 ~/workspace/tps-dbshare-preview.png 给用户看。」
@@ -360,3 +360,14 @@
 - [x] 测试 gofmt/vet/test/build + node --check 通过（新增 TestMobileScrollFix：面板放行滚动/顶栏不吸顶/overflow-x:clip/横滚竖滑/手机默认收起/覆盖顺序/无旧版号）
 - [ ] 不上传（等确认）；NAS 实机待验证：手机在筛选面板上滑页面、顶栏滚走、筛选默认收起后点开、桌面版不变
 - [x] 追加「去掉程序所有滚动条显示，但依然可以滑动。」（2026-12-29 18:01）：web/index.html 样式末尾全局 `*{scrollbar-width:none;-ms-overflow-style:none}` + `*::-webkit-scrollbar{display:none;width:0;height:0}`，只隐藏显示、不禁用 overflow，页面/筛选面板/表格/下拉/目录树/预览/日志等滚动照常（滚轮/触摸/触控板）；TestMobileScrollFix 断言同步；同属 1800 版未上传，NAS 实机待验证各处无滚动条且能滑
+
+追加：「抓到资源后自动后台解包。并匹配资源和大小。按照优先级排序。体积大的在前面」（2026-12-29 18:33，附手机截图：同名资源 2.57 GB/448.4 MB/1.72 GB/5.21 GB 乱序，预览总大小已解出但列表顺序/体积没匹配）1800 已发，本批在其上叠加，版本号改 2026.12.29-1833。
+
+- [x] 根因：后台提前解包（1532）只存 preview_cache，资源 SizeBytes 仍是来源站报的（常为 0/不准），sortResources 同级按 SizeBytes 排不到真实体积；且每场景只解前 30 条
+- [x] 解包匹配回资源（preview.go previewCacheGetMany 批量查 + enrichResourcesFromPreview）：详情页新鲜搜索/缓存命中都匹配，SizeBytes=解包真实总大小（覆盖来源报的）、Unpacked/FileCount 标记、解包文件名（片名+最大 8 个文件）作 PreviewHint 参与 rank（分辨率/中字）与 verifyMatch 复核（导入/上传不重标）；用户上传后也排队后台解包（uploads.go）
+- [x] 排序：不匹配沉底 → 优先级（4K中字＞4K＞1080p中字＞1080p＞720p＞SD中字＞SD＞未知中字＞未知）→ 同级体积降序 → 同体积已解包在前；未解包体积未知排同级后，解完自动升位
+- [x] 后台解包范围：每场景上限 30→200 条、队列 1024→4096，仍 2 worker + 预览信号量 3、失败 30 分钟冷却、手动预览可插队/重试（不变）
+- [x] 前端（web/index.html loadRes）：说明文案改抓到自动后台解包匹配真实体积+优先级体积降序，显示已解包/待解包进度；unpack_pending>0 时每 6 秒静默刷新重排（最多 30 次），已展开的预览按磁链恢复、正在加载的预览推迟刷新不打断；已解包资源加「已解包 · N 文件」标记
+- [x] 版本号改 2026.12.29-1833（main.go const+登录页 / web/index.html / docker.yml / 台账标题同步），CHANGELOG 新增 1833 条目，代码无 1800 残留（台账/CHANGELOG 历史条目除外）
+- [x] 测试 gofmt 无输出、go vet/test/build + node --check（2 个 script 块）通过（新增 TestUnpackMatchSort：截图同名乱序→1080p 优先、未知级体积降序、解包体积覆盖来源报的、pending 计数、接线/前端文案断言；TestPreviewPrefetch 上限断言同步 200）
+- [ ] 不上传（等确认）；NAS 实机待验证：同名资源解包后体积降序、进度文案、自动刷新不打断预览、自动获取抓的资源也解包

@@ -281,6 +281,9 @@ func storeUploadedResource(sc Scene, item Resource) (bool, error) {
 		`INSERT INTO resource_cache(code,data,created) VALUES($1,$2,$3)
 		 ON CONFLICT(code) DO UPDATE SET data=excluded.data,created=excluded.created`,
 		cacheKey, b, time.Now().Unix())
+	if err == nil {
+		prefetchPreviewResources(merged.Items) // background unpack + size match
+	}
 	return added, err
 }
 

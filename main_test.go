@@ -2635,7 +2635,7 @@ func TestPreviewPrefetch(t *testing.T) {
 			t.Fatalf("batch puts = %v, want 4", gotPut)
 		}
 	}
-	if previewPrefetchWorkers != 2 || previewPrefetchPerScene != 30 {
+	if previewPrefetchWorkers != 2 || previewPrefetchPerScene != 200 {
 		t.Fatal("prefetch limits changed without updating docs")
 	}
 	// wiring: search results (fresh + cached) trigger prefetch
@@ -2645,6 +2645,98 @@ func TestPreviewPrefetch(t *testing.T) {
 	}
 	if strings.Count(string(src), "prefetchPreviewResources(") != 2 {
 		t.Fatal("fetchResourcesMode must prefetch on fresh and cached results")
+	}
+}
+
+// Unpack matching: background-unpacked preview_cache entries are
+// matched back to resources (real total size overrides the
+// source-reported size, file names feed resolution/subtitle rank
+// and match verification), then priority tier first and volume
+// desc within a tier; not-yet-unpacked resources count as pending.
+func TestUnpackMatchSort(t *testing.T) {
+	oldMany := previewCacheGetMany
+	defer func() { previewCacheGetMany = oldMany }()
+	const GB = int64(1) << 30
+	hashes := map[string]string{
+		"big":   "a1a2a3a4a5a6a7a8a9a0a1a2a3a4a5a6a7a8a9a0",
+		"mid":   "b1b2b3b4b5b6b7b8b9b0b1b2b3b4b5b6b7b8b9b0",
+		"small": "c1c2c3c4c5c6c7c8c9c0c1c2c3c4c5c6c7c8c9c0",
+		"hd":    "d1d2d3d4d5d6d7d8d9d0d1d2d3d4d5d6d7d8d9d0",
+		"pend":  "e1e2e3e4e5e6e7e8e9e0e1e2e3e4e5e6e7e8e9e0",
+	}
+	name := "Slayed 26 12 15 Meagan Moore And Roxie Sinner Steaming Hot Lesb"
+	mk := func(key string, reported int64) Resource {
+		return Resource{Name: name, Hash: hashes[key],
+			Magnet: "magnet:?xt=urn:btih:" + hashes[key], SizeBytes: reported, Source: "test"}
+	}
+	previewCacheGetMany = func(hexHashes []string) map[string]*previewResult {
+		all := map[string]*previewResult{
+			hashes["big"]: {InfoHash: hashes["big"], Name: name, FileCount: 2,
+				TotalSize: 521 * GB / 100,
+				Files:     []previewFile{{Path: "slayed.26.12.15.meagan.moore.and.roxie.sinner.mkv", Size: 521 * GB / 100}}},
+			hashes["mid"]: {InfoHash: hashes["mid"], Name: name, FileCount: 2,
+				TotalSize: 257 * GB / 100,
+				Files:     []previewFile{{Path: "slayed.26.12.15.meagan.moore.and.roxie.sinner.mkv", Size: 257 * GB / 100}}},
+			hashes["small"]: {InfoHash: hashes["small"], Name: name, FileCount: 2,
+				TotalSize: 448 << 20,
+				Files:     []previewFile{{Path: "slayed.26.12.15.meagan.moore.and.roxie.sinner.mkv", Size: 448 << 20}}},
+			// resolution only visible after unpack: 1080p tier
+			// outranks bigger unknown-resolution volumes
+			hashes["hd"]: {InfoHash: hashes["hd"], Name: name, FileCount: 1,
+				TotalSize: 500 << 20,
+				Files:     []previewFile{{Path: "slayed.26.12.15.meagan.moore.1080p.mkv", Size: 500 << 20}}},
+		}
+		out := map[string]*previewResult{}
+		for _, h := range hexHashes {
+			if r, ok := all[h]; ok {
+				out[h] = r
+			}
+		}
+		return out
+	}
+	items := []Resource{
+		mk("mid", 0), mk("small", 9*GB), // reported size is wrong: unpack wins
+		mk("pend", 0), mk("big", 0), mk("hd", 0),
+		{Name: "ed2k upload", Magnet: "ed2k://|file|x|1|ABC|/", LinkType: "ed2k"},
+	}
+	sc := Scene{Title: "Steaming Hot Lesb", Site: "Slayed", Date: "2026-12-15",
+		Performers: []string{"Meagan Moore", "Roxie Sinner"}}
+	unpacked, pending := enrichResourcesFromPreview(items, sc, nil)
+	if unpacked != 4 || pending != 1 {
+		t.Fatalf("unpacked=%d pending=%d, want 4/1", unpacked, pending)
+	}
+	wantOrder := []string{hashes["hd"], hashes["big"], hashes["mid"], hashes["small"], hashes["pend"]}
+	for i, h := range wantOrder {
+		if items[i].Hash != h {
+			t.Fatalf("order[%d]=%s want %s (full: %+v)", i, items[i].Hash, h, items)
+		}
+	}
+	if items[0].Resolution != "1080p" || !items[0].Unpacked || items[0].FileCount != 1 {
+		t.Fatalf("hd enrich wrong: %+v", items[0])
+	}
+	if items[3].SizeBytes != 448<<20 {
+		t.Fatalf("unpacked size must override reported: %d", items[3].SizeBytes)
+	}
+	if items[4].Unpacked {
+		t.Fatal("pending resource marked unpacked")
+	}
+	// wiring + frontend silent re-sort while unpacking
+	src, err := os.ReadFile("resources.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(string(src), "enrichResourcesFromPreview(") != 2 {
+		t.Fatal("fresh + cached results must both enrich from preview")
+	}
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"unpack_pending", "loadRes(false,true)",
+		"已解包", "体积大的在前面", "后台解包中，解完自动重新排序"} {
+		if !strings.Contains(string(html), want) {
+			t.Fatalf("frontend missing %q", want)
+		}
 	}
 }
 
@@ -4442,7 +4534,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`animation:cardFloat 7s ease-in-out infinite`,
 		`<form class="card" method="post" action="/login">`,
 		`name="password"`,
-		`2026.12.29-1800`,
+		`2026.12.29-1833`,
 		`@media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}`,
 	} {
 		if !strings.Contains(loginHTML, want) {
@@ -4496,7 +4588,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`linear-gradient(158deg,#241055,#170a3d 55%,#1a0c3a)`,
 		`html[data-navpos="side"] .tools button,html[data-navpos="side"] #filterbtn`,
 		`@media(prefers-reduced-motion:reduce){header,.settabs,header::before,header::after,.settabs::before{animation:none}}`,
-		`2026.12.29-1800`,
+		`2026.12.29-1833`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -4587,7 +4679,7 @@ func TestMobileScrollFix(t *testing.T) {
 		`if(_fc===null){document.body.classList.toggle('filter-collapsed',window.innerWidth<=900)}`,
 		`*{scrollbar-width:none;-ms-overflow-style:none}`,
 		`*::-webkit-scrollbar{display:none;width:0;height:0}`,
-		`2026.12.29-1800`,
+		`2026.12.29-1833`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)

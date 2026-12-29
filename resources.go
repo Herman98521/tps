@@ -48,6 +48,14 @@ type Resource struct {
 	Created         int64    `json:"created,omitempty"`
 	MatchStatus     string   `json:"match_status,omitempty"`
 	MismatchReasons []string `json:"mismatch_reasons,omitempty"`
+	// Unpacked/FileCount/PreviewHint are filled from preview_cache
+	// when a result is served (background unpack matched back to
+	// the resource): SizeBytes becomes the real unpacked total,
+	// and the unpacked file names feed rank (resolution/subtitle)
+	// and match verification. PreviewHint is never persisted.
+	Unpacked    bool   `json:"unpacked,omitempty"`
+	FileCount   int    `json:"file_count,omitempty"`
+	PreviewHint string `json:"-"`
 }
 
 var sizeRe = regexp.MustCompile(`(?i)(\d+(?:\.\d+)?)\s*(TB|GB|MB|KB|G|M)\b`)
@@ -83,7 +91,7 @@ var (
 
 // rankResource: 4K中字>4K>1080p中字>1080p>720p>未知中字>未知, same tier size desc.
 func rankResource(r *Resource) {
-	t := strings.ToLower(r.Name + " " + r.Context)
+	t := strings.ToLower(r.Name + " " + r.Context + " " + r.PreviewHint)
 	r.Subtitle = subRe.MatchString(t)
 	res := 0
 	switch {
@@ -132,7 +140,14 @@ func sortResources(items []Resource) {
 		if items[i].Rank != items[j].Rank {
 			return items[i].Rank < items[j].Rank
 		}
-		return items[i].SizeBytes > items[j].SizeBytes
+		// Same priority tier: bigger volume first. Unpacked size
+		// (matched from preview_cache) is authoritative; a
+		// not-yet-unpacked resource has unknown/0 size and sinks
+		// within its tier until its unpack lands.
+		if items[i].SizeBytes != items[j].SizeBytes {
+			return items[i].SizeBytes > items[j].SizeBytes
+		}
+		return items[i].Unpacked && !items[j].Unpacked
 	})
 }
 
@@ -529,6 +544,13 @@ type resourceResult struct {
 	Cached   bool            `json:"cached"`
 	CachedAt int64           `json:"cached_at,omitempty"`
 	Attempts []searchAttempt `json:"attempts,omitempty"`
+	// Unpacked/UnpackPending: how many magnet resources already
+	// have preview_cache metadata matched back (real size), and
+	// how many are still queued for background unpack. The
+	// frontend silently re-loads while pending > 0 so order
+	// updates as unpacks land. Transient: not persisted.
+	Unpacked      int `json:"unpacked,omitempty"`
+	UnpackPending int `json:"unpack_pending,omitempty"`
 }
 
 // resourceCacheFresh: resource cache is permanent (user requirement);
@@ -1134,6 +1156,9 @@ func fetchResourcesMode(ctx context.Context, sc Scene, force bool, limiter *sour
 				// Warm preview_cache in the background so
 				// clicking 预览 opens instantly (also covers
 				// resources cached before prefetch existed).
+				// Match already-unpacked previews back (real size)
+				// and re-sort priority/volume; queue the rest.
+				d.Unpacked, d.UnpackPending = enrichResourcesFromPreview(d.Items, sc, codes)
 				prefetchPreviewResources(d.Items)
 				return d
 			}
@@ -1306,7 +1331,11 @@ func fetchResourcesMode(ctx context.Context, sc Scene, force bool, limiter *sour
 	// Search just found these: unpack their magnets in the
 	// background into preview_cache, so 预览 reads the cache
 	// instead of waiting on DHT/BEP9. Non-blocking, best-effort.
-	prefetchPreviewResources(items)
+	// Match already-unpacked previews back (real size,
+	// priority/volume sort); page re-loads silently
+	// while unpack_pending > 0 as unpacks land.
+	result.Unpacked, result.UnpackPending = enrichResourcesFromPreview(result.Items, sc, codes)
+	prefetchPreviewResources(result.Items)
 	return result
 }
 

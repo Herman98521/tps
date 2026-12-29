@@ -1116,6 +1116,125 @@ var previewCachePut = func(res *previewResult) {
 		res.InfoHash, b, time.Now().Unix())
 }
 
+// previewCacheGetMany batch-reads preview_cache for a result set
+// (one query per scene load, not one per resource). Var so tests
+// can stub it without a DB.
+var previewCacheGetMany = func(hexHashes []string) map[string]*previewResult {
+	out := map[string]*previewResult{}
+	if pool == nil || len(hexHashes) == 0 {
+		return out
+	}
+	rows, err := pool.Query(context.Background(),
+		`SELECT infohash,data,created FROM preview_cache WHERE infohash = ANY($1)`, hexHashes)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var h string
+		var data []byte
+		var created int64
+		if rows.Scan(&h, &data, &created) != nil {
+			continue
+		}
+		var res previewResult
+		if json.Unmarshal(data, &res) != nil {
+			continue
+		}
+		res.Cached = true
+		res.CachedAt = created
+		out[strings.ToLower(h)] = &res
+	}
+	return out
+}
+
+// resourceHexHash normalises a resource to its hex infohash
+// (magnet or bare hash, hex or base32), "" when not a magnet.
+func resourceHexHash(r Resource) string {
+	magnet := strings.TrimSpace(r.Magnet)
+	if magnet == "" && r.Hash != "" {
+		magnet = "magnet:?xt=urn:btih:" + r.Hash
+	}
+	pm, err := parseMagnet(magnet)
+	if err != nil || !validBtihHash(pm.Hex) {
+		return ""
+	}
+	return pm.Hex
+}
+
+// applyPreviewToResource matches one unpacked preview back to its
+// resource: real total size (overrides any source-reported size),
+// file count, and the unpacked names as rank/match hints.
+func applyPreviewToResource(r *Resource, res *previewResult) {
+	if res == nil {
+		return
+	}
+	r.Unpacked = true
+	r.FileCount = res.FileCount
+	if res.TotalSize > 0 {
+		r.SizeBytes = res.TotalSize
+	}
+	// Hint = torrent name + largest file paths (resolution /
+	// subtitle markers live there, e.g. "...2160p...mkv"), capped
+	// so a many-file pack cannot bloat rank/verify scans.
+	files := append([]previewFile{}, res.Files...)
+	sort.Slice(files, func(i, j int) bool { return files[i].Size > files[j].Size })
+	parts := []string{res.Name}
+	for i, f := range files {
+		if i >= 8 {
+			break
+		}
+		parts = append(parts, f.Path)
+	}
+	r.PreviewHint = strings.Join(parts, " ")
+	if len(r.PreviewHint) > 600 {
+		r.PreviewHint = r.PreviewHint[:600]
+	}
+}
+
+// enrichResourcesFromPreview matches every already-unpacked
+// resource in items with its preview_cache entry (real size +
+// file names), re-verifies match status from the unpacked names
+// (same rules as manual 预览; imported/uploaded identity is not
+// re-marked), re-sorts by priority then volume desc, and returns
+// (unpacked, pending) counts. Pending = magnet resources with no
+// preview yet, i.e. queued/awaiting background unpack.
+func enrichResourcesFromPreview(items []Resource, sc Scene, codes []string) (int, int) {
+	hexes := make([]string, len(items))
+	var lookup []string
+	seen := map[string]bool{}
+	for i, r := range items {
+		hexes[i] = resourceHexHash(r)
+		if hexes[i] != "" && !seen[hexes[i]] {
+			seen[hexes[i]] = true
+			lookup = append(lookup, hexes[i])
+		}
+	}
+	cached := previewCacheGetMany(lookup)
+	unpacked, pending := 0, 0
+	for i := range items {
+		if hexes[i] == "" {
+			continue // ed2k/http upload: nothing to unpack
+		}
+		res, ok := cached[hexes[i]]
+		if !ok {
+			pending++
+			continue
+		}
+		unpacked++
+		applyPreviewToResource(&items[i], res)
+		if !items[i].Imported && !items[i].Uploaded {
+			names := []string{items[i].Name, res.Name, hexes[i]}
+			for _, f := range res.Files {
+				names = append(names, f.Path)
+			}
+			items[i].MatchStatus, items[i].MismatchReasons = verifyMatch(sc, codes, names)
+		}
+	}
+	sortResources(items)
+	return unpacked, pending
+}
+
 // ---------- async jobs: same hash reuses, limited concurrency ----------
 
 type previewJob struct {
@@ -1200,8 +1319,8 @@ func startPreviewJob(pm *parsedMagnet) *previewJob {
 
 const (
 	previewPrefetchWorkers      = 2
-	previewPrefetchQueueSize    = 1024
-	previewPrefetchPerScene     = 30 // top-ranked resources per scene
+	previewPrefetchQueueSize    = 4096
+	previewPrefetchPerScene     = 200 // every found resource (bounded per scene)
 	previewPrefetchFailCooldown = 30 * time.Minute
 )
 
