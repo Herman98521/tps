@@ -463,9 +463,73 @@ func scoreResource(sc Scene, codes []string, r Resource) int {
 	return scoreMatch(sc, codes, r.Name, r.Context)
 }
 
-// keepResource: threshold stays strict （宁缺毋滥）; below it the hit is
-// dropped and the attempt record says it was filtered as unrelated.
+// keepResource: threshold stays strict （宁缺毋滥） for counting a hit
+// as matched. Below it the hit is no longer dropped: it is listed
+// as a red mismatch row with reasons (user, 2026-12-29: 找到 1 条
+// 不匹配也要列出来说明为什么), unless a strong combination still
+// verifies it ok (e.g. site+date exact scores only 35).
 func keepResource(score int) bool { return score >= 40 }
+
+// matchedResource reports whether a hit counts as this scene's
+// resource: detail-page table, score at/above threshold, or a
+// strong combination verified ok despite a low score.
+func matchedResource(sc Scene, codes []string, r Resource) bool {
+	if r.Detail || r.Imported || r.Uploaded {
+		return true
+	}
+	if keepResource(scoreResource(sc, codes, r)) {
+		return true
+	}
+	st, _ := verifyMatch(sc, codes, []string{r.Name})
+	return st == "ok"
+}
+
+// lowScoreMismatchReasons explains, signal by signal, why a
+// below-threshold hit did not match, for the red badge on the
+// listed row. verifyMatch only names explicit conflicts; a merely
+// unrelated name needs the missing signals spelled out.
+func lowScoreMismatchReasons(sc Scene, codes []string, r Resource) []string {
+	if strings.HasPrefix(r.Name, "未命名资源") {
+		return []string{"资源名缺失，无法核对片名/番号"}
+	}
+	hay := normKey(r.Name)
+	reasons := []string{}
+	if cov := titleCoverage(sc.Title, hay); cov >= 0 && cov < 0.5 {
+		reasons = append(reasons, "片名不一致")
+	} else if cov >= 0 && cov < 1 {
+		reasons = append(reasons, "片名未完整对上")
+	}
+	if len(sc.Performers) > 0 && performerScore(sc.Performers, hay) == 0 {
+		reasons = append(reasons, "演员未对上")
+	}
+	siteOK := false
+	for _, a := range siteAliases(sc) {
+		if len(a) >= 4 && strings.Contains(hay, a) {
+			siteOK = true
+		}
+	}
+	if len(siteAliases(sc)) > 0 && !siteOK {
+		reasons = append(reasons, "片商未对上")
+	}
+	if sc.Date != "" {
+		dateOK := false
+		for _, dv := range dateVariants(sc.Date) {
+			if strings.Contains(hay, dv) {
+				dateOK = true
+			}
+		}
+		if !dateOK {
+			reasons = append(reasons, "日期未对上")
+		}
+	}
+	if len(codes) > 0 && !exactDetailMatch(sc, codes, r.Name) {
+		reasons = append(reasons, "番号未对上")
+	}
+	if len(reasons) == 0 {
+		reasons = append(reasons, "未对上强组合（番号/片商+日期/完整片名/演员+片名）")
+	}
+	return reasons
+}
 
 // anchorScore ranks detail-page links with the same matching rules.
 func anchorScore(sc Scene, codes []string, a anchor) int {
@@ -944,5 +1008,33 @@ func fileStructure(names []string) (videos, images int) {
 }
 
 func verifyResource(sc Scene, codes []string, r *Resource) {
+	if r.Imported || r.Uploaded {
+		// Identity asserted by the import file / uploader on this
+		// scene's page; the name alone must not re-mark it.
+		r.MatchStatus, r.MismatchReasons = "ok", nil
+		return
+	}
 	r.MatchStatus, r.MismatchReasons = verifyMatch(sc, codes, []string{r.Name})
+	// Below-threshold search hits are listed, not filtered: mark
+	// them mismatch with reasons unless a strong combination
+	// verified them ok. Detail-page rows keep verifyMatch's verdict.
+	if !r.Detail && r.MatchStatus != "ok" &&
+		!keepResource(scoreResource(sc, codes, *r)) {
+		// Merge signal-by-signal reasons, skipping categories
+		// verifyMatch already named （日期不一致 vs 日期未对上）.
+		for _, reason := range lowScoreMismatchReasons(sc, codes, *r) {
+			cat := []rune(reason)
+			dup := false
+			for _, have := range r.MismatchReasons {
+				if hr := []rune(have); len(cat) >= 2 && len(hr) >= 2 &&
+					string(cat[:2]) == string(hr[:2]) {
+					dup = true
+				}
+			}
+			if !dup {
+				r.MismatchReasons = append(r.MismatchReasons, reason)
+			}
+		}
+		r.MatchStatus = "mismatch"
+	}
 }

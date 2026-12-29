@@ -378,7 +378,7 @@ func extractPluginMagnets(p Plugin, page, pageURL string) []Resource {
 		} else {
 			continue
 		}
-		if seen[hash] {
+		if !validBtihHash(hash) || seen[hash] {
 			continue
 		}
 		seen[hash] = true
@@ -419,6 +419,9 @@ func extractPluginMagnets(p Plugin, page, pageURL string) []Resource {
 		}
 		if name == "" {
 			name = unnamedResource(hash)
+		}
+		if isPlaceholderResourceName(name) {
+			continue
 		}
 		out = append(out, Resource{Magnet: magnet, Hash: hash,
 			Name: name, Source: p.Name, Page: pageURL, PageURL: pageURL,
@@ -723,7 +726,9 @@ func testPluginSearch(p Plugin, keyword string, fetch pageFetcher) map[string]an
 	// The test keyword itself is the exact-match target: detail
 	// pages whose result name contains it exactly are all entered.
 	pr := pluginPageItems(p, Scene{Title: keyword}, []string{keyword}, page, u, headers, fetch)
-	items := pr.items
+	// No-result placeholder rows / items without a valid hash are
+	// not hits, even if a plugin regex captured them.
+	items := filterValidResources(pr.items)
 	if pr.via != "" {
 		via = pr.via
 	}
@@ -746,6 +751,9 @@ func testPluginSearch(p Plugin, keyword string, fetch pageFetcher) map[string]an
 			"name": r.Name, "hash": r.Hash, "size_bytes": r.SizeBytes})
 	}
 	msg := fmt.Sprintf("命中 %d 条磁力（经 %s）", len(items), via)
+	if len(items) == 0 {
+		msg = fmt.Sprintf("未命中：没有有效磁力（经 %s）", via)
+	}
 	if p.DetailRegex != "" {
 		msg += fmt.Sprintf("，进详情页 %d 个", pr.detailCount)
 		if note := detailOverflowNote(pr.detailCount, pr.detailTotal); note != "" {

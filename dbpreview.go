@@ -52,9 +52,10 @@ var dbPreviewTables = map[string]struct {
 	"crawl_runs":            {"自动获取资源运行记录", "id"},
 	"crawl_items":           {"自动获取资源爬取历史", "id"},
 	"crawl_source_settings": {"自动获取每源线程/冷却设置", "plugin_name"},
+	"crawl_seen":            {"自动获取已处理场景记录（防漏去重）", "scene_key"},
 }
 
-var dbPreviewOrder = []string{"resource_cache", "preview_cache", "settings", "plugins", "dirs", "rules", "tasks", "marks", "crawl_runs", "crawl_items", "crawl_source_settings"}
+var dbPreviewOrder = []string{"resource_cache", "preview_cache", "settings", "plugins", "dirs", "rules", "tasks", "marks", "crawl_runs", "crawl_items", "crawl_source_settings", "crawl_seen"}
 
 // sensitiveSettingKey: settings values for these keys are never shown.
 func sensitiveSettingKey(k string) bool {

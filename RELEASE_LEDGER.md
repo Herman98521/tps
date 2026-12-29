@@ -1,4 +1,4 @@
-# Release ledger — 2026.12.29-1245（按发版时间定版）
+# Release ledger — 2026.12.29-1321（按发版时间定版）
 
 用户原话：「然后给我加一个数据库导出和导入功能。应用场景是比如我重新docker或者我的朋友新建docker我可以把我已经缓存的资源分享给他，他就不用再重新搜索了。然后再加一个，每周一8点，自动导出数据库到github。设置里需要可以填写github的key等信息。还有一个功能就是自定义数据库源。默认写我的数据库源。别人安装完新docker之后可以手动触发一次下载更新数据库。然后可以设置多久更新一次数据库。」（2026-12-29 09:42）
 追加：「弄好渲染预览图 ~/workspace/tps-dbshare-preview.png 给用户看。」
@@ -152,3 +152,39 @@
 - [x] 头像不存数据库：删 Resource.Avatar 字段与服务端 randomAvatarSVG，上传只存随机昵称（旧缓存 JSON 里的 avatar 读入时忽略、下次写入自然消失，导出不再带头像）；前端 avatarSVG(昵称) 确定性生成 5x5 identicon，资源行与分享表单预览加载时自动渲染，表单昵称也前端随机生成（换一个本地重生成），服务端 /api/avatar/random 改 /api/identity/random 只回昵称兜底
 
 - [x] 版本号改 2026.12.29-1245（按发版时间定版，main.go const+登录页 / web/index.html / docker.yml / CHANGELOG 条目 / 台账标题同步）
+
+追加：「要把这一条列出来。说明为什么不匹配。」（2026-12-29 13:04，附详情页截图：搜索记录多行「找到 1 条但与本片不匹配，已过滤」，资源列表为空）1245 已发，本批在其上叠加，版本号改 2026.12.29-1304。
+
+- [x] 不匹配条目列出不滤掉：fetchResourcesMode 去掉 below-threshold 过滤，低分命中经 verifyResource 标 mismatch + 逐项原因（lowScoreMismatchReasons 合并 verifyMatch 显式冲突原因，片名/演员/片商/日期/番号逐信号说明），资源行红色边框沉底 + 红色「与本片不一致：…」标签（前端已有样式，badge 无原因时兜底文案）；强组合低分（片商+日期 35 分）经 matchedResource 仍算匹配不误标
+- [x] 搜索记录文案改「已列在下方红色标记」（miss 全不匹配 / hit 另有 N 条不匹配），资源列表顶部报匹配/不匹配条数，只有不匹配时搜索记录默认展开
+- [x] 只有不匹配不算有资源：usableResourceCount 用于缓存候选计数（模板变更后重搜、自动爬取重搜）、cardmark SQL 排除 match_status=mismatch、autocrawl found/skipped 只数 usable（只找到不匹配记 empty + 说明）
+- [x] 版本号改 2026.12.29-1304（main.go const+登录页 / web/index.html / docker.yml / CHANGELOG 条目 / 台账标题同步），无 1245 残留（CHANGELOG/台账历史条目除外）
+- [x] 测试 go vet/test/build + node --check 通过（新增 TestMismatchHitsListedWithReasons，见汇报）
+- [ ] 不上传（等确认）；NAS 实机待验证：截图场景重新搜索后不匹配条目列出 + 原因标签
+
+- [x] 版本号改 2026.12.29-1315（按发版时间定版，main.go const+登录页 / web/index.html / docker.yml / CHANGELOG 条目 / 台账标题同步）
+
+追加：「什么意思？」（2026-12-29 13:14，附插件页截图：测试搜索显示「命中 1 条磁力（经 direct）样例：No results returned」）1314 正在改版号，本批在其上叠加，版本号保持 2026.12.29-1315 不动；不改动任何具体盗版站插件内容，只做通用校验。
+
+- [x] 插件测试误报修复（通用校验）：validBtihHash 只认 40 位十六进制 / 32 位 base32 且非全同一字符（全零占位 hash 拒绝）；isPlaceholderResourceName 认「No results returned」等无结果占位标题（中英文精确匹配）；extractPluginMagnets（自定义正则分支）与 extractMagnets（通用磁力扫描）都过滤占位/无效 hash，testPluginSearch 再 filterValidResources 兜底，0 条时显示「未命中：没有有效磁力（经 …）」、count 0、无样例，前端 0 条不显示绿色；hasActualContent 改 hasValidMagnet，占位磁力不算过墙页面有内容。正式搜索走同一提取路径，同样不受占位污染
+- [x] 测试 go vet/test/build + node --check 通过（新增 TestPluginTestPlaceholderNotHit：全零 hash 占位行、占位标题+有效 hash、全零磁力、hasActualContent、测试未命中文案、真实行仍命中，见汇报）
+- [ ] 不上传（等确认）；NAS 实机待验证：截图插件重新点测试搜索应显示未命中
+
+追加：「不管插件有没有开启，爬资源在这里设置起不起用。哪怕插件是关的，这里启用了也可以爬。」（2026-12-29 13:16，附自动获取每源线程/冷却截图：AvGood/AvGood-513 开、JavDB/SkrBT 未启用）1315 上传中，本批在其上叠加下一版，版本号改 2026.12.29-1316。
+
+- [x] 自动获取每源独立开关：crawl_source_settings 加 enabled 列（可空，ALTER TABLE ADD COLUMN IF NOT EXISTS 迁移旧表）；effectiveCrawlEnabled 显式开关优先、未设置（NULL）默认跟随插件开关（现有行为不变）；selectCrawlPlugins 按这里开关选源、与插件 enabled 无关（插件关+这里开照爬、插件开+这里关不爬，单测断言）；startCrawl 无源时报错改「没有在自动获取里启用的源…插件本身关着也可以爬」；fetchResourcesLimited 传 crawl 插件集（cacheKey 指纹按实际爬的源集，爬到的资源详情页照常命中缓存；详情页搜索仍只用插件开关启用的源）；前端每源加「自动获取启用」switch（.switch 样式）、源名后「（插件未启用）」仅提示、标题改「每源开关 / 线程 / 冷却」、说明文案写明两开关互不影响；README 同步
+- [x] 版本号改 2026.12.29-1316（main.go const+登录页 / web/index.html / docker.yml / CHANGELOG 条目 / 台账标题同步），无 1315 残留（CHANGELOG/台账历史条目除外）
+- [x] 测试 go vet/test/build + node --check 通过（见汇报）
+- [ ] 不上传（等确认）；NAS 实机待验证：插件关着的源在这里打开后自动获取能爬、这里关掉的源不爬
+
+追加：「按照页数去爬会漏吧？」（2026-12-29 13:18，附自动获取资源截图）+「不如按照日期去爬」+「有新片怎么办」+「一直爬直到爬完最后一部，不分轮停；新片增量补在持续爬取中处理。」1316 本批在其上叠加，版本号改 2026.12.29-1318。
+
+- [x] 按日期分区防漏：去掉按页码偏移爬（新片插入顶偏页码 + 列表总数上限会漏），改按发布日期一天一天往前（exact date=day 查询，新est/最旧边界探针），每一天复扫到整遍无新场景为止（最多 3 遍），已处理场景记 crawl_seen 表 + 本轮 claim 去重（重复计数显示），Token 不支持日期筛选明确报错停止；起始页输入改起始日期（留空续爬），进度显示阶段/正在爬日期/断点/重复跳过，crawl_seen 进数据库预览白名单，README 同步
+- [x] 新片增量补爬 + 持续爬取不分轮停：每轮先补新（最近 N 天，默认 7、可填 1-90，每次重探最新日期边界），再从 crawl_state 保存的断点续爬往前（每爬完一天存断点，停止/重启不丢，手动起始日期重置断点，「清除续爬进度」按钮 + /api/crawl/reset-progress），往前每 30 天回头补新；爬完最后一部后每 30 分钟补新一轮（等待补新阶段显示下次时间，等待可手动停打断），只有手动停/报错才停；seen 每段重置（跨段已有跳过、没搜到的重搜）；顺手修保存每源设置漏传 enabled 开关
+- [x] 版本号改 2026.12.29-1318（main.go const+登录页 / web/index.html / docker.yml / CHANGELOG 条目 / 台账标题同步），无 1316 残留（CHANGELOG/台账历史条目除外）
+- [x] 测试 go vet/test/build + node --check 通过（新增 TestAutoCrawlDayPartitionsAntiMiss，见汇报）
+- [ ] 不上传（等确认）；NAS 实机待验证：按日期一天一天爬进度/断点、补新、持续爬取手动停
+
+追加：「弄完发版。」（2026-12-29 13:20）1315/1316/1318 均未上传（1315 上传中途停止），本批合并为一版发，版本号改 2026.12.29-1321，更新说明合并未发批次。
+
+- [x] 版本号改 2026.12.29-1321（按发版时间定版，main.go const+登录页 / web/index.html / docker.yml / 台账标题同步），CHANGELOG 将未发的 1315（不匹配列出+占位修复）/1316（每源独立开关）/1318（按日期防漏+补新持续爬）合并为一条 1321 更新说明，删三个独立条目，代码无 1318 残留（台账历史条目除外）

@@ -16,7 +16,8 @@ import (
 // searching, so it reuses pickCachedCandidate's rules: a
 // non-empty row under any key (current/legacy template
 // fingerprint) counts, external-import alias rows merge in, an
-// empty current row (manual re-search found nothing) hides
+// mismatch-only rows do not mark the card; an empty current
+// row (manual re-search found nothing) hides
 // legacy rows but not imported ones, and empty-only rows do
 // not mark the card. No mark only means "nothing cached yet"
 // (maybe never searched), not "no resources exist".
@@ -115,7 +116,7 @@ SELECT code, COALESCE(ARRAY(
   SELECT lower(COALESCE(NULLIF(elem->>'hash',''), elem->>'magnet', ''))
   FROM jsonb_array_elements(
     CASE WHEN jsonb_typeof(data->'items') = 'array'
-         THEN data->'items' ELSE '[]'::jsonb END) AS elem
+         THEN data->'items' ELSE '[]'::jsonb END) AS elem WHERE elem->>'match_status' IS DISTINCT FROM 'mismatch'
 ), '{}') FROM resource_cache
 WHERE code LIKE ANY($1) OR code = ANY($2)
 ORDER BY created DESC`, patterns, aliasList)

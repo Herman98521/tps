@@ -1019,6 +1019,60 @@ func TestPluginSearchAndExtract(t *testing.T) {
 	}
 }
 
+// A no-result placeholder row (name "No results returned", all-zero
+// info_hash) captured by a plugin regex is not a magnet hit: plugin
+// test must report 未命中 with count 0 and no samples. Generic
+// validation only — no site-specific plugin content involved.
+func TestPluginTestPlaceholderNotHit(t *testing.T) {
+	if validBtihHash(strings.Repeat("0", 40)) || validBtihHash(strings.Repeat("a", 40)) ||
+		validBtihHash("xyz") || validBtihHash("") ||
+		!validBtihHash("ABCDEF0123456789ABCDEF0123456789ABCDEF01") {
+		t.Fatal("validBtihHash cases")
+	}
+	p := Plugin{Name: "示例API站", SearchURL: "https://example.com/api?q={keyword}",
+		KeywordTemplates: []string{"{code}"},
+		ResultRegex:      `"info_hash":"([A-Fa-f0-9]{40})"`,
+		TitleRegex:       `"name":"([^"]+)"`}
+	placeholder := `[{"id":"0","name":"No results returned","info_hash":"` +
+		strings.Repeat("0", 40) + `","size":"0"}]`
+	if items := extractPluginMagnets(p, placeholder, "u"); len(items) != 0 {
+		t.Fatalf("placeholder extracted: %+v", items)
+	}
+	// placeholder title is dropped even with a syntactically valid hash
+	named := `[{"name":"No results returned","info_hash":"ABCDEF0123456789ABCDEF0123456789ABCDEF01"}]`
+	if items := extractPluginMagnets(p, named, "u"); len(items) != 0 {
+		t.Fatalf("placeholder name extracted: %+v", items)
+	}
+	// generic magnet scanning also rejects the all-zero magnet
+	zeroMagnet := `<a href="magnet:?xt=urn:btih:` + strings.Repeat("0", 40) +
+		`&dn=No+results+returned">x</a>`
+	if items := extractMagnets(zeroMagnet, "示例站", "u"); len(items) != 0 {
+		t.Fatalf("zero magnet extracted: %+v", items)
+	}
+	if hasActualContent(zeroMagnet) {
+		t.Fatal("zero magnet must not count as page content")
+	}
+	res := testPluginSearch(p, "BrazzersExxtra.21.02.03",
+		func(u string, h map[string]string) (string, string, error) {
+			return placeholder, "direct", nil
+		})
+	msg, _ := res["message"].(string)
+	samples, _ := res["samples"].([]map[string]any)
+	if res["count"] != 0 || len(samples) != 0 ||
+		!strings.Contains(msg, "未命中") || strings.Contains(msg, "命中 1 条") {
+		t.Fatalf("placeholder test res=%v msg=%q", res, msg)
+	}
+	// a real row still hits
+	real := `[{"name":"BrazzersExxtra.21.02.03.Some.Scene.1080p","info_hash":"ABCDEF0123456789ABCDEF0123456789ABCDEF01"}]`
+	res = testPluginSearch(p, "BrazzersExxtra.21.02.03",
+		func(u string, h map[string]string) (string, string, error) {
+			return real, "direct", nil
+		})
+	if res["count"] != 1 {
+		t.Fatalf("real row test res=%v", res)
+	}
+}
+
 func TestPluginDetailPages(t *testing.T) {
 	// validation: bad detail_regex / max_detail_pages out of range
 	for name, raw := range map[string]string{
@@ -1571,7 +1625,8 @@ func TestAvGoodDetailTableAllRows(t *testing.T) {
 		t.Fatalf("SD resolution not extracted from name: %+v", items)
 	}
 	// Detail rows are all kept even when score-filtered (other-scene
-	// rows on the same detail page); search-page items still filter.
+	// rows on the same detail page); search-page non-matching
+	// items are listed as mismatch rows instead of filtered.
 	sc := Scene{Title: "Jumping for Jizz", Date: "2020-05-16", Site: "Brazzers Exxtra"}
 	codes := deriveCodes(sc)
 	if kept := keptCount(sc, codes, items); kept != 8 {
@@ -2622,6 +2677,75 @@ func TestVerifyMatchEightRows(t *testing.T) {
 		if !strings.Contains(string(html), want) {
 			t.Fatalf("frontend missing %q", want)
 		}
+	}
+}
+
+// Below-threshold search hits are listed as red mismatch rows with
+// reasons, never silently filtered (user screenshot 2026-12-29:
+// 找到 1 条但与本片不匹配，已过滤 -> 要把这一条列出来说明为什么).
+func TestMismatchHitsListedWithReasons(t *testing.T) {
+	sc := Scene{Title: "Submissive Bunny Gets Fucked", Date: "2026-12-29",
+		Site: "ManyVids NerdyGirlXXX", Performers: []string{"Nerdygril"}}
+	codes := deriveCodes(sc)
+	// The one unrelated hit: listed, mismatch, reasons spelled out.
+	r := Resource{Name: "SomeOtherSite.25.01.02.Completely.Different.Scene.1080p.mp4",
+		Hash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+	if matchedResource(sc, codes, r) {
+		t.Fatalf("unrelated hit counted matched: score=%d", scoreResource(sc, codes, r))
+	}
+	verifyResource(sc, codes, &r)
+	if r.MatchStatus != "mismatch" || len(r.MismatchReasons) == 0 {
+		t.Fatalf("unrelated hit not listed mismatch+reasons: %s %v", r.MatchStatus, r.MismatchReasons)
+	}
+	joined := strings.Join(r.MismatchReasons, "、")
+	for _, want := range []string{"片名不一致", "演员不一致", "日期不一致"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("reasons %q missing %q", joined, want)
+		}
+	}
+	if usableResourceCount([]Resource{r}) != 0 {
+		t.Fatal("mismatch-only must not count as usable resource")
+	}
+	// Search record says listed, not filtered.
+	if got := attemptReason("miss", 0, 1, "", nil, "direct"); !strings.Contains(got, "找到 1 条") ||
+		!strings.Contains(got, "已列在下方红色标记") || strings.Contains(got, "已过滤") {
+		t.Fatalf("attemptReason miss = %q", got)
+	}
+	if got := attemptReason("hit", 2, 3, "", nil, "direct"); !strings.Contains(got, "命中 2 条") ||
+		!strings.Contains(got, "另有 1 条") {
+		t.Fatalf("attemptReason hit+mismatch = %q", got)
+	}
+	// Strong combination below score threshold (site+date = 35)
+	// still counts matched and is not marked mismatch.
+	strong := Resource{Name: "BrazzersExxtra.20.05.16.1080p.mp4"}
+	bsc := Scene{Title: "Jumping for Jizz", Date: "2020-05-16", Site: "Brazzers Exxtra",
+		Performers: []string{"Valentina Nappi"}}
+	bcodes := deriveCodes(bsc)
+	if !matchedResource(bsc, bcodes, strong) {
+		t.Fatalf("site+date strong combo not matched: score=%d", scoreResource(bsc, bcodes, strong))
+	}
+	verifyResource(bsc, bcodes, &strong)
+	if strong.MatchStatus != "ok" {
+		t.Fatalf("site+date strong combo marked %s %v", strong.MatchStatus, strong.MismatchReasons)
+	}
+	// Frontend summary + badge fallback mention the listed mismatches.
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"不匹配 ${mm} 条已红色标记列在下方并说明原因",
+		"与本片不一致", "match_status!=='mismatch'"} {
+		if !strings.Contains(string(html), want) {
+			t.Fatalf("frontend missing %q", want)
+		}
+	}
+	// Card marks exclude mismatch rows in SQL.
+	cm, err := os.ReadFile("cardmark.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(cm), "match_status' IS DISTINCT FROM 'mismatch'") {
+		t.Fatal("cardmark SQL must exclude mismatch rows")
 	}
 }
 
@@ -3832,7 +3956,7 @@ func TestUploadRandomAvatarNoUserSystem(t *testing.T) {
 		t.Error("users.go must be removed (no user system)")
 	}
 	// DB preview: crawl tables in, user tables out.
-	for _, table := range []string{"crawl_runs", "crawl_items", "crawl_source_settings"} {
+	for _, table := range []string{"crawl_runs", "crawl_items", "crawl_source_settings", "crawl_seen"} {
 		if _, ok := dbPreviewTables[table]; !ok {
 			t.Errorf("dbpreview whitelist missing %s", table)
 		}
@@ -3888,21 +4012,40 @@ func TestAutoCrawlLimitsAndFrontend(t *testing.T) {
 	if _, err := lim.acquire(short, "JavDB"); err == nil {
 		t.Error("cooldown wait must block and be stoppable")
 	}
-	// Crawl wiring: newest->oldest, plugin-only, progress/history.
+	// Independent crawl switch: explicit on/off wins over the
+	// plugin flag; unset follows the plugin flag.
+	tru, fls := true, false
+	if !effectiveCrawlEnabled(false, &tru) || effectiveCrawlEnabled(true, &fls) ||
+		!effectiveCrawlEnabled(true, nil) || effectiveCrawlEnabled(false, nil) {
+		t.Error("effectiveCrawlEnabled wrong")
+	}
+	// Crawl set = crawl-enabled here, plugin flag irrelevant:
+	// plugin-off + crawl-on crawls, plugin-on + crawl-off does not.
+	picked := selectCrawlPlugins(
+		[]Plugin{{Name: "OffButCrawl", Enabled: false}, {Name: "OnButNoCrawl", Enabled: true}, {Name: "BothOn", Enabled: true}},
+		[]crawlSourceSetting{{Name: "OffButCrawl", Enabled: true}, {Name: "OnButNoCrawl", Enabled: false}, {Name: "BothOn", Enabled: true}})
+	if len(picked) != 2 || picked[0].Name != "OffButCrawl" || picked[1].Name != "BothOn" {
+		t.Errorf("selectCrawlPlugins = %+v", picked)
+	}
+	// Crawl wiring: newest->oldest, crawl-switch sources, progress/history.
 	src, _ := os.ReadFile("autocrawl.go")
-	for _, want := range []string{"recently_created", "listPlugins(true)",
-		"crawl_runs", "crawl_items", "crawl_source_settings",
+	for _, want := range []string{"recently_released", "former_released", "listPlugins(false)", "selectCrawlPlugins",
+		"effectiveCrawlEnabled", "ADD COLUMN IF NOT EXISTS enabled",
+		"crawl_runs", "crawl_items", "crawl_source_settings", "crawl_seen", "crawl_state",
+		"dayPartitions", "backfill_next", "补新", "续爬往前", "等待补新", "持续爬取",
 		"/api/crawl/start", "/api/crawl/stop", "/api/crawl/status",
-		"/api/crawl/history", "/api/crawl/settings", "fetchResourcesLimited"} {
+		"/api/crawl/history", "/api/crawl/settings", "/api/crawl/reset-progress", "fetchResourcesLimited"} {
 		if !strings.Contains(string(src), want) {
 			t.Errorf("autocrawl.go missing %q", want)
 		}
 	}
 	html, _ := os.ReadFile("web/index.html")
 	for _, want := range []string{"['crawl','自动获取资源']", "开始自动获取", "停止",
-		"爬取历史", "每源线程 / 冷却", "JavDB 线程 1、冷却 2 分钟",
+		"爬取历史", "每源开关 / 线程 / 冷却", "自动获取启用", "插件本身关着也能爬",
+		"plugin_enabled", "crawl-on-", "JavDB 线程 1、冷却 2 分钟",
 		"线程 3、冷却 5 分钟", "/api/crawl/start", "/api/crawl/stop",
-		"crawlbar", "已有跳过"} {
+		"crawlbar", "已有跳过", "一天一天往前爬", "防漏", "补新天数",
+		"有新片怎么办", "清除续爬进度", "起始日期（留空续爬）"} {
 		if !strings.Contains(string(html), want) {
 			t.Errorf("web/index.html missing crawl %q", want)
 		}
@@ -3913,5 +4056,37 @@ func TestAutoCrawlLimitsAndFrontend(t *testing.T) {
 		if !strings.Contains(string(html), want) {
 			t.Errorf("web/index.html missing hover zoom %q", want)
 		}
+	}
+}
+
+func TestAutoCrawlDayPartitionsAntiMiss(t *testing.T) {
+	// Day-by-day newest -> oldest, clamped, no gaps/overlaps:
+	// new films inserted at the head cannot shift a day partition.
+	start := time.Date(2026, 12, 29, 0, 0, 0, 0, time.UTC)
+	end := time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC)
+	days := dayPartitions(start, end)
+	if len(days) != 3 || days[0].From != "2026-12-29" || days[2].From != "2026-12-27" {
+		t.Errorf("dayPartitions = %+v", days)
+	}
+	for _, d := range days {
+		if d.From != d.To {
+			t.Errorf("partition not a single day: %+v", d)
+		}
+	}
+	if got := dayPartitions(end, end); len(got) != 1 {
+		t.Errorf("single day = %+v", got)
+	}
+	// Dedupe identity + range check.
+	sc := Scene{Slug: "abc", Date: "2026-12-29"}
+	if sceneCrawlKey(sc) != "slug:abc" || !inDateRange(sc, days[0]) || inDateRange(sc, days[1]) {
+		t.Error("sceneCrawlKey/inDateRange wrong")
+	}
+	r := &crawlRunner{seen: map[string]bool{}}
+	if !r.claim(sc) || r.claim(sc) {
+		t.Error("claim must dedupe within a run")
+	}
+	// Recent-days catch-up window clamp (default 7).
+	if clampRecentDays(0) != 7 || clampRecentDays(3) != 3 || clampRecentDays(999) != 90 {
+		t.Error("clampRecentDays wrong")
 	}
 }

@@ -136,6 +136,85 @@ func sortResources(items []Resource) {
 	})
 }
 
+// validBtihHash: a real BitTorrent v1 info-hash is 40 hex chars or
+// 32 base32 chars. Placeholder rows some APIs return for "no
+// results" carry an all-zero (or otherwise single repeated char)
+// hash — that is not a magnet and must never count as a hit.
+func validBtihHash(hash string) bool {
+	h := strings.ToLower(strings.TrimSpace(hash))
+	if len(h) != 40 && len(h) != 32 {
+		return false
+	}
+	same := true
+	for i := 0; i < len(h); i++ {
+		c := h[i]
+		if c != h[0] {
+			same = false
+		}
+		if len(h) == 40 {
+			if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+				return false
+			}
+		} else if !(c >= 'a' && c <= 'z' || c >= '2' && c <= '7') {
+			return false
+		}
+	}
+	return !same
+}
+
+// isPlaceholderResourceName: generic "nothing found" row titles
+// (exact match after normalising case/punctuation), e.g. an API
+// returning one row named "No results returned" with a zero hash.
+func isPlaceholderResourceName(name string) bool {
+	n := strings.ToLower(strings.TrimSpace(name))
+	n = strings.Trim(n, " .!。！…-—_")
+	switch n {
+	case "no results returned", "no results", "no result",
+		"no results found", "no torrents found", "no matches",
+		"not found", "nothing found",
+		"无结果", "没有结果", "暂无结果", "未找到", "没有找到",
+		"找不到", "暂无", "无相关结果", "没有相关结果":
+		return true
+	}
+	return false
+}
+
+// validResourceItem drops no-result placeholders and items without
+// a valid btih hash, whatever source/plugin produced them.
+func validResourceItem(r Resource) bool {
+	if isPlaceholderResourceName(r.Name) {
+		return false
+	}
+	hash := r.Hash
+	if hash == "" {
+		if m := magnetRe.FindStringSubmatch(r.Magnet); m != nil {
+			hash = m[1]
+		}
+	}
+	return validBtihHash(hash)
+}
+
+func filterValidResources(items []Resource) []Resource {
+	out := items[:0]
+	for _, r := range items {
+		if validResourceItem(r) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// hasValidMagnet: page contains at least one real magnet (a
+// placeholder all-zero magnet does not count as content).
+func hasValidMagnet(page string) bool {
+	for _, m := range magnetRe.FindAllStringSubmatch(page, -1) {
+		if validBtihHash(m[1]) {
+			return true
+		}
+	}
+	return false
+}
+
 var (
 	hashNameRe  = regexp.MustCompile(`(?i)^[a-f0-9]{32,40}$`)
 	headingRe   = regexp.MustCompile(`(?is)<h[1-3][^>]*>(.*?)</h[1-3]>`)
@@ -309,7 +388,7 @@ func extractMagnets(pageHTML, source, pageURL string) []Resource {
 	for i, loc := range locs {
 		magnet := strings.TrimRight(page[loc[0]:loc[1]], ").,")
 		h := strings.ToLower(page[loc[2]:loc[3]])
-		if h == "" || seen[h] {
+		if !validBtihHash(h) || seen[h] {
 			continue
 		}
 		seen[h] = true
@@ -379,6 +458,9 @@ func extractMagnets(pageHTML, source, pageURL string) []Resource {
 			if info.date != "" {
 				ctx += " " + info.date
 			}
+		}
+		if isPlaceholderResourceName(name) || isPlaceholderResourceName(dn) {
+			continue
 		}
 		out = append(out, Resource{Magnet: magnet, Hash: h, Name: name,
 			Source: source, Page: pageURL, PageURL: pageURL,
@@ -463,12 +545,27 @@ type sourceHit struct {
 	attempts []searchAttempt
 }
 
-// keptCount counts magnets from one try that match this scene
-// (same score filter applied to the final list).
+// keptCount counts magnets from one try that match this scene.
+// Non-matching hits are still listed (red mismatch rows), they
+// just do not count as matched here.
 func keptCount(sc Scene, codes []string, items []Resource) int {
 	n := 0
 	for _, r := range items {
-		if r.Detail || keepResource(scoreResource(sc, codes, r)) {
+		if matchedResource(sc, codes, r) {
+			n++
+		}
+	}
+	return n
+}
+
+// usableResourceCount counts items that are this scene's resources
+// (everything except red mismatch rows). A mismatch-only result
+// must not mark the scene card as having resources, count as
+// auto-crawl found, or block re-search after a template change.
+func usableResourceCount(items []Resource) int {
+	n := 0
+	for _, r := range items {
+		if r.MatchStatus != "mismatch" {
 			n++
 		}
 	}
@@ -479,10 +576,13 @@ func keptCount(sc Scene, codes []string, items []Resource) int {
 func attemptReason(status string, kept, raw int, missReason string, err error, via string) string {
 	switch status {
 	case "hit":
+		if raw > kept {
+			return fmt.Sprintf("命中 %d 条，另有 %d 条与本片不匹配，已列在下方红色标记", kept, raw-kept)
+		}
 		return fmt.Sprintf("命中 %d 条", kept)
 	case "miss":
 		if raw > 0 {
-			return fmt.Sprintf("找到 %d 条但与本片不匹配，已过滤", raw)
+			return fmt.Sprintf("找到 %d 条但与本片不匹配，已列在下方红色标记", raw)
 		}
 		return missReason
 	case "blocked":
@@ -583,7 +683,7 @@ var detailLinkRe = regexp.MustCompile(`(?i)href=["'][^"']*(?:/v/[^"']+|/c/\d+\.h
 // links was accepted as a successful bypass page (SkrBT via trawl
 // returned 0 magnets / 0 detail links yet counted as success).
 func hasActualContent(page string) bool {
-	return magnetRe.MatchString(page) || detailLinkRe.MatchString(page)
+	return hasValidMagnet(page) || detailLinkRe.MatchString(page)
 }
 
 var (
@@ -928,20 +1028,28 @@ func pluginSourceJobs(plugins []Plugin, sc Scene, codes []string) []sourceJob {
 const noSourceNote = "未启用任何资源源：TPS 已无内置源，且没有启用的插件。请在设置 → 插件上传并启用插件（仓库 plugins/ 保留了 AvGood / JavDB / SkrBT 插件文件，可直接上传）后，点「重新搜索资源」。"
 
 func fetchResources(sc Scene, force bool) resourceResult {
-	return fetchResourcesMode(context.Background(), sc, force, nil, false)
+	return fetchResourcesMode(context.Background(), sc, force, nil, nil)
 }
 
 // fetchResourcesLimited is the auto-crawl path: per-source
 // threads/cooldown/backoff via limiter, and empty cached results
 // are searched again (only scenes with resources are skipped).
-func fetchResourcesLimited(ctx context.Context, sc Scene, limiter *sourceLimiter) resourceResult {
-	return fetchResourcesMode(ctx, sc, false, limiter, true)
+// plugins is the crawl-enabled set (independent of each plugin's
+// own enabled flag, which only governs detail-page search).
+func fetchResourcesLimited(ctx context.Context, sc Scene, limiter *sourceLimiter, plugins []Plugin) resourceResult {
+	return fetchResourcesMode(ctx, sc, false, limiter, plugins)
 }
 
-func fetchResourcesMode(ctx context.Context, sc Scene, force bool, limiter *sourceLimiter, crawl bool) resourceResult {
+// crawlPlugins nil = detail-page search (enabled plugins only);
+// non-nil = auto-crawl with exactly this source set.
+func fetchResourcesMode(ctx context.Context, sc Scene, force bool, limiter *sourceLimiter, crawlPlugins []Plugin) resourceResult {
+	crawl := crawlPlugins != nil
 	codes := deriveCodes(sc)
 	notice := futureNotice(sc, time.Now())
-	plugins := listPlugins(true)
+	plugins := crawlPlugins
+	if !crawl {
+		plugins = listPlugins(true)
+	}
 	cacheKey := resourceCacheKey(sc, codes, plugins)
 	if !force && cacheKey != "" {
 		// Serve stored rows without searching: exact current key
@@ -977,10 +1085,10 @@ func fetchResourcesMode(ctx context.Context, sc Scene, force bool, limiter *sour
 					continue
 				}
 				stored = append(stored, storedRow{k, d, created})
-				cands = append(cands, cachedCandidate{k, len(d.Items)})
+				cands = append(cands, cachedCandidate{k, usableResourceCount(d.Items)})
 			}
 			rows.Close()
-			if idx := pickCachedCandidate(cands, cacheKey); idx >= 0 && !(crawl && len(stored[idx].data.Items) == 0) {
+			if idx := pickCachedCandidate(cands, cacheKey); idx >= 0 && !(crawl && usableResourceCount(stored[idx].data.Items) == 0) {
 				hit := stored[idx]
 				d := hit.data
 				// Merge items from every non-empty row for this scene
@@ -1072,9 +1180,9 @@ func fetchResourcesMode(ctx context.Context, sc Scene, force bool, limiter *sour
 		attempts = append(attempts, h.attempts...)
 		for _, r := range h.items {
 			r.Score = scoreResource(sc, codes, r)
-			if !r.Detail && !keepResource(r.Score) {
-				continue
-			}
+			// Below-threshold hits are kept and listed as red
+			// mismatch rows with reasons (verifyResource below),
+			// never silently filtered out.
 			// dedupe by btih hash: keep the best-matching copy, but
 			// remember every source that had it (multi-source label).
 			if old, ok := found[r.Hash]; ok {
@@ -1129,7 +1237,7 @@ func fetchResourcesMode(ctx context.Context, sc Scene, force bool, limiter *sour
 	sort.SliceStable(attempts, func(i, j int) bool {
 		return order[attempts[i].Source] < order[attempts[j].Source]
 	})
-	if len(jobs) == 0 {
+	if len(jobs) == 0 && !crawl {
 		// No enabled plugin: a clear empty
 		// result with guidance, not an error and no search record.
 		notes = append(notes, noSourceNote)
