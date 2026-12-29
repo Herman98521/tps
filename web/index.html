@@ -411,7 +411,46 @@ body.listview .card{display:flex}body.listview .card .thumb{width:320px;flex:non
 .gchecks label{display:flex;gap:8px;align-items:center;padding:5px 2px;font-size:14px;color:var(--text2);cursor:pointer}
 .savebtn{background:var(--accent-soft);color:var(--accent-dark);border:1px solid var(--accent-border);border-radius:12px;padding:12px 28px;font-size:15px}
 
-/* ---- mobile responsive (2026.12.29-0930) ---- */
+/* ---- read-only database preview ---- */
+.dbwrap{overflow-x:auto}
+.dbtable{border-collapse:collapse;width:100%;font-size:13px}
+.dbtable th,.dbtable td{border-bottom:1px solid var(--muted-bg);padding:7px 9px;text-align:left;vertical-align:top;word-break:break-word}
+.dbtable th{color:var(--heading);white-space:nowrap;background:var(--muted-bg)}
+.dbtable th.sortable{cursor:pointer;user-select:none}
+.dbtable th.sortable:hover{color:var(--accent)}
+.dbtable th .sortarrow{color:var(--accent);font-size:11px}
+.dbtable td.mono,.dbmono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+.dbchips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.dbchips button{background:var(--muted-bg);color:var(--text2);border-radius:999px;padding:6px 14px;font-size:13px}
+.dbchips button.on{background:var(--accent);color:#fff}
+.dbsearch{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.dbsearch input{flex:1;min-width:180px;border-radius:10px;padding:10px 14px}
+.dbpager{display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap}
+.dbpager small{color:var(--faint)}
+.dbpager .perpage{border:1px solid var(--border);border-radius:5px;padding:3px 5px;height:27px;font-size:13px;color:var(--text2);background:var(--card)}
+.dbdetail{white-space:pre-wrap;word-break:break-word;background:var(--muted-bg);border-radius:10px;padding:10px 12px;font-size:12px;max-height:320px;overflow:auto}
+.dbbadge{display:inline-block;background:var(--accent-soft);color:var(--accent-dark);border-radius:6px;padding:1px 8px;font-size:12px}
+/* ---- visual cron editor: 5 fields （分 时 日 月 周）, shared by all timers ---- */
+.setrow.cronrow{flex-direction:column;align-items:stretch;gap:8px}
+.setrow.cronrow .ctl{width:100%}
+.croned{flex:1;min-width:0;width:100%}
+.cronfields{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.cronfield label{display:block;text-align:center;font-weight:700;color:var(--muted);margin-bottom:6px;font-size:15px}
+.cronfield label small{display:block;font-weight:400;color:var(--faint);font-size:11px;margin-top:1px}
+.cronfield:focus-within label{color:var(--accent)}
+.cronfield input{width:100%;min-width:0!important;text-align:center;font-size:17px;font-weight:700;border-radius:12px;padding:12px 4px;background:var(--muted-bg)}
+.cronfield input:focus{border-color:var(--accent);outline:2px solid var(--focus);background:var(--accent-bg)}
+.cronexpr{display:flex;gap:10px;align-items:center;margin-top:14px}
+.cronexpr b{flex:none;color:var(--heading)}
+.cronexpr input{flex:1;min-width:0!important;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:16px;text-align:center;letter-spacing:2px;border-radius:12px;padding:12px 8px}
+.cronexpr input:focus{border-color:var(--accent);outline:2px solid var(--focus)}
+.cronpresets{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.cronpresets button{border-radius:999px;padding:6px 14px;font-size:13px}
+.cronpreview{margin-top:10px;background:var(--accent-bg);border:1px solid var(--accent-border);border-radius:12px;padding:10px 14px;font-size:14px;line-height:1.75;color:var(--text2)}
+.cronpreview b{color:var(--accent-dark)}
+.cronpreview .err{color:var(--danger);font-weight:600}
+@media(max-width:640px){.cronfields{gap:6px}.cronfield input{font-size:15px;padding:10px 2px}.cronexpr{flex-wrap:wrap}}
+/* ---- mobile responsive ---- */
 @media(max-width:640px){
  html,body{overflow-x:hidden}
  main{padding:10px}
@@ -486,7 +525,7 @@ var _h=new Date().getHours();document.documentElement.dataset.theme=_t;
 document.documentElement.dataset.navpos=localStorage.getItem('tps_navpos')==='side'?'side':'top';
 document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_collapsed')==='1'?'1':'0';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
-<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.29-0930</div></div></div>
+<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.29-0954</div></div></div>
 <nav class="tabs" id="tabs"></nav>
 <button class="ghost" id="filterbtn" onclick="toggleFilter()" title="Filters 筛选">Filters</button>
 <button id="navcollapse" title="折叠侧栏" onclick="toggleNavCollapse()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg><span class="toolabel">折叠</span></button>
@@ -510,6 +549,101 @@ const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 const placeholder='data:image/svg+xml;utf8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="100%" height="100%" fill="#d1d5db"/><text x="50%" y="52%" font-size="28" fill="#6b7280" text-anchor="middle" font-family="sans-serif">No Image</text></svg>');
 function imgErr(el){el.onerror=null;el.src=placeholder}
 function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',5000)}
+// ---- visual cron editor (5 fields: 分 时 日 月 周; no seconds/year) ----
+// Every TPS scheduled task uses this editor: fields and the full
+// expression stay in sync both ways, with a live plain-Chinese
+// description and the next run times. Mirror of the Go parser.
+const CRON_SPEC=[{label:'分',hint:'0-59',min:0,max:59},{label:'时',hint:'0-23',min:0,max:23},
+ {label:'日',hint:'1-31',min:1,max:31},{label:'月',hint:'1-12',min:1,max:12},
+ {label:'周',hint:'0-7，0/7=周日',min:0,max:7}];
+const CRON_MONTHS={JAN:1,FEB:2,MAR:3,APR:4,MAY:5,JUN:6,JUL:7,AUG:8,SEP:9,OCT:10,NOV:11,DEC:12};
+const CRON_DOWS={SUN:0,MON:1,TUE:2,WED:3,THU:4,FRI:5,SAT:6};
+const CRON_PRESETS=[['每周一 08:00','0 8 * * 1'],['每天 08:00','0 8 * * *'],['每周五 22:30','30 22 * * 5'],
+ ['每 6 小时','0 */6 * * *'],['每月 1 日 08:00','0 8 1 * *'],['工作日 09:00','0 9 * * 1-5']];
+function cronEditorHTML(id,value){
+ return `<div class="croned" data-cron-id="${id}">
+  <div class="cronfields">${CRON_SPEC.map((f,i)=>`<div class="cronfield"><label>${f.label}<small>${f.hint}</small></label>
+   <input id="${id}_f${i}" value="*" autocomplete="off" spellcheck="false" oninput="cronFieldInput('${id}')"></div>`).join('')}</div>
+  <div class="cronexpr"><b>Cron 表达式</b><input id="${id}" value="${esc(value||'')}" placeholder="0 8 * * 1" autocomplete="off" spellcheck="false" oninput="cronExprInput('${id}')"></div>
+  <div class="cronpresets">${CRON_PRESETS.map(([label,expr])=>`<button type="button" class="ghost" onclick="cronPreset('${id}','${expr}')">${label}</button>`).join('')}</div>
+  <div class="cronpreview" id="${id}_preview"></div></div>`}
+function cronParseField(field,spec,names){
+ const out=new Set();
+ const val=tok=>{if(names&&names[tok.toUpperCase()]!==undefined)return names[tok.toUpperCase()];
+  const v=Number(tok);if(!/^\d+$/.test(tok)||v<spec.min||v>spec.max)throw new Error(`"${tok}" 不在 ${spec.min}-${spec.max} 范围内`);return v};
+ for(const part of field.split(',')){
+  let base=part,step=1;const si=part.indexOf('/');
+  if(si>=0){base=part.slice(0,si);step=Number(part.slice(si+1));
+   if(!/^\d+$/.test(part.slice(si+1))||step<1)throw new Error(`步长 "${part.slice(si+1)}" 无效`)}
+  let lo=spec.min,hi=spec.max;
+  if(base==='*'){}
+  else if(base.includes('-')){const ab=base.split('-');lo=val(ab[0]);hi=val(ab[1]);
+   if(lo>hi)throw new Error(`范围 "${base}" 起始大于结束`)}
+  else{const v=val(base);lo=v;hi=step>1?spec.max:v}
+  for(let v=lo;v<=hi;v+=step)out.add(v)}
+ if(!out.size)throw new Error(`字段 "${field}" 为空`);
+ return out}
+function cronParse(expr){
+ const fields=String(expr||'').trim().split(/\s+/).filter(Boolean);
+ if(fields.length!==5)throw new Error('cron 表达式应为 5 位（分 时 日 月 周），不要秒和年，如 0 8 * * 1（每周一 08:00）');
+ const names=[null,null,null,CRON_MONTHS,CRON_DOWS];
+ const sets=fields.map((f,i)=>{try{return cronParseField(f,CRON_SPEC[i],names[i])}
+  catch(e){throw new Error(`第 ${i+1} 位（${CRON_SPEC[i].label}）无效：${e.message}`)}});
+ if(sets[4].has(7)){sets[4].add(0);sets[4].delete(7)}
+ return{fields,sets,domR:fields[2]!=='*',dowR:fields[4]!=='*'}}
+function cronDayMatch(c,d){
+ if(!c.sets[3].has(d.getMonth()+1))return false;
+ const domOK=c.sets[2].has(d.getDate()),dowOK=c.sets[4].has(d.getDay());
+ if(c.domR&&c.dowR)return domOK||dowOK;
+ if(c.domR)return domOK;if(c.dowR)return dowOK;return true}
+function cronNextTimes(expr,count){
+ const c=cronParse(expr),out=[],now=new Date();
+ const hours=[...c.sets[1]].sort((a,b)=>a-b),mins=[...c.sets[0]].sort((a,b)=>a-b);
+ for(let d=0;d<366*5&&out.length<count;d++){
+  const day=new Date(now.getFullYear(),now.getMonth(),now.getDate()+d);
+  if(!cronDayMatch(c,day))continue;
+  for(const h of hours)for(const m of mins){
+   const slot=new Date(day.getFullYear(),day.getMonth(),day.getDate(),h,m);
+   if(slot>now){out.push(slot);if(out.length>=count)return out}}}
+ return out}
+function cronDescribe(expr){
+ const c=cronParse(expr),f=c.fields;
+ const list=(set,fmt)=>[...set].sort((a,b)=>a-b).map(fmt||(v=>v)).join('、');
+ const dowName=v=>'周'+'日一二三四五六'[v];
+ let day='';
+ if(c.sets[3].size<12)day+=list(c.sets[3],v=>v+'月')+' ';
+ if(c.domR&&c.dowR)day+=`每月 ${list(c.sets[2])} 日或${list(c.sets[4],dowName)}`;
+ else if(c.domR)day+=`每月 ${list(c.sets[2])} 日`;
+ else if(c.dowR)day+=`每${list(c.sets[4],dowName)}`;
+ else day+=c.sets[3].size<12?'每天':'每天';
+ let time='';
+ const minSingle=c.sets[0].size===1,hourSingle=c.sets[1].size===1;
+ if(minSingle&&hourSingle)time=`${String([...c.sets[1]][0]).padStart(2,'0')}:${String([...c.sets[0]][0]).padStart(2,'0')}`;
+ else if(/^\*\/\d+$/.test(f[1])&&minSingle)time=`每 ${f[1].slice(2)} 小时的第 ${[...c.sets[0]][0]} 分钟`;
+ else if(/^\*\/\d+$/.test(f[0])&&f[1]==='*')time=`每 ${f[0].slice(2)} 分钟`;
+ else if(f[0]==='*'&&f[1]==='*')time='每分钟';
+ else time=`${list(c.sets[1])} 时 ${list(c.sets[0])} 分`;
+ return day+' '+time}
+function cronFmtTime(d){const p=n=>String(n).padStart(2,'0');
+ return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}（周${'日一二三四五六'[d.getDay()]}）`}
+function cronPreview(id){
+ const box=$(id+'_preview'),input=$(id);if(!box||!input)return;
+ const expr=input.value.trim();
+ try{const next=cronNextTimes(expr,3);
+  box.innerHTML=`<b>${esc(cronDescribe(expr))}</b>（容器本地时间）<br>下次执行：${next.length?next.map(cronFmtTime).join('、'):'未来 5 年内无执行时间'}`}
+ catch(e){box.innerHTML=`<span class="err">表达式有误：${esc(e.message)}</span>`}}
+function cronSyncFields(id){
+ const fields=$(id).value.trim().split(/\s+/).filter(Boolean);
+ if(fields.length===5)fields.forEach((f,i)=>{const el=$(id+'_f'+i);if(el)el.value=f})}
+function cronFieldInput(id){
+ const fields=CRON_SPEC.map((_,i)=>{const v=$(id+'_f'+i).value.trim();return v||'*'});
+ $(id).value=fields.join(' ');cronPreview(id)}
+function cronExprInput(id){cronSyncFields(id);cronPreview(id)}
+function cronPreset(id,expr){$(id).value=expr;cronSyncFields(id);cronPreview(id)}
+function initCronEditors(){
+ document.querySelectorAll('.croned').forEach(el=>{
+  const id=el.dataset.cronId;cronSyncFields(id);cronPreview(id)})}
+
 async function api(url,opt){if((!opt||!opt.method)&&url.startsWith('/api/'))url+=(url.includes('?')?'&':'?')+'_='+Date.now();const r=await fetch(url,opt);const d=await r.json().catch(()=>({}));
  if(r.status===401){location.reload();throw new Error('未登录，请刷新重新登录')}
  if(!r.ok){const msg=d.error||(r.status===504?'请求超时（反代等待过久），请稍后重试或查看日志':r.status===502||r.status===503?'服务暂时不可用，请稍后重试':'请求失败（HTTP '+r.status+'）');
@@ -1485,7 +1619,7 @@ const SET_SUB={source:[['source','数据源'],['resource','资源站']],
  download:[['login','115 登录'],['dirs','下载目录']],
  rules:[['rules','规则']],
  plugins:[['plugins','资源站插件']],
- system:[['system','系统'],['logs','日志']]};
+ system:[['system','系统'],['db','数据库预览'],['dbshare','导入导出数据库'],['logs','日志']]};
 let setSub='';
 async function settingsPage(tab,sub){renderTabs('');$('filterbtn').style.display='none';
  document.title='设置 - TPS';
@@ -1629,6 +1763,44 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <button onclick="pastePlugin()">保存插件</button></div></div>
   <div class="setrow"><div class="lab"><b>校验结果</b><small>上传/粘贴的校验错误显示在这里</small></div>
   <div class="ctl"><span id="plugmsg"></span></div></div></div>`;
+ else if(setTab==='system'&&setSub==='db')body=`<div class="setcard"><h2>数据库预览 <span class="dbbadge">只读</span></h2>
+  <p><small>只能看，不能下载、不能导出、不能修改：接口只接受 GET 且在只读事务里查询；密钥、Cookie、密码和磁链在服务端打码，不会发到浏览器。点表名看表结构和数据，点列名表头可升/降序排序。</small></p>
+  <div id="dbbox">加载中…</div></div>`;
+ else if(setTab==='system'&&setSub==='dbshare')body=`<div class="setcard"><h2>导入导出数据库</h2>
+  <p><small>把已缓存的磁力资源（resource_cache 里有资源的场景 + preview_cache 预览清单）导出成一个文件，朋友新建 Docker 后导入就不用重新搜索。只导出缓存，不含账号、Cookie、Key、目录规则等设置。导入是合并不是覆盖：本地已有资源不会被清掉，只有本地为空、或导入的更新时才替换。</small></p>
+  <div class="setrow"><div class="lab"><b>导出缓存</b><small>下载 tps-cache-日期.json.gz，发给朋友或自己备份</small></div>
+  <div class="ctl"><a href="/api/dbshare/export" download><button>导出缓存文件</button></a></div></div>
+  <div class="setrow"><div class="lab"><b>导入缓存</b><small>选择导出的 .json.gz（或 .json）文件，合并进本地缓存</small></div>
+  <div class="ctl"><input type="file" id="dbimportfile" accept=".gz,.json,application/gzip,application/json">
+  <button class="ghost" onclick="importCacheFile()">导入</button><span id="dbimportmsg" style="flex-basis:100%"></span></div></div></div>
+  <div class="setcard"><h2>自动导出到 GitHub</h2>
+  <p><small>开启后按下面的 cron 表达式（容器本地时间）自动把缓存导出文件提交到你的 GitHub 仓库，容器当时没开会在下次启动后补上一次。Token 需要对该仓库有 Contents 读写权限（Fine-grained token 只勾这个仓库的 Contents: Read and write）。注意：仓库如果是公开的，任何人都能下载里面的缓存磁链；不想公开就用私有仓库，朋友那边填源地址时带上他自己的 Token。</small></p>
+  <div class="setrow"><div class="lab"><b>自动导出</b><small>${esc(s.gh_last_result||'尚未导出过')}</small></div>
+  <div class="ctl"><span class="switch ${s.gh_export_enabled?'on':''}" id="gh_export_enabled" title="自动导出开关" onclick="this.classList.toggle('on')"></span></div></div>
+  <div class="setrow cronrow"><div class="lab"><b>导出时间（cron）</b><small>对照下面 5 格填：分 时 日 月 周（不要秒和年），* = 每个。改格子或改表达式都会实时预览下次导出时间。默认 0 8 * * 1 = 每周一 08:00，清空保存恢复默认</small></div>
+  <div class="ctl">${cronEditorHTML('gh_cron',s.gh_cron||'0 8 * * 1')}</div></div>
+  <div class="setrow"><div class="lab"><b>GitHub Token</b><small>${s.gh_token_set?'已设置，留空不改，保存后不回显':'必填，留空不改，保存后不回显'}</small></div>
+  <div class="ctl"><input id="gh_token" type="password" placeholder="留空不改" autocomplete="new-password"></div></div>
+  <div class="setrow"><div class="lab"><b>仓库</b><small>owner/repo 格式，仓库需先在 GitHub 建好</small></div>
+  <div class="ctl"><input id="gh_repo" value="${esc(s.gh_repo||'')}" placeholder="Herman98521/tps-cache"></div></div>
+  <div class="setrow"><div class="lab"><b>分支 / 文件路径</b><small>导出文件在仓库里的位置</small></div>
+  <div class="ctl"><input id="gh_branch" value="${esc(s.gh_branch||'main')}" placeholder="main" style="max-width:120px">
+  <input id="gh_path" value="${esc(s.gh_path||'tps-cache.json.gz')}" placeholder="tps-cache.json.gz"></div></div>
+  <div class="setrow"><div class="lab"><b>立即导出一次</b><small>先保存上面的设置，再点这个验证 Token 和仓库通不通</small></div>
+  <div class="ctl"><button class="ghost" onclick="githubExportNow()">立即导出到 GitHub</button><span id="ghexportmsg" style="flex-basis:100%"></span></div></div></div>
+  <div class="setcard"><h2>数据库源（下载更新）</h2>
+  <p><small>从数据库源下载缓存导出文件并合并进本地。默认源是作者的 GitHub 缓存文件，新装 Docker 后点一次「立即下载更新」就能拿到现成缓存；也可以改成你自己的源。合并规则同导入：本地已有资源不被清掉。</small></p>
+  <div class="setrow"><div class="lab"><b>数据库源地址</b><small>导出文件的直链（.json.gz），清空保存恢复默认源</small></div>
+  <div class="ctl"><input id="db_source_url" value="${esc(s.db_source_url||'')}" placeholder="https://raw.githubusercontent.com/Herman98521/tps-cache/main/tps-cache.json.gz"></div></div>
+  <div class="setrow"><div class="lab"><b>源 Token（可选）</b><small>${s.db_source_token_set?'已设置，留空不改；私有仓库才需要':'私有仓库才需要，公开源留空'}</small></div>
+  <div class="ctl"><input id="db_source_token" type="password" placeholder="留空不改" autocomplete="new-password"></div></div>
+  <div class="setrow"><div class="lab"><b>自动更新</b><small>${esc(s.db_source_result||'尚未更新过')}。关掉就只手动更新</small></div>
+  <div class="ctl"><span class="switch ${s.db_source_cron_enabled?'on':''}" id="db_source_cron_enabled" title="自动更新开关" onclick="this.classList.toggle('on')"></span></div></div>
+  <div class="setrow cronrow"><div class="lab"><b>更新时间（cron）</b><small>和上面一样对照 5 格填：分 时 日 月 周，实时预览下次更新时间。默认 0 9 * * 1 = 每周一 09:00，清空保存恢复默认</small></div>
+  <div class="ctl">${cronEditorHTML('db_source_cron',s.db_source_cron||'0 9 * * 1')}</div></div>
+  <div class="setrow"><div class="lab"><b>立即下载更新</b><small>先保存上面的设置，再点这个从源拉一次</small></div>
+  <div class="ctl"><button class="ghost" onclick="sourceUpdateNow()">立即下载更新数据库</button><span id="dbsourcemsg" style="flex-basis:100%"></span></div></div></div>
+  <div class="savebar"><button class="savebtn" onclick="saveSettings()">保存修改</button></div>`;
  else if(setTab==='system'&&setSub==='logs')body=`<div class="setcard"><h2>日志</h2>
   <div class="setrow"><div class="lab"><b>查看 / 导出日志</b><small>敏感信息自动打码，可导出发给开发者排查</small></div>
   <div class="ctl"><button class="ghost" onclick="openLogs()">查看日志</button>
@@ -1649,7 +1821,8 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <div class="setrow"><div class="lab"><b>数据与缓存</b><small>影片数据直连 TPDB API 不缓存；只有磁力资源永久缓存</small></div>
   <div class="ctl"><span>Postgres</span></div></div></div>`;
  $('app').innerHTML=`<div class="settingswrap">
- <div class="settabs"><div class="row1">${row1}</div><div class="row2">${row2}</div></div>${body}</div>`}
+ <div class="settabs"><div class="row1">${row1}</div><div class="row2">${row2}</div></div>${body}</div>`;
+ if(setTab==='system'&&setSub==='db')loadDbPreview();initCronEditors()}
 async function saveSettings(){const v=id=>$(id)?$(id).value:'';
  const sw=id=>$(id)?($(id).classList.contains('on')?'1':'0'):(window._set[id]===false?'0':'1');
  try{await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
@@ -1657,8 +1830,74 @@ async function saveSettings(){const v=id=>$(id)?$(id).value:'';
  preview_udp_relay:sw('preview_udp_relay'),
  proxy_url:$('proxy_url')?v('proxy_url'):window._set.proxy_url,proxy_user:$('proxy_user')?v('proxy_user'):window._set.proxy_user,proxy_pass:v('proxy_pass'),
  flaresolverr_url:$('flaresolverr_url')?v('flaresolverr_url'):window._set.flaresolverr_url,trawl_url:$('trawl_url')?v('trawl_url'):window._set.trawl_url,
- qb_url:$('qb_url')?v('qb_url'):window._set.qb_url,qb_user:$('qb_user')?v('qb_user'):window._set.qb_user,qb_pass:v('qb_pass'),preview_mode:$('preview_mode')?v('preview_mode'):(window._set.preview_mode||'auto')})});
+ qb_url:$('qb_url')?v('qb_url'):window._set.qb_url,qb_user:$('qb_user')?v('qb_user'):window._set.qb_user,qb_pass:v('qb_pass'),preview_mode:$('preview_mode')?v('preview_mode'):(window._set.preview_mode||'auto'),
+ gh_export_enabled:$('gh_export_enabled')?($('gh_export_enabled').classList.contains('on')?'1':'0'):(window._set.gh_export_enabled?'1':'0'),
+ gh_token:v('gh_token'),gh_cron:$('gh_cron')?v('gh_cron'):window._set.gh_cron,gh_repo:$('gh_repo')?v('gh_repo'):window._set.gh_repo,gh_branch:$('gh_branch')?v('gh_branch'):window._set.gh_branch,gh_path:$('gh_path')?v('gh_path'):window._set.gh_path,
+ db_source_url:$('db_source_url')?v('db_source_url'):window._set.db_source_url,db_source_token:v('db_source_token'),
+ db_source_cron_enabled:$('db_source_cron_enabled')?($('db_source_cron_enabled').classList.contains('on')?'1':'0'):(window._set.db_source_cron_enabled?'1':'0'),
+ db_source_cron:$('db_source_cron')?v('db_source_cron'):window._set.db_source_cron})});
  toast('已保存');settingsPage(setTab,setSub)}catch(e){toast(e.message)}}
+// ---- import/export database: export/import, GitHub cron export, source update ----
+async function importCacheFile(){const f=$('dbimportfile')&&$('dbimportfile').files[0];const msg=$('dbimportmsg');
+ if(!f){toast('先选择导出文件');return}
+ msg.textContent='导入中…';
+ try{const buf=await f.arrayBuffer();
+  const r=await fetch('/api/dbshare/import',{method:'POST',body:buf});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(d.error||('HTTP '+r.status));
+  msg.textContent=`导入完成：资源 新增 ${d.resource_inserted}、更新 ${d.resource_updated}、跳过 ${d.resource_skipped}；预览 新增 ${d.preview_inserted}、跳过 ${d.preview_skipped}`;
+  toast('导入完成')}catch(e){msg.textContent='导入失败：'+e.message}}
+async function githubExportNow(){const msg=$('ghexportmsg');msg.textContent='导出中…';
+ try{const d=await api('/api/dbshare/github-export',{method:'POST'});msg.textContent=d.message;toast('已导出到 GitHub')}
+ catch(e){msg.textContent='导出失败：'+e.message}}
+async function sourceUpdateNow(){const msg=$('dbsourcemsg');msg.textContent='下载更新中…';
+ try{const d=await api('/api/dbshare/source-update',{method:'POST'});msg.textContent=d.message;toast('数据库已更新')}
+ catch(e){msg.textContent='更新失败：'+e.message}}
+// ---- read-only database preview (view only: no export/edit) ----
+let dbState={table:'resource_cache',page:1,perPage:(()=>{try{return normPerPage(localStorage.getItem('tps_db_per_page'))}catch(e){return 25}})(),q:'',sort:'',dir:'',tables:[]};
+function dbFmtSize(n){if(!n)return '0 B';const u=['B','KB','MB','GB'];let i=0;while(n>=1024&&i<3){n/=1024;i++}return n.toFixed(i?1:0)+' '+u[i]}
+function dbFmtTime(v){if(typeof v==='number'&&v>1e9&&v<2e10)return new Date(v*1000).toLocaleString();return v}
+function dbCell(v){if(v===null||v===undefined)return '<small>NULL</small>';
+ if(typeof v==='object')return `<details><summary>展开查看</summary><div class="dbdetail">${esc(JSON.stringify(v,null,1))}</div></details>`;
+ if(typeof v==='boolean')return v?'true':'false';
+ return esc(String(dbFmtTime(v)))}
+async function loadDbPreview(){const box=$('dbbox');if(!box)return;
+ try{const d=await api('/api/dbpreview');dbState.tables=d.tables||[];renderDbPreview()}
+ catch(e){box.innerHTML=`<p class="err">加载失败：${esc(e.message)}</p>`}}
+function renderDbPreview(){const box=$('dbbox');if(!box)return;
+ const chips=dbState.tables.map(t=>`<button class="${t.name===dbState.table?'on':''}" onclick="dbPick('${t.name}')">${esc(t.name)}（${t.rows} 行）</button>`).join('');
+ box.innerHTML=`<div class="dbchips">${chips}</div><div id="dbbody">加载中…</div>`;
+ loadDbRows()}
+function dbPick(t){dbState.table=t;dbState.page=1;dbState.q='';dbState.sort='';dbState.dir='';renderDbPreview()}
+function dbSort(col){if(dbState.sort===col)dbState.dir=dbState.dir==='asc'?'desc':'asc';
+ else{dbState.sort=col;dbState.dir='asc'}dbState.page=1;loadDbRows()}
+function dbSearch(){dbState.q=$('dbq').value.trim();dbState.page=1;loadDbRows()}
+function dbPage(p){dbState.page=Math.max(1,p);loadDbRows()}
+function dbPerPage(v){dbState.perPage=normPerPage(v);dbState.page=1;try{localStorage.setItem('tps_db_per_page',dbState.perPage)}catch(e){}loadDbRows()}
+async function loadDbRows(){const body=$('dbbody');if(!body)return;
+ const t=dbState.tables.find(x=>x.name===dbState.table)||{columns:[]};
+ const struct=`<h3>表结构 ${esc(dbState.table)} <small>${esc(t.comment||'')} · ${t.rows??''} 行 · ${dbFmtSize(t.size_bytes)}</small></h3>
+ <div class="dbwrap"><table class="dbtable"><tr><th>列名</th><th>类型</th><th>可空</th><th>主键</th><th>默认值</th></tr>
+ ${(t.columns||[]).map(c=>`<tr><td class="mono">${esc(c.name)}</td><td class="mono">${esc(c.type)}</td><td>${c.nullable?'是':'否'}</td><td>${c.pk?'主键':''}</td><td class="mono">${esc(c.default||'')}</td></tr>`).join('')}</table></div>`;
+ body.innerHTML=struct+'<p><small>数据加载中…</small></p>';
+ try{const d=await api('/api/dbpreview/rows?table='+encodeURIComponent(dbState.table)
+  +'&page='+dbState.page+'&per_page='+dbState.perPage+'&q='+encodeURIComponent(dbState.q)
+  +(dbState.sort?'&sort='+encodeURIComponent(dbState.sort)+'&dir='+dbState.dir:''));
+  const cols=(t.columns||[]).map(c=>c.name);
+  const head=cols.map(c=>{const on=(dbState.sort||d.sort)===c;
+   const arrow=on?` <span class="sortarrow">${(dbState.dir||d.dir)==='asc'?'▲':'▼'}</span>`:'';
+   return `<th class="sortable" title="点击排序（升/降序）" onclick="dbSort('${c}')">${esc(c)}${arrow}</th>`}).join('');
+  const rows=(d.rows||[]).map(r=>`<tr>${cols.map(c=>`<td>${dbCell(r[c])}</td>`).join('')}</tr>`).join('');
+  const pages=Math.max(1,Math.ceil(d.total/d.per_page));
+  body.innerHTML=struct+`<h3>数据（只读）</h3>
+  <div class="dbsearch"><input id="dbq" placeholder="搜索本表内容（如番号、资源名）" value="${esc(dbState.q)}" onkeydown="if(event.key==='Enter')dbSearch()">
+  <button class="ghost" onclick="dbSearch()">搜索</button></div>
+  <div class="dbwrap"><table class="dbtable"><tr>${head}</tr>${rows||'<tr><td>暂无数据</td></tr>'}</table></div>
+  <div class="dbpager"><button class="ghost" ${d.page<=1?'disabled':''} onclick="dbPage(${d.page-1})">上一页</button>
+  <small>第 ${d.page} / ${pages} 页 · 共 ${d.total} 行 · 按 ${esc(d.sort)} ${d.dir==='asc'?'升序':'降序'}</small>
+  <label><small>每页</small> <select class="perpage" title="每页行数" onchange="dbPerPage(this.value)">${[25,50,100].map(n=>`<option value="${n}"${n===d.per_page?' selected':''}>${n} 行</option>`).join('')}</select></label>
+  <button class="ghost" ${d.page>=pages?'disabled':''} onclick="dbPage(${d.page+1})">下一页</button></div>`;
+ }catch(e){body.innerHTML=struct+`<p class="err">数据加载失败：${esc(e.message)}</p>`}}
 async function testNet(kind){const v=id=>$(id)?$(id).value:'';const box=$('test-'+kind);
  const t0=Date.now();let timer=null;
  const waitMsg=()=>{if(box){box.style.color='var(--muted)';box.textContent=`测试中… 已等 ${Math.floor((Date.now()-t0)/1000)}s${kind==='trawl'||kind==='flaresolverr'?'（过墙较慢，最长等 75 秒）':''}`}};
