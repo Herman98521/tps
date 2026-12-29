@@ -457,22 +457,34 @@ body.listview .card{display:flex}body.listview .card .thumb{width:320px;flex:non
 .setrow.cronrow{flex-direction:column;align-items:stretch;gap:8px}
 .setrow.cronrow .ctl{width:100%}
 .croned{flex:1;min-width:0;width:100%}
-.cronfields{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
-.cronfield label{display:block;text-align:center;font-weight:700;color:var(--muted);margin-bottom:6px;font-size:15px}
-.cronfield label small{display:block;font-weight:400;color:var(--faint);font-size:11px;margin-top:1px}
+.cronfields{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.cronfield{min-width:0;display:flex;flex-direction:column}
+.cronfield label{display:block;text-align:center;font-weight:700;color:var(--muted);margin-bottom:6px;font-size:15px;line-height:1.35}
+.cronfield label small{display:block;font-weight:400;color:var(--faint);font-size:11px;margin-top:1px;white-space:nowrap}
 .cronfield:focus-within label{color:var(--accent)}
-.cronfield input{width:100%;min-width:0!important;text-align:center;font-size:17px;font-weight:700;border-radius:12px;padding:12px 4px;background:var(--muted-bg)}
+.setrow .ctl .cronfield input{width:100%;flex:none;min-width:0!important;text-align:center;font-size:17px;font-weight:700;border-radius:12px;padding:12px 4px;background:var(--muted-bg);box-sizing:border-box}
 .cronfield input:focus{border-color:var(--accent);outline:2px solid var(--focus);background:var(--accent-bg)}
 .cronexpr{display:flex;gap:10px;align-items:center;margin-top:14px}
 .cronexpr b{flex:none;color:var(--heading)}
-.cronexpr input{flex:1;min-width:0!important;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:16px;text-align:center;letter-spacing:2px;border-radius:12px;padding:12px 8px}
+.setrow .ctl .cronexpr input{flex:1;width:auto;min-width:0!important;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:16px;text-align:center;letter-spacing:2px;border-radius:12px;padding:12px 8px;box-sizing:border-box}
 .cronexpr input:focus{border-color:var(--accent);outline:2px solid var(--focus)}
 .cronpresets{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .cronpresets button{border-radius:999px;padding:6px 14px;font-size:13px}
 .cronpreview{margin-top:10px;background:var(--accent-bg);border:1px solid var(--accent-border);border-radius:12px;padding:10px 14px;font-size:14px;line-height:1.75;color:var(--text2)}
 .cronpreview b{color:var(--accent-dark)}
 .cronpreview .err{color:var(--danger);font-weight:600}
-@media(max-width:640px){.cronfields{gap:6px}.cronfield input{font-size:15px;padding:10px 2px}.cronexpr{flex-wrap:wrap}}
+@media(max-width:640px){
+ .cronfields{gap:6px}
+ .cronfield label{font-size:14px;margin-bottom:5px}
+ .cronfield label small{font-size:10px;letter-spacing:-.3px}
+ .setrow .ctl .cronfield input{font-size:15px;padding:10px 1px;border-radius:10px}
+ .cronexpr{flex-direction:column;align-items:stretch;gap:6px;margin-top:12px}
+ .cronexpr b{font-size:14px}
+ .setrow .ctl .cronexpr input{width:100%;flex:none;font-size:16px;letter-spacing:1px;padding:11px 6px}
+ .cronpresets{gap:6px}
+ .cronpresets button{padding:6px 10px;font-size:12px}
+ .cronpreview{padding:9px 11px;font-size:13px}
+}
 /* ---- mobile responsive ---- */
 @media(max-width:640px){
  html,body{overflow-x:hidden}
@@ -549,7 +561,7 @@ document.documentElement.dataset.navpos=localStorage.getItem('tps_navpos')==='si
 document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_collapsed')==='1'?'1':'0';
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
-<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.29-1015</div></div></div>
+<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.29-1037</div></div></div>
 <nav class="tabs" id="tabs"></nav>
 <button class="ghost" id="filterbtn" onclick="toggleFilter()" title="Filters 筛选">Filters</button>
 <button id="navcollapse" title="折叠侧栏" onclick="toggleNavCollapse()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg><span class="toolabel">折叠</span></button>
@@ -579,7 +591,7 @@ function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';set
 // description and the next run times. Mirror of the Go parser.
 const CRON_SPEC=[{label:'分',hint:'0-59',min:0,max:59},{label:'时',hint:'0-23',min:0,max:23},
  {label:'日',hint:'1-31',min:1,max:31},{label:'月',hint:'1-12',min:1,max:12},
- {label:'周',hint:'0-7，0/7=周日',min:0,max:7}];
+ {label:'周',hint:'0-7·日=0/7',min:0,max:7}];
 const CRON_MONTHS={JAN:1,FEB:2,MAR:3,APR:4,MAY:5,JUN:6,JUL:7,AUG:8,SEP:9,OCT:10,NOV:11,DEC:12};
 const CRON_DOWS={SUN:0,MON:1,TUE:2,WED:3,THU:4,FRI:5,SAT:6};
 const CRON_PRESETS=[['每周一 08:00','0 8 * * 1'],['每天 08:00','0 8 * * *'],['每周五 22:30','30 22 * * 5'],
