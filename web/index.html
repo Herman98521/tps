@@ -113,6 +113,8 @@ html[data-navpos="side"][data-navcollapsed="1"] #filterbtn{font-size:0;padding:1
 html[data-navpos="side"][data-navcollapsed="1"] #filterbtn::before{content:'⧩';font-size:17px}
 html[data-navpos="side"][data-navcollapsed="1"] .tools{grid-template-columns:1fr}
 html[data-navpos="side"][data-navcollapsed="1"] .tools .toolabel{display:none}
+ .tools .toolicon{display:inline-flex;vertical-align:-3px}
+ .tools .toolicon svg{width:18px;height:18px}
 html[data-navpos="side"][data-navcollapsed="1"] .tools .toolicon{margin-right:0}
 html[data-navpos="side"][data-navcollapsed="1"] #navcollapse .toolabel{display:none}
 html[data-navpos="side"][data-navcollapsed="1"] #navcollapse svg{transform:rotate(180deg)}
@@ -408,12 +410,83 @@ body.listview .grid{grid-template-columns:1fr}
 body.listview .card{display:flex}body.listview .card .thumb{width:320px;flex:none}
 .gchecks label{display:flex;gap:8px;align-items:center;padding:5px 2px;font-size:14px;color:var(--text2);cursor:pointer}
 .savebtn{background:var(--accent-soft);color:var(--accent-dark);border:1px solid var(--accent-border);border-radius:12px;padding:12px 28px;font-size:15px}
+
+/* ---- mobile responsive (2026.12.29-0825) ---- */
+@media(max-width:640px){
+ html,body{overflow-x:hidden}
+ main{padding:10px}
+ header{padding:8px 10px;gap:8px}
+ .brandrow{gap:8px}.logo{font-size:18px}
+ nav.tabs{order:3;width:100%;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:2px}
+ nav.tabs a{flex:none;padding:7px 10px;font-size:14px}
+ .headspacer{display:none}
+ .tools{margin-left:auto;gap:8px}
+ .tools .toolabel{display:none}
+ .tools button.ghost{padding:8px 10px}
+ #filterbtn{order:4}
+ .bar{gap:8px}
+ .showing{padding:8px}
+ .pagerwrap{width:100%}
+ .grid,body.filter-collapsed .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ body.listview .card{flex-direction:column}
+ body.listview .card .thumb{width:100%}
+ .card .body{padding:10px}
+ .card h3{font-size:15px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+ .card .overlay{font-size:12px;padding:5px 8px}
+ .pill{padding:3px 8px;font-size:12px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .fpanel{padding:4px 12px 12px}
+ .detail{max-width:100%}
+ .dcard{padding:14px 12px}
+ .dtitle{flex-direction:column}
+ .dtitle h2{font-size:20px;word-break:break-word}
+ .perfcard{width:calc(50% - 7px)}
+ .infocell{min-width:0;flex-basis:100%}
+ .endpoint{flex-direction:column}
+ .endpoint .eplabel{border-radius:8px 8px 0 0}
+ .endpoint .epurl{min-width:0}
+ .endpoint a{border-radius:0 0 8px 8px;justify-content:center;padding:12px}
+ .dtabs{overflow-x:auto}
+ .dtabs button{flex:none;padding:9px 12px}
+ .rescard{padding:12px 10px}
+ .res{padding:10px}
+ .res:hover,.res:focus-within{transform:none}
+ .res .resrow{flex-direction:column;align-items:stretch;gap:8px}
+ .res .magicon{display:none}
+ .res .resmain{width:100%}
+ .res .resname{white-space:normal;overflow:visible;text-overflow:clip;word-break:break-word;line-height:1.45}
+ .res .restags{gap:5px;margin-top:6px}
+ .badge{white-space:normal;word-break:break-word;line-height:1.45;border-radius:8px;padding:2px 8px}
+ .res .resbtns{width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+ .res .resbtns a,.res .resbtns button{width:100%;text-align:center;padding:9px 2px;font-size:13px;box-sizing:border-box}
+ .preview .pvrow{gap:8px}
+ .preview .pvname{white-space:normal;word-break:break-all}
+ .attempts{overflow-x:auto}
+ .attempts table{min-width:520px}
+ .simgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .settabs{padding:10px;border-radius:14px}
+ .settabs .row1{grid-template-columns:repeat(3,1fr)}
+ .settabs .row2{grid-template-columns:repeat(2,1fr)}
+ .settabs .row1 button,.settabs .row2 button{padding:11px 4px;font-size:14px}
+ .setcard{padding:16px 14px;border-radius:14px}
+ .setrow{flex-direction:column;align-items:stretch;gap:10px}
+ .setrow .lab,.setrow .ctl{min-width:0;width:100%}
+ .setrow .ctl input,.setrow .ctl select,.setrow .ctl textarea{min-width:0;width:100%}
+ .savebar{justify-content:stretch}.savebtn{width:100%}
+ .sheet{margin:12px;padding:14px}
+ .dirpick{padding:10px}.dirpick .box{padding:14px}
+ #themepanel{left:10px;right:10px;width:auto}
+ .qtip::after{width:min(260px,78vw)}
+}
+@media(max-width:380px){
+ .res .resbtns{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .grid,body.filter-collapsed .grid{gap:8px}
+}
 </style><script>try{var _t=localStorage.getItem('tps_theme')||'orange',_m=localStorage.getItem('tps_mode')||'auto';
 var _h=new Date().getHours();document.documentElement.dataset.theme=_t;
 document.documentElement.dataset.navpos=localStorage.getItem('tps_navpos')==='side'?'side':'top';
 document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_collapsed')==='1'?'1':'0';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
-<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.29-0033</div></div></div>
+<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.29-0825</div></div></div>
 <nav class="tabs" id="tabs"></nav>
 <button class="ghost" id="filterbtn" onclick="toggleFilter()" title="Filters 筛选">Filters</button>
 <button id="navcollapse" title="折叠侧栏" onclick="toggleNavCollapse()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg><span class="toolabel">折叠</span></button>
@@ -1365,7 +1438,7 @@ async function loadRes(force){const box=$('res');if(!box)return;box.textContent=
   ${r.resolution&&r.resolution!=='未知'?`<span class="badge res1080">${esc(r.resolution)}</span>`:''}
   ${(r.sources&&r.sources.length?r.sources:[r.source]).map(x=>`<span class="badge src">${esc(SRC_LABEL[x]||x)}</span>`).join('')}
   ${r.match_status==='mismatch'?`<span class="badge mismatch" id="mmbadge${i}">⚠ 与本片不一致：${esc((r.mismatch_reasons||[]).join('、'))}</span>`:''}</div></div>
-  <div class="resbtns"><button class="ghost" id="pvbtn${i}" onclick="togglePreview(${i})">预览</button>${(r.page_url||r.page)?`<a class="ghost" style="text-decoration:none;padding:8px 14px;border-radius:8px;background:var(--muted-bg);color:var(--text);font-size:14px" href="${esc(r.page_url||r.page)}" target="_blank" rel="noopener">原站</a>`:''}
+  <div class="resbtns"><button class="ghost" id="pvbtn${i}" onclick="togglePreview(${i})">预览</button>${(r.page_url||r.page)?`<a class="ghost" style="text-decoration:none;background:var(--muted-bg);color:var(--text)" href="${esc(r.page_url||r.page)}" target="_blank" rel="noopener">原站</a>`:''}
   <button class="ghost" onclick="navigator.clipboard.writeText(curRes[${i}].magnet);toast('磁链已复制')">复制磁链</button>
   <button onclick="downloadOne(${i})">下载到 115</button></div></div><div class="preview" id="pv${i}" hidden></div></div>`).join('')||((d.attempts&&d.attempts.length)?'<p>没找到资源，失败原因见下方搜索记录，可稍后重新搜索。</p>':''))+
  attemptsHTML(d);
