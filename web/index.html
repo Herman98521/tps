@@ -2,7 +2,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>TPS</title><link rel="icon" href="/favicon.ico" sizes="16x16 24x24 32x32 48x48 64x64 128x128"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png"><link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link rel="manifest" href="/site.webmanifest">
 <style>
 /* ---- themes: 4 themes x day/night, CSS variables ---- */
-:root{--bg:#f3f4f6;--card:#ffffff;--accent:#f97316;--accent-dark:#ea580c;--accent-soft:#ffedd5;--accent-border:#fed7aa;--accent-bg:#fff7ed;--text:#1f2937;--text2:#374151;--muted:#6b7280;--faint:#9ca3af;--heading:#111827;--border:#e5e7eb;--input-border:#d1d5db;--muted-bg:#f3f4f6;--bar:#1f2937;--bar-text:#ffffff;--bar-muted:#d1d5db;--bar-btn:#374151;--deco:#fdba74;--deco2:#ffedd5;--danger:#a93226;--ok:#27684f;--warn:#96682a;--focus:rgba(249,115,22,.35);--accent-shadow:rgba(249,115,22,.15)}
+:root{--bg:#f3f4f6;--card:#ffffff;--accent:#f97316;--accent-dark:#ea580c;--accent-soft:#ffedd5;--accent-border:#fed7aa;--accent-bg:#fff7ed;--text:#1f2937;--text2:#374151;--muted:#6b7280;--faint:#9ca3af;--heading:#111827;--border:#e5e7eb;--input-border:#d1d5db;--muted-bg:#f3f4f6;--bar:#1f2937;--bar-text:#ffffff;--bar-muted:#d1d5db;--bar-btn:#374151;--deco:#fdba74;--deco2:#ffedd5;--danger:#a93226;--ok:#27684f;--warn:#96682a;--focus:rgba(249,115,22,.35);--accent-shadow:rgba(249,115,22,.15);--menu-text:#f4f6fb;--menu-muted:#a9b2c3;--menu-line:rgba(255,255,255,.10);--menu-chip:rgba(255,255,255,.07);--menu-chip2:rgba(255,255,255,.14);--menu-glass:linear-gradient(125deg,color-mix(in srgb,var(--accent) 17%,rgba(26,29,37,.93)),rgba(15,17,22,.95) 55%,color-mix(in srgb,var(--accent) 10%,rgba(12,14,18,.96)))}
 html[data-theme="orange"]{--bg:#f3f4f6;--card:#ffffff;--accent:#f97316;--accent-dark:#ea580c;--accent-soft:#ffedd5;--accent-border:#fed7aa;--accent-bg:#fff7ed;--text:#1f2937;--text2:#374151;--muted:#6b7280;--faint:#9ca3af;--heading:#111827;--border:#e5e7eb;--input-border:#d1d5db;--muted-bg:#f3f4f6;--bar:#1f2937;--bar-text:#ffffff;--bar-muted:#d1d5db;--bar-btn:#374151;--deco:#fdba74;--deco2:#ffedd5;--danger:#a93226;--ok:#27684f;--warn:#96682a;--focus:rgba(249,115,22,.35);--accent-shadow:rgba(249,115,22,.15)}
 html[data-theme="orange"][data-mode="night"]{--bg:#1c1410;--card:#2a1d15;--accent:#fb923c;--accent-dark:#fdba74;--accent-soft:#3d2716;--accent-border:#7c4a21;--accent-bg:#33200f;--text:#fdeeda;--text2:#ecd9c2;--muted:#c4a488;--faint:#9a7d63;--heading:#fff7ed;--border:#4a3120;--input-border:#5d4028;--muted-bg:#241810;--bar:#140d09;--bar-text:#fdeeda;--bar-muted:#c4a488;--bar-btn:#33200f;--deco:#f97316;--deco2:#fed7aa;--danger:#f0a49c;--ok:#7fbfa3;--warn:#d9b380;--focus:rgba(251,146,60,.4);--accent-shadow:rgba(251,146,60,.2)}
 html[data-theme="blue"]{--bg:#eef2f8;--card:#ffffff;--accent:#33649f;--accent-dark:#2c558f;--accent-soft:#dbe7f5;--accent-border:#b8cfe8;--accent-bg:#f0f5fb;--text:#1e293b;--text2:#334155;--muted:#64748b;--faint:#94a3b8;--heading:#0f172a;--border:#dde6f2;--input-border:#c3d2e4;--muted-bg:#e9eff7;--bar:#ffffff;--bar-text:#111827;--bar-muted:#64748b;--bar-btn:#e4ecf6;--deco:#8fb0d8;--deco2:#dbe7f5;--danger:#a93226;--ok:#27684f;--warn:#96682a;--focus:rgba(51,100,159,.3);--accent-shadow:rgba(51,100,159,.15)}
@@ -65,7 +65,23 @@ html[data-mode="night"] .hl-res{background:#713f12;color:#fef9c3}
 .themebtn .sw{width:22px;height:22px;border-radius:50%;flex:none;border:2px solid rgba(255,255,255,.7);box-shadow:0 1px 4px rgba(0,0,0,.25)}
 
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);transition:background .3s,color .3s;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
-header{position:sticky;top:0;background:var(--bar);color:var(--bar-text);padding:8px 16px;display:flex;gap:10px;align-items:center;z-index:30;flex-wrap:wrap}
+header{position:sticky;top:10px;margin:10px 12px 0;background:var(--menu-glass);color:var(--menu-text);padding:9px 14px;display:flex;gap:10px;align-items:center;z-index:30;flex-wrap:wrap;border:1px solid var(--menu-line);border-radius:18px;box-shadow:0 16px 38px rgba(0,0,0,.30),inset 0 1px 0 rgba(255,255,255,.10);backdrop-filter:blur(16px) saturate(1.45);-webkit-backdrop-filter:blur(16px) saturate(1.45)}
+.logowrap img{box-shadow:0 4px 14px rgba(0,0,0,.4);border:1px solid var(--menu-line)}
+.navgroup{display:none;font-size:11px;font-weight:700;letter-spacing:.22em;color:var(--menu-muted);text-transform:uppercase}
+.profilechip{display:none;align-items:center;gap:11px;width:100%;text-align:left;background:var(--menu-chip);border:1px solid var(--menu-line);border-radius:14px;padding:10px 12px;color:var(--menu-text)}
+.profilechip:hover{background:var(--menu-chip2)}
+.profilechip img{width:44px;height:44px;border-radius:50%;object-fit:cover;flex:none;border:2px solid color-mix(in srgb,var(--accent) 65%,#fff);box-shadow:0 4px 14px rgba(0,0,0,.45)}
+.profilechip b{display:block;font-size:14.5px;line-height:1.25}
+.profilechip small{display:block;color:var(--menu-muted);font-size:12px;margin-top:2px}
+#avatarbtn{width:40px;height:38px;padding:0;border-radius:50%;overflow:hidden;flex:none}
+#avatarbtn img{width:100%;height:100%;object-fit:cover;display:block}
+#langsel{background:var(--menu-chip);color:var(--menu-text);border:1px solid var(--menu-line);border-radius:999px;padding:8px 10px;font-size:13.5px}
+#langsel option{color:#111827}
+.avatarpick{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.avatarpick .avopt{width:46px;height:46px;border-radius:50%;padding:0;overflow:hidden;border:2px solid var(--border);background:transparent;flex:none}
+.avatarpick .avopt img{width:100%;height:100%;object-fit:cover;display:block}
+.avatarpick .avopt.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--focus)}
+.avatarcur{width:64px;height:64px;border-radius:50%;object-fit:cover;border:2px solid var(--accent-border);box-shadow:0 4px 14px rgba(0,0,0,.18)}
 .brandrow{display:flex;align-items:center;gap:10px}
 .tools{display:flex;gap:10px;align-items:center}
 /* thin theme-tinted scrollbars, both nav layouts */
@@ -75,39 +91,50 @@ header{position:sticky;top:0;background:var(--bar);color:var(--bar-text);padding
 *::-webkit-scrollbar-thumb{background:var(--accent-border);border-radius:3px}
 *::-webkit-scrollbar-thumb:hover{background:var(--accent)}
 /* ---- side navigation layout (settings -> system, default top) ---- */
-html[data-navpos="side"] header{position:fixed;left:0;top:0;bottom:0;width:234px;flex-direction:column;align-items:stretch;flex-wrap:nowrap;padding:16px 14px;overflow-y:auto}
+html[data-navpos="side"] header{position:fixed;left:12px;top:12px;bottom:12px;width:234px;margin:0;flex-direction:column;align-items:stretch;flex-wrap:nowrap;padding:18px 14px;overflow-y:auto;border-radius:22px;background:linear-gradient(170deg,color-mix(in srgb,var(--accent) 16%,rgba(27,30,38,.94)),rgba(15,17,22,.96) 52%,color-mix(in srgb,var(--accent) 9%,rgba(11,13,17,.97)))}
 html[data-navpos="side"] body.fest header{padding-top:48px}
-html[data-navpos="side"] .brandrow{padding:2px 4px 14px;border-bottom:1px solid var(--bar-btn)}
-html[data-navpos="side"] nav.tabs{flex-direction:column;flex-wrap:nowrap;gap:2px;margin-top:14px}
-html[data-navpos="side"] nav.tabs a{padding:10px 12px;border-left:3px solid transparent;border-radius:8px}
-html[data-navpos="side"] nav.tabs a.on{border-left-color:var(--accent);font-weight:700}
+html[data-navpos="side"] .brandrow{padding:2px 4px 14px;border-bottom:1px solid var(--menu-line)}
+html[data-navpos="side"] .profilechip{display:flex;margin-top:14px}
+html[data-navpos="side"] .navgroup{display:block;margin:18px 10px 7px}
+html[data-navpos="side"] #avatarbtn{display:none}
+html[data-navpos="side"] #langsel{width:100%;border-radius:11px;padding:9px 10px}
+html[data-navpos="side"] .headspacer{order:6}html[data-navpos="side"] .toolgroup{order:7}
+html[data-navpos="side"] .tools{order:8}html[data-navpos="side"] #navcollapse{order:9;margin-top:10px}
+html[data-navpos="side"] nav.tabs{flex-direction:column;flex-wrap:nowrap;gap:3px;margin-top:0}
+html[data-navpos="side"] nav.tabs a{padding:10px 12px;border-radius:11px;position:relative}
+html[data-navpos="side"] nav.tabs a.on{font-weight:700;box-shadow:inset 3px 0 0 var(--accent),inset 0 1px 0 rgba(255,255,255,.10)}
 html[data-navpos="side"] #filterbtn{margin-top:14px}
 html[data-navpos="side"] .headspacer{flex:1}
-html[data-navpos="side"] .tools{display:grid;grid-template-columns:1fr 1fr;gap:8px;border-top:1px solid var(--bar-btn);padding-top:14px}
+html[data-navpos="side"] .tools{display:grid;grid-template-columns:1fr 1fr;gap:8px;border-top:1px solid var(--menu-line);padding-top:14px}
 html[data-navpos="side"] .tools button{width:100%}
 html[data-navpos="side"] #maskbtn,html[data-navpos="side"] #themebtn{width:100%;border-radius:8px}
-html[data-navpos="side"] main{margin-left:234px}
-html[data-navpos="side"] #festfoot{margin-left:234px;width:calc(100% - 234px)}
+html[data-navpos="side"] main{margin-left:258px}
+html[data-navpos="side"] #festfoot{margin-left:258px;width:calc(100% - 258px)}
 html[data-navpos="side"] .fpanel{top:16px;max-height:calc(100vh - 32px)}
-html[data-navpos="side"] #themepanel{left:248px;right:auto;top:auto;bottom:16px}
-nav.tabs .navicon{display:none}
+html[data-navpos="side"] #themepanel{left:258px;right:auto;top:auto;bottom:16px}
+nav.tabs .navicon{display:inline-flex;flex:none}
+nav.tabs .navicon svg{width:17px;height:17px}
 #navcollapse{display:none}
 html[data-navpos="side"] nav.tabs a{display:flex;align-items:center;gap:10px}
 html[data-navpos="side"] nav.tabs .navicon{display:inline-flex;flex:none}
 html[data-navpos="side"] nav.tabs .navicon svg{width:19px;height:19px}
-html[data-navpos="side"] #navcollapse{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:14px;background:var(--bar-btn);color:var(--bar-text);border-radius:8px;padding:9px}
+html[data-navpos="side"] #navcollapse{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:14px;background:var(--menu-chip);color:var(--menu-text);border:1px solid var(--menu-line);border-radius:11px;padding:9px}
 html[data-navpos="side"] #navcollapse svg{width:17px;height:17px;flex:none}
 .tools .toolicon{display:none}
 html[data-navpos="side"] .tools .toolicon{display:inline-flex;vertical-align:-3px;margin-right:6px}
 html[data-navpos="side"] .tools .toolicon svg{width:17px;height:17px}
 /* collapsed sidebar: narrow, icons only, tooltips via title */
-html[data-navpos="side"][data-navcollapsed="1"] header{width:66px;padding:16px 9px}
-html[data-navpos="side"][data-navcollapsed="1"] main{margin-left:66px}
-html[data-navpos="side"][data-navcollapsed="1"] #festfoot{margin-left:66px;width:calc(100% - 66px)}
-html[data-navpos="side"][data-navcollapsed="1"] #themepanel{left:80px}
+html[data-navpos="side"][data-navcollapsed="1"] header{width:66px;padding:16px 9px;border-radius:20px}
+html[data-navpos="side"][data-navcollapsed="1"] main{margin-left:90px}
+html[data-navpos="side"][data-navcollapsed="1"] #festfoot{margin-left:90px;width:calc(100% - 90px)}
+html[data-navpos="side"][data-navcollapsed="1"] #themepanel{left:90px}
 html[data-navpos="side"][data-navcollapsed="1"] .brand{display:none}
 html[data-navpos="side"][data-navcollapsed="1"] .brandrow{justify-content:center;padding:2px 0 14px}
 html[data-navpos="side"][data-navcollapsed="1"] nav.tabs a{justify-content:center;padding:11px 0}
+html[data-navpos="side"][data-navcollapsed="1"] .navgroup{display:none}
+html[data-navpos="side"][data-navcollapsed="1"] .profilechip{justify-content:center;padding:6px 0;background:transparent;border:0}
+html[data-navpos="side"][data-navcollapsed="1"] .profilechip .pmeta{display:none}
+html[data-navpos="side"][data-navcollapsed="1"] .profilechip img{width:40px;height:40px}
 html[data-navpos="side"][data-navcollapsed="1"] nav.tabs .navlabel{display:none}
 html[data-navpos="side"][data-navcollapsed="1"] #filterbtn{font-size:0;padding:10px 0}
 html[data-navpos="side"][data-navcollapsed="1"] #filterbtn::before{content:'⧩';font-size:17px}
@@ -120,6 +147,9 @@ html[data-navpos="side"][data-navcollapsed="1"] #navcollapse .toolabel{display:n
 html[data-navpos="side"][data-navcollapsed="1"] #navcollapse svg{transform:rotate(180deg)}
 @media(max-width:900px){
  html[data-navpos="side"] #navcollapse{display:none}
+ html[data-navpos="side"] .profilechip{display:none}
+ html[data-navpos="side"] .navgroup{display:none}
+ html[data-navpos="side"] #avatarbtn{display:block}
  html[data-navpos="side"] nav.tabs .navicon{display:none}
  html[data-navpos="side"][data-navcollapsed="1"] header{width:auto;padding:8px 16px}
  html[data-navpos="side"][data-navcollapsed="1"] main{margin-left:0}
@@ -130,10 +160,10 @@ html[data-navpos="side"][data-navcollapsed="1"] #navcollapse svg{transform:rotat
  html[data-navpos="side"][data-navcollapsed="1"] #filterbtn::before{content:''}
  html[data-navpos="side"][data-navcollapsed="1"] .tools{grid-template-columns:none}
  html[data-navpos="side"][data-navcollapsed="1"] .tools .toolabel{display:inline}
- html[data-navpos="side"] header{position:sticky;width:auto;flex-direction:row;align-items:center;flex-wrap:wrap;padding:8px 16px;overflow:visible}
+ html[data-navpos="side"] header{position:sticky;top:10px;width:auto;margin:10px 12px 0;flex-direction:row;align-items:center;flex-wrap:wrap;padding:9px 14px;overflow:visible;border-radius:18px}
  html[data-navpos="side"] .brandrow{padding:0;border-bottom:0}
  html[data-navpos="side"] nav.tabs{flex-direction:row;flex-wrap:wrap;margin-top:0}
- html[data-navpos="side"] nav.tabs a{padding:7px 13px;border-left:0}
+ html[data-navpos="side"] nav.tabs a{padding:7px 13px}
  html[data-navpos="side"] #filterbtn{margin-top:0}
  html[data-navpos="side"] .tools{display:flex;border-top:0;padding-top:0}
  html[data-navpos="side"] .tools button{width:auto}
@@ -141,19 +171,20 @@ html[data-navpos="side"][data-navcollapsed="1"] #navcollapse svg{transform:rotat
  html[data-navpos="side"] main{margin-left:0}
  html[data-navpos="side"] #festfoot{margin-left:0;width:100%}
  html[data-navpos="side"] #themepanel{left:auto;right:16px;top:64px;bottom:auto}}
-.brand{display:flex;flex-direction:column;line-height:1.05}.logo{font-weight:800;font-size:20px;color:var(--accent)}.version{font-size:11px;color:var(--faint);margin-top:2px}
+.brand{display:flex;flex-direction:column;line-height:1.05}.logo{font-weight:800;font-size:20px;color:var(--accent);letter-spacing:.04em}.version{font-size:11px;color:var(--menu-muted);margin-top:2px}
 input,select,textarea{background:var(--card);border:1px solid var(--input-border);color:var(--text);border-radius:8px;padding:8px 10px}
 button{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:8px 14px;cursor:pointer;font-size:14px}
 button.ghost{background:var(--border);color:var(--text2)}
-header button.ghost{background:var(--bar-btn);color:var(--bar-text)}
+header button.ghost{background:var(--menu-chip);color:var(--menu-text);border:1px solid var(--menu-line);border-radius:999px}
+header button.ghost:hover{background:var(--menu-chip2)}
 button.ghost.on{background:var(--accent);color:#fff}
 main{padding:16px;max-width:1600px;margin:auto}
-nav.tabs{display:flex;gap:4px;flex-wrap:wrap}
-nav.tabs a{color:var(--bar-muted);border-radius:8px;padding:7px 13px;font-size:15px;text-decoration:none}
-nav.tabs a:hover{color:var(--bar-text)}nav.tabs a.on{background:var(--bar-btn);color:var(--bar-text)}
+nav.tabs{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+nav.tabs a{color:var(--menu-muted);border-radius:999px;padding:7px 13px;font-size:15px;text-decoration:none;display:inline-flex;align-items:center;gap:8px;border:1px solid transparent;transition:background .18s,color .18s}
+nav.tabs a:hover{color:var(--menu-text);background:var(--menu-chip)}nav.tabs a.on{background:var(--menu-chip2);color:#fff;border-color:var(--menu-line);box-shadow:inset 0 -3px 0 var(--accent),inset 0 1px 0 rgba(255,255,255,.12);font-weight:700}
 h1.pagetitle{font-size:30px;font-weight:700;color:var(--heading);margin:6px 0 14px}
 .layout{display:flex;gap:16px;align-items:flex-start}
-.fpanel{background:var(--card);border-radius:12px;padding:6px 16px 16px;width:300px;flex:none;box-shadow:0 1px 3px rgba(0,0,0,.08);position:sticky;top:70px;max-height:calc(100vh - 86px);overflow-y:auto}
+.fpanel{background:var(--card);border-radius:12px;padding:6px 16px 16px;width:300px;flex:none;box-shadow:0 1px 3px rgba(0,0,0,.08);position:sticky;top:88px;max-height:calc(100vh - 104px);overflow-y:auto}
 body.filter-collapsed .fpanel{display:none}
 .content{flex:1;min-width:0}
 @media(max-width:900px){.layout{flex-direction:column}.fpanel{width:100%;position:static;max-height:none}}
@@ -363,16 +394,18 @@ html[data-mode="night"] .badge.sub{background:#0d3f3a;border-color:#14524b;color
 @media(max-width:700px){.simgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* ---- Yori-style settings ---- */
 .settingswrap{max-width:1180px;margin:0 auto}
-.settabs{background:var(--card);border-radius:14px;box-shadow:0 2px 10px rgba(0,0,0,.06);padding:8px;margin-bottom:14px}
+.settabs{background:var(--menu-glass);color:var(--menu-text);border:1px solid var(--menu-line);border-radius:18px;box-shadow:0 16px 38px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.10);backdrop-filter:blur(16px) saturate(1.45);-webkit-backdrop-filter:blur(16px) saturate(1.45);padding:8px;margin-bottom:14px}
+.settabs .setgroup{font-size:11px;font-weight:700;letter-spacing:.22em;color:var(--menu-muted);text-transform:uppercase;margin:6px 10px 7px}
+.settabs .seticon{display:inline-flex;flex:none}.settabs .seticon svg{width:18px;height:18px}
 .settabs .row1{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
-.settabs .row1 button{background:transparent;color:var(--text);border-radius:10px;padding:9px 6px;font-size:15px;line-height:1.25;white-space:nowrap}
-.settabs .row1 button:hover{background:var(--muted-bg)}
-.settabs .row1 button.on{background:var(--accent);color:#fff}
-.settabs .row1 button.on:hover{background:var(--accent)}
-.settabs .row2{display:grid;gap:4px;border-top:1px solid var(--border);margin-top:8px;padding-top:8px}
-.settabs .row2 button{background:transparent;color:var(--text2);border-radius:10px;padding:8px 6px 10px;font-size:14px;line-height:1.25;position:relative;white-space:nowrap}
-.settabs .row2 button:hover{background:var(--muted-bg)}
-.settabs .row2 button.on{background:var(--accent-soft);color:var(--accent)}
+.settabs .row1 button{background:transparent;color:var(--menu-muted);border:1px solid transparent;border-radius:12px;padding:9px 6px;font-size:15px;line-height:1.25;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:background .18s,color .18s}
+.settabs .row1 button:hover{background:var(--menu-chip);color:var(--menu-text)}
+.settabs .row1 button.on{background:var(--menu-chip2);color:#fff;border-color:var(--menu-line);box-shadow:inset 0 -3px 0 var(--accent),inset 0 1px 0 rgba(255,255,255,.12);font-weight:700}
+.settabs .row1 button.on:hover{background:var(--menu-chip2)}
+.settabs .row2{display:grid;gap:4px;border-top:1px solid var(--menu-line);margin-top:8px;padding-top:8px}
+.settabs .row2 button{background:transparent;color:var(--menu-muted);border-radius:11px;padding:8px 6px 10px;font-size:14px;line-height:1.25;position:relative;white-space:nowrap;transition:background .18s,color .18s}
+.settabs .row2 button:hover{background:var(--menu-chip);color:var(--menu-text)}
+.settabs .row2 button.on{background:color-mix(in srgb,var(--accent) 24%,transparent);color:#fff;font-weight:700}
 .settabs .row2 button.on:after{content:"";position:absolute;left:38%;right:38%;bottom:3px;height:3px;border-radius:2px;background:var(--accent)}
 @media(max-width:700px){.settabs .row1{grid-template-columns:repeat(3,1fr)}.settabs .row2{grid-template-columns:repeat(2,1fr)!important}}
 .setcard{background:var(--card);border-radius:18px;box-shadow:0 2px 10px rgba(0,0,0,.06);padding:24px 28px;margin-bottom:18px}
@@ -514,7 +547,7 @@ body.masked .scenetable .tthumb img{filter:blur(14px) saturate(.85)}
 @media(max-width:640px){
  html,body{overflow-x:hidden}
  main{padding:10px}
- header{padding:8px 10px;gap:8px}
+ header{padding:8px 10px;gap:8px;margin:8px 8px 0;border-radius:16px;top:8px}
  .brandrow{gap:8px}.logo{font-size:18px}
  nav.tabs{order:3;width:100%;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:2px}
  nav.tabs a{flex:none;padding:7px 10px;font-size:14px}
@@ -562,7 +595,7 @@ body.masked .scenetable .tthumb img{filter:blur(14px) saturate(.85)}
  .attempts{overflow-x:auto}
  .attempts table{min-width:520px}
  .simgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
- .settabs{padding:10px;border-radius:14px}
+ .settabs{padding:10px;border-radius:16px}
  .settabs .row1{grid-template-columns:repeat(3,1fr)}
  .settabs .row2{grid-template-columns:repeat(2,1fr)}
  .settabs .row1 button,.settabs .row2 button{padding:11px 4px;font-size:14px}
@@ -610,12 +643,15 @@ document.documentElement.dataset.navpos=localStorage.getItem('tps_navpos')==='si
 document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_collapsed')==='1'?'1':'0';
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
-<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.29-1540</div></div></div>
+<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.29-1552</div></div></div>
+<button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
+<div class="navgroup">菜单</div>
 <nav class="tabs" id="tabs"></nav>
 <button class="ghost" id="filterbtn" onclick="toggleFilter()" title="Filters 筛选">Filters</button>
 <button id="navcollapse" title="折叠侧栏" onclick="toggleNavCollapse()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg><span class="toolabel">折叠</span></button>
 <span class="headspacer" style="flex:1"></span>
-<div class="tools"><button class="ghost" id="maskbtn" title="遮罩模式：模糊封面" onclick="toggleMask()"></button>
+<div class="navgroup toolgroup">工具</div>
+<div class="tools"><button id="avatarbtn" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"></button><button class="ghost" id="maskbtn" title="遮罩模式：模糊封面" onclick="toggleMask()"></button>
 <select id="langsel" title="语言 / Language / 言語" aria-label="语言" onchange="setLang(this.value)"><option value="zh">中文</option><option value="en">English</option><option value="ja">日本語</option></select>
 <button class="ghost" id="themebtn" title="主题" aria-label="主题" onclick="toggleThemePanel(event)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21a9 9 0 1 1 9-9c0 2-1.6 3-3.6 3H15a2.6 2.6 0 0 0-2.1 4.1c.3.6-.4 1.9-.9 1.9z"/><circle cx="7.5" cy="10.5" r="1.3" fill="#f97316" stroke="none"/><circle cx="12" cy="7.5" r="1.3" fill="#33649f" stroke="none"/><circle cx="16.5" cy="10.5" r="1.3" fill="#27684f" stroke="none"/><circle cx="9" cy="15" r="1.3" fill="#c2708f" stroke="none"/></svg></button>
 <button class="ghost" title="日志" onclick="openLogs()"><span class="toolicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 3h9l4 4v14H6z"/><path d="M9 9h7M9 13h7M9 17h4"/></svg></span><span class="toolabel">日志</span></button>
@@ -688,7 +724,7 @@ const I18N={
 'Name A-Z':['名称 A-Z','Name A-Z','名前 A-Z'],'Name Z-A':['名称 Z-A','Name Z-A','名前 Z-A'],
 'Recently Born':['最近出生','Recently Born','最近の誕生日'],
 'Not Found':['未找到','Not Found','見つかりません'],
-'设置':['设置','Settings','設定'],'日志':['日志','Logs','ログ'],'主题':['主题','Theme','テーマ'],
+'设置':['设置','Settings','設定'],'菜单':['菜单','Menu','メニュー'],'工具':['工具','Tools','ツール'],'TPS 用户':['TPS 用户','TPS User','TPS ユーザー'],'自定义头像':['自定义头像','Custom avatar','カスタムアバター'],'头像设置':['头像设置','Avatar settings','アバター設定'],'头像':['头像','Avatar','アバター'],'上传图片':['上传图片','Upload image','画像をアップロード'],'恢复默认':['恢复默认','Restore default','デフォルトに戻す'],'网络':['网络','Network','ネットワーク'],'插件':['插件','Plugins','プラグイン'],'数据库':['数据库','Database','データベース'],'系统':['系统','System','システム'],'日志':['日志','Logs','ログ'],'主题':['主题','Theme','テーマ'],
 '折叠':['折叠','Collapse','折りたたむ'],'关闭':['关闭','Close','閉じる'],
 '刷新':['刷新','Refresh','更新'],'导出日志':['导出日志','Export logs','ログを書き出す'],
 '加载中…':['加载中…','Loading…','読み込み中…'],'多选':['多选','Select','複数選択'],
@@ -1860,7 +1896,8 @@ async function downloadOne(i){toast('正在添加 115 离线任务…');
  toast(d.status==='ok'?`已添加 → ${d.dir}${d.rule?'（规则：'+d.rule+'）':''}`:'失败：'+d.message)}catch(e){toast(e.message)}}
 // ---- settings page (Yori style) ----
 let setTab='network';
-const SET_TABS=[['network','🌐 网络'],['download','⬇ 115下载'],['plugins','🧩 插件'],['database','🗄 数据库'],['system','⚙ 系统']];
+const SET_TABS=[['network','网络'],['download','115下载'],['plugins','插件'],['database','数据库'],['system','系统']];
+const SETICONS={network:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/>',download:'<path d="M12 3v11m0 0l-4.5-4.5M12 14l4.5-4.5"/><path d="M4 17v2.5A1.5 1.5 0 0 0 5.5 21h13A1.5 1.5 0 0 0 20 19.5V17"/>',plugins:'<path d="M9 3.5a2.5 2.5 0 0 1 5 0V6h4.5v4.5H21a2.5 2.5 0 0 1 0 5h-2.5V20H13v-2.5a2.5 2.5 0 0 1-5 0V20H3.5v-4.5H6a2.5 2.5 0 0 1 0-5H3.5V6H9z" transform="scale(.92) translate(1 1)"/>',database:'<ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.6 3.4 2.8 7.5 2.8s7.5-1.2 7.5-2.8v-13"/><path d="M4.5 12c0 1.6 3.4 2.8 7.5 2.8s7.5-1.2 7.5-2.8"/>',system:'<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/>'};
 const SET_SUB={network:[['api','API'],['proxy','代理'],['bypass','过 CF'],['qb','qBittorrent']],
  download:[['login','115 登录'],['dirs','下载目录'],['rules','目录规则']],
  plugins:[['plugins','资源站插件'],['match','资源匹配逻辑']],
@@ -1885,7 +1922,7 @@ async function settingsPage(tab,sub){renderTabs('');$('filterbtn').style.display
  <button class="ghost" onclick="settingsPage('${tab}','${setSub}')">重试</button></div></div>`;return}
  window._set=s;window._rules=rules;renderSettings()}
 function renderSettings(){const s=window._set,rules=window._rules;
- const row1=SET_TABS.map(([k,label])=>`<button class="${k===setTab?'on':''}" onclick="navTo('/settings/${k}')">${label}</button>`).join('');
+ const row1=SET_TABS.map(([k,label])=>`<button class="${k===setTab?'on':''}" onclick="navTo('/settings/${k}')"><span class="seticon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${SETICONS[k]||''}</svg></span>${label}</button>`).join('');
  const subs=SET_SUB[setTab];
  const row2=subs.map(([k,label])=>`<button class="${k===setSub?'on':''}" onclick="setSub='${k}';history.pushState(null,'','/settings/${setTab}/${k}');renderSettings()">${label}</button>`).join('');
  let body='';
@@ -2053,6 +2090,12 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <div class="ctl"><button class="ghost" onclick="sourceUpdateNow()">立即下载更新数据库</button><span id="dbsourcemsg" style="flex-basis:100%"></span></div></div></div>
   <div class="savebar"><button class="savebtn" onclick="saveSettings()">保存修改</button></div>`;
  else body=`<div class="setcard"><h2>系统</h2>
+  <div class="setrow"><div class="lab"><b>头像</b><small>显示在顶栏和侧边栏；上传图片会自动裁成方形小图存数据库，换设备登录也能看到。没设置时用内置默认头像</small></div>
+  <div class="ctl"><img class="avatarcur useravatar-img" src="${avatarSrc(s.avatar)}" alt="头像">
+  <div class="avatarpick">${AVATAR_PRESETS.map((_,i)=>`<button class="avopt ${s.avatar==='preset:'+i?'on':''}" title="预设头像 ${i+1}" onclick="setAvatar('preset:${i}')"><img src="${presetAvatar(i)}" alt=""></button>`).join('')}</div>
+  <button class="ghost" onclick="document.getElementById('avatarfile').click()">上传图片</button>
+  <input type="file" id="avatarfile" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="uploadAvatar(this)">
+  <button class="ghost" onclick="setAvatar('')">恢复默认</button><span id="avatarmsg"></span></div></div>
   <div class="setrow"><div class="lab"><b>主题</b><small>四套主题，即时生效，保存在本机浏览器</small></div>
   <div class="ctl"><div class="themebtns">${THEMES.map(([k,label,c])=>`<button class="themebtn ${themePref()===k?'on':''}" onclick="setTheme('${k}')"><span class="sw" style="background:${c}"></span>${label}</button>`).join('')}</div></div></div>
   <div class="setrow"><div class="lab"><b>白天 / 黑夜</b><small>自动按系统时间（7:00–19:00 白天，其余黑夜），也可手动固定</small></div>
@@ -2070,7 +2113,7 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <div class="setrow"><div class="lab"><b>数据与缓存</b><small>影片数据直连 TPDB API 不缓存；只有磁力资源永久缓存</small></div>
   <div class="ctl"><span>Postgres</span></div></div></div>`;
  $('app').innerHTML=`<div class="settingswrap">
- <div class="settabs"><div class="row1">${row1}</div><div class="row2" style="grid-template-columns:repeat(${subs.length},1fr)">${row2}</div></div>${body}</div>`;
+ <div class="settabs"><div class="setgroup">设置</div><div class="row1">${row1}</div><div class="row2" style="grid-template-columns:repeat(${subs.length},1fr)">${row2}</div></div>${body}</div>`;
  if(setTab==='database'&&setSub==='db')loadDbPreview();if(setTab==='system'&&setSub==='crawl')loadCrawl();initCronEditors()}
 async function saveSettings(){const v=id=>$(id)?$(id).value:'';
  const sw=id=>$(id)?($(id).classList.contains('on')?'1':'0'):(window._set[id]===false?'0':'1');
@@ -2298,6 +2341,34 @@ function shareOpts(name,opts){return `<div class="opts">${opts.map(o=>
 // Avatar is generated in the frontend at render time from the
 // uploader nickname (deterministic 5x5 identicon); it is never
 // stored in the database.
+
+// ---- custom avatar (settings -> system): upload / preset / builtin
+// default. Stored server-side in settings (small data URL or
+// preset:N) so every device sees it; empty = builtin default avatar
+// shipped in the image (first Docker run already has one).
+const AVATAR_PRESETS=[['#f97316','#7c2d12'],['#33649f','#0a1424'],['#27684f','#0a1710'],['#c2708f','#3d1226'],['#7c5cbf','#1d1433'],['#2b617f','#0a1626'],['#b8860b','#33270a'],['#4b5563','#111827']];
+function presetAvatar(i){const [a,b]=AVATAR_PRESETS[i%AVATAR_PRESETS.length];
+ const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="128" height="128" fill="url(#g)"/><circle cx="64" cy="50" r="22" fill="rgba(255,255,255,.92)"/><path d="M20 128c6-26 24-38 44-38s38 12 44 38z" fill="rgba(255,255,255,.92)"/></svg>`;
+ return 'data:image/svg+xml;utf8,'+encodeURIComponent(svg)}
+function avatarSrc(v){if(!v)return '/default-avatar.svg';
+ if(String(v).startsWith('preset:'))return presetAvatar(+String(v).slice(7)||0);
+ return v}
+function applyAvatar(v){document.querySelectorAll('.useravatar-img').forEach(el=>el.src=avatarSrc(v));
+ try{localStorage.setItem('tps_avatar',v||'')}catch(e){}}
+async function loadAvatar(){try{applyAvatar(localStorage.getItem('tps_avatar')||'')}catch(e){}
+ try{const d=await api('/api/avatar');applyAvatar(d.avatar||'')}catch(e){}}
+async function setAvatar(v){try{await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({avatar:v})});
+ if(window._set)window._set.avatar=v;applyAvatar(v);toast(v?'头像已更新':'已恢复默认头像');renderSettings()}
+ catch(e){toast('头像保存失败：'+e.message)}}
+function uploadAvatar(input){const f=input.files&&input.files[0];input.value='';if(!f)return;
+ const img=new Image();const url=URL.createObjectURL(f);
+ img.onload=()=>{URL.revokeObjectURL(url);const c=document.createElement('canvas');c.width=c.height=128;
+  const side=Math.min(img.width,img.height);
+  c.getContext('2d').drawImage(img,(img.width-side)/2,(img.height-side)/2,side,side,0,0,128,128);
+  setAvatar(c.toDataURL('image/png'))};
+ img.onerror=()=>{URL.revokeObjectURL(url);toast('图片读不了，换一张试试')};
+ img.src=url}
+loadAvatar();
 function avatarSVG(seed){let h=2166136261;const str=String(seed||'随机用户');
  for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619)}
  const rnd=()=>{h=Math.imul(h^h>>>15,2246822519);h^=h>>>13;return(h>>>0)/4294967296};
