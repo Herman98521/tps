@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -1905,24 +1906,57 @@ func TestStitchPagesPerPage(t *testing.T) {
 }
 
 // Docker Copilot probes /favicon.ico on the container port for the
-// icon: favicon routes must answer without login (even with
-// APP_PASSWORD set) and return the embedded TPS logo.
+// icon: every icon route must answer without login (even with
+// APP_PASSWORD set), with the file's real type — /favicon.ico is a
+// real multi-size ICO, not the 512px PNG renamed (strict probers
+// reject that, which is why the icon never showed up).
 func TestFaviconUnauthenticated(t *testing.T) {
 	old := appPassword
 	appPassword = "secret"
 	defer func() { appPassword = old }()
-	for _, path := range []string{"/favicon.ico", "/favicon.png",
-		"/apple-touch-icon.png", "/apple-touch-icon-precomposed.png", "/logo.png"} {
+	want := map[string]struct {
+		ct   string
+		data []byte
+	}{
+		"/favicon.ico":                      {"image/x-icon", faviconICO},
+		"/favicon.png":                      {"image/png", favicon64PNG},
+		"/favicon-16x16.png":                {"image/png", favicon16PNG},
+		"/favicon-32x32.png":                {"image/png", favicon32PNG},
+		"/apple-touch-icon.png":             {"image/png", favicon180PNG},
+		"/apple-touch-icon-precomposed.png": {"image/png", favicon180PNG},
+		"/icon-192.png":                     {"image/png", favicon192PNG},
+		"/icon-512.png":                     {"image/png", logoPNG},
+		"/logo.png":                         {"image/png", logoPNG},
+	}
+	for path, w := range want {
+		for _, method := range []string{"GET", "HEAD"} {
+			rec := httptest.NewRecorder()
+			handle(rec, httptest.NewRequest(method, path, nil))
+			if rec.Code != 200 {
+				t.Fatalf("%s %s status=%d want 200", method, path, rec.Code)
+			}
+			if ct := rec.Header().Get("Content-Type"); ct != w.ct {
+				t.Fatalf("%s content-type=%q want %q", path, ct, w.ct)
+			}
+			if cl := rec.Header().Get("Content-Length"); cl != strconv.Itoa(len(w.data)) {
+				t.Fatalf("%s content-length=%q want %d", path, cl, len(w.data))
+			}
+			if method == "GET" && !bytes.Equal(rec.Body.Bytes(), w.data) {
+				t.Fatalf("%s body mismatch (%d vs %d bytes)", path, rec.Body.Len(), len(w.data))
+			}
+		}
+	}
+	// ICO magic: reserved 0, type 1 (icon), >=2 sizes; not a PNG.
+	if len(faviconICO) < 6 || faviconICO[0] != 0 || faviconICO[1] != 0 ||
+		faviconICO[2] != 1 || faviconICO[3] != 0 || faviconICO[4] < 2 {
+		t.Fatalf("favicon.ico is not a multi-size ICO: % x", faviconICO[:6])
+	}
+	// Manifest + its icons reachable without login.
+	for _, path := range []string{"/site.webmanifest", "/manifest.json"} {
 		rec := httptest.NewRecorder()
 		handle(rec, httptest.NewRequest("GET", path, nil))
-		if rec.Code != 200 {
-			t.Fatalf("%s status=%d want 200", path, rec.Code)
-		}
-		if ct := rec.Header().Get("Content-Type"); ct != "image/png" {
-			t.Fatalf("%s content-type=%q", path, ct)
-		}
-		if rec.Body.Len() != len(logoPNG) || len(logoPNG) == 0 {
-			t.Fatalf("%s body=%d logo=%d", path, rec.Body.Len(), len(logoPNG))
+		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "/icon-512.png") {
+			t.Fatalf("%s status=%d body=%s", path, rec.Code, rec.Body.String())
 		}
 	}
 	// sanity: API still requires login
@@ -1931,8 +1965,11 @@ func TestFaviconUnauthenticated(t *testing.T) {
 	if rec.Code != 401 {
 		t.Fatalf("api unauth status=%d want 401", rec.Code)
 	}
-	if !strings.Contains(loginHTML, `href="/favicon.png"`) {
-		t.Fatal("login page favicon must point to /favicon.png")
+	for _, link := range []string{`href="/favicon.ico"`, `href="/favicon-32x32.png"`,
+		`href="/apple-touch-icon.png"`, `href="/site.webmanifest"`} {
+		if !strings.Contains(loginHTML, link) {
+			t.Fatalf("login page missing icon link %s", link)
+		}
 	}
 }
 
@@ -1952,8 +1989,10 @@ func TestUI2000LogoCollapseTitleSort(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		`<link rel="icon" type="image/png" href="/favicon.png">`,
-		`<link rel="apple-touch-icon" href="/apple-touch-icon.png">`,
+		`<link rel="icon" href="/favicon.ico"`,
+		`<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">`,
+		`<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">`,
+		`<link rel="manifest" href="/site.webmanifest">`,
 		`id="filterbtn" onclick="toggleFilter()"`,
 		"function toggleFilter()",
 		"tps_filter_collapsed",

@@ -6,6 +6,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -29,7 +30,30 @@ import (
 //go:embed assets/logo.png
 var logoPNG []byte
 
-const version = "2026.12.29-1006"
+// Real multi-size ICO (16-128) + small PNGs: Docker Copilot and other
+// panels probe /favicon.ico on the container port and may reject a
+// 512px PNG served under an .ico name, so each icon route serves its
+// own correctly-typed, right-sized file.
+//
+//go:embed assets/favicon.ico
+var faviconICO []byte
+
+//go:embed assets/favicon-16.png
+var favicon16PNG []byte
+
+//go:embed assets/favicon-32.png
+var favicon32PNG []byte
+
+//go:embed assets/favicon-64.png
+var favicon64PNG []byte
+
+//go:embed assets/favicon-180.png
+var favicon180PNG []byte
+
+//go:embed assets/favicon-192.png
+var favicon192PNG []byte
+
+const version = "2026.12.29-1015"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -273,12 +297,36 @@ func bodyJSON(r *http.Request, v any) error {
 }
 
 const loginHTML = `<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><title>TPS 登录</title>
-<link rel="icon" type="image/png" href="/favicon.png">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/favicon.ico" sizes="16x16 24x24 32x32 48x48 64x64 128x128">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
 <body style="background:#14161a;color:#eee;font-family:sans-serif;display:grid;place-items:center;height:100vh">
-<form method="post" action="/login"><img src="/logo.png" style="width:72px;border-radius:16px"><h2 style="margin-bottom:2px">TPS</h2><div style="color:#9ca3af;font-size:12px;margin-bottom:12px">2026.12.29-1006</div>
+<form method="post" action="/login"><img src="/logo.png" style="width:72px;border-radius:16px"><h2 style="margin-bottom:2px">TPS</h2><div style="color:#9ca3af;font-size:12px;margin-bottom:12px">2026.12.29-1015</div>
 <input type="password" name="password" placeholder="访问密码" style="padding:10px;border-radius:8px">
 <button style="padding:10px 18px;border-radius:8px">登录</button></form></body></html>`
+
+// iconAssets maps every well-known icon path a browser/panel may probe
+// to its embedded file. All are served without login (see handle).
+var iconAssets = map[string]struct {
+	data        []byte
+	contentType string
+}{
+	"/favicon.ico":                      {faviconICO, "image/x-icon"},
+	"/favicon.png":                      {favicon64PNG, "image/png"},
+	"/favicon-16x16.png":                {favicon16PNG, "image/png"},
+	"/favicon-32x32.png":                {favicon32PNG, "image/png"},
+	"/apple-touch-icon.png":             {favicon180PNG, "image/png"},
+	"/apple-touch-icon-precomposed.png": {favicon180PNG, "image/png"},
+	"/icon-192.png":                     {favicon192PNG, "image/png"},
+	"/icon-512.png":                     {logoPNG, "image/png"},
+	"/logo.png":                         {logoPNG, "image/png"},
+}
+
+const webManifest = `{"name":"TPS","short_name":"TPS","start_url":"/","display":"standalone",` +
+	`"icons":[{"src":"/icon-192.png","sizes":"192x192","type":"image/png"},` +
+	`{"src":"/icon-512.png","sizes":"512x512","type":"image/png"}]}`
 
 func handle(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
@@ -286,13 +334,24 @@ func handle(w http.ResponseWriter, r *http.Request) {
 	case path == "/healthz":
 		sendJSON(w, 200, map[string]any{"ok": true, "version": version})
 		return
-	case path == "/logo.png" || path == "/favicon.ico" || path == "/favicon.png" ||
-		path == "/apple-touch-icon.png" || path == "/apple-touch-icon-precomposed.png":
+	case iconAssets[path].data != nil:
 		// Unauthenticated on purpose: Docker Copilot and browsers probe
-		// /favicon.ico on the container port to show the TPS logo.
-		w.Header().Set("Content-Type", "image/png")
+		// /favicon.ico (and the icon links in the page head) on the
+		// container port to show the TPS logo, before any login.
+		// ServeContent answers HEAD/range/conditional requests and sets
+		// Content-Length; the type is the file's real type (.ico is a
+		// real multi-size ICO, not a renamed PNG).
+		a := iconAssets[path]
+		w.Header().Set("Content-Type", a.contentType)
 		w.Header().Set("Cache-Control", "public, max-age=86400")
-		_, _ = w.Write(logoPNG)
+		http.ServeContent(w, r, path, time.Time{}, bytes.NewReader(a.data))
+		return
+	case path == "/site.webmanifest" || path == "/manifest.json":
+		// Unauthenticated: panels that read the PWA manifest for the
+		// container icon must reach it (and its icons) without login.
+		w.Header().Set("Content-Type", "application/manifest+json")
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		_, _ = w.Write([]byte(webManifest))
 		return
 	case path == "/login" && r.Method == "POST":
 		_ = r.ParseForm()

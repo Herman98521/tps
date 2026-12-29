@@ -1,4 +1,4 @@
-# Release ledger — 2026.12.29-1006（暂定，发版时按发布时间定版）
+# Release ledger — 2026.12.29-1015（暂定，发版时按发布时间定版）
 
 用户原话：「然后给我加一个数据库导出和导入功能。应用场景是比如我重新docker或者我的朋友新建docker我可以把我已经缓存的资源分享给他，他就不用再重新搜索了。然后再加一个，每周一8点，自动导出数据库到github。设置里需要可以填写github的key等信息。还有一个功能就是自定义数据库源。默认写我的数据库源。别人安装完新docker之后可以手动触发一次下载更新数据库。然后可以设置多久更新一次数据库。」（2026-12-29 09:42）
 追加：「弄好渲染预览图 ~/workspace/tps-dbshare-preview.png 给用户看。」
@@ -33,3 +33,14 @@
 - [x] 导入页通俗说明：导入导出卡直接写明下载模板表格、Excel/WPS 填、一行一条、磁力必填、任意一组身份、认不出的情况、合并不清旧；去掉 JSON 字样（导出/导入行文案同步通俗化），只推表格模板一个下载按钮（表头改中文），对照例子/JSON 模板不再在页面推广（后端导入兼容不变）；IMPORT.md 通俗版（无 JSON 字样，26 例保留）；TestExternalImport 断言同步（通俗文案在、JSON 推广文案不在）
 - [x] 版本号改 2026.12.29-1006（main.go const+登录页 / web/index.html / docker.yml）+ CHANGELOG 条目，无 0956/1003 残留（CHANGELOG/台账历史条目除外）
 - [ ] 不上传（等确认）；Token 待用户生成后填入设置，自动导出/默认源才通
+
+追加：「刷新了还是没有。」（2026-12-29 10:13，Docker Copilot 刷新后仍探测不到 TPS 图标）1006 上传中，本批在其上叠加。
+
+- [x] 核查 favicon：未登录 /favicon.ico、/favicon.png、/logo.png、index.html icon link 原本都在，但 /favicon.ico 返回的是 512px PNG（178KB）且 Content-Type=image/png、页面只链了 png——严格校验 ICO 的探测器拒绝，这就是抓不到的原因
+- [x] 修复：assets/favicon.ico 真多尺寸 ICO（16/24/32/48/64/128，37KB，image/x-icon）+ favicon-16/32/64/180/192.png 小图，路由 /favicon.ico、/favicon.png(64)、/favicon-16x16.png、/favicon-32x32.png、/apple-touch-icon(-precomposed).png(180)、/icon-192.png、/icon-512.png、/logo.png 全部未登录可达，ServeContent 带 Content-Length、支持 HEAD/range；/site.webmanifest 与 /manifest.json 未登录可达；index.html 与登录页 head 加 ico/png/apple/manifest 链接；TestFaviconUnauthenticated 断言每路由类型/长度/HEAD/ICO 魔数/manifest/登录页链接，API 仍需登录
+- [x] 版本号改 2026.12.29-1013（main.go const+登录页 / web/index.html / docker.yml）+ CHANGELOG 条目，无 1006 残留（CHANGELOG/台账历史条目除外）
+- [ ] 不上传（等确认）；NAS 实机待用户拉新版后在 Docker Copilot 刷新验证（面板若缓存探测失败需重启面板/等下次探测）
+
+追加：「一起发这版。更新说明一起写。」（2026-12-29 10:15）0956 外部导入 + 1006 卡片标记/导入页通俗说明 + 1013 favicon 修复合并为同一版 1015 一起发，不再分开发 1006。
+
+- [x] 版本号改 2026.12.29-1015（main.go const+登录页 / web/index.html / docker.yml），CHANGELOG 将外部导入、卡片标记、导入页通俗说明、favicon 修复合并为一条 1015 更新说明（删 0956/1006/1013 独立条目），代码无 1013 残留（台账历史条目除外）
