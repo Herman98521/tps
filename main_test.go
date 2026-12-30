@@ -2672,7 +2672,7 @@ func TestPreviewPrefetch(t *testing.T) {
 			t.Fatalf("batch puts = %v, want 8", gotPut)
 		}
 	}
-	if previewPrefetchWorkers != 6 || previewPrefetchPerScene != 200 {
+	if previewPrefetchWorkers != 6 {
 		t.Fatal("prefetch limits changed without updating docs")
 	}
 	// unpack speed: parallel race + early discovery exit +
@@ -2861,6 +2861,65 @@ func TestUnpackFailureReason(t *testing.T) {
 	pv, _ := os.ReadFile("preview.go")
 	if !strings.Contains(string(pv), "previewFailureDelete(pm.Hex)") {
 		t.Fatal("success must clear the failure record")
+	}
+}
+
+// Persistent unpack backlog: no per-scene cap and no silent drop
+// when thousands queue (auto-crawl / bulk import); a failed unpack
+// puts itself back for retry after the cooldown.
+func TestPreviewBacklog(t *testing.T) {
+	oldPut, oldClaim, oldRetry, oldDelete := previewBacklogPut, previewBacklogClaim, previewBacklogRetry, previewBacklogDelete
+	oldGet, oldFetch := previewCacheGet, previewFetch
+	defer func() {
+		previewBacklogPut, previewBacklogClaim, previewBacklogRetry, previewBacklogDelete = oldPut, oldClaim, oldRetry, oldDelete
+		previewCacheGet, previewFetch = oldGet, oldFetch
+	}()
+	previewBacklogClaim = func() *parsedMagnet { return nil }
+	previewBacklogDelete = func(string) {}
+	var putCount int
+	previewBacklogPut = func(pms []*parsedMagnet, high bool) (int, bool) {
+		putCount = len(pms)
+		return len(pms), true
+	}
+	var items []Resource
+	for i := 0; i < 250; i++ {
+		h := fmt.Sprintf("%040x", i+0xabc000)
+		items = append(items, Resource{Magnet: "magnet:?xt=urn:btih:" + h, Hash: h})
+	}
+	if n := prefetchPreviewResourcesPrio(items, false); n != 250 || putCount != 250 {
+		t.Fatalf("backlog queued=%d put=%d, want 250/250 (no cap, no drop)", n, putCount)
+	}
+	// failure self-retry
+	var retryDelay time.Duration
+	previewBacklogRetry = func(pm *parsedMagnet, delay time.Duration) { retryDelay = delay }
+	previewCacheGet = func(string) (*previewResult, bool) { return nil, false }
+	previewFetch = func(ctx context.Context, pm *parsedMagnet) (*previewResult, error) {
+		return nil, &previewError{"no_peers", "没找到 peer：无人做种"}
+	}
+	pm, err := parseMagnet("magnet:?xt=urn:btih:9999888877776666555544443333222211110000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runPreviewPrefetch(pm, true)
+	if retryDelay != previewPrefetchFailCooldown {
+		t.Fatalf("failure retry delay=%v, want %v", retryDelay, previewPrefetchFailCooldown)
+	}
+	// wiring: table created, workers resume backlog at startup
+	for file, want := range map[string]string{
+		"main.go":    "preview_backlog",
+		"preview.go": "previewBacklogClaim",
+	} {
+		src, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(src), want) {
+			t.Fatalf("%s missing %q", file, want)
+		}
+	}
+	mainSrc, _ := os.ReadFile("main.go")
+	if !strings.Contains(string(mainSrc), "startPreviewPrefetchWorkers()") {
+		t.Fatal("startup must resume the persisted unpack backlog")
 	}
 }
 
@@ -4707,7 +4766,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`animation:cardFloat 7s ease-in-out infinite`,
 		`<form class="card" method="post" action="/login">`,
 		`name="password"`,
-		`2026.12.30-1135`,
+		`2026.12.30-1402`,
 		`@media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}`,
 	} {
 		if !strings.Contains(loginHTML, want) {
@@ -4770,7 +4829,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`linear-gradient(158deg,#241055,#170a3d 55%,#1a0c3a)`,
 		`html[data-navpos="side"] .tools button,html[data-navpos="side"] #filterbtn`,
 		`@media(prefers-reduced-motion:reduce){header,.settabs,header::before,header::after,.settabs::before{animation:none}}`,
-		`2026.12.30-1135`,
+		`2026.12.30-1402`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -4846,6 +4905,10 @@ func TestMobileScrollFix(t *testing.T) {
 		// filter panel must not trap touch scrolling on mobile:
 		// no inner scroll container, no overscroll containment
 		`.fpanel{position:static;width:100%;max-height:none;overflow:visible;overscroll-behavior:auto;touch-action:pan-y}`,
+		// festival/side-nav desktop max-height rules outrank plain
+		// .fpanel; without this restatement the capped panel box
+		// ends mid-list and its rows overflow over the bar/pager
+		`body.fest .fpanel,html[data-navpos="side"] .fpanel,html[data-navpos="side"] body.fest .fpanel{position:static;top:auto;width:100%;max-height:none;overflow:visible}`,
 		// tall wrapped header scrolls away instead of sticky-pinning
 		// over the top third of the phone screen
 		`header,html[data-navpos="side"] header{position:static}`,
@@ -4861,7 +4924,7 @@ func TestMobileScrollFix(t *testing.T) {
 		`if(_fc===null){document.body.classList.toggle('filter-collapsed',window.innerWidth<=900)}`,
 		`*{scrollbar-width:none;-ms-overflow-style:none}`,
 		`*::-webkit-scrollbar{display:none;width:0;height:0}`,
-		`2026.12.30-1135`,
+		`2026.12.30-1402`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -4874,6 +4937,14 @@ func TestMobileScrollFix(t *testing.T) {
 	// rules so it wins the cascade at <=900px
 	if strings.Index(h, "mobile scroll fix") < strings.Index(h, "overscroll-behavior:contain") {
 		t.Error("mobile scroll fix must override desktop overscroll rule")
+	}
+	// the fest/side fpanel restatement must come after the desktop
+	// max-height rules it overrides, or the panel overflows again
+	if strings.Index(h, `html[data-navpos="side"] body.fest .fpanel{position:static`) < strings.Index(h, `body.fest .fpanel{top:108px`) {
+		t.Error("mobile fpanel override must come after festival fpanel rule")
+	}
+	if strings.Index(h, `html[data-navpos="side"] body.fest .fpanel{position:static`) < strings.Index(h, `html[data-navpos="side"] .fpanel{top:16px`) {
+		t.Error("mobile fpanel override must come after side-nav fpanel rule")
 	}
 }
 
@@ -4958,7 +5029,7 @@ func TestPerformerGenderColors(t *testing.T) {
 		`class="pill ${k}"`,
 		`${genderSym(g)} ${g}`, // filter checkboxes colored too
 		`<div class="pname">${genderSym(p.gender)}${esc(p.name)}</div>`,
-		`2026.12.30-1135`,
+		`2026.12.30-1402`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing gender color %q", want)
@@ -4985,7 +5056,7 @@ func TestMobileTapShadow(t *testing.T) {
 		`img,a{-webkit-user-drag:none}`,
 		// inputs/log stay selectable and copyable
 		`input,textarea,[contenteditable="true"],pre,code,#logbody{-webkit-touch-callout:default;-webkit-user-select:text;user-select:text}`,
-		`2026.12.30-1135`,
+		`2026.12.30-1402`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5015,7 +5086,7 @@ func TestSpeedOptimizations(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"2026.12.30-1135", `rel="preconnect" href="https://cdn.theporndb.net"`,
+		"2026.12.30-1402", `rel="preconnect" href="https://cdn.theporndb.net"`,
 		"skeletonHTML(10)", "class=\"skel\"", "{timeout:35000}",
 		"similar=0", "/api/similar?", "loadSimilar()", `id="similarbox"`,
 		"Promise.all([api('/api/settings')", "fetchpriority",
@@ -5026,7 +5097,7 @@ func TestSpeedOptimizations(t *testing.T) {
 			t.Errorf("index missing %q", want)
 		}
 	}
-	if version != "2026.12.30-1135" {
+	if version != "2026.12.30-1402" {
 		t.Errorf("version = %q", version)
 	}
 	// precompressed shell is much smaller and round-trips

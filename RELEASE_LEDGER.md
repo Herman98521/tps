@@ -1,4 +1,11 @@
-# Release ledger — 2026.12.30-1135（解包失败写明原因）
+# Release ledger — 2026.12.30-1402（筛选面板遮挡修复）
+
+追加：「UI有问题」（2026-12-30 13:02，附截图：手机上筛选面板展开「网站」后，面板边框在应用按钮下结束，「导演」「持续时间」行溢出边框，与下方「多选」「刷新」按钮及拉取时间文字重叠；1135 已发，本批在其上叠加）
+
+- [x] 根因：桌面高度上限规则选择器权重更高——`body.fest .fpanel{top:108px;max-height:calc(100vh - 124px)}`（节日期间，元旦前后 fest 开）与 `html[data-navpos="side"] .fpanel{top:16px;max-height:calc(100vh - 32px)}` 都压过手机端 `@media(max-width:900px)` 里的 `.fpanel{...max-height:none;overflow:visible}`；面板盒子被限高停在列表中间，行内容 visible 溢出，压到 .content 的多选/刷新 bar 与分页上
+- [x] 修复：手机端媒体块内以同等/更高权重重述 `body.fest .fpanel,html[data-navpos="side"] .fpanel,html[data-navpos="side"] body.fest .fpanel{position:static;top:auto;width:100%;max-height:none;overflow:visible}`，面板自然撑高、内容排在其后；桌面吸顶/内部滚动不变
+- [x] 版本号改 2026.12.30-1402 三处（main.go const+登录页 / web/index.html / docker.yml）+ CHANGELOG 条目，代码无 1135 残留（台账/CHANGELOG 历史除外）；TestMobileScrollFix 新增重述规则断言 + 必须位于 fest/side 桌面规则之后的顺序断言，版号断言同步
+- [x] 发版 2026.12.30-1402（本地 1302 改版号三处+CHANGELOG+台账）；并行改动文件 dbpreview.go/preview.go/README.md 一并核对纳入本版推送；NAS 实机待拉新版看：手机节日期间展开筛选面板不再与多选/刷新/分页重叠
 
 追加：「每次拉到资源的时候就后台解包，接不了包要写明原因。」（2026-12-30 11:33；0823 已发，本批在其上叠加）
 
