@@ -17,11 +17,9 @@
   </defs>
   <rect width="256" height="256" fill="url(#bg)"/>
   <rect width="256" height="256" fill="url(#glow)"/>
-  <circle cx="128" cy="128" r="104" fill="none" stroke="url(#ring)" stroke-width="7"/>
-  <circle cx="128" cy="128" r="92" fill="rgba(255,255,255,.06)"/>
-  <circle cx="128" cy="104" r="40" fill="#f4f6fb"/>
-  <path d="M48 232c10-46 42-66 80-66s70 20 80 66z" fill="#f4f6fb"/>
-  <circle cx="196" cy="62" r="5" fill="#fdba74"/>
-  <circle cx="58" cy="78" r="4" fill="#ffffff" opacity=".75"/>
-  <path d="M206 96l3.2 8.8L218 108l-8.8 3.2L206 120l-3.2-8.8L194 108l8.8-3.2z" fill="#f97316"/>
+  <circle cx="128" cy="128" r="104" fill="none" stroke="url(#ring)" stroke-width="4"/>
+  <g fill="none" stroke="#f4f6fb" stroke-width="7" stroke-linecap="round">
+    <circle cx="128" cy="100" r="36"/>
+    <path d="M54 212c12-40 40-58 74-58s62 18 74 58"/>
+  </g>
 </svg>
