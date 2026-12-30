@@ -2759,9 +2759,9 @@ func TestUnpackMatchSort(t *testing.T) {
 	}
 	sc := Scene{Title: "Steaming Hot Lesb", Site: "Slayed", Date: "2026-12-15",
 		Performers: []string{"Meagan Moore", "Roxie Sinner"}}
-	unpacked, pending := enrichResourcesFromPreview(items, sc, nil)
-	if unpacked != 4 || pending != 1 {
-		t.Fatalf("unpacked=%d pending=%d, want 4/1", unpacked, pending)
+	unpacked, pending, failed := enrichResourcesFromPreview(items, sc, nil)
+	if unpacked != 4 || pending != 1 || failed != 0 {
+		t.Fatalf("unpacked=%d pending=%d failed=%d, want 4/1/0", unpacked, pending, failed)
 	}
 	wantOrder := []string{hashes["hd"], hashes["big"], hashes["mid"], hashes["small"], hashes["pend"]}
 	for i, h := range wantOrder {
@@ -2791,7 +2791,7 @@ func TestUnpackMatchSort(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"unpack_pending", "loadRes(false,true)",
-		"已解包", "体积大的在前面", "后台解包中，解完自动重新排序",
+		"已解包", "体积大的在前面", "后台解包中，解完自动重新排序", "解包失败", "unpack_error", "unpack_failed", "原因写在每条资源下面",
 		// auto-refresh cap counts no-progress polls, not total:
 		// new unpacks reset the counter so many-resource scenes
 		// keep re-sorting past ~3 minutes
@@ -2799,6 +2799,68 @@ func TestUnpackMatchSort(t *testing.T) {
 		if !strings.Contains(string(html), want) {
 			t.Fatalf("frontend missing %q", want)
 		}
+	}
+}
+
+// Unpack failure reasons: every pulled-in resource is queued for
+// background unpack (search fresh/cached, upload, external import,
+// cache import); when unpack cannot get the file list the reason
+// is stored per hash and attached to the row, not left as endless
+// 后台解包中. Fresh failure counts failed (no polling), a failure
+// past the cooldown counts pending again with the reason kept.
+func TestUnpackFailureReason(t *testing.T) {
+	oldMany, oldFail := previewCacheGetMany, previewFailureGetMany
+	defer func() { previewCacheGetMany, previewFailureGetMany = oldMany, oldFail }()
+	previewCacheGetMany = func([]string) map[string]*previewResult { return map[string]*previewResult{} }
+	fresh := "f1f2f3f4f5f6f7f8f9f0f1f2f3f4f5f6f7f8f9f0"
+	stale := "a9a8a7a6a5a4a3a2a1a0a9a8a7a6a5a4a3a2a1a0"
+	pend := "b9b8b7b6b5b4b3b2b1b0b9b8b7b6b5b4b3b2b1b0"
+	previewFailureGetMany = func([]string) map[string]previewFailure {
+		return map[string]previewFailure{
+			fresh: {"没找到 peer：无人做种", time.Now().Unix()},
+			stale: {"预览超时", time.Now().Add(-time.Hour).Unix()},
+		}
+	}
+	mk := func(h string) Resource {
+		return Resource{Name: "x", Hash: h, Magnet: "magnet:?xt=urn:btih:" + h}
+	}
+	items := []Resource{mk(fresh), mk(stale), mk(pend)}
+	unpacked, pending, failed := enrichResourcesFromPreview(items, Scene{}, nil)
+	if unpacked != 0 || pending != 2 || failed != 1 {
+		t.Fatalf("unpacked=%d pending=%d failed=%d, want 0/2/1", unpacked, pending, failed)
+	}
+	byHash := map[string]Resource{}
+	for _, r := range items {
+		byHash[r.Hash] = r
+	}
+	if byHash[fresh].UnpackError != "没找到 peer：无人做种" || byHash[fresh].UnpackRetrying {
+		t.Fatalf("fresh failure row wrong: %+v", byHash[fresh])
+	}
+	if byHash[stale].UnpackError != "预览超时" || !byHash[stale].UnpackRetrying {
+		t.Fatalf("stale failure row wrong: %+v", byHash[stale])
+	}
+	if byHash[pend].UnpackError != "" {
+		t.Fatalf("pending row must have no error: %+v", byHash[pend])
+	}
+	// wiring: job records/clears the reason; imports queue unpack
+	for file, want := range map[string]string{
+		"preview.go":   "previewFailurePut(pm.Hex, err.Error())",
+		"extimport.go": "prefetchPreviewResourcesPrio(g.items, false)",
+		"dbshare.go":   "prefetchPreviewResourcesPrio(d.Items, false)",
+		"uploads.go":   "prefetchPreviewResources(merged.Items)",
+		"main.go":      "preview_failures",
+	} {
+		src, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(src), want) {
+			t.Fatalf("%s missing %q", file, want)
+		}
+	}
+	pv, _ := os.ReadFile("preview.go")
+	if !strings.Contains(string(pv), "previewFailureDelete(pm.Hex)") {
+		t.Fatal("success must clear the failure record")
 	}
 }
 
@@ -4645,7 +4707,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`animation:cardFloat 7s ease-in-out infinite`,
 		`<form class="card" method="post" action="/login">`,
 		`name="password"`,
-		`2026.12.30-0823`,
+		`2026.12.30-1135`,
 		`@media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}`,
 	} {
 		if !strings.Contains(loginHTML, want) {
@@ -4708,7 +4770,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`linear-gradient(158deg,#241055,#170a3d 55%,#1a0c3a)`,
 		`html[data-navpos="side"] .tools button,html[data-navpos="side"] #filterbtn`,
 		`@media(prefers-reduced-motion:reduce){header,.settabs,header::before,header::after,.settabs::before{animation:none}}`,
-		`2026.12.30-0823`,
+		`2026.12.30-1135`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -4799,7 +4861,7 @@ func TestMobileScrollFix(t *testing.T) {
 		`if(_fc===null){document.body.classList.toggle('filter-collapsed',window.innerWidth<=900)}`,
 		`*{scrollbar-width:none;-ms-overflow-style:none}`,
 		`*::-webkit-scrollbar{display:none;width:0;height:0}`,
-		`2026.12.30-0823`,
+		`2026.12.30-1135`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -4896,7 +4958,7 @@ func TestPerformerGenderColors(t *testing.T) {
 		`class="pill ${k}"`,
 		`${genderSym(g)} ${g}`, // filter checkboxes colored too
 		`<div class="pname">${genderSym(p.gender)}${esc(p.name)}</div>`,
-		`2026.12.30-0823`,
+		`2026.12.30-1135`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing gender color %q", want)
@@ -4923,7 +4985,7 @@ func TestMobileTapShadow(t *testing.T) {
 		`img,a{-webkit-user-drag:none}`,
 		// inputs/log stay selectable and copyable
 		`input,textarea,[contenteditable="true"],pre,code,#logbody{-webkit-touch-callout:default;-webkit-user-select:text;user-select:text}`,
-		`2026.12.30-0823`,
+		`2026.12.30-1135`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -4953,7 +5015,7 @@ func TestSpeedOptimizations(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"2026.12.30-0823", `rel="preconnect" href="https://cdn.theporndb.net"`,
+		"2026.12.30-1135", `rel="preconnect" href="https://cdn.theporndb.net"`,
 		"skeletonHTML(10)", "class=\"skel\"", "{timeout:35000}",
 		"similar=0", "/api/similar?", "loadSimilar()", `id="similarbox"`,
 		"Promise.all([api('/api/settings')", "fetchpriority",
@@ -4964,7 +5026,7 @@ func TestSpeedOptimizations(t *testing.T) {
 			t.Errorf("index missing %q", want)
 		}
 	}
-	if version != "2026.12.30-0823" {
+	if version != "2026.12.30-1135" {
 		t.Errorf("version = %q", version)
 	}
 	// precompressed shell is much smaller and round-trips

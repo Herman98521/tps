@@ -1,4 +1,13 @@
-# Release ledger — 2026.12.30-0823（后台解包加速）
+# Release ledger — 2026.12.30-1135（解包失败写明原因）
+
+追加：「每次拉到资源的时候就后台解包，接不了包要写明原因。」（2026-12-30 11:33；0823 已发，本批在其上叠加）
+
+- [x] 拉到即解包全覆盖：搜索新鲜结果/缓存命中（resources.go 高/低优先级）、用户上传（uploads.go）原本已排队；补外部导入（extimport.go 提交后按组低优先级排队）与数据库导入（dbshare.go 提交后逐行低优先级排队，已解包的 worker 经 preview_cache 跳过）
+- [x] 解不了写明原因：新增 preview_failures 表（main.go DDL，infohash 主键）+ 内存副本，startPreviewJob 失败 previewFailurePut 存原因、成功 previewFailureDelete 清除（手动预览与后台解包共用）；enrichResourcesFromPreview 返回 (unpacked,pending,failed)，失败行挂 UnpackError，冷却内计 failed（前端不再轮询）、冷却过计 pending 且 UnpackRetrying 保留上次原因；resourceResult 新增 unpack_failed
+- [x] 前端：资源行红色徽标「解包失败：<原因>（约 5 分钟后自动重试，也可点「预览」立即重试）」/「上次解包失败，已重新排队重试：<原因>」；汇总行加「N 条解包失败，原因写在每条资源下面」
+- [x] 版本号改 2026.12.30-1135 三处（main.go const+登录页 / web/index.html / docker.yml）+ CHANGELOG 条目，代码无 0823 残留（台账/CHANGELOG 历史除外）；新增 TestUnpackFailureReason（新鲜失败计 failed 带原因、过期失败计 pending 带 retrying、导入/上传排队与落库接线），TestUnpackMatchSort 签名与前端断言同步
+- [x] 测试 gofmt 无输出、go vet/test/build + 前端 2 个 script 块 node --check 通过；不上传（等确认）；NAS 实机待拉新版看：无人做种资源行写明原因、导入后后台解包
+
 
 追加：「还是没有在后台解包。速度太慢了。要等十几秒甚至一分多钟。」（2026-12-30 08:22，附截图：4 条资源预览都在「正在找 peer 拉文件清单…已等 10-12s（最长约 150 秒）」；0813 已发，本批在其上叠加）
 

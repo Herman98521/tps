@@ -1214,6 +1214,77 @@ var previewCacheGetMany = func(hexHashes []string) map[string]*previewResult {
 	return out
 }
 
+// ---------- unpack failure reasons (preview_failures) ----------
+//
+// Every resource pulled in is queued for background unpack; when
+// unpack cannot get the file list, the reason is stored per
+// infohash (DB + memory) and shown on the resource row, instead
+// of the row sitting at 后台解包中 forever with the cause only in
+// the log. Success clears the record. Restart keeps the DB copy.
+
+type previewFailure struct {
+	Reason   string
+	FailedAt int64
+}
+
+var (
+	previewFailuresMu  sync.Mutex
+	previewFailuresMem = map[string]previewFailure{}
+)
+
+var previewFailurePut = func(hexHash, reason string) {
+	now := time.Now().Unix()
+	previewFailuresMu.Lock()
+	previewFailuresMem[hexHash] = previewFailure{reason, now}
+	previewFailuresMu.Unlock()
+	if pool == nil {
+		return
+	}
+	_, _ = pool.Exec(context.Background(),
+		`INSERT INTO preview_failures(infohash,reason,failed) VALUES($1,$2,$3)
+		 ON CONFLICT(infohash) DO UPDATE SET reason=excluded.reason, failed=excluded.failed`,
+		hexHash, reason, now)
+}
+
+var previewFailureDelete = func(hexHash string) {
+	previewFailuresMu.Lock()
+	delete(previewFailuresMem, hexHash)
+	previewFailuresMu.Unlock()
+	if pool == nil {
+		return
+	}
+	_, _ = pool.Exec(context.Background(),
+		`DELETE FROM preview_failures WHERE infohash=$1`, hexHash)
+}
+
+// previewFailureGetMany batch-reads failure reasons (DB merged
+// with the in-memory copy, memory wins as it is never older).
+var previewFailureGetMany = func(hexHashes []string) map[string]previewFailure {
+	out := map[string]previewFailure{}
+	if pool != nil && len(hexHashes) > 0 {
+		rows, err := pool.Query(context.Background(),
+			`SELECT infohash,reason,failed FROM preview_failures WHERE infohash = ANY($1)`, hexHashes)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var h, reason string
+				var failed int64
+				if rows.Scan(&h, &reason, &failed) == nil {
+					out[strings.ToLower(h)] = previewFailure{reason, failed}
+				}
+			}
+		}
+	}
+	previewFailuresMu.Lock()
+	for _, h := range hexHashes {
+		if f, ok := previewFailuresMem[h]; ok {
+			out[h] = f
+		}
+	}
+	previewFailuresMu.Unlock()
+	return out
+}
+
 // resourceHexHash normalises a resource to its hex infohash
 // (magnet or bare hash, hex or base32), "" when not a magnet.
 func resourceHexHash(r Resource) string {
@@ -1263,9 +1334,13 @@ func applyPreviewToResource(r *Resource, res *previewResult) {
 // file names), re-verifies match status from the unpacked names
 // (same rules as manual 预览; imported/uploaded identity is not
 // re-marked), re-sorts by priority then volume desc, and returns
-// (unpacked, pending) counts. Pending = magnet resources with no
-// preview yet, i.e. queued/awaiting background unpack.
-func enrichResourcesFromPreview(items []Resource, sc Scene, codes []string) (int, int) {
+// (unpacked, pending, failed) counts. Pending = magnet resources
+// queued/awaiting background unpack; failed = unpack was tried
+// and could not get the file list, with the reason attached to
+// the row (UnpackError) so the UI states why instead of showing
+// 后台解包中 forever. A failure older than the retry cooldown is
+// pending again (re-queued by the caller) but keeps its reason.
+func enrichResourcesFromPreview(items []Resource, sc Scene, codes []string) (int, int, int) {
 	hexes := make([]string, len(items))
 	var lookup []string
 	seen := map[string]bool{}
@@ -1277,14 +1352,25 @@ func enrichResourcesFromPreview(items []Resource, sc Scene, codes []string) (int
 		}
 	}
 	cached := previewCacheGetMany(lookup)
-	unpacked, pending := 0, 0
+	failures := previewFailureGetMany(lookup)
+	unpacked, pending, failed := 0, 0, 0
 	for i := range items {
 		if hexes[i] == "" {
 			continue // ed2k/http upload: nothing to unpack
 		}
 		res, ok := cached[hexes[i]]
 		if !ok {
-			pending++
+			if f, has := failures[hexes[i]]; has && f.Reason != "" {
+				items[i].UnpackError = f.Reason
+				if time.Since(time.Unix(f.FailedAt, 0)) < previewPrefetchFailCooldown {
+					failed++
+				} else {
+					items[i].UnpackRetrying = true
+					pending++
+				}
+			} else {
+				pending++
+			}
 			continue
 		}
 		unpacked++
@@ -1298,7 +1384,7 @@ func enrichResourcesFromPreview(items []Resource, sc Scene, codes []string) (int
 		}
 	}
 	sortResources(items)
-	return unpacked, pending
+	return unpacked, pending, failed
 }
 
 // ---------- async jobs: same hash reuses, limited concurrency ----------
@@ -1346,8 +1432,12 @@ func startPreviewJob(pm *parsedMagnet) *previewJob {
 		res, err := previewFetch(ctx, pm)
 		if err == nil {
 			previewCachePut(res)
+			previewFailureDelete(pm.Hex)
 			logInfo("磁力预览 %s 成功：%d 个文件，总大小 %d", pm.Hex[:8], res.FileCount, res.TotalSize)
 		} else {
+			// Record why, so the resource row states the reason
+			// (无人做种/超时/...) instead of 后台解包中 forever.
+			previewFailurePut(pm.Hex, err.Error())
 			logInfo("磁力预览 %s 失败：%v", pm.Hex[:8], err)
 		}
 		job.result, job.err = res, err

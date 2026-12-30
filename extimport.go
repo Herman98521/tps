@@ -497,6 +497,12 @@ ON CONFLICT(code) DO UPDATE SET data=excluded.data, created=excluded.created`,
 	if err := tx.Commit(ctx); err != nil {
 		return res, err
 	}
+	// Every resource pulled in gets background-unpacked (low
+	// priority: bulk import must not block the scene on screen);
+	// failures record their reason on the resource row.
+	for _, g := range groups {
+		prefetchPreviewResourcesPrio(g.items, false)
+	}
 	res.ResourceInserted = res.Inserted
 	res.ResourceUpdated = res.Updated
 	res.ResourceSkipped = res.Unmatched + res.BadMagnets + res.DuplicateHashes

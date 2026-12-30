@@ -299,6 +299,15 @@ ON CONFLICT(infohash) DO NOTHING`, r.Key, []byte(r.Data), r.Created)
 	if err := tx.Commit(ctx); err != nil {
 		return res, err
 	}
+	// Imported resources without a preview yet are queued for
+	// background unpack too (low priority); already-unpacked
+	// ones are skipped by the worker via preview_cache.
+	for _, r := range exp.ResourceCache {
+		var d resourceResult
+		if json.Unmarshal(r.Data, &d) == nil && len(d.Items) > 0 {
+			prefetchPreviewResourcesPrio(d.Items, false)
+		}
+	}
 	logInfo("缓存导入完成: 资源 新增=%d 更新=%d 跳过=%d, 预览 新增=%d 跳过=%d, 旧版上传资源 合并=%d",
 		res.ResourceInserted, res.ResourceUpdated, res.ResourceSkipped,
 		res.PreviewInserted, res.PreviewSkipped, res.UserResourcesInserted)

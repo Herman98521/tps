@@ -56,6 +56,12 @@ type Resource struct {
 	Unpacked    bool   `json:"unpacked,omitempty"`
 	FileCount   int    `json:"file_count,omitempty"`
 	PreviewHint string `json:"-"`
+	// UnpackError: why background unpack could not get the file
+	// list (no seeders, timeout, ...), shown on the resource row
+	// instead of an endless 后台解包中. Transient: not persisted
+	// in resource_cache (the reason lives in preview_failures).
+	UnpackError    string `json:"unpack_error,omitempty"`
+	UnpackRetrying bool   `json:"unpack_retrying,omitempty"` // cooldown over, re-queued
 }
 
 var sizeRe = regexp.MustCompile(`(?i)(\d+(?:\.\d+)?)\s*(TB|GB|MB|KB|G|M)\b`)
@@ -551,6 +557,7 @@ type resourceResult struct {
 	// updates as unpacks land. Transient: not persisted.
 	Unpacked      int `json:"unpacked,omitempty"`
 	UnpackPending int `json:"unpack_pending,omitempty"`
+	UnpackFailed  int `json:"unpack_failed,omitempty"` // tried, failed, reason on each row
 }
 
 // resourceCacheFresh: resource cache is permanent (user requirement);
@@ -1158,7 +1165,7 @@ func fetchResourcesMode(ctx context.Context, sc Scene, force bool, limiter *sour
 				// resources cached before prefetch existed).
 				// Match already-unpacked previews back (real size)
 				// and re-sort priority/volume; queue the rest.
-				d.Unpacked, d.UnpackPending = enrichResourcesFromPreview(d.Items, sc, codes)
+				d.Unpacked, d.UnpackPending, d.UnpackFailed = enrichResourcesFromPreview(d.Items, sc, codes)
 				prefetchPreviewResourcesPrio(d.Items, !crawl)
 				return d
 			}
@@ -1334,7 +1341,7 @@ func fetchResourcesMode(ctx context.Context, sc Scene, force bool, limiter *sour
 	// Match already-unpacked previews back (real size,
 	// priority/volume sort); page re-loads silently
 	// while unpack_pending > 0 as unpacks land.
-	result.Unpacked, result.UnpackPending = enrichResourcesFromPreview(result.Items, sc, codes)
+	result.Unpacked, result.UnpackPending, result.UnpackFailed = enrichResourcesFromPreview(result.Items, sc, codes)
 	prefetchPreviewResourcesPrio(result.Items, !crawl)
 	return result
 }
