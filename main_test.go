@@ -3138,7 +3138,7 @@ func TestWikiPage(t *testing.T) {
 	if !isSPAPath("/wiki") {
 		t.Fatal("/wiki must be an SPA path")
 	}
-	if version != "2026.12.30-2207" {
+	if version != "2026.12.30-2209" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5069,7 +5069,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`animation:cardFloat 7s ease-in-out infinite`,
 		`<form class="card" method="post" action="/login">`,
 		`name="password"`,
-		`2026.12.30-2207`,
+		`2026.12.30-2209`,
 		`@media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}`,
 	} {
 		if !strings.Contains(loginHTML, want) {
@@ -5092,7 +5092,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		// white-text capsule selection, avatar row at sidebar bottom
 		`--violet-grad:linear-gradient(100deg,#7c3aed,#9333ea 55%,#6d28d9)`,
 		`--glass-violet:linear-gradient(158deg,rgba(74,32,140,.96),rgba(46,18,96,.97) 48%,rgba(26,12,58,.98))`,
-		`border:1px solid var(--violet-line);backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px) saturate(1.3);border-radius:26px;animation:glassFloat 7s ease-in-out infinite}`,
+		`border:.5px solid var(--violet-line);backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px) saturate(1.3);border-radius:26px;animation:glassFloat 7s ease-in-out infinite}`,
 		`html[data-navpos="side"] header{background:radial-gradient(130% 58% at 88% -6%,color-mix(in srgb,var(--glow) 20%,transparent),transparent 56%)`,
 		`html[data-navpos="side"] nav.tabs a.on{background:var(--violet-grad);color:var(--on-accent);border-radius:999px;`,
 		`html[data-navpos="side"] .profilechip{order:11;`,
@@ -5131,8 +5131,8 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`width:164px;margin:0;flex-direction:column`,
 		`linear-gradient(158deg,#241055,#170a3d 55%,#1a0c3a)`,
 		`html[data-navpos="side"] .tools button,html[data-navpos="side"] #filterbtn`,
-		`@media(prefers-reduced-motion:reduce){header,.settabs,header::before,header::after,.settabs::before{animation:none}}`,
-		`2026.12.30-2207`,
+		`@media(prefers-reduced-motion:reduce){header,.settabs,header::before,.settabs::before{animation:none}}`,
+		`2026.12.30-2209`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5227,7 +5227,7 @@ func TestMobileScrollFix(t *testing.T) {
 		`if(_fc===null){document.body.classList.toggle('filter-collapsed',window.innerWidth<=900)}`,
 		`*{scrollbar-width:none;-ms-overflow-style:none}`,
 		`*::-webkit-scrollbar{display:none;width:0;height:0}`,
-		`2026.12.30-2207`,
+		`2026.12.30-2209`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5332,7 +5332,7 @@ func TestPerformerGenderColors(t *testing.T) {
 		`class="pill ${k}"`,
 		`${genderSym(g)} ${g}`, // filter checkboxes colored too
 		`<div class="pname">${genderSym(p.gender)}${esc(p.name)}</div>`,
-		`2026.12.30-2207`,
+		`2026.12.30-2209`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing gender color %q", want)
@@ -5359,7 +5359,7 @@ func TestMobileTapShadow(t *testing.T) {
 		`img,a{-webkit-user-drag:none}`,
 		// inputs/log stay selectable and copyable
 		`input,textarea,[contenteditable="true"],pre,code,#logbody{-webkit-touch-callout:default;-webkit-user-select:text;user-select:text}`,
-		`2026.12.30-2207`,
+		`2026.12.30-2209`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5382,20 +5382,20 @@ func TestMobileTapShadow(t *testing.T) {
 // markers, similar-scenes async, api timeout, skeleton grids.
 func TestSpeedOptimizations(t *testing.T) {
 	h := indexHTML
-	for _, gone := range []string{"festbanner", "festfoot", "sceneSVG", "clayHouse",
+	for _, gone := range []string{"festbanner", "festfoot", "sceneSVG", "clayHouse", "header::after", "0 0 0 1px color-mix(in srgb,var(--glow) 28%",
 		"节日装饰可在设置", "2026.12.30-0016"} {
 		if strings.Contains(h, gone) {
 			t.Errorf("index still contains %q", gone)
 		}
 	}
 	for _, want := range []string{
-		"2026.12.30-2207", `rel="preconnect" href="https://cdn.theporndb.net"`,
+		"2026.12.30-2209", `rel="preconnect" href="https://cdn.theporndb.net"`,
 		"skeletonHTML(10)", "class=\"skel\"", "{timeout:35000}",
 		"similar=0", "/api/similar?", "loadSimilar()", `id="similarbox"`,
 		"Promise.all([api('/api/settings')", "fetchpriority",
 		"garlandSVG", "applyFestival",
 		"#garland{position:absolute;top:0;left:0;right:0;height:34px", "body.fest header{padding-top:42px}", "header>*:not(#garland){position:relative;z-index:1}",
-		"#garland{border-top-left-radius:inherit;border-top-right-radius:inherit}", "header::after{z-index:0}",
+		"#garland{border-top-left-radius:inherit;border-top-right-radius:inherit}",
 		`body.fest header,html[data-navpos="side"] body.fest header,html[data-navpos="side"][data-navcollapsed="1"] body.fest header{padding-top:42px}`,
 		"nav.tabs{padding-top:8px;padding-bottom:12px;margin-top:-6px;margin-bottom:-8px}",
 	} {
@@ -5403,7 +5403,7 @@ func TestSpeedOptimizations(t *testing.T) {
 			t.Errorf("index missing %q", want)
 		}
 	}
-	if version != "2026.12.30-2207" {
+	if version != "2026.12.30-2209" {
 		t.Errorf("version = %q", version)
 	}
 	// precompressed shell is much smaller and round-trips
@@ -5490,7 +5490,7 @@ func TestSpeedOptimizations(t *testing.T) {
 func TestClientDirectLoading(t *testing.T) {
 	h := indexHTML
 	for _, want := range []string{
-		"2026.12.30-2207", "/api/client-config", "clientOrNas",
+		"2026.12.30-2209", "/api/client-config", "clientOrNas",
 		"directScenes", "directBrowse", "directScene", "directPerformer",
 		"directSimilar", "directSuggest", "tpdbDirectDown",
 		"fetchResourcesClientFirst", "/api/resources/client-pages",
@@ -5503,7 +5503,7 @@ func TestClientDirectLoading(t *testing.T) {
 			t.Errorf("index missing %q", want)
 		}
 	}
-	if version != "2026.12.30-2207" {
+	if version != "2026.12.30-2209" {
 		t.Errorf("version = %q", version)
 	}
 	// client scene cache round-trip (resource polls need no TPDB)
@@ -5599,7 +5599,7 @@ func TestBatchSearchSelected(t *testing.T) {
 		"let batchSearchBusy=false",
 		// wiki documents it
 		"提交到 NAS 后台逐部搜索",
-		"2026.12.30-2207",
+		"2026.12.30-2209",
 	} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("frontend missing batch search %q", want)
@@ -5608,7 +5608,7 @@ func TestBatchSearchSelected(t *testing.T) {
 	if n := strings.Count(s, `id="batchsearchbtn"`); n != 2 {
 		t.Fatalf("batchsearchbtn count=%d want 2 (scenes + performer scenes)", n)
 	}
-	if version != "2026.12.30-2207" {
+	if version != "2026.12.30-2209" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5645,7 +5645,7 @@ func TestCrossPageSelection(t *testing.T) {
 		"先勾选影片（可跨页勾选）",
 		// wiki documents it
 		"可跨页勾选（翻页后已选不丢",
-		"2026.12.30-2207",
+		"2026.12.30-2209",
 	} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("frontend missing cross-page selection %q", want)
@@ -5657,7 +5657,7 @@ func TestCrossPageSelection(t *testing.T) {
 	if strings.Contains(s, "document.querySelectorAll('.pick:checked')") {
 		t.Fatal("selection must come from pickedScenes basket, not current-page DOM")
 	}
-	if version != "2026.12.30-2207" {
+	if version != "2026.12.30-2209" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5736,7 +5736,7 @@ func TestBackgroundBatchSearch(t *testing.T) {
 			"要停止后台搜索任务吗？",
 			"bindSuggest();restoreMulti();pollBatchSearch();",
 			"renderPerformer();restoreMulti();pollBatchSearch();",
-			"2026.12.30-2207",
+			"2026.12.30-2209",
 		},
 	} {
 		b, err := os.ReadFile(file)
@@ -5757,7 +5757,7 @@ func TestBackgroundBatchSearch(t *testing.T) {
 	if strings.Contains(string(html), "fetchResourcesClientFirst(false,sc)") {
 		t.Fatal("batch search must not run in the phone browser loop anymore")
 	}
-	if version != "2026.12.30-2207" {
+	if version != "2026.12.30-2209" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5800,7 +5800,7 @@ func TestPlainLogsAndBatchProgress(t *testing.T) {
 			"reportClientLog", "/api/logs/client", "客户端流量，没走 NAS 上传",
 			"请检查手机代理是否开着", ".logbadge.src-nas", "LOG_LEVEL",
 			`id="batchprogress"`, `id="bpfill"`, `id="bpstop"`, "停止任务",
-			"stopBatchSearch()", "后台搜索进度", "2026.12.30-2207",
+			"stopBatchSearch()", "后台搜索进度", "2026.12.30-2209",
 		},
 	} {
 		b, err := os.ReadFile(file)
@@ -5820,7 +5820,7 @@ func TestPlainLogsAndBatchProgress(t *testing.T) {
 	if n := strings.Count(string(html), `id="batchprogress"`); n != 2 {
 		t.Fatalf("batch progress bars=%d, want scenes+performer", n)
 	}
-	if version != "2026.12.30-2207" {
+	if version != "2026.12.30-2209" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5839,7 +5839,7 @@ func TestAllLogsDetailed(t *testing.T) {
 		t.Fatalf("settingNamesLog=%q", got)
 	}
 	for _, tc := range []struct{ msg, want string }{
-		{"系统启动完成：TPS 2026.12.30-2207", "NAS本机"},
+		{"系统启动完成：TPS 2026.12.30-2209", "NAS本机"},
 		{"设置已保存：本次更新 NAS 代理地址", "NAS本机"},
 		{"插件已导出：AvGood v1", "NAS本机"},
 		{"数据库缓存导入完成", "NAS本机"},
@@ -5872,7 +5872,7 @@ func TestAllLogsDetailed(t *testing.T) {
 		"extimport.go":   {"外部资源导入完成"},
 		"uploads.go":     {"用户上传资源完成", "上传资源已删除"},
 		"dbpreview.go":   {"数据库预览已打开", "数据库预览读取完成"},
-		"web/index.html": {"手机网络抓搜索页完成", "手机网络抓详情页完成", "耗时", "2026.12.30-2207"},
+		"web/index.html": {"手机网络抓搜索页完成", "手机网络抓详情页完成", "耗时", "2026.12.30-2209"},
 	} {
 		b, err := os.ReadFile(file)
 		if err != nil {
@@ -5884,7 +5884,7 @@ func TestAllLogsDetailed(t *testing.T) {
 			}
 		}
 	}
-	if version != "2026.12.30-2207" {
+	if version != "2026.12.30-2209" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -6020,7 +6020,7 @@ func TestBatchRateLimit(t *testing.T) {
 		},
 		"web/index.html": {
 			"源站限流暂停中", "间隔已延长到", "单线程、低频率请求",
-			"2026.12.30-2207",
+			"2026.12.30-2209",
 		},
 	} {
 		b, err := os.ReadFile(file)
@@ -6033,7 +6033,7 @@ func TestBatchRateLimit(t *testing.T) {
 			}
 		}
 	}
-	if version != "2026.12.30-2207" {
+	if version != "2026.12.30-2209" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -6143,7 +6143,7 @@ func TestSourceConnClosedRetryAndLogs(t *testing.T) {
 	for file, wants := range map[string][]string{
 		"resources.go":   {"func isConnClosedError", "换新连接重试", "匹配 %d 条", "fetchPageOnce"},
 		"batchsearch.go": {"隔随机 1–5 秒低频间隔换新连接重试", "func batchItemLogLine"},
-		"web/index.html": {"连接被中途关掉", "2026.12.30-2207"},
+		"web/index.html": {"连接被中途关掉", "2026.12.30-2209"},
 	} {
 		b, err := os.ReadFile(file)
 		if err != nil {
@@ -6155,7 +6155,7 @@ func TestSourceConnClosedRetryAndLogs(t *testing.T) {
 			}
 		}
 	}
-	if version != "2026.12.30-2207" {
+	if version != "2026.12.30-2209" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -6202,7 +6202,7 @@ func TestLogSceneLabelAndMatchedBySource(t *testing.T) {
 		"main.go":        {"ADD COLUMN IF NOT EXISTS scene_label"},
 		"resources.go":   {"matchedBySourceLine(items)", "sceneLogLabel(sc)"},
 		"batchsearch.go": {"matchedBySourceLine(res.Items)"},
-		"web/index.html": {"sceneLogLabelJS", "影片数据 '+label+", "2026.12.30-2207"},
+		"web/index.html": {"sceneLogLabelJS", "影片数据 '+label+", "2026.12.30-2209"},
 	} {
 		b, err := os.ReadFile(file)
 		if err != nil {
@@ -6266,7 +6266,7 @@ func TestMultiSelectClickAndPickMenu(t *testing.T) {
 		// wiki documents it
 		"直接点影片卡片就是选中/取消选中，不会进详情页",
 		"可选全选本页、全选本页无资源、全选本页有资源",
-		"2026.12.30-2207",
+		"2026.12.30-2209",
 	} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("frontend missing multi-select click/menu %q", want)
@@ -6278,7 +6278,7 @@ func TestMultiSelectClickAndPickMenu(t *testing.T) {
 	if strings.Contains(s, "function toggleAll(c)") || strings.Contains(s, `id="all"`) {
 		t.Fatal("old 全选本页 checkbox must be replaced by the dropdown")
 	}
-	if version != "2026.12.30-2207" {
+	if version != "2026.12.30-2209" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -6418,7 +6418,7 @@ func TestLogDedupe(t *testing.T) {
 			t.Fatalf("preview.go still logs duplicate line %q", gone)
 		}
 	}
-	if version != "2026.12.30-2207" {
+	if version != "2026.12.30-2209" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -6431,7 +6431,7 @@ func TestLogDedupe(t *testing.T) {
 // explicit batch submit re-searches empty/mismatch-only scenes
 // while scenes with usable cached resources still return cache.
 func TestBatchResearchAfterFailure(t *testing.T) {
-	if version != "2026.12.30-2207" {
+	if version != "2026.12.30-2209" {
 		t.Fatalf("version = %s", version)
 	}
 	// Poisoned row: exact current key, 0 items, errors -> re-search.
@@ -6482,12 +6482,12 @@ func TestBatchResearchAfterFailure(t *testing.T) {
 // suggest cache/debounce/stale guard, and the indexed
 // resource_cache scene-segment lookup for card marks.
 func TestListPagingSpeed(t *testing.T) {
-	if version != "2026.12.30-2207" {
+	if version != "2026.12.30-2209" {
 		t.Errorf("version = %q", version)
 	}
 	h := indexHTML
 	for _, want := range []string{
-		"2026.12.30-2207", "listPageCache", "cachedList", "prefetchList",
+		"2026.12.30-2209", "listPageCache", "cachedList", "prefetchList",
 		"LIST_CACHE_TTL=120000", "knownSceneMarks", "applyKnownSceneMarks",
 		"_countsApplied", "suggestCache", "suggestCached", "},150)})",
 		"my!==seq", "seq!==loadSeq", "seq!==browseSeq", "seq!==perfSeq",
@@ -6561,12 +6561,12 @@ func TestListPagingSpeed(t *testing.T) {
 // Unpack failure rows stay one short phrase; the long DHT/cache/qB
 // chain remains available in logs and the badge title.
 func TestUnpackErrorShortWording(t *testing.T) {
-	if version != "2026.12.30-2207" {
+	if version != "2026.12.30-2209" {
 		t.Errorf("version = %q", version)
 	}
 	h := indexHTML
 	for _, want := range []string{
-		"2026.12.30-2207", "function unpackErrorShort(e)",
+		"2026.12.30-2209", "function unpackErrorShort(e)",
 		"return '无人做种'", "return '连接中断'", "return '获取超时'",
 		"解包失败 · 无人做种 · 正在重试",
 		"解包失败 · 无人做种 · 点预览重试",
@@ -6594,7 +6594,7 @@ func TestUnpackErrorShortWording(t *testing.T) {
 // unknown / imported / uploaded (the UI's 匹配 N 条口径） queue
 // as before, and a manual 预览 click still works on a mismatch.
 func TestUnpackMatchedOnly(t *testing.T) {
-	if version != "2026.12.30-2207" {
+	if version != "2026.12.30-2209" {
 		t.Errorf("version = %q", version)
 	}
 	oldPut, oldFail := previewBacklogPut, previewFailureGetMany
@@ -6668,7 +6668,7 @@ func TestUnpackMatchedOnly(t *testing.T) {
 	for file, wants := range map[string][]string{
 		"preview.go": {`if r.MatchStatus == "mismatch"`, "只解包匹配的上的资源"},
 		"main.go":    {"unpack_matched_only_purge", "match_status' IS DISTINCT FROM 'mismatch'"},
-		"web/index.html": {"2026.12.30-2207", "只解包匹配的上的资源",
+		"web/index.html": {"2026.12.30-2209", "只解包匹配的上的资源",
 			"不匹配的红色资源不自动解包", "不匹配的不解包"},
 		"README.md": {"只解包匹配的上的资源", "不匹配的不自动解包"},
 	} {
