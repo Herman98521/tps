@@ -1,4 +1,13 @@
-# Release ledger — 2026.12.30-1419（实时匹配排序 + 返回列表标记）
+# Release ledger — 2026.12.30-1426（客户端网络加载 + 手机搜索 + 解包排序）
+
+追加：「能不能改成客户端的网络。然后nas缓存资源。这样服务器就不用再多耗一次上传流量。」（2026-12-30 14:21）+「手机没开代理就访问不了tpdb，开了跟直连一样快。按这个做。」（14:22）+「搜索资源也用手机网络，搜到永久缓存NAS数据库。」（14:22）+「已解包按内容匹配优先排前，无法解包排后。」（14:24）；1419 已发，本批在其上叠加
+
+- [x] 可行性实测（2026-12-30）：TPDB API 预检返回 access-control-allow-origin 回显 Origin + allow-headers authorization，浏览器可带 Key 直连；JavDB/AvGood/SkrBT 搜索页均无 Access-Control-Allow-Origin，浏览器跨域读不到页面，这类源只能 NAS 补搜
+- [x] 影片数据客户端直连：新增 /api/client-config（登录后才下发 TPDB Key+base）；前端 tpdbFetch（Bearer、_cb 30 秒分桶/force 唯一、7 秒超时、429/5xx 重试、只读 Token 401/403 降级参数同服务端）+ normScene/normIndex/normPerformerDetail 镜像服务端规范化 + tpdbStitch 镜像分页拼接；列表/演员场景/浏览/详情/演员详情/Similar/筛选联想全部 clientOrNas（直连失败自动 NAS 回退、记住 3 分钟不白等、刷新/重试 force 重试直连）；筛选参数翻译/实体名解析/收藏已收集本地过滤同服务端口径；资源条数+收藏/已收集标记走 /api/resource-counts 小接口（只发场景身份，响应新增 marks），标记轮询同样只发身份
+- [x] 资源搜索手机网络：详情页先 POST /api/resources plan_only（带客户端已加载的场景，NAS 不再拉 TPDB；命中缓存直接回缓存不搜索），需搜索时 NAS 下发启用插件+渲染后搜索词，手机并发抓搜索页、NAS 按原 exactDetailMatch 选详情页、手机再抓详情页，页面 gzip 回传（/api/resources/client-pages，会话 token 10 分钟、页数/大小上限）；NAS 用 searchPlugin+页面映射 fetcher 原逻辑提取/匹配，via=client 搜索记录标「手机网络」；抓取失败/Cloudflare/详情失败的源自动 NAS 补搜并在 notes 写明原因，前端记住跨域被拦 host 7 天跳过白试（手动重新搜索再试），TPDB 直连不通（没开代理）时整批改 NAS 搜；结果经 fetchResourcesMode 合并/去重/永久缓存 resource_cache 并后台解包，同 NAS 搜索；自动获取与批量下载仍 NAS 搜索
+- [x] 解包排序：sortResources 先按 unpackSortGroup 分组——已解包内容匹配(ok) > 已解包未确认(unknown) > 解包中/重试中 > 无法解包(失败冷却中) > 内容不匹配，组内仍 4K中字>4K>1080p中字>1080p>720p>SD>未知、同级体积大在前；详情页文案同步
+- [x] 版本号改 2026.12.30-1426 三处（main.go const+登录页 / web/index.html / docker.yml）+ CHANGELOG 条目 + README 网络/缓存/排序说明，代码无 1419 残留（台账/CHANGELOG 历史除外）；新增 TestClientDirectLoading（前端接线、客户端场景缓存、插件完整性判定、gzip 解码、解包排序分组），旧版号断言同步
+- [x] 测试 gofmt 无输出、go vet/test/build + 前端 2 个 script 块 node --check + 客户端 JS 逻辑 harness（normScene/筛选翻译/分页拼接/标记）通过；不上传（等确认）；NAS 实机待拉新版看：开代理列表/详情直连速度、关代理自动 NAS 回退不卡、手机搜索命中源标「手机网络」、跨域源改 NAS 搜并写明、搜到资源永久缓存、解包排序分组
 
 追加：「要实时匹配实时排序。在页面上点击返回后，页面上也要实时显示已有资源的标记。」（2026-12-30 14:16，附截图：7 条资源已解包 0 条、7 条后台解包中；1402 已发，本批在其上叠加）
 

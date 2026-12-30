@@ -13,8 +13,9 @@ ThePornDB 镜像站（Go + Postgres）：数据直连 ThePornDB API，
 
 ## 功能
 
-1. **数据来源**：只用 ThePornDB，列表/浏览/详情/筛选联想每次直连 TPDB API
-   拿最新数据（不缓存），首页排序照 TPDB Sort 菜单（默认 Most Relevant，显式传 orderBy=most_relevant），共 9 种排序。
+1. **数据来源**：只用 ThePornDB，列表/浏览/详情/筛选联想优先由浏览器
+   用本机/手机网络直连 TPDB API 拿最新数据（不缓存；需开代理，没开代理
+   自动改 NAS 加载，省 NAS 上传流量），首页排序照 TPDB Sort 菜单（默认 Most Relevant，显式传 orderBy=most_relevant），共 9 种排序。
    页面路由照 TPDB：`/scenes`、`/performers`、`/performer-sites`、`/sites`、
    `/tags`、`/scenes/<slug>` 详情整页、`/settings/<tab>` 设置整页。
    TPDB 只读 Token 不支持搜索参数时自动降级重试，错误显示在页面上并可重试。
@@ -29,14 +30,14 @@ ThePornDB 镜像站（Go + Postgres）：数据直连 ThePornDB API，
    （欧美命名如 `BrazzersExxtra.21.02.01`，或日式番号）用设置 → 插件里
    上传并启用的插件并发搜索（见 [PLUGIN.md](PLUGIN.md)），搜索词由插件
    `keyword_templates` 控制，匹配打分过滤无关结果、按 btih 去重，
-   磁力聚合排序：**4K 中字 ＞ 4K ＞ 1080p 中字 ＞ 1080p ＞ 720p**（同档按大小）。
+   磁力聚合排序：已解包且内容匹配优先、无法解包排后，组内 **4K 中字 ＞ 4K ＞ 1080p 中字 ＞ 1080p ＞ 720p**（同档按大小），不匹配沉底。资源搜索优先用浏览器/手机网络抓资源站页面，NAS 提取匹配后永久缓存数据库；资源站不允许浏览器跨域读取时自动改 NAS 搜索。
    仓库 `plugins/` 保留了 AvGood / JavDB / SkrBT 三个插件文件，上传启用即可加回；
    没有启用任何插件时，详情页会提示未启用任何资源源。
 4. **下载到 115**：详情一键离线、首页勾选批量离线（每部取最佳资源）。
    115 登录支持**粘贴 Cookie** 或**扫码（网页/安卓/iOS/iPad/电视等终端）**。
    多个下载目录（浏览 115 文件夹添加）+ 自定义规则
    （片商/标题/番号/标签/演员/分辨率/中字/来源，优先级命中）。
-5. **缓存**：影片数据不缓存，直连 TPDB API；图片直接用 TPDB CDN 地址由浏览器缓存；
+5. **缓存**：影片数据不缓存，浏览器直连 TPDB API（无代理时 NAS 代拉）；图片直接用 TPDB CDN 地址由浏览器缓存；
    只有磁力资源链接缓存在 Postgres（永久缓存，详情页显示「缓存」标记，
    「重新搜索资源」强制刷新）。原来已有资源的场景不自动重搜
    （模板/插件变了也不重搜），只有手动重新搜索才重搜；
@@ -45,8 +46,9 @@ ThePornDB 镜像站（Go + Postgres）：数据直连 ThePornDB API，
    已解过的跳过，失败写明原因并约 5 分钟后自动重试），
    文件清单存 preview_cache，点「预览」直接读库秒开，不用现等解包。
 6. **网络**：设置页「网络」可填代理（http/socks5，含用户名密码）、
-   trawl 与 FlareSolverr 地址。资源搜索与 TPDB API 走代理
-   （图片 CDN 浏览器直连）；搜索遇 Cloudflare 拦截自动先 trawl
+   trawl 与 FlareSolverr 地址。影片数据与资源搜索优先走浏览器/手机
+   网络（图片 CDN 本就浏览器直连），NAS 只回资源条数/标记/缓存资源；
+   没开代理或资源站跨域被拦时自动改 NAS 加载/搜索（NAS 侧走这里的代理）；搜索遇 Cloudflare 拦截自动先 trawl
    后 FlareSolverr 过墙（插件 `use_bypass=true` 时）。
    compose 的 `HTTP_PROXY` 作默认，设置页优先。磁力预览可配
    qBittorrent 兜底（设置 → 网络 → qBittorrent）：暂停添加只读

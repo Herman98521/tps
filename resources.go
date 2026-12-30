@@ -134,14 +134,35 @@ func rankResource(r *Resource) {
 	}
 }
 
+// unpackSortGroup orders by unpack/content-match state first
+// (user, 2026-12-30): unpacked and content-matched first, then
+// unpacked but not content-confirmed, then still unpacking,
+// then cannot-unpack (failed, in cooldown) near the back, and
+// content mismatch last of all. Within a group the existing
+// priority (4K中字>4K>1080p中字>1080p>720p...) and larger-size
+// order applies.
+func unpackSortGroup(r Resource) int {
+	switch {
+	case r.MatchStatus == "mismatch":
+		return 4
+	case r.Unpacked && r.MatchStatus == "ok":
+		return 0
+	case r.Unpacked:
+		return 1
+	case r.UnpackError != "" && !r.UnpackRetrying:
+		return 3 // cannot unpack: failed, waiting out cooldown
+	default:
+		return 2 // unpack pending / retrying / non-magnet upload
+	}
+}
+
 func sortResources(items []Resource) {
 	for i := range items {
 		rankResource(&items[i])
 	}
 	sort.SliceStable(items, func(i, j int) bool {
-		mi, mj := items[i].MatchStatus == "mismatch", items[j].MatchStatus == "mismatch"
-		if mi != mj {
-			return mj // mismatch sinks to the bottom
+		if gi, gj := unpackSortGroup(items[i]), unpackSortGroup(items[j]); gi != gj {
+			return gi < gj
 		}
 		if items[i].Rank != items[j].Rank {
 			return items[i].Rank < items[j].Rank
@@ -1057,7 +1078,7 @@ func pluginSourceJobs(plugins []Plugin, sc Scene, codes []string) []sourceJob {
 const noSourceNote = "未启用任何资源源：TPS 已无内置源，且没有启用的插件。请在设置 → 插件上传并启用插件（仓库 plugins/ 保留了 AvGood / JavDB / SkrBT 插件文件，可直接上传）后，点「重新搜索资源」。"
 
 func fetchResources(sc Scene, force bool) resourceResult {
-	return fetchResourcesMode(context.Background(), sc, force, nil, nil)
+	return fetchResourcesMode(context.Background(), sc, force, nil, nil, nil, nil)
 }
 
 // fetchResourcesLimited is the auto-crawl path: per-source
@@ -1066,12 +1087,117 @@ func fetchResources(sc Scene, force bool) resourceResult {
 // plugins is the crawl-enabled set (independent of each plugin's
 // own enabled flag, which only governs detail-page search).
 func fetchResourcesLimited(ctx context.Context, sc Scene, limiter *sourceLimiter, plugins []Plugin) resourceResult {
-	return fetchResourcesMode(ctx, sc, false, limiter, plugins)
+	return fetchResourcesMode(ctx, sc, false, limiter, plugins, nil, nil)
+}
+
+// lookupCachedResources serves a stored resource result without
+// searching (see pickCachedCandidate rules), merging import-alias
+// and legacy rows. Used by fetchResourcesMode and by the
+// client-search plan step, which must know whether a search is
+// needed at all before asking the phone to fetch resource sites.
+func lookupCachedResources(sc Scene, codes []string, plugins []Plugin, crawl bool) (resourceResult, bool) {
+	notice := futureNotice(sc, time.Now())
+	cacheKey := resourceCacheKey(sc, codes, plugins)
+	// Serve stored rows without searching: exact current key
+	// (even empty), or ANY key for this scene (older version /
+	// different plugin-template fingerprint) that
+	// already has resources. Template changes never auto
+	// re-search a scene with resources; only force does.
+	// Empty rows under other keys are skipped so a scene with
+	// nothing found re-searches once with the new terms.
+	// Also match external-import alias rows (import:code:/title:/
+	// sitedate:/perftitle:...) derived from this scene, so
+	// resources imported from other sites merge in here.
+	rows, qerr := pool.Query(context.Background(),
+		`SELECT code,data,created FROM resource_cache WHERE code LIKE $1 OR code = ANY($2) ORDER BY created DESC`,
+		"%"+sceneCacheSuffix(sc, codes), sceneImportAliases(sc, codes))
+	if qerr == nil {
+		type storedRow struct {
+			key     string
+			data    resourceResult
+			created int64
+		}
+		var stored []storedRow
+		var cands []cachedCandidate
+		for rows.Next() {
+			var k string
+			var b []byte
+			var created int64
+			if rows.Scan(&k, &b, &created) != nil {
+				continue
+			}
+			var d resourceResult
+			if json.Unmarshal(b, &d) != nil || !resourceCacheFresh(len(d.Items), created, time.Now().Unix()) {
+				continue
+			}
+			stored = append(stored, storedRow{k, d, created})
+			cands = append(cands, cachedCandidate{k, usableResourceCount(d.Items)})
+		}
+		rows.Close()
+		if idx := pickCachedCandidate(cands, cacheKey); idx >= 0 && !(crawl && usableResourceCount(stored[idx].data.Items) == 0) {
+			hit := stored[idx]
+			d := hit.data
+			// Merge items from every non-empty row for this scene
+			// (searched cache + external-import aliases + legacy
+			// keys) by hash, so imported resources add to — never
+			// replace — resources already found by searching.
+			if len(d.Items) > 0 {
+				// A manual re-search that came back empty (exact
+				// current row, 0 items) is not undone by legacy
+				// rows; imported rows still merge in.
+				exactEmpty := false
+				for _, c := range cands {
+					if c.key == cacheKey && c.items == 0 {
+						exactEmpty = true
+					}
+				}
+				for i, other := range stored {
+					if i == idx || len(other.data.Items) == 0 {
+						continue
+					}
+					if exactEmpty && !strings.HasPrefix(other.key, "import:") {
+						continue
+					}
+					d.Items, _ = mergeResourceItems(d.Items, other.data.Items)
+				}
+			}
+			if hit.key != cacheKey || len(d.Items) != len(hit.data.Items) {
+				// Migrate to the current key: recompute match
+				// marks locally, keep original cached-at time.
+				migrateCachedResult(&d, sc, codes)
+				if mb, merr := json.Marshal(d); merr == nil {
+					_, _ = pool.Exec(context.Background(),
+						`INSERT INTO resource_cache(code,data,created) VALUES($1,$2,$3)
+						 ON CONFLICT(code) DO UPDATE SET data=excluded.data,created=excluded.created`,
+						cacheKey, mb, hit.created)
+				}
+				logInfo("磁力资源旧缓存迁移 %s -> %s 条数=%d", hit.key, cacheKey, len(d.Items))
+			}
+			d.Cached = true
+			d.CachedAt = hit.created
+			d.Notice = notice
+			logInfo("磁力资源命中缓存 code=%s 条数=%d", hit.key, len(d.Items))
+			// Warm preview_cache in the background so
+			// clicking 预览 opens instantly (also covers
+			// resources cached before prefetch existed).
+			// Match already-unpacked previews back (real size)
+			// and re-sort priority/volume; queue the rest.
+			d.Unpacked, d.UnpackPending, d.UnpackFailed = enrichResourcesFromPreview(d.Items, sc, codes)
+			prefetchPreviewResourcesPrio(d.Items, !crawl)
+			return d, true
+		}
+	}
+	return resourceResult{}, false
 }
 
 // crawlPlugins nil = detail-page search (enabled plugins only);
 // non-nil = auto-crawl with exactly this source set.
-func fetchResourcesMode(ctx context.Context, sc Scene, force bool, limiter *sourceLimiter, crawlPlugins []Plugin) resourceResult {
+// clientHits (detail page only): sources the phone already
+// searched over its own network, keyed by plugin name; those
+// sources are not searched again on the NAS. Sources missing
+// from clientHits (client fetch blocked/failed) are searched
+// here as usual, and clientNotes explain the fallback.
+func fetchResourcesMode(ctx context.Context, sc Scene, force bool, limiter *sourceLimiter, crawlPlugins []Plugin, clientHits map[string]sourceHit, clientNotes []string) resourceResult {
 	crawl := crawlPlugins != nil
 	codes := deriveCodes(sc)
 	notice := futureNotice(sc, time.Now())
@@ -1080,95 +1206,9 @@ func fetchResourcesMode(ctx context.Context, sc Scene, force bool, limiter *sour
 		plugins = listPlugins(true)
 	}
 	cacheKey := resourceCacheKey(sc, codes, plugins)
-	if !force && cacheKey != "" {
-		// Serve stored rows without searching: exact current key
-		// (even empty), or ANY key for this scene (older version /
-		// different plugin-template fingerprint) that
-		// already has resources. Template changes never auto
-		// re-search a scene with resources; only force does.
-		// Empty rows under other keys are skipped so a scene with
-		// nothing found re-searches once with the new terms.
-		// Also match external-import alias rows (import:code:/title:/
-		// sitedate:/perftitle:...) derived from this scene, so
-		// resources imported from other sites merge in here.
-		rows, qerr := pool.Query(context.Background(),
-			`SELECT code,data,created FROM resource_cache WHERE code LIKE $1 OR code = ANY($2) ORDER BY created DESC`,
-			"%"+sceneCacheSuffix(sc, codes), sceneImportAliases(sc, codes))
-		if qerr == nil {
-			type storedRow struct {
-				key     string
-				data    resourceResult
-				created int64
-			}
-			var stored []storedRow
-			var cands []cachedCandidate
-			for rows.Next() {
-				var k string
-				var b []byte
-				var created int64
-				if rows.Scan(&k, &b, &created) != nil {
-					continue
-				}
-				var d resourceResult
-				if json.Unmarshal(b, &d) != nil || !resourceCacheFresh(len(d.Items), created, time.Now().Unix()) {
-					continue
-				}
-				stored = append(stored, storedRow{k, d, created})
-				cands = append(cands, cachedCandidate{k, usableResourceCount(d.Items)})
-			}
-			rows.Close()
-			if idx := pickCachedCandidate(cands, cacheKey); idx >= 0 && !(crawl && usableResourceCount(stored[idx].data.Items) == 0) {
-				hit := stored[idx]
-				d := hit.data
-				// Merge items from every non-empty row for this scene
-				// (searched cache + external-import aliases + legacy
-				// keys) by hash, so imported resources add to — never
-				// replace — resources already found by searching.
-				if len(d.Items) > 0 {
-					// A manual re-search that came back empty (exact
-					// current row, 0 items) is not undone by legacy
-					// rows; imported rows still merge in.
-					exactEmpty := false
-					for _, c := range cands {
-						if c.key == cacheKey && c.items == 0 {
-							exactEmpty = true
-						}
-					}
-					for i, other := range stored {
-						if i == idx || len(other.data.Items) == 0 {
-							continue
-						}
-						if exactEmpty && !strings.HasPrefix(other.key, "import:") {
-							continue
-						}
-						d.Items, _ = mergeResourceItems(d.Items, other.data.Items)
-					}
-				}
-				if hit.key != cacheKey || len(d.Items) != len(hit.data.Items) {
-					// Migrate to the current key: recompute match
-					// marks locally, keep original cached-at time.
-					migrateCachedResult(&d, sc, codes)
-					if mb, merr := json.Marshal(d); merr == nil {
-						_, _ = pool.Exec(context.Background(),
-							`INSERT INTO resource_cache(code,data,created) VALUES($1,$2,$3)
-							 ON CONFLICT(code) DO UPDATE SET data=excluded.data,created=excluded.created`,
-							cacheKey, mb, hit.created)
-					}
-					logInfo("磁力资源旧缓存迁移 %s -> %s 条数=%d", hit.key, cacheKey, len(d.Items))
-				}
-				d.Cached = true
-				d.CachedAt = hit.created
-				d.Notice = notice
-				logInfo("磁力资源命中缓存 code=%s 条数=%d", hit.key, len(d.Items))
-				// Warm preview_cache in the background so
-				// clicking 预览 opens instantly (also covers
-				// resources cached before prefetch existed).
-				// Match already-unpacked previews back (real size)
-				// and re-sort priority/volume; queue the rest.
-				d.Unpacked, d.UnpackPending, d.UnpackFailed = enrichResourcesFromPreview(d.Items, sc, codes)
-				prefetchPreviewResourcesPrio(d.Items, !crawl)
-				return d
-			}
+	if !force {
+		if d, ok := lookupCachedResources(sc, codes, plugins, crawl); ok {
+			return d
 		}
 	}
 	// Only enabled uploaded plugins are searched, concurrently and
@@ -1178,6 +1218,10 @@ func fetchResourcesMode(ctx context.Context, sc Scene, force bool, limiter *sour
 	jobs := pluginSourceJobs(plugins, sc, codes)
 	hits := make([]sourceHit, len(jobs))
 	for i, job := range jobs {
+		if hit, ok := clientHits[job.name]; ok {
+			hits[i] = hit
+			continue
+		}
 		wg.Add(1)
 		go func(i int, job sourceJob) {
 			defer wg.Done()
@@ -1208,7 +1252,7 @@ func fetchResourcesMode(ctx context.Context, sc Scene, force bool, limiter *sour
 	}
 	found := map[string]Resource{}
 	errors := []string{}
-	notes := []string{}
+	notes := append([]string{}, clientNotes...)
 	attempts := []searchAttempt{}
 	for _, h := range hits {
 		errors = append(errors, h.errs...)

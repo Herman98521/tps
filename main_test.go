@@ -4834,7 +4834,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`animation:cardFloat 7s ease-in-out infinite`,
 		`<form class="card" method="post" action="/login">`,
 		`name="password"`,
-		`2026.12.30-1419`,
+		`2026.12.30-1426`,
 		`@media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}`,
 	} {
 		if !strings.Contains(loginHTML, want) {
@@ -4897,7 +4897,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`linear-gradient(158deg,#241055,#170a3d 55%,#1a0c3a)`,
 		`html[data-navpos="side"] .tools button,html[data-navpos="side"] #filterbtn`,
 		`@media(prefers-reduced-motion:reduce){header,.settabs,header::before,header::after,.settabs::before{animation:none}}`,
-		`2026.12.30-1419`,
+		`2026.12.30-1426`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -4992,7 +4992,7 @@ func TestMobileScrollFix(t *testing.T) {
 		`if(_fc===null){document.body.classList.toggle('filter-collapsed',window.innerWidth<=900)}`,
 		`*{scrollbar-width:none;-ms-overflow-style:none}`,
 		`*::-webkit-scrollbar{display:none;width:0;height:0}`,
-		`2026.12.30-1419`,
+		`2026.12.30-1426`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5097,7 +5097,7 @@ func TestPerformerGenderColors(t *testing.T) {
 		`class="pill ${k}"`,
 		`${genderSym(g)} ${g}`, // filter checkboxes colored too
 		`<div class="pname">${genderSym(p.gender)}${esc(p.name)}</div>`,
-		`2026.12.30-1419`,
+		`2026.12.30-1426`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing gender color %q", want)
@@ -5124,7 +5124,7 @@ func TestMobileTapShadow(t *testing.T) {
 		`img,a{-webkit-user-drag:none}`,
 		// inputs/log stay selectable and copyable
 		`input,textarea,[contenteditable="true"],pre,code,#logbody{-webkit-touch-callout:default;-webkit-user-select:text;user-select:text}`,
-		`2026.12.30-1419`,
+		`2026.12.30-1426`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5154,7 +5154,7 @@ func TestSpeedOptimizations(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"2026.12.30-1419", `rel="preconnect" href="https://cdn.theporndb.net"`,
+		"2026.12.30-1426", `rel="preconnect" href="https://cdn.theporndb.net"`,
 		"skeletonHTML(10)", "class=\"skel\"", "{timeout:35000}",
 		"similar=0", "/api/similar?", "loadSimilar()", `id="similarbox"`,
 		"Promise.all([api('/api/settings')", "fetchpriority",
@@ -5165,7 +5165,7 @@ func TestSpeedOptimizations(t *testing.T) {
 			t.Errorf("index missing %q", want)
 		}
 	}
-	if version != "2026.12.30-1419" {
+	if version != "2026.12.30-1426" {
 		t.Errorf("version = %q", version)
 	}
 	// precompressed shell is much smaller and round-trips
@@ -5242,4 +5242,93 @@ func TestSpeedOptimizations(t *testing.T) {
 		t.Fatal("setting cache miss")
 	}
 	settingCache.Delete("speed_test_key")
+}
+
+// TestClientDirectLoading covers the 1421 client-network batch:
+// browser-direct TPDB loading with NAS fallback, phone-network
+// resource search cached permanently on the NAS, and unpack
+// sort groups (unpacked content-matched first, cannot-unpack
+// near the back, mismatch last).
+func TestClientDirectLoading(t *testing.T) {
+	h := indexHTML
+	for _, want := range []string{
+		"2026.12.30-1426", "/api/client-config", "clientOrNas",
+		"directScenes", "directBrowse", "directScene", "directPerformer",
+		"directSimilar", "directSuggest", "tpdbDirectDown",
+		"fetchResourcesClientFirst", "/api/resources/client-pages",
+		"plan_only:true", "tps_client_search_blocked",
+		"applyNasMarksCounts", "minimalSceneIdentity",
+		"client:'手机网络'", "已解包且内容匹配的优先排前、无法解包的排后",
+		"没开代理自动改 NAS 加载/搜索",
+	} {
+		if !strings.Contains(h, want) {
+			t.Errorf("index missing %q", want)
+		}
+	}
+	if version != "2026.12.30-1426" {
+		t.Errorf("version = %q", version)
+	}
+	// client scene cache round-trip (resource polls need no TPDB)
+	storeClientScene(Scene{Slug: "client-test-slug", ID: "uuid-1",
+		Title: "T", Source: "tpdb"})
+	if sc, ok := lookupClientScene("client-test-slug"); !ok || sc.Title != "T" {
+		t.Fatal("client scene cache miss")
+	}
+	// client plugin completeness: all keyword pages ok vs one failed
+	p := Plugin{Name: "Src", SearchURL: "https://example.com/s?q={keyword}",
+		KeywordTemplates: []string{"{code}"}}
+	sc := Scene{Title: "Some Title", Date: "2026-01-02",
+		Site: "Site", Code: "ABC-123"}
+	codes := deriveCodes(sc)
+	kws := pluginKeywords(p, sc, codes)
+	if len(kws) == 0 {
+		t.Fatal("no keywords rendered")
+	}
+	pages := []clientPage{}
+	for _, kw := range kws {
+		pages = append(pages, clientPage{Plugin: "Src", Keyword: kw,
+			HTML: "<html>no magnets</html>"})
+	}
+	if ok, _ := clientPluginOK(p, sc, codes, pages); !ok {
+		t.Fatal("complete client pages must be ok")
+	}
+	pages[0].Error = "手机直连失败：Failed to fetch"
+	if ok, reason := clientPluginOK(p, sc, codes, pages); ok || reason == "" {
+		t.Fatal("failed client page must fall back to NAS")
+	}
+	// gzip request body decode (phone uploads search HTML gzipped)
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	_, _ = zw.Write([]byte(`{"token":"abc"}`))
+	_ = zw.Close()
+	req := httptest.NewRequest("POST", "/api/resources/client-pages", &buf)
+	req.Header.Set("Content-Encoding", "gzip")
+	var decoded struct {
+		Token string `json:"token"`
+	}
+	if err := decodeBodyJSON(req, &decoded, 1<<20); err != nil ||
+		decoded.Token != "abc" {
+		t.Fatalf("gzip decode: %v %+v", err, decoded)
+	}
+	// unpack sort groups: unpacked+matched > unpacked unknown >
+	// pending > cannot-unpack > mismatch, rank/size within group
+	items := []Resource{
+		{Name: "mismatch 4K", MatchStatus: "mismatch", Unpacked: true},
+		{Name: "failed 4K", MatchStatus: "ok",
+			UnpackError: "没找到 peer"},
+		{Name: "pending 4K", MatchStatus: "ok"},
+		{Name: "unpacked unknown 720p", MatchStatus: "unknown",
+			Unpacked: true},
+		{Name: "unpacked ok 720p", MatchStatus: "ok", Unpacked: true},
+		{Name: "retrying 4K", MatchStatus: "ok",
+			UnpackError: "没找到 peer", UnpackRetrying: true},
+	}
+	sortResources(items)
+	wantOrder := []string{"unpacked ok 720p", "unpacked unknown 720p",
+		"pending 4K", "retrying 4K", "failed 4K", "mismatch 4K"}
+	for i, w := range wantOrder {
+		if items[i].Name != w {
+			t.Fatalf("sort[%d]=%q want %q (%+v)", i, items[i].Name, w, items)
+		}
+	}
 }
