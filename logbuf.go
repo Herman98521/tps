@@ -24,13 +24,64 @@ var (
 	logBuf []logEntry
 )
 
-const logCap = 1000
+// logCap bounds the in-memory ring: 5000 entries at a few hundred
+// bytes each is only a few MB, and a 191-scene batch plus its
+// unpacks no longer pushes the task/rate-limit/failure lines out
+// before export. Logs still live in memory only (restart clears
+// them); persisting every line to Postgres was left out on purpose
+// — a DB write per log line adds load and failure modes for a
+// diagnostic aid. The log dialog renders the newest 1000; export
+// carries all 5000.
+const logCap = 5000
+
+// logTrimSlack amortizes trimming: the buffer may grow this far
+// past logCap before the oldest entries are dropped in one copy,
+// instead of copying 5000 entries on every line once full.
+// recentLogs always returns at most logCap.
+const logTrimSlack = 512
 
 var secretParamRe = regexp.MustCompile(`(?i)(sign|token|key|cookie|password|passwd|uid|seid|cid|kid|authorization|apikey)=([^&\s"']+)`)
 var bearerRe = regexp.MustCompile(`(?i)(bearer|apikey)\s+[A-Za-z0-9._\-]+`)
 var urlCredRe = regexp.MustCompile(`(://[^:/@\s]+):([^@\s]+)@`)
 var logMagnetRe = regexp.MustCompile(`(?i)magnet:\?[^\s"']+`)
 var longHashRe = regexp.MustCompile(`\b[0-9a-fA-F]{32,64}\b`)
+
+// Known secret values for sanitizeLog, cached in memory: the old
+// code ran two synchronous DB queries (proxy_pass, qb_pass) on
+// every single log line, which a 191-scene batch turned into
+// thousands of pointless queries. The cache refreshes when a
+// setting is saved (setSetting invalidates it) and at most once a
+// minute otherwise, so a secret changed outside the settings page
+// is still picked up quickly. Before the DB is up nothing is
+// cached, so the first line after startup loads the real values.
+var (
+	logSecretMu    sync.Mutex
+	logSecretVals  []string
+	logSecretAt    time.Time
+	logSecretDirty = true
+)
+
+func invalidateLogSecrets() {
+	logSecretMu.Lock()
+	logSecretDirty = true
+	logSecretMu.Unlock()
+}
+
+func logSecrets() []string {
+	logSecretMu.Lock()
+	defer logSecretMu.Unlock()
+	if !logSecretDirty && time.Since(logSecretAt) < time.Minute {
+		return logSecretVals
+	}
+	vals := []string{appPassword, os.Getenv("TPDB_API_KEY"), os.Getenv("PROXY_PASSWORD"), os.Getenv("QBITTORRENT_PASSWORD")}
+	if pool != nil {
+		vals = append(vals, getSetting("tpdb_key", ""), cookie115(), getSettingDB("proxy_pass"), getSettingDB("qb_pass"))
+		logSecretVals = vals
+		logSecretAt = time.Now()
+		logSecretDirty = false
+	}
+	return vals
+}
 
 // sanitizeLog masks secrets: URL params, bearer tokens, and known secret values.
 func sanitizeLog(s string) string {
@@ -39,16 +90,9 @@ func sanitizeLog(s string) string {
 	s = urlCredRe.ReplaceAllString(s, "$1:***@")
 	s = logMagnetRe.ReplaceAllString(s, "磁力链接（已隐藏）")
 	s = longHashRe.ReplaceAllStringFunc(s, func(h string) string { return h[:8] + "…" })
-	for _, v := range []string{appPassword, os.Getenv("TPDB_API_KEY"), os.Getenv("PROXY_PASSWORD"), os.Getenv("QBITTORRENT_PASSWORD")} {
+	for _, v := range logSecrets() {
 		if len(v) >= 6 {
 			s = strings.ReplaceAll(s, v, "***")
-		}
-	}
-	if pool != nil {
-		for _, v := range []string{getSetting("tpdb_key", ""), cookie115(), getSettingDB("proxy_pass"), getSettingDB("qb_pass")} {
-			if len(v) >= 6 {
-				s = strings.ReplaceAll(s, v, "***")
-			}
 		}
 	}
 	return s
@@ -206,8 +250,8 @@ func appLogSource(level, source, format string, args ...any) {
 	e := logEntry{Time: time.Now().Format("2006-01-02 15:04:05"), Level: level, Source: source, Msg: msg}
 	logMu.Lock()
 	logBuf = append(logBuf, e)
-	if len(logBuf) > logCap {
-		logBuf = logBuf[len(logBuf)-logCap:]
+	if len(logBuf) > logCap+logTrimSlack {
+		logBuf = append([]logEntry(nil), logBuf[len(logBuf)-logCap:]...)
 	}
 	logMu.Unlock()
 	log.Printf("[%s][%s] %s", level, source, msg)
@@ -283,10 +327,22 @@ func settingNamesLog(keys []string) string {
 	return strings.Join(names, "、")
 }
 
-func recentLogs() []logEntry {
+func recentLogs() []logEntry { return recentLogsLimit(logCap) }
+
+// recentLogsLimit returns the newest n entries (the log dialog
+// renders 1000 so a phone does not rebuild 5000 DOM rows every
+// 5 seconds; export uses the full logCap).
+func recentLogsLimit(n int) []logEntry {
 	logMu.Lock()
 	defer logMu.Unlock()
-	out := make([]logEntry, len(logBuf))
-	copy(out, logBuf)
+	if n <= 0 || n > logCap {
+		n = logCap
+	}
+	src := logBuf
+	if len(src) > n {
+		src = src[len(src)-n:]
+	}
+	out := make([]logEntry, len(src))
+	copy(out, src)
 	return out
 }

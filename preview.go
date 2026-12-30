@@ -48,6 +48,10 @@ type previewResult struct {
 	CachedAt  int64         `json:"cached_at,omitempty"`
 	// Match verification vs the target scene, recomputed per
 	// request from file names (not stored in preview_cache).
+	// Channel names how the file list was got （代理中继找种 /
+	// NAS 直连找种 / HTTPS 缓存源 / qBittorrent), folded into the
+	// one success log line. Transient: not stored in preview_cache.
+	Channel         string   `json:"-"`
 	MatchStatus     string   `json:"match_status,omitempty"`
 	MismatchReasons []string `json:"mismatch_reasons,omitempty"`
 }
@@ -1005,7 +1009,7 @@ func fetchTorrentCache(ctx context.Context, pm *parsedMagnet) (*previewResult, b
 				results <- outcome{failed: err.Error()}
 				return
 			}
-			logInfo("磁力预览 %s 经 HTTPS 缓存源拿到文件清单：%d 个文件，共 %s；已存入永久预览缓存", previewLogSubject(pm), res.FileCount, humanSize(res.TotalSize))
+			res.Channel = "HTTPS 缓存源"
 			results <- outcome{res: res}
 		}(tmpl)
 	}
@@ -1123,6 +1127,7 @@ func fetchPreviewClassic(ctx context.Context, pm *parsedMagnet, cfg netConfig) (
 	}()
 
 	peers := &peerSet{}
+	peerVias := map[string]bool{} // which channels actually found peers, for the success line
 	var attempts []previewDiscovery
 	var cacheRes *cacheOutcome
 	// Collect discovery until we have peers or all channels end;
@@ -1134,12 +1139,13 @@ func fetchPreviewClassic(ctx context.Context, pm *parsedMagnet, cfg netConfig) (
 			for _, a := range o.d.peers.list() {
 				peers.add(a)
 			}
-			if o.d.via == "relay" && o.d.peers.len() > 0 {
-				logInfo("磁力预览 %s 经代理 UDP 中继找到 %d 个做种者，开始拉文件清单", previewLogSubject(pm), o.d.peers.len())
+			if o.d.peers.len() > 0 {
+				peerVias[o.d.via] = true
 			}
-			if o.d.setupErr != "" {
-				logWarn("磁力预览 %s 的 %s 通道不通：%s；其他通道还在并行尝试", previewLogSubject(pm), map[string]string{"relay": "代理 UDP 中继", "direct": "NAS 直连"}[o.d.via], o.d.setupErr)
-			}
+			// No per-channel progress lines: the channel that wins
+			// is named in the one success line, and a channel that
+			// did not work is named in the failure reason
+			// (discoveryFailDetail) if everything fails.
 		case c := <-cacheCh:
 			cacheRes = &c
 			if c.found {
@@ -1164,7 +1170,6 @@ func fetchPreviewClassic(ctx context.Context, pm *parsedMagnet, cfg netConfig) (
 	if len(list) > 40 {
 		list = list[:40]
 	}
-	logInfo("磁力预览 %s 找到 %d 个做种者，开始并行拉文件清单（谁先回谁赢）", previewLogSubject(pm), len(list))
 
 	type outcome struct {
 		info []byte
@@ -1187,7 +1192,20 @@ func fetchPreviewClassic(ctx context.Context, pm *parsedMagnet, cfg netConfig) (
 		case o := <-results:
 			tried++
 			if o.err == nil {
-				return parseInfoFiles(o.info, pm)
+				res, perr := parseInfoFiles(o.info, pm)
+				if perr == nil {
+					switch {
+					case peerVias["relay"] && peerVias["direct"]:
+						res.Channel = fmt.Sprintf("代理中继+NAS 直连并行找种（%d 个做种者）", len(list))
+					case peerVias["relay"]:
+						res.Channel = fmt.Sprintf("代理 UDP 中继找种（%d 个做种者）", len(list))
+					case peerVias["direct"]:
+						res.Channel = fmt.Sprintf("NAS 直连找种（%d 个做种者）", len(list))
+					default:
+						res.Channel = fmt.Sprintf("找种网络（%d 个做种者）", len(list))
+					}
+				}
+				return res, perr
 			}
 			lastErr = o.err
 		case c := <-cacheCh:
@@ -1494,6 +1512,24 @@ var (
 	previewSem    = make(chan struct{}, 8)   // max concurrent fetches
 )
 
+// previewSuccessLogLine is the ONE success line per unpacked
+// magnet: scene label, the channel that produced the file list,
+// file count/size/elapsed. The old per-channel lines （中继找到
+// 做种者 / HTTPS 缓存源拿到 / qB 拿到 / 找到 N 个做种者） are
+// folded in here; failures still log per attempt with reasons.
+func previewSuccessLogLine(pm *parsedMagnet, res *previewResult, elapsed time.Duration) string {
+	channel := res.Channel
+	if channel == "" {
+		channel = "找种网络"
+	}
+	line := fmt.Sprintf("磁力预览 %s 经%s成功：%d 个文件，共 %s，耗时 %s；文件清单已永久缓存，真实大小已匹配回资源排序",
+		previewLogSubject(pm), channel, res.FileCount, humanSize(res.TotalSize), fmtElapsed(elapsed))
+	if channel == "qBittorrent" {
+		line += "；只读元数据，不下载文件内容"
+	}
+	return line
+}
+
 // startPreviewJob starts (or joins) the unpack job for a hash.
 // manual=true is a user clicking 预览: a fresh job then resets
 // the failure count, so an exhausted hash gets a new sequence of
@@ -1536,7 +1572,7 @@ func startPreviewJob(pm *parsedMagnet, manual, high bool) (*previewJob, bool) {
 			previewCachePut(res)
 			previewFailureDelete(pm.Hex)
 			previewBacklogDelete(pm.Hex)
-			logInfo("磁力预览 %s 成功：%d 个文件，共 %s，耗时 %s；文件清单已永久缓存，真实大小已匹配回资源排序", previewLogSubject(pm), res.FileCount, humanSize(res.TotalSize), fmtElapsed(time.Since(jobStart)))
+			logInfo("%s", previewSuccessLogLine(pm, res, time.Since(jobStart)))
 		} else {
 			// Record why, so the resource row states the reason
 			// (无人做种/超时/...) instead of 后台解包中 forever.
@@ -1695,14 +1731,10 @@ func prefetchPreviewResourcesPrio(items []Resource, high bool, sceneLabel string
 	if len(pms) == 0 {
 		return 0
 	}
+	// No queue log line here: every caller folds the returned
+	// count into its own summary line as 已排队解包 N 条. Queue
+	// failures below （队列已满/存数据库失败） still log, with reasons.
 	if n, ok := previewBacklogPut(pms, high); ok {
-		if n > 0 {
-			if sceneLabel != "" {
-				logInfo("磁力预览 %s 后台提前解包：本批 %d 条，已排队 %d 条（%s优先级，队列存数据库，重启接着解）", sceneLabel, len(items), n, map[bool]string{true: "高", false: "普通"}[high])
-			} else {
-				logInfo("磁力预览后台提前解包：本批 %d 条，已排队 %d 条（%s优先级，队列存数据库，重启接着解）", len(items), n, map[bool]string{true: "高", false: "普通"}[high])
-			}
-		}
 		return n
 	}
 	queued := 0
@@ -1732,13 +1764,6 @@ func prefetchPreviewResourcesPrio(items []Resource, high bool, sceneLabel string
 				return ""
 			}(), queued, len(pms)-queued)
 			return queued
-		}
-	}
-	if queued > 0 {
-		if sceneLabel != "" {
-			logInfo("磁力预览 %s 后台提前解包：本批 %d 条，已排队 %d 条（%s优先级，内存队列）", sceneLabel, len(items), queued, map[bool]string{true: "高", false: "普通"}[high])
-		} else {
-			logInfo("磁力预览后台提前解包：本批 %d 条，已排队 %d 条（%s优先级，内存队列）", len(items), queued, map[bool]string{true: "高", false: "普通"}[high])
 		}
 	}
 	return queued

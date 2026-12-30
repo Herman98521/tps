@@ -394,6 +394,15 @@ html[data-cardmark="f"] .card.hasres .rescountbadge{display:inline-flex}
 .perfcard .pname .gsym{margin-right:5px}
 .pick{display:none;position:absolute;top:8px;left:8px;width:22px;height:22px;accent-color:var(--accent);z-index:2}
 body.multi .pick{display:block}
+body.multi .card.picked{box-shadow:0 0 0 3px var(--accent),0 0 16px var(--focus),0 1px 3px rgba(0,0,0,.12)}
+.scenetable tr.picked td{background:var(--accent-soft)}
+.pickmenu-wrap{position:relative;display:inline-flex}
+.pickmenu{display:none;position:absolute;left:0;top:calc(100% + 6px);z-index:46;background:var(--card);border:1px solid var(--border);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:6px;min-width:230px}
+.pickmenu.open{display:flex;flex-direction:column;gap:2px}
+.pickmenu button{display:flex;justify-content:space-between;align-items:center;gap:18px;width:100%;background:transparent;color:var(--text);text-align:left;padding:9px 10px;border-radius:8px;white-space:nowrap}
+.pickmenu button:hover{background:var(--muted-bg)}
+.pickmenu button.on{font-weight:700;background:var(--accent-bg)}
+.pickmenu .pickcount{color:var(--muted);font-weight:600}
 .suggest{position:relative}
 .suggest .drop{position:absolute;left:0;right:0;top:100%;background:var(--card);border:1px solid var(--border);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.15);z-index:45;max-height:280px;overflow:auto;display:none}
 .suggest .drop.open{display:block}
@@ -935,7 +944,7 @@ document.documentElement.dataset.navpos=localStorage.getItem('tps_navpos')==='si
 document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_collapsed')==='1'?'1':'0';
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
-<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.30-1732</div></div></div>
+<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.30-1833</div></div></div>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
 <nav class="tabs" id="tabs"></nav>
@@ -953,7 +962,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
  <div class="row"><button class="ghost" onclick="closeLogs()">关闭</button>
  <button class="ghost" onclick="loadLogs()">刷新</button>
  <a href="/api/logs/export" download><button>导出日志</button></a>
- <small>最近日志（自动刷新，敏感信息已打码）· 蓝标=NAS 流量，绿标=客户端（手机/浏览器）流量，灰标=NAS 本机</small></div>
+ <small>最近日志（页面显示最近 1000 条，导出含最近 5000 条；自动刷新，敏感信息已打码）· 蓝标=NAS 流量，绿标=客户端（手机/浏览器）流量，灰标=NAS 本机</small></div>
  <div id="logbody">加载中…</div>
 </div></div>
 
@@ -1036,7 +1045,7 @@ const I18N={
 '折叠':['折叠','Collapse','折りたたむ'],'关闭':['关闭','Close','閉じる'],
 '刷新':['刷新','Refresh','更新'],'导出日志':['导出日志','Export logs','ログを書き出す'],'导出':['导出','Export','書き出す'],'导出全部插件':['导出全部插件','Export all plugins','全プラグインを書き出す'],
 '加载中…':['加载中…','Loading…','読み込み中…'],'多选':['多选','Select','複数選択'],
-'取消多选':['取消多选','Cancel','キャンセル'],'全选':['全选','Select all','すべて選択'],'全选本页':['全选本页','Select page','このページを選択'],'清空选择':['清空选择','Clear selection','選択をクリア'],
+'取消多选':['取消多选','Cancel','キャンセル'],'全选':['全选','Select all','すべて選択'],'全选本页':['全选本页','Select page','このページを選択'],'全选本页无资源':['全选本页无资源','Select page: no resources','このページ：リソースなしを選択'],'全选本页有资源':['全选本页有资源','Select page: has resources','このページ：リソースありを選択'],'清空选择':['清空选择','Clear selection','選択をクリア'],
 '批量下载':['批量下载','Batch download','一括ダウンロード'],'搜索选中资源':['搜索选中资源','Search selected','選択を検索'],'停止任务':['停止任务','Stop task','タスクを停止'],'重试':['重试','Retry','再試行'],
 '我来分享':['我来分享','Share a resource','リソースを共有'],'保存':['保存','Save','保存'],
 '取消':['取消','Cancel','キャンセル'],'删除':['删除','Delete','削除'],
@@ -1777,10 +1786,11 @@ function genderKind(g){g=String(g||'').toUpperCase().replace(/[\s-]+/g,'_');
 const GENDER_META={gf:['♀','Female'],gm:['♂','Male'],gtf:['⚧','Transgender Female'],
  gtm:['⚧','Transgender Male'],gnb:['◐','Non-Binary'],gi:['⚥','Intersex'],gu:['?','Unknown']};
 function genderLabel(g){const k=genderKind(g);return GENDER_META[k][1]}
-function performerPills(s){const list=s.performer_list||[];
+function performerPills(s,pickable){const list=s.performer_list||[];
  return list.map(p=>{const k=genderKind(p.gender),m=GENDER_META[k];
-  const click=`onclick="event.stopPropagation();navTo('${perfPath(p)}')" title="${m[1]} · 演员详情"`;
+  const click=`onclick="pillClick(event,'${perfPath(p)}',${pickable?'true':'false'})" title="${m[1]} · 演员详情"`;
   return `<span class="pill ${k}" ${click}><span class="sym">${m[0]}</span>${esc(p.name)}</span>`}).join('')}
+function pillClick(ev,path,pickable){if(isMultiPick(pickable))return;ev.stopPropagation();navTo(path)}
 function genderSym(g){if(!String(g||'').trim())return '';const k=genderKind(g),m=GENDER_META[k];
  return `<span class="gsym ${k}" title="${m[1]}">${m[0]}</span>`}
 // ---- match highlighting: site/date/performer/title/resolution chips ----
@@ -2024,8 +2034,8 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <div class="wikicard" id="wiki-net"><h2>客户端网络</h2><ul>
  <li>影片数据优先用手机/浏览器自己的网络直连 TPDB 加载，省 NAS 上传流量；手机开着代理时跟直连官网一样快，没开代理访问不了时会自动改回 NAS 加载，不会一直转圈。</li>
  <li>搜索资源也优先用手机网络抓页面，搜到后永久缓存到 NAS 数据库；资源站不允许浏览器跨域读取的，会自动改 NAS 搜索并写明原因。</li>
-<li>日志里每条都标明流量来源：蓝标「NAS流量」是 NAS 出去拉的，绿标「客户端流量」是手机/浏览器自己拉的，灰标「NAS本机」是 NAS 内部的事（启动、设置、导入等）。不只是搜索资源日志详细：系统启动/登录、设置保存、插件、TPDB 列表/详情、115、数据库、自动获取、批量搜索、磁力解包、上传和手机直连日志都写清对象、数量、耗时、结果、失败原因和下一步；网络失败会写明先检查哪边的代理，密码/Key/Token/完整磁力只记已填写或已更新、不记录内容。</li>
- <li>场景页点「多选」后可跨页勾选（翻页后已选不丢、「全选本页」逐页累加、「已选」是跨页总数、「清空选择」一次清完），再点「搜索选中资源」，全部已选会提交到 NAS 后台逐部搜索：切换页面、锁屏、关掉页面都不会停（队列存在 NAS 数据库里，重启也会接着搜），多选栏下面有进度条（几/几、百分比、还剩几部、已找到几部）和「停止任务」按钮，回到页面进度和标记自动更新；搜到的永久缓存到 NAS，已有缓存的直接显示不重搜。批量搜索走 NAS 网络（用设置里的代理/过 CF），单部详情页搜索仍优先走手机网络。批量搜索有风险把控：单线程、低频率请求（每个页面请求后随机间隔 1–5 秒，每部每源最多 3 个关键词、每词最多进 3 个详情页），已有缓存的直接显示不发请求、成功页面也缓存复用；一旦源站返回 403 或 429，立刻停止该源并暂停（首次 10 分钟，再犯 20/40/60 分钟，源站给了 Retry-After 就按它等），请求间隔同时翻倍延长（最高 60 秒），进度条会写明暂停到几点；被限流的那部不会算没找到，暂停结束后自动接着搜，暂停期间已有缓存的影片照常完成。没有哪种设置能保证永不被封，越慢越稳。如果代理或源站把连接中途关掉（日志写「连接被中途关掉」），程序会自动换一条新连接重试最多 2 次，批量搜索重试时也照样隔随机 1–5 秒、不连发；重试还失败才记进日志，并写明是哪部影片（片商、日期、片名）、共找到几条、匹配几条、哪个站匹配了几条、哪个源失败；磁力预览和手机直连加载的日志同样写明片商、日期、片名。403/429 不重试、照常立刻停。自动获取（后台爬）和批量下载也由 NAS 搜索。注意：TPDB API Key 会下发到已登录的浏览器。</li></ul></div>
+<li>日志里每条都标明流量来源：蓝标「NAS流量」是 NAS 出去拉的，绿标「客户端流量」是手机/浏览器自己拉的，灰标「NAS本机」是 NAS 内部的事（启动、设置、导入等）。不只是搜索资源日志详细：系统启动/登录、设置保存、插件、TPDB 列表/详情、115、数据库、自动获取、批量搜索、磁力解包、上传和手机直连日志都写清对象、数量、耗时、结果、失败原因和下一步；网络失败会写明先检查哪边的代理，密码/Key/Token/完整磁力只记已填写或已更新、不记录内容。批量搜索和自动获取每部只写一行汇总（片商、日期、片名、共/匹配/不匹配、哪个站匹配几条、已排队解包几条、失败原因都在一行里），解包成功只写一条并写明渠道（代理中继找种/NAS 直连找种/HTTPS 缓存源/qBittorrent），失败逐条写原因和重试；筛选联想查询成功不记日志、失败才记。日志保留最近 5000 条：页面显示最近 1000 条，导出日志含最近 5000 条；日志只在内存里，容器重启会清空。</li>
+ <li>场景页点「多选」后直接点影片卡片就是选中/取消选中，不会进详情页（表格视图点整行也一样，点「View」仍可进详情）；可跨页勾选（翻页后已选不丢、「已选」是跨页总数、「清空选择」一次清完），多选栏有「全选本页」下拉按钮，可选全选本页、全选本页无资源、全选本页有资源（菜单里写明各有几部，选哪项本页就只留那类、其他页已选不丢，逐页累加），再点「搜索选中资源」，全部已选会提交到 NAS 后台逐部搜索：切换页面、锁屏、关掉页面都不会停（队列存在 NAS 数据库里，重启也会接着搜），多选栏下面有进度条（几/几、百分比、还剩几部、已找到几部）和「停止任务」按钮，回到页面进度和标记自动更新；搜到的永久缓存到 NAS，已有缓存的直接显示不重搜。批量搜索走 NAS 网络（用设置里的代理/过 CF），单部详情页搜索仍优先走手机网络。批量搜索有风险把控：单线程、低频率请求（每个页面请求后随机间隔 1–5 秒，每部每源最多 3 个关键词、每词最多进 3 个详情页），已有缓存的直接显示不发请求、成功页面也缓存复用；一旦源站返回 403 或 429，立刻停止该源并暂停（首次 10 分钟，再犯 20/40/60 分钟，源站给了 Retry-After 就按它等），请求间隔同时翻倍延长（最高 60 秒），进度条会写明暂停到几点；被限流的那部不会算没找到，暂停结束后自动接着搜，暂停期间已有缓存的影片照常完成。没有哪种设置能保证永不被封，越慢越稳。如果代理或源站把连接中途关掉（日志写「连接被中途关掉」），程序会自动换一条新连接重试最多 2 次，批量搜索重试时也照样隔随机 1–5 秒、不连发；重试还失败才记进日志，并写明是哪部影片（片商、日期、片名）、共找到几条、匹配几条、哪个站匹配了几条、哪个源失败；磁力预览和手机直连加载的日志同样写明片商、日期、片名。403/429 不重试、照常立刻停。自动获取（后台爬）和批量下载也由 NAS 搜索。注意：TPDB API Key 会下发到已登录的浏览器。</li></ul></div>
  <div class="wikicard" id="wiki-plugin"><h2>插件</h2><ul>
  <li>设置 → 插件：上传插件文件启用后，详情页就用它搜资源；插件只定搜索词和页面选择器，搜索、抓磁力、匹配、排序、缓存都由 TPS 做，插件不执行代码。</li>
  <li>每个插件可单独导出，也可导出全部打包备份，换一台 TPS 上传即可导入。</li>
@@ -2080,10 +2090,69 @@ function sceneKeyOf(s){return (s&&(s.slug||s.id))||''}
 // batch download act on the whole basket, not just this page.
 let pickedScenes=new Map();
 function isPicked(s){return pickedScenes.has(sceneKeyOf(s))}
+// Multi-select mode: clicking a film (card or table row) toggles
+// its pick instead of opening the detail page. pickable=false
+// (Similar Scenes) always navigates, even if multi is still on.
+function isMultiPick(pickable){return !!pickable&&document.body.classList.contains('multi')}
+function syncPickUI(){document.querySelectorAll('.pick').forEach(x=>{
+ const sc=scenes[+x.dataset.i],on=!!sc&&isPicked(sc);x.checked=on;
+ const host=x.closest('.card,tr');if(host)host.classList.toggle('picked',on)})}
 function togglePick(i,on){const sc=scenes[i];if(!sc)return;
- const k=sceneKeyOf(sc);if(on)pickedScenes.set(k,sc);else pickedScenes.delete(k);selInfo()}
-function clearPicks(){pickedScenes.clear();
- document.querySelectorAll('.pick').forEach(x=>x.checked=false);selInfo()}
+ const k=sceneKeyOf(sc);if(on)pickedScenes.set(k,sc);else pickedScenes.delete(k);
+ syncPickUI();selInfo()}
+function togglePickAt(i){const sc=scenes[i];if(sc)togglePick(i,!isPicked(sc))}
+function clearPicks(){pickedScenes.clear();syncPickUI();selInfo()}
+function sceneCardClick(ev,i,slug,pickable){
+ if(isMultiPick(pickable)){ev.preventDefault();togglePickAt(i);return}
+ navTo('/scenes/'+slug)}
+function sceneSiteClick(ev,siteId,siteEncoded,pickable){
+ if(isMultiPick(pickable))return; // bubble up: card/row toggles the pick
+ ev.stopPropagation();navTo('/scenes?site_id='+siteId+'&site='+siteEncoded)}
+function sceneTitleClick(el,ev,i,pickable){
+ if(isMultiPick(pickable)){ev.stopPropagation();ev.preventDefault();togglePickAt(i);return}
+ toggleMarquee(el,ev)}
+function sceneRowClick(ev,i){
+ if(!document.body.classList.contains('multi'))return;
+ if(ev.target.closest('.viewbtn'))return; // explicit View still opens detail
+ togglePickAt(i)}
+function sceneTableTitleClick(ev,i,slug){
+ if(document.body.classList.contains('multi'))return; // row click toggles
+ navTo('/scenes/'+slug)}
+// 「全选本页」dropdown: all / no-resources / has-resources on this
+// page (counts shown, based on the 已有资源 mark). Choosing one
+// replaces this page's picks with that subset; picks from other
+// pages stay in the basket, so it still accumulates page by page.
+function pickMenuCounts(){const has=scenes.filter(s=>(s.resource_count||0)>0).length;
+ return{all:scenes.length,has,nores:scenes.length-has}}
+function pagePickMode(){
+ const lists={all:scenes,nores:scenes.filter(s=>!(s.resource_count>0)),
+  has:scenes.filter(s=>(s.resource_count||0)>0)};
+ const cur=scenes.filter(isPicked).length;
+ for(const mode of['all','nores','has'])
+  if(lists[mode].length&&cur===lists[mode].length&&lists[mode].every(isPicked))return mode;
+ return ''}
+function renderPickMenu(){const m=$('pickmenu');if(!m)return;
+ const c=pickMenuCounts(),cur=pagePickMode();
+ const item=(mode,label,n)=>`<button type="button" role="menuitem" class="${cur===mode?'on':''}" onclick="selectPagePicks('${mode}')"><span>${cur===mode?'<span>✓</span> ':''}<span>${label}</span></span><span class="pickcount">${n}</span></button>`;
+ m.innerHTML=item('all','全选本页',c.all)+item('nores','全选本页无资源',c.nores)+item('has','全选本页有资源',c.has)}
+function closePickMenu(){const m=$('pickmenu'),b=$('pickmenubtn');
+ if(m)m.classList.remove('open');if(b)b.setAttribute('aria-expanded','false')}
+function togglePickMenu(ev){ev.stopPropagation();
+ const m=$('pickmenu'),b=$('pickmenubtn');if(!m)return;
+ if(m.classList.contains('open')){closePickMenu();return}
+ renderPickMenu();m.classList.add('open');
+ if(b)b.setAttribute('aria-expanded','true');applyLang()}
+function selectPagePicks(mode){closePickMenu();
+ const match=scenes.filter(s=>mode==='all'||(mode==='has'?(s.resource_count||0)>0:!(s.resource_count>0)));
+ for(const sc of scenes)pickedScenes.delete(sceneKeyOf(sc));
+ for(const sc of match)pickedScenes.set(sceneKeyOf(sc),sc);
+ syncPickUI();selInfo();
+ const label=mode==='all'?'全选本页':mode==='has'?'全选本页有资源':'全选本页无资源';
+ toast(match.length?label+' '+match.length+' 部，跨页已选共 '+pickedScenes.size+' 部'
+  :'本页没有'+(mode==='has'?'有资源':'无资源')+'的影片')}
+document.addEventListener('click',e=>{const m=$('pickmenu');
+ if(m&&m.classList.contains('open')&&!e.target.closest('.pickmenu-wrap'))closePickMenu()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closePickMenu()});
 function restoreMulti(){if(!pickedScenes.size)return;
  document.body.classList.add('multi');const b=$('multibtn');
  if(b){b.classList.add('on');b.textContent='取消多选'}selInfo()}
@@ -2293,13 +2362,13 @@ function toggleCardView(){cardView=!cardView;document.body.classList.toggle('lis
  if($('grid')&&scenes.length)renderSceneGrid();applyLang()}
 function sceneTableHTML(list){
  const rows=list.map((s,i)=>{const rc=s.resource_count||0;
-  return `<tr>
-  <td class="tthumb">${document.body.classList.contains('multi')?`<input class="pick" type="checkbox" data-i="${i}" ${isPicked(s)?'checked':''} onclick="togglePick(${i},this.checked)">`:''}<img loading="lazy" src="${s.poster||placeholder}" onerror="imgErr(this)"></td>
-  <td class="ttitle"><a onclick="navTo('/scenes/${encodeURIComponent(s.slug||s.id)}')">${esc(s.title)}</a></td>
+  return `<tr class="${isPicked(s)?'picked':''}" data-i="${i}" onclick="sceneRowClick(event,${i})">
+  <td class="tthumb">${document.body.classList.contains('multi')?`<input class="pick" type="checkbox" data-i="${i}" ${isPicked(s)?'checked':''} onclick="event.stopPropagation();togglePick(${i},this.checked)">`:''}<img loading="lazy" src="${s.poster||placeholder}" onerror="imgErr(this)"></td>
+  <td class="ttitle"><a onclick="sceneTableTitleClick(event,${i},'${encodeURIComponent(s.slug||s.id)}')">${esc(s.title)}</a></td>
   <td class="tdate">${esc(fmtDate(s.date))}</td>
   <td>${s.duration?fmtDur(s.duration):''}</td>
-  <td class="tsite" title="按片商筛选" onclick="navTo('/scenes?site_id=${s.site_id||0}&site=${encodeURIComponent(s.site||'')}')">${(s.site_favicon||s.site_logo)?`<img src="${s.site_favicon||s.site_logo}" alt="" onerror="this.remove()">`:''}${esc(s.site)}</td>
-  <td><div class="pills">${performerPills(s)}</div></td>
+  <td class="tsite" title="按片商筛选" onclick="sceneSiteClick(event,${s.site_id||0},'${encodeURIComponent(s.site||'')}',true)">${(s.site_favicon||s.site_logo)?`<img src="${s.site_favicon||s.site_logo}" alt="" onerror="this.remove()">`:''}${esc(s.site)}</td>
+  <td><div class="pills">${performerPills(s,true)}</div></td>
   <td class="tcollected">${rc?'<span class="yes">✓</span>':'<span class="no">×</span>'}</td>
   <td><button class="viewbtn" onclick="navTo('/scenes/${encodeURIComponent(s.slug||s.id)}')">View</button></td></tr>`}).join('');
  return `<div class="scenetablewrap"><table class="scenetable"><thead><tr>
@@ -2316,7 +2385,7 @@ function scenesPage(){renderTabs('scenes');document.title='Scenes - TPS';$('filt
  $('app').innerHTML=`<div class="layout">${filterPanelHTML()}
  <div class="content">
  <div class="bar"><button class="ghost" id="multibtn" onclick="toggleMulti()">多选</button>
- <span id="batchbar"><label><input type="checkbox" id="all" onchange="toggleAll(this)"> 全选本页</label>
+ <span id="batchbar"><span class="pickmenu-wrap"><button type="button" class="ghost" id="pickmenubtn" aria-haspopup="menu" aria-expanded="false" onclick="togglePickMenu(event)">全选本页 <span aria-hidden="true">⌄</span></button><span class="pickmenu" id="pickmenu" role="menu"></span></span>
  <span id="selinfo">已选 0</span><button class="ghost" onclick="clearPicks()">清空选择</button><select id="batchdir"><option value="">目录：默认</option></select>
  <button id="batchsearchbtn" onclick="batchSearchResources()">搜索选中资源</button>
  <button onclick="batchDownload()">批量下载</button></span>
@@ -2452,13 +2521,13 @@ function sceneCard(s,i,pick){const rc=s.resource_count||0;
  const marks=rc?`<span class="resbadge">有资源 · ${rc}条</span>
  <span class="resmagnet" title="已有资源 ${rc} 条"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 3v8a6 6 0 0 0 12 0V3"/><path d="M6 3h4v5H6zM14 3h4v5h-4z" fill="currentColor" stroke="none"/></svg></span>
  <span class="rescountbadge">${rc}条</span>`:'';
- return `<div class="card ${rc?'hasres':'nores'}"${rc?` title="已有资源 ${rc} 条"`:''} onclick="navTo('/scenes/${encodeURIComponent(s.slug||s.id)}')">
+ return `<div class="card ${rc?'hasres':'nores'}${isPicked(s)?' picked':''}"${rc?` title="已有资源 ${rc} 条"`:''} onclick="sceneCardClick(event,${i},'${encodeURIComponent(s.slug||s.id)}',${pick?'true':'false'})">
  <div class="thumb">${pick?`<input class="pick" type="checkbox" data-i="${i}" ${isPicked(s)?'checked':''} onclick="event.stopPropagation();togglePick(${i},this.checked)">`:''}
  <img class="poster" loading="${i<10?'eager':'lazy'}"${i<10?' fetchpriority="high"':''} decoding="async" src="${s.poster||placeholder}" onerror="imgErr(this)">${marks}
  <div class="overlay"><span>${esc(fmtDate(s.date))}${s.duration?'&nbsp;&nbsp;'+fmtDur(s.duration):''}</span>
- <span class="site" title="按片商筛选" onclick="event.stopPropagation();navTo('/scenes?site_id=${s.site_id||0}&site=${encodeURIComponent(s.site||'')}')">${(s.site_favicon||s.site_logo)?`<img src="${s.site_favicon||s.site_logo}" alt="" onerror="this.remove()">`:''}${esc(s.site)}</span></div></div>
- <div class="body"><h3 class="mq" title="${esc(s.title)}（太长时点标题滚动看全名）" onclick="toggleMarquee(this,event)"><span class="mq-in">${rc?'<span class="resdot"></span>':''}${esc(s.title)}${rc?` <span class="restitlecount">· ${rc}条</span>`:''}</span></h3>
- <div class="divider"></div><div class="pills">${performerPills(s)}</div></div></div>`}
+ <span class="site" title="按片商筛选" onclick="sceneSiteClick(event,${s.site_id||0},'${encodeURIComponent(s.site||'')}',${pick?'true':'false'})">${(s.site_favicon||s.site_logo)?`<img src="${s.site_favicon||s.site_logo}" alt="" onerror="this.remove()">`:''}${esc(s.site)}</span></div></div>
+ <div class="body"><h3 class="mq" title="${esc(s.title)}（太长时点标题滚动看全名）" onclick="sceneTitleClick(this,event,${i},${pick?'true':'false'})"><span class="mq-in">${rc?'<span class="resdot"></span>':''}${esc(s.title)}${rc?` <span class="restitlecount">· ${rc}条</span>`:''}</span></h3>
+ <div class="divider"></div><div class="pills">${performerPills(s,pick)}</div></div></div>`}
 async function load(p,keepURL,force,silent){if(p<1||(p>lastPage&&p>1))return;page=p;
  if(!silent){$('err').style.color='var(--muted)';$('err').textContent='加载中…'}
  try{const params=filterParams();params.set('page',page);params.set('per_page',perPage);params.set('orderBy',sortVal);if(force)params.set('force','1');
@@ -2485,16 +2554,11 @@ async function load(p,keepURL,force,silent){if(p<1||(p>lastPage&&p>1))return;pag
   $('grid').innerHTML=''}}
 function toggleMulti(){const on=document.body.classList.toggle('multi');
  $('multibtn').classList.toggle('on',on);$('multibtn').textContent=on?'取消多选':'多选';
+ closePickMenu();
  if(!on)clearPicks();
- if(!cardView&&scenes.length)renderSceneGrid();selInfo()}
-function toggleAll(c){for(const sc of scenes){
-  if(c.checked)pickedScenes.set(sceneKeyOf(sc),sc);else pickedScenes.delete(sceneKeyOf(sc))}
- document.querySelectorAll('.pick').forEach(x=>x.checked=c.checked);selInfo()}
+ if(!cardView&&scenes.length)renderSceneGrid();syncPickUI();selInfo()}
 function selInfo(){const el=$('selinfo');
- if(el)el.textContent='已选 '+pickedScenes.size;
- const all=$('all');if(all){const cur=scenes.filter(isPicked).length;
-  all.checked=!!scenes.length&&cur===scenes.length;
-  all.indeterminate=cur>0&&cur<scenes.length}}
+ if(el)el.textContent='已选 '+pickedScenes.size}
 async function batchDownload(){const picked=[...pickedScenes.values()];
  if(!picked.length)return toast('先勾选影片（可跨页勾选）');toast(`批量处理 ${picked.length} 部，逐部找最佳资源…`);
  try{const d=await api('/api/download/batch',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -2700,7 +2764,7 @@ function renderPerformer(){const x=perf,ex=x.extras||{};
  <span class="sortmenu" id="psortmenu">${SORTS.map(([v,label])=>
   `<div class="${psort===v?'on':''}" onclick="psort='${v}';loadPerfScenes(1)">${label}</div>`).join('')}</span></span></div>
  <div class="bar"><button class="ghost" id="multibtn" onclick="toggleMulti()">多选</button>
- <span id="batchbar"><label><input type="checkbox" id="all" onchange="toggleAll(this)"> 全选本页</label>
+ <span id="batchbar"><span class="pickmenu-wrap"><button type="button" class="ghost" id="pickmenubtn" aria-haspopup="menu" aria-expanded="false" onclick="togglePickMenu(event)">全选本页 <span aria-hidden="true">⌄</span></button><span class="pickmenu" id="pickmenu" role="menu"></span></span>
  <span id="selinfo">已选 0</span><button class="ghost" onclick="clearPicks()">清空选择</button><select id="batchdir"><option value="">目录：默认</option>
  ${dirs.map(d=>`<option value="${d.id}">${esc(d.name)}${d.is_default?'（默认）':''}</option>`).join('')}</select>
  <button id="batchsearchbtn" onclick="batchSearchResources()">搜索选中资源</button>

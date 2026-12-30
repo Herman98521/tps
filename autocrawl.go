@@ -797,6 +797,14 @@ func crawlOneScene(ctx context.Context, runID int64, sc Scene, limiter *sourceLi
 	if ctx.Err() != nil && st == "error" {
 		st = "stopped"
 	}
+	// One log line per crawled scene (same folded format as
+	// batch): the resource-search summary and unpack-queue lines
+	// are suppressed on this path, their counts/reasons live here.
+	if st == "error" || len(res.Errors) > 0 {
+		logWarn("%s", sceneResultLogLine("自动获取", sc, st, res, msg))
+	} else {
+		logInfo("%s", sceneResultLogLine("自动获取", sc, st, res, msg))
+	}
 	recordCrawlItem(runID, sc, st, usable, msg)
 	crawlUpdate(func(s *crawlProgress) {
 		s.Processed++

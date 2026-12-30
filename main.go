@@ -65,7 +65,7 @@ var favicon192PNG []byte
 //go:embed assets/favicon.svg
 var faviconSVG []byte
 
-const version = "2026.12.30-1732"
+const version = "2026.12.30-1833"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -183,6 +183,7 @@ func getSetting(k, env string) string {
 
 func setSetting(k, v string) {
 	settingCache.Store(k, v)
+	invalidateLogSecrets() // sanitizeLog secret cache picks the new value up on the next line
 	if pool == nil {
 		return
 	}
@@ -478,7 +479,7 @@ body{margin:0;background:radial-gradient(920px 560px at 85% -10%,rgba(124,58,237
 .card button:hover{filter:brightness(1.1)}
 @media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}
 </style></head><body>
-<form class="card" method="post" action="/login"><img src="/logo.png" alt="TPS"><h2>TPS</h2><div class="ver">2026.12.30-1732</div>
+<form class="card" method="post" action="/login"><img src="/logo.png" alt="TPS"><h2>TPS</h2><div class="ver">2026.12.30-1833</div>
 <input type="password" name="password" placeholder="访问密码" autocomplete="current-password">
 <button type="submit">登录</button></form></body></html>`
 
@@ -1382,7 +1383,8 @@ func handle(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(path, "/api/dbshare/"):
 		dbShareHandler(w, r)
 	case path == "/api/logs":
-		sendJSON(w, 200, map[string]any{"logs": recentLogs()})
+		// Dialog renders the newest 1000; export carries all 5000.
+		sendJSON(w, 200, map[string]any{"logs": recentLogsLimit(1000)})
 	case path == "/api/logs/client" && r.Method == "POST":
 		// Phone/browser-side events (client-network load/search) so the
 		// log distinguishes 客户端流量 from NAS流量. Short + sanitized.

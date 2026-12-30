@@ -41,6 +41,15 @@ var browsePaths = map[string]string{
 
 // tpdbGET calls one TPDB list endpoint and returns data rows + meta.
 func tpdbGET(path string, params url.Values, timeout time.Duration) ([]map[string]any, int, int, error) {
+	return tpdbGETMode(path, params, timeout, true, "")
+}
+
+// tpdbGETMode with logSuccess=false is the filter-suggest path:
+// typing in a filter box fires a query every few keystrokes, and
+// logging every success flooded the ring and pushed real task
+// lines out. Suggest failures still log, with the reason. List
+// and detail loads keep their success lines.
+func tpdbGETMode(path string, params url.Values, timeout time.Duration, logSuccess bool, label string) ([]map[string]any, int, int, error) {
 	key := getSetting("tpdb_key", "TPDB_API_KEY")
 	if key == "" {
 		return nil, 1, 0, fmt.Errorf("未设置 ThePornDB API Key（设置页或 TPDB_API_KEY）")
@@ -60,6 +69,9 @@ func tpdbGET(path string, params url.Values, timeout time.Duration) ([]map[strin
 	if kindName == "" {
 		kindName = path
 	}
+	if label != "" {
+		kindName = label + "·" + kindName
+	}
 	if err != nil {
 		logWarn("TPDB %s列表读取失败：第 %s 页，每页 %s 条，搜索词《%s》，耗时 %s，原因 %v", kindName, params.Get("page"), params.Get("per_page"), truncate(params.Get("q"), 60), fmtElapsed(time.Since(start)), err)
 		return nil, 1, 0, err
@@ -68,7 +80,9 @@ func tpdbGET(path string, params url.Values, timeout time.Duration) ([]map[strin
 	if cacheNote != "" {
 		cacheNote = "，" + cacheNote
 	}
-	logInfo("TPDB %s列表读取成功：第 %s 页，每页 %s 条，本页 %d 条，总共 %d 条、%d 页，搜索词《%s》，耗时 %s%s，走 NAS 流量", kindName, params.Get("page"), params.Get("per_page"), len(d.Data), d.Meta.Total, d.Meta.LastPage, truncate(params.Get("q"), 60), fmtElapsed(time.Since(start)), cacheNote)
+	if logSuccess {
+		logInfo("TPDB %s列表读取成功：第 %s 页，每页 %s 条，本页 %d 条，总共 %d 条、%d 页，搜索词《%s》，			耗时 %s%s，走 NAS 流量", kindName, params.Get("page"), params.Get("per_page"), len(d.Data), d.Meta.Total, d.Meta.LastPage, truncate(params.Get("q"), 60), fmtElapsed(time.Since(start)), cacheNote)
+	}
 	last := d.Meta.LastPage
 	if last < 1 {
 		last = 1
@@ -173,7 +187,7 @@ func tpdbIndexSearch(kind, q string) ([]IndexItem, error) {
 	if q == "" {
 		return []IndexItem{}, nil
 	}
-	rows, _, _, err := tpdbGET(path, url.Values{"q": {q}, "per_page": {"20"}}, 8*time.Second)
+	rows, _, _, err := tpdbGETMode(path, url.Values{"q": {q}, "per_page": {"20"}}, 8*time.Second, false, "筛选联想")
 	if err != nil {
 		return nil, err
 	}

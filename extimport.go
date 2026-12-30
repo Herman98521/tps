@@ -506,13 +506,14 @@ ON CONFLICT(code) DO UPDATE SET data=excluded.data, created=excluded.created`,
 	// Every resource pulled in gets background-unpacked (low
 	// priority: bulk import must not block the scene on screen);
 	// failures record their reason on the resource row.
+	queued := 0
 	for _, g := range groups {
-		prefetchPreviewResourcesPrio(g.items, false, g.label)
+		queued += prefetchPreviewResourcesPrio(g.items, false, g.label)
 	}
 	res.ResourceInserted = res.Inserted
 	res.ResourceUpdated = res.Updated
 	res.ResourceSkipped = res.Unmatched + res.BadMagnets + res.DuplicateHashes
-	logInfo("外部资源导入完成：文件里 %d 条，识别出 %d 部影片、%d 条资源；新增缓存行 %d 行，合并到已有缓存 %d 行，无法匹配影片 %d 条，坏磁力 %d 条，重复磁力 %d 条。导入只合并、不删除已有资源，新资源已排后台解包", len(entries), res.Scenes, res.Resources, res.Inserted, res.Updated, res.Unmatched, res.BadMagnets, res.DuplicateHashes)
+	logInfo("外部资源导入完成：文件里 %d 条，识别出 %d 部影片、%d 条资源；新增缓存行 %d 行，合并到已有缓存 %d 行，无法匹配影片 %d 条，坏磁力 %d 条，重复磁力 %d 条。导入只合并、不删除已有资源，已排队解包 %d 条", len(entries), res.Scenes, res.Resources, res.Inserted, res.Updated, res.Unmatched, res.BadMagnets, res.DuplicateHashes, queued)
 	return res, nil
 }
 

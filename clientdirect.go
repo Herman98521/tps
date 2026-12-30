@@ -148,7 +148,7 @@ func clientSearchPlan(sc Scene, force bool) any {
 	codes := deriveCodes(sc)
 	plugins := listPlugins(true)
 	if !force {
-		if d, ok := lookupCachedResources(sc, codes, plugins, false); ok {
+		if d, ok := lookupCachedResources(sc, codes, plugins, false, false); ok {
 			return d
 		}
 	}

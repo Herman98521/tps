@@ -302,13 +302,14 @@ ON CONFLICT(infohash) DO NOTHING`, r.Key, []byte(r.Data), r.Created)
 	// Imported resources without a preview yet are queued for
 	// background unpack too (low priority); already-unpacked
 	// ones are skipped by the worker via preview_cache.
+	queued := 0
 	for _, r := range exp.ResourceCache {
 		var d resourceResult
 		if json.Unmarshal(r.Data, &d) == nil && len(d.Items) > 0 {
-			prefetchPreviewResourcesPrio(d.Items, false, "") // cache rows carry no scene label
+			queued += prefetchPreviewResourcesPrio(d.Items, false, "") // cache rows carry no scene label
 		}
 	}
-	logInfo("数据库缓存导入完成：文件来自 TPS %s，导出于 %s；资源缓存文件里 %d 行，新增 %d 行、更新 %d 行、跳过 %d 行（本地更新或空结果不覆盖）；磁力预览文件里 %d 条，新增 %d 条、已有跳过 %d 条；旧版上传资源合并 %d 条、跳过 %d 条。导入只合并、不清空本地缓存，新导入资源已排后台解包", exp.TPSVersion, time.Unix(exp.ExportedAt, 0).Format("2006-01-02 15:04"), len(exp.ResourceCache), res.ResourceInserted, res.ResourceUpdated, res.ResourceSkipped, len(exp.PreviewCache), res.PreviewInserted, res.PreviewSkipped, res.UserResourcesInserted, res.UserResourcesSkipped)
+	logInfo("数据库缓存导入完成：文件来自 TPS %s，导出于 %s；资源缓存文件里 %d 行，新增 %d 行、更新 %d 行、跳过 %d 行（本地更新或空结果不覆盖）；磁力预览文件里 %d 条，新增 %d 条、已有跳过 %d 条；旧版上传资源合并 %d 条、跳过 %d 条。导入只合并、不清空本地缓存，已排队解包 %d 条", exp.TPSVersion, time.Unix(exp.ExportedAt, 0).Format("2006-01-02 15:04"), len(exp.ResourceCache), res.ResourceInserted, res.ResourceUpdated, res.ResourceSkipped, len(exp.PreviewCache), res.PreviewInserted, res.PreviewSkipped, res.UserResourcesInserted, res.UserResourcesSkipped, queued)
 	return res, nil
 }
 

@@ -1,3 +1,12 @@
+# Release ledger — 2026.12.30-1833（多选点影片只选择 + 全选下拉）
+
+追加：「多选的时候点击影片不要进影片详情页，而是选择。多选的时候可以有下拉按钮让我选择全选，全选本页无资源，全选本页有资源的选项。」（2026-12-30 18:31）；1732 已发，本批在其上叠加，本地 1831 改版号 1833 发版
+
+- [x] 多选点影片只选择：sceneCardClick/sceneTitleClick/sceneSiteClick/pillClick 在 body.multi 且 pickable 时只 togglePickAt 不 navTo（封面/标题/片商/演员标签都算，标题不再触发长标题滚动）；表格视图整行 sceneRowClick 切换、标题/片商/演员标签不跳走，显式 View 按钮仍进详情；Similar Scenes pickable=false 照常进详情；退出多选后恢复点卡进详情。选中态 syncPickUI 同步选择框 + 卡片 .picked 主题色边框/表格行底色，渲染时按 isPicked 烘焙 picked 类，标记轮询重渲染不丢
+- [x] 全选下拉：多选栏原「全选本页」复选框（toggleAll/#all 已删）改下拉按钮 pickmenubtn/pickmenu（场景页+演员页共 2 处），三项全选本页/全选本页无资源/全选本页有资源，renderPickMenu 打开时按 resource_count 现算各几部并显示数量、本页正好等于某类时打勾；selectPagePicks 选哪项本页只留那类（先撤本页全部再加匹配子集），其他页篮子不动、跨页累加不变，toast 报本类几部/跨页共几部、本页没有该类时提示；点菜单外/Esc/取消多选关闭；三语 i18n
+- [x] 同步 Wiki（客户端网络章多选口径）/README（顶部简介+功能段）/CHANGELOG 1833 条目；版本号改 2026.12.30-1833 三处（main.go const+登录页 / web/index.html / docker.yml），代码无 1732 残留（台账/CHANGELOG 历史除外）；新增 TestMultiSelectClickAndPickMenu，TestCrossPageSelection 旧 indeterminate 断言同步
+- [x] 测试 gofmt 无输出、go vet/test/build 通过（新增 TestMultiSelectClickAndPickMenu，TestLongTitleMarquee 标题点击断言同步；顺带修 1732 遗留的 batchItemLogLine 旧签名测试——签名已改 resourceResult 但测试还传 6 个参数，vet/test 原本就过不了，现按新签名构造 20 条断言新日志行）、前端 2 个 script 块 node --check + 多选 JS harness（卡片点选/取消、Similar 与非多选照常进详情、标题/片商/演员标签多选不跳走、表格行切换/View 不切换、下拉计数、三项子集替换本页且跨页篮子保留）通过；已发版 1833；NAS 待拉新版看：多选点卡片/标题/片商/演员标签只勾选不进详情、表格行切换与 View 进详情、下拉三项数量与打勾、选无资源后本页只留无资源且跨页已选不丢
+
 # Release ledger — 2026.12.30-1732（全部日志详细）
 
 追加：「不只是搜索资源的日志要详细，系统日志和其他日志也要详细。好了给我看。」（2026-12-30 17:27）；1722 已发，本批在其上叠加，本地版号 1727，用户确认发版改 1732

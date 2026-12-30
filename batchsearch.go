@@ -539,16 +539,12 @@ UPDATE batch_search_items SET status='error',message='场景数据损坏，已�
 	if pausedUntil > time.Now().Unix() {
 		// Paused by 403/429: only cache may complete scenes
 		// now — no source requests until the pause ends.
-		if cachedRes, ok := lookupCachedResources(sc, deriveCodes(sc), listPlugins(true), false); ok {
+		if cachedRes, ok := lookupCachedResources(sc, deriveCodes(sc), listPlugins(true), false, true); ok {
 			status, usable, cached, message := classifyBatchResult(cachedRes)
 			_, _ = pool.Exec(context.Background(), `
 UPDATE batch_search_items SET status=$2,resources=$3,cached=$4,message=$5,updated=$6 WHERE id=$1`,
 				itemID, status, usable, cached, truncate(message, 300), time.Now().Unix())
-			pausedLine := fmt.Sprintf("后台批量搜索 %s已有缓存：匹配 %d 条", sceneLogLabel(sc), usable)
-			if bySrc := matchedBySourceLine(cachedRes.Items); bySrc != "" {
-				pausedLine += "（" + bySrc + "）"
-			}
-			logInfo("%s（源站暂停期间直接完成）", pausedLine)
+			logInfo("%s（源站暂停期间直接完成）", batchItemLogLine(sc, status, cachedRes, message))
 			finishBatchRunIfDone(runID)
 			return true
 		}
@@ -583,44 +579,66 @@ UPDATE batch_search_items SET status='pending',message=$2,updated=$3 WHERE id=$1
 	_, _ = pool.Exec(context.Background(), `
 UPDATE batch_search_items SET status=$2,resources=$3,cached=$4,message=$5,updated=$6 WHERE id=$1`,
 		itemID, status, usable, cached, truncate(message, 300), time.Now().Unix())
-	logInfo("%s", batchItemLogLine(sc, status, usable, len(res.Items), message, matchedBySourceLine(res.Items)))
+	if status == "error" || len(res.Errors) > 0 {
+		logWarn("%s", batchItemLogLine(sc, status, res, message))
+	} else {
+		logInfo("%s", batchItemLogLine(sc, status, res, message))
+	}
 	finishBatchRunIfDone(runID)
 	return true
 }
 
-// batchItemLogLine is one concise line per finished scene:
-// 片商 日期《片名》, outcome in plain words, matched/total
-// counts, which site matched how many, and the reason when
-// there is one. No run ids or status codes.
-func batchItemLogLine(sc Scene, status string, usable, total int, message, bySource string) string {
+// batchItemLogLine is the ONE log line per finished batch scene
+// (auto-crawl uses sceneResultLogLine with its own prefix): the
+// resource-search summary and the unpack-queue line are folded
+// into it, so a 191-scene batch writes 191 lines, not 191x3, and
+// early task/rate-limit/failure lines survive in the ring.
+// Detail kept in full: 片商 日期《片名》, 共/匹配/不匹配, which
+// site matched how many, 已排队解包几条, and every failure reason.
+func batchItemLogLine(sc Scene, status string, res resourceResult, message string) string {
+	return sceneResultLogLine("后台批量搜索", sc, status, res, message)
+}
+
+func sceneResultLogLine(prefix string, sc Scene, status string, res resourceResult, message string) string {
 	label := sceneLogLabel(sc)
+	total := len(res.Items)
+	usable := usableResourceCount(res.Items)
+	counts := fmt.Sprintf("共 %d 条，匹配 %d 条", total, usable)
+	if bySrc := matchedBySourceLine(res.Items); bySrc != "" {
+		counts += "（" + bySrc + "）"
+	}
+	counts += fmt.Sprintf("，不匹配 %d 条", total-usable)
+	if total > 0 {
+		counts += fmt.Sprintf("，已排队解包 %d 条", res.UnpackQueued)
+	}
+	var line string
 	switch status {
 	case "found":
-		line := fmt.Sprintf("后台批量搜索 %s完成：匹配 %d 条", label, usable)
-		if bySource != "" {
-			line += "（" + bySource + "）"
+		line = fmt.Sprintf("%s %s完成：%s", prefix, label, counts)
+	case "cached", "skipped":
+		line = fmt.Sprintf("%s %s已有缓存：%s，不重新搜索", prefix, label, counts)
+		if res.CachedAt > 0 {
+			line += fmt.Sprintf("；缓存于 %s，已解包 %d 条，后台解包中 %d 条，解包失败 %d 条",
+				time.Unix(res.CachedAt, 0).Format("2006-01-02 15:04"), res.Unpacked, res.UnpackPending, res.UnpackFailed)
 		}
-		if total > usable {
-			line += fmt.Sprintf("，共 %d 条，不匹配 %d 条", total, total-usable)
-		}
-		return line
-	case "cached":
-		line := fmt.Sprintf("后台批量搜索 %s已有缓存：匹配 %d 条", label, usable)
-		if bySource != "" {
-			line += "（" + bySource + "）"
-		}
-		return line + "，不重新搜索"
 	case "empty":
-		if message != "" {
-			return fmt.Sprintf("后台批量搜索 %s没找到匹配资源：%s", label, message)
-		}
-		return fmt.Sprintf("后台批量搜索 %s没找到匹配资源", label)
+		line = fmt.Sprintf("%s %s没找到匹配资源：%s", prefix, label, counts)
+	case "stopped":
+		line = fmt.Sprintf("%s %s已停止：%s", prefix, label, counts)
 	default: // error
-		if message != "" {
-			return fmt.Sprintf("后台批量搜索 %s搜索失败：%s", label, message)
-		}
-		return fmt.Sprintf("后台批量搜索 %s搜索失败", label)
+		line = fmt.Sprintf("%s %s搜索失败：%s", prefix, label, counts)
 	}
+	// Failure reasons and notes in full (the old separate
+	// resource-search summary printed them; folding must not
+	// drop any). message only fills in when there is nothing
+	// more specific (e.g. mismatch-only explanation).
+	extra := append(append([]string{}, res.Errors...), res.Notes...)
+	if len(extra) > 0 {
+		line += "；" + strings.Join(extra, "；")
+	} else if message != "" && status != "found" && status != "cached" && status != "skipped" {
+		line += "；" + message
+	}
+	return line
 }
 
 // finishBatchRunIfDone closes a run once no pending/running

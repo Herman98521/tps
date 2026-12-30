@@ -237,9 +237,9 @@ func preservedItems(sc Scene, codes []string) []Resource {
 // storeUploadedResource merges one uploaded resource into the
 // scene's resource_cache row — the same table/shape as crawled
 // resources. Returns added=false when the same link already exists.
-func storeUploadedResource(sc Scene, item Resource) (bool, error) {
+func storeUploadedResource(sc Scene, item Resource) (bool, int, error) {
 	if pool == nil {
-		return false, fmt.Errorf("数据库未连接")
+		return false, 0, fmt.Errorf("数据库未连接")
 	}
 	codes := deriveCodes(sc)
 	plugins := listPlugins(true)
@@ -275,16 +275,17 @@ func storeUploadedResource(sc Scene, item Resource) (bool, error) {
 	sortResources(merged.Items)
 	b, err := json.Marshal(merged)
 	if err != nil {
-		return false, err
+		return false, 0, err
 	}
 	_, err = pool.Exec(context.Background(),
 		`INSERT INTO resource_cache(code,data,created) VALUES($1,$2,$3)
 		 ON CONFLICT(code) DO UPDATE SET data=excluded.data,created=excluded.created`,
 		cacheKey, b, time.Now().Unix())
+	queued := 0
 	if err == nil {
-		prefetchPreviewResourcesPrio(merged.Items, true, sceneLogLabel(sc)) // background unpack + size match
+		queued = prefetchPreviewResourcesPrio(merged.Items, true, sceneLogLabel(sc)) // background unpack + size match
 	}
-	return added, err
+	return added, queued, err
 }
 
 // deleteUploadedResource removes one uploaded item (by hash) from
@@ -370,7 +371,7 @@ FROM user_resources r LEFT JOIN users u ON u.id=r.user_id ORDER BY r.id`)
 			item.Created = created
 		}
 		sc := Scene{Slug: slug, Title: sceneTitle, Site: site, Date: date, Code: code}
-		if _, err := storeUploadedResource(sc, item); err == nil {
+		if _, _, err := storeUploadedResource(sc, item); err == nil {
 			n++
 		}
 	}
@@ -402,12 +403,12 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 			sendErr(w, err)
 			return
 		}
-		added, err := storeUploadedResource(in.Scene, item)
+		added, queued, err := storeUploadedResource(in.Scene, item)
 		if err != nil {
 			sendErr(w, err)
 			return
 		}
-		logInfo("用户上传资源完成：%s，上传者 %s，资源《%s》，大小 %s，分辨率 %s，来源 %s；%s，已排后台解包", sceneLogLabel(in.Scene), item.Uploader, truncate(item.Name, 100), resourceSizeForLog(&item), resourceResolutionForLog(&item), item.Source, map[bool]string{true: "新增一条", false: "磁力已存在、已合并"}[added])
+		logInfo("用户上传资源完成：%s，上传者 %s，资源《%s》，大小 %s，分辨率 %s，来源 %s；%s，已排队解包 %d 条", sceneLogLabel(in.Scene), item.Uploader, truncate(item.Name, 100), resourceSizeForLog(&item), resourceResolutionForLog(&item), item.Source, map[bool]string{true: "新增一条", false: "磁力已存在、已合并"}[added], queued)
 		sendJSON(w, 200, map[string]any{"ok": true, "added": added, "resource": item})
 	case r.URL.Path == "/api/upload" && r.Method == "DELETE":
 		var d struct {

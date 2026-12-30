@@ -3067,7 +3067,7 @@ func TestLongTitleMarquee(t *testing.T) {
 		"el.style.setProperty('--mq-x',(-overflow-4)+'px');",
 		"document.querySelectorAll('.mq-on').forEach(x=>x.classList.remove('mq-on'));",
 		// wiring: scene card title, resource name, preview file name
-		`<h3 class="mq" title="${esc(s.title)}（太长时点标题滚动看全名）" onclick="toggleMarquee(this,event)"><span class="mq-in">`,
+		`<h3 class="mq" title="${esc(s.title)}（太长时点标题滚动看全名）" onclick="sceneTitleClick(this,event,${i},${pick?'true':'false'})"><span class="mq-in">`,
 		`<div class="resname mq" title="${esc(r.name)}（太长时点文件名滚动看全名）" onclick="toggleMarquee(this,event)"><span class="mq-in">`,
 		`<span class="pvname mq" title="${esc(f.path)}（太长时点文件名滚动看全名）" onclick="toggleMarquee(this,event)"><span class="mq-in">`,
 	} {
@@ -3118,7 +3118,7 @@ func TestWikiPage(t *testing.T) {
 	if !isSPAPath("/wiki") {
 		t.Fatal("/wiki must be an SPA path")
 	}
-	if version != "2026.12.30-1732" {
+	if version != "2026.12.30-1833" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5034,7 +5034,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`animation:cardFloat 7s ease-in-out infinite`,
 		`<form class="card" method="post" action="/login">`,
 		`name="password"`,
-		`2026.12.30-1732`,
+		`2026.12.30-1833`,
 		`@media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}`,
 	} {
 		if !strings.Contains(loginHTML, want) {
@@ -5097,7 +5097,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`linear-gradient(158deg,#241055,#170a3d 55%,#1a0c3a)`,
 		`html[data-navpos="side"] .tools button,html[data-navpos="side"] #filterbtn`,
 		`@media(prefers-reduced-motion:reduce){header,.settabs,header::before,header::after,.settabs::before{animation:none}}`,
-		`2026.12.30-1732`,
+		`2026.12.30-1833`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5192,7 +5192,7 @@ func TestMobileScrollFix(t *testing.T) {
 		`if(_fc===null){document.body.classList.toggle('filter-collapsed',window.innerWidth<=900)}`,
 		`*{scrollbar-width:none;-ms-overflow-style:none}`,
 		`*::-webkit-scrollbar{display:none;width:0;height:0}`,
-		`2026.12.30-1732`,
+		`2026.12.30-1833`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5297,7 +5297,7 @@ func TestPerformerGenderColors(t *testing.T) {
 		`class="pill ${k}"`,
 		`${genderSym(g)} ${g}`, // filter checkboxes colored too
 		`<div class="pname">${genderSym(p.gender)}${esc(p.name)}</div>`,
-		`2026.12.30-1732`,
+		`2026.12.30-1833`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing gender color %q", want)
@@ -5324,7 +5324,7 @@ func TestMobileTapShadow(t *testing.T) {
 		`img,a{-webkit-user-drag:none}`,
 		// inputs/log stay selectable and copyable
 		`input,textarea,[contenteditable="true"],pre,code,#logbody{-webkit-touch-callout:default;-webkit-user-select:text;user-select:text}`,
-		`2026.12.30-1732`,
+		`2026.12.30-1833`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5354,7 +5354,7 @@ func TestSpeedOptimizations(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"2026.12.30-1732", `rel="preconnect" href="https://cdn.theporndb.net"`,
+		"2026.12.30-1833", `rel="preconnect" href="https://cdn.theporndb.net"`,
 		"skeletonHTML(10)", "class=\"skel\"", "{timeout:35000}",
 		"similar=0", "/api/similar?", "loadSimilar()", `id="similarbox"`,
 		"Promise.all([api('/api/settings')", "fetchpriority",
@@ -5365,7 +5365,7 @@ func TestSpeedOptimizations(t *testing.T) {
 			t.Errorf("index missing %q", want)
 		}
 	}
-	if version != "2026.12.30-1732" {
+	if version != "2026.12.30-1833" {
 		t.Errorf("version = %q", version)
 	}
 	// precompressed shell is much smaller and round-trips
@@ -5452,7 +5452,7 @@ func TestSpeedOptimizations(t *testing.T) {
 func TestClientDirectLoading(t *testing.T) {
 	h := indexHTML
 	for _, want := range []string{
-		"2026.12.30-1732", "/api/client-config", "clientOrNas",
+		"2026.12.30-1833", "/api/client-config", "clientOrNas",
 		"directScenes", "directBrowse", "directScene", "directPerformer",
 		"directSimilar", "directSuggest", "tpdbDirectDown",
 		"fetchResourcesClientFirst", "/api/resources/client-pages",
@@ -5465,7 +5465,7 @@ func TestClientDirectLoading(t *testing.T) {
 			t.Errorf("index missing %q", want)
 		}
 	}
-	if version != "2026.12.30-1732" {
+	if version != "2026.12.30-1833" {
 		t.Errorf("version = %q", version)
 	}
 	// client scene cache round-trip (resource polls need no TPDB)
@@ -5561,7 +5561,7 @@ func TestBatchSearchSelected(t *testing.T) {
 		"let batchSearchBusy=false",
 		// wiki documents it
 		"提交到 NAS 后台逐部搜索",
-		"2026.12.30-1732",
+		"2026.12.30-1833",
 	} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("frontend missing batch search %q", want)
@@ -5570,7 +5570,7 @@ func TestBatchSearchSelected(t *testing.T) {
 	if n := strings.Count(s, `id="batchsearchbtn"`); n != 2 {
 		t.Fatalf("batchsearchbtn count=%d want 2 (scenes + performer scenes)", n)
 	}
-	if version != "2026.12.30-1732" {
+	if version != "2026.12.30-1833" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5593,7 +5593,7 @@ func TestCrossPageSelection(t *testing.T) {
 		"全选本页",
 		"'全选本页':['全选本页','Select page'",
 		"el.textContent='已选 '+pickedScenes.size",
-		"all.indeterminate=cur>0&&cur<scenes.length",
+		"function selectPagePicks(mode)",
 		// clear + restore multi bar when returning with picks
 		`onclick="clearPicks()">清空选择</button>`,
 		"function clearPicks(){pickedScenes.clear()",
@@ -5607,7 +5607,7 @@ func TestCrossPageSelection(t *testing.T) {
 		"先勾选影片（可跨页勾选）",
 		// wiki documents it
 		"可跨页勾选（翻页后已选不丢",
-		"2026.12.30-1732",
+		"2026.12.30-1833",
 	} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("frontend missing cross-page selection %q", want)
@@ -5619,7 +5619,7 @@ func TestCrossPageSelection(t *testing.T) {
 	if strings.Contains(s, "document.querySelectorAll('.pick:checked')") {
 		t.Fatal("selection must come from pickedScenes basket, not current-page DOM")
 	}
-	if version != "2026.12.30-1732" {
+	if version != "2026.12.30-1833" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5698,7 +5698,7 @@ func TestBackgroundBatchSearch(t *testing.T) {
 			"要停止后台搜索任务吗？",
 			"bindSuggest();restoreMulti();pollBatchSearch();",
 			"renderPerformer();restoreMulti();pollBatchSearch();",
-			"2026.12.30-1732",
+			"2026.12.30-1833",
 		},
 	} {
 		b, err := os.ReadFile(file)
@@ -5719,7 +5719,7 @@ func TestBackgroundBatchSearch(t *testing.T) {
 	if strings.Contains(string(html), "fetchResourcesClientFirst(false,sc)") {
 		t.Fatal("batch search must not run in the phone browser loop anymore")
 	}
-	if version != "2026.12.30-1732" {
+	if version != "2026.12.30-1833" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5762,7 +5762,7 @@ func TestPlainLogsAndBatchProgress(t *testing.T) {
 			"reportClientLog", "/api/logs/client", "客户端流量，没走 NAS 上传",
 			"请检查手机代理是否开着", ".logbadge.src-nas", "LOG_LEVEL",
 			`id="batchprogress"`, `id="bpfill"`, `id="bpstop"`, "停止任务",
-			"stopBatchSearch()", "后台搜索进度", "2026.12.30-1732",
+			"stopBatchSearch()", "后台搜索进度", "2026.12.30-1833",
 		},
 	} {
 		b, err := os.ReadFile(file)
@@ -5782,7 +5782,7 @@ func TestPlainLogsAndBatchProgress(t *testing.T) {
 	if n := strings.Count(string(html), `id="batchprogress"`); n != 2 {
 		t.Fatalf("batch progress bars=%d, want scenes+performer", n)
 	}
-	if version != "2026.12.30-1732" {
+	if version != "2026.12.30-1833" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5801,7 +5801,7 @@ func TestAllLogsDetailed(t *testing.T) {
 		t.Fatalf("settingNamesLog=%q", got)
 	}
 	for _, tc := range []struct{ msg, want string }{
-		{"系统启动完成：TPS 2026.12.30-1732", "NAS本机"},
+		{"系统启动完成：TPS 2026.12.30-1833", "NAS本机"},
 		{"设置已保存：本次更新 NAS 代理地址", "NAS本机"},
 		{"插件已导出：AvGood v1", "NAS本机"},
 		{"数据库缓存导入完成", "NAS本机"},
@@ -5834,7 +5834,7 @@ func TestAllLogsDetailed(t *testing.T) {
 		"extimport.go":   {"外部资源导入完成"},
 		"uploads.go":     {"用户上传资源完成", "上传资源已删除"},
 		"dbpreview.go":   {"数据库预览已打开", "数据库预览读取完成"},
-		"web/index.html": {"手机网络抓搜索页完成", "手机网络抓详情页完成", "耗时", "2026.12.30-1732"},
+		"web/index.html": {"手机网络抓搜索页完成", "手机网络抓详情页完成", "耗时", "2026.12.30-1833"},
 	} {
 		b, err := os.ReadFile(file)
 		if err != nil {
@@ -5846,7 +5846,7 @@ func TestAllLogsDetailed(t *testing.T) {
 			}
 		}
 	}
-	if version != "2026.12.30-1732" {
+	if version != "2026.12.30-1833" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5982,7 +5982,7 @@ func TestBatchRateLimit(t *testing.T) {
 		},
 		"web/index.html": {
 			"源站限流暂停中", "间隔已延长到", "单线程、低频率请求",
-			"2026.12.30-1732",
+			"2026.12.30-1833",
 		},
 	} {
 		b, err := os.ReadFile(file)
@@ -5995,7 +5995,7 @@ func TestBatchRateLimit(t *testing.T) {
 			}
 		}
 	}
-	if version != "2026.12.30-1732" {
+	if version != "2026.12.30-1833" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -6083,7 +6083,17 @@ func TestSourceConnClosedRetryAndLogs(t *testing.T) {
 		t.Fatalf("batch 429 must not retry: calls=%d err=%v", calls, err)
 	}
 	// concise detailed log lines
-	if got := batchItemLogLine(Scene{SiteShort: "MILFY", Date: "2025-07-02", Title: "MILFY Hot"}, "found", 6, 20, "", "AvGood-513 匹配 4 条、JavDB 匹配 2 条"); got != "后台批量搜索 MILFY 2025-07-02《MILFY Hot》完成：匹配 6 条（AvGood-513 匹配 4 条、JavDB 匹配 2 条），共 20 条，不匹配 14 条" {
+	batchItems := make([]Resource, 0, 20)
+	for i := 0; i < 4; i++ {
+		batchItems = append(batchItems, Resource{Source: "AvGood-513", MatchStatus: "ok"})
+	}
+	for i := 0; i < 2; i++ {
+		batchItems = append(batchItems, Resource{Source: "JavDB", MatchStatus: "ok"})
+	}
+	for i := 0; i < 14; i++ {
+		batchItems = append(batchItems, Resource{Source: "AvGood-513", MatchStatus: "mismatch"})
+	}
+	if got := batchItemLogLine(Scene{SiteShort: "MILFY", Date: "2025-07-02", Title: "MILFY Hot"}, "found", resourceResult{Items: batchItems}, ""); got != "后台批量搜索 MILFY 2025-07-02《MILFY Hot》完成：共 20 条，匹配 6 条（AvGood-513 匹配 4 条、JavDB 匹配 2 条），不匹配 14 条，已排队解包 0 条" {
 		t.Fatalf("batch log=%q", got)
 	}
 	if got := plainLog("状态=found 资源=6"); strings.Contains(got, "=") || !strings.Contains(got, "匹配 6 条") {
@@ -6095,7 +6105,7 @@ func TestSourceConnClosedRetryAndLogs(t *testing.T) {
 	for file, wants := range map[string][]string{
 		"resources.go":   {"func isConnClosedError", "换新连接重试", "匹配 %d 条", "fetchPageOnce"},
 		"batchsearch.go": {"隔随机 1–5 秒低频间隔换新连接重试", "func batchItemLogLine"},
-		"web/index.html": {"连接被中途关掉", "2026.12.30-1732"},
+		"web/index.html": {"连接被中途关掉", "2026.12.30-1833"},
 	} {
 		b, err := os.ReadFile(file)
 		if err != nil {
@@ -6107,7 +6117,7 @@ func TestSourceConnClosedRetryAndLogs(t *testing.T) {
 			}
 		}
 	}
-	if version != "2026.12.30-1732" {
+	if version != "2026.12.30-1833" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -6154,7 +6164,7 @@ func TestLogSceneLabelAndMatchedBySource(t *testing.T) {
 		"main.go":        {"ADD COLUMN IF NOT EXISTS scene_label"},
 		"resources.go":   {"matchedBySourceLine(items)", "sceneLogLabel(sc)"},
 		"batchsearch.go": {"matchedBySourceLine(res.Items)"},
-		"web/index.html": {"sceneLogLabelJS", "影片数据 '+label+", "2026.12.30-1732"},
+		"web/index.html": {"sceneLogLabelJS", "影片数据 '+label+", "2026.12.30-1833"},
 	} {
 		b, err := os.ReadFile(file)
 		if err != nil {
@@ -6165,5 +6175,212 @@ func TestLogSceneLabelAndMatchedBySource(t *testing.T) {
 				t.Fatalf("%s missing %q", file, w)
 			}
 		}
+	}
+}
+
+// TestMultiSelectClickAndPickMenu covers the 1831 batch: in
+// multi-select mode clicking a film toggles its pick instead of
+// opening the detail page (card, title, site, performer pills,
+// table row), and the 全选本页 dropdown offers all / no-resources /
+// has-resources for this page.
+func TestMultiSelectClickAndPickMenu(t *testing.T) {
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(html)
+	for _, want := range []string{
+		// click toggles pick in multi mode, navigates otherwise
+		"function isMultiPick(pickable){return !!pickable&&document.body.classList.contains('multi')}",
+		"function togglePickAt(i){const sc=scenes[i];if(sc)togglePick(i,!isPicked(sc))}",
+		"function sceneCardClick(ev,i,slug,pickable)",
+		"if(isMultiPick(pickable)){ev.preventDefault();togglePickAt(i);return}",
+		`onclick="sceneCardClick(event,${i},'${encodeURIComponent(s.slug||s.id)}',${pick?'true':'false'})"`,
+		// title/site/pills don't navigate away in multi mode
+		"function sceneTitleClick(el,ev,i,pickable)",
+		"function sceneSiteClick(ev,siteId,siteEncoded,pickable)",
+		"function pillClick(ev,path,pickable){if(isMultiPick(pickable))return;",
+		"performerPills(s,pick)",
+		// table row toggles; explicit View still opens detail
+		"function sceneRowClick(ev,i)",
+		"if(ev.target.closest('.viewbtn'))return;",
+		`onclick="sceneRowClick(event,${i})"`,
+		"function sceneTableTitleClick(ev,i,slug)",
+		// picked visual state synced with checkbox
+		"function syncPickUI()",
+		"host.classList.toggle('picked',on)",
+		"body.multi .card.picked{",
+		"${isPicked(s)?' picked':''}",
+		// dropdown with the three options + counts
+		`id="pickmenubtn" aria-haspopup="menu"`,
+		`onclick="togglePickMenu(event)">全选本页 `,
+		"function togglePickMenu(ev)",
+		"function renderPickMenu()",
+		"item('all','全选本页',c.all)+item('nores','全选本页无资源',c.nores)+item('has','全选本页有资源',c.has)",
+		"function pickMenuCounts(){const has=scenes.filter(s=>(s.resource_count||0)>0).length;",
+		"'全选本页无资源':['全选本页无资源','Select page: no resources'",
+		"'全选本页有资源':['全选本页有资源','Select page: has resources'",
+		// choosing replaces this page's picks, other pages stay
+		"function selectPagePicks(mode)",
+		"for(const sc of scenes)pickedScenes.delete(sceneKeyOf(sc));",
+		"for(const sc of match)pickedScenes.set(sceneKeyOf(sc),sc);",
+		"跨页已选共 '+pickedScenes.size+' 部'",
+		// wiki documents it
+		"直接点影片卡片就是选中/取消选中，不会进详情页",
+		"可选全选本页、全选本页无资源、全选本页有资源",
+		"2026.12.30-1833",
+	} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("frontend missing multi-select click/menu %q", want)
+		}
+	}
+	if n := strings.Count(s, `id="pickmenubtn"`); n != 2 {
+		t.Fatalf("pickmenubtn count=%d want 2 (scenes + performer scenes)", n)
+	}
+	if strings.Contains(s, "function toggleAll(c)") || strings.Contains(s, `id="all"`) {
+		t.Fatal("old 全选本页 checkbox must be replaced by the dropdown")
+	}
+	if version != "2026.12.30-1833" {
+		t.Fatalf("version=%q", version)
+	}
+}
+
+// Log dedupe (2026-12-30): a 191-scene batch used to write 3+
+// lines per scene （资源搜索汇总 + 解包排队 + 批量完成） plus 2+
+// per unpack, overflowing the 1000-line ring and pushing early
+// task/rate-limit/failure lines out of the export. Now batch and
+// auto-crawl write one folded line per scene, unpack success is
+// one line naming its channel, suggest successes do not log, and
+// the ring holds 5000. Detail口径 unchanged: 片商日期片名、
+// 共/匹配/不匹配、哪个站匹配几条、失败原因全保留.
+func TestLogDedupe(t *testing.T) {
+	sc := Scene{SiteShort: "MILFY", Date: "2025-07-02", Title: "MILFY Hot"}
+	items := []Resource{}
+	for i := 0; i < 4; i++ {
+		items = append(items, Resource{Source: "AvGood-513", Sources: []string{"AvGood-513"}, MatchStatus: "ok"})
+	}
+	for i := 0; i < 2; i++ {
+		items = append(items, Resource{Source: "JavDB", Sources: []string{"JavDB"}, MatchStatus: "ok"})
+	}
+	for i := 0; i < 14; i++ {
+		items = append(items, Resource{Source: "AvGood-513", MatchStatus: "mismatch"})
+	}
+	res := resourceResult{Items: items, UnpackQueued: 20,
+		Errors: []string{"JavDB: 连接被中途关掉，已换新连接重试 2 次仍失败"}}
+	want := "后台批量搜索 MILFY 2025-07-02《MILFY Hot》完成：共 20 条，匹配 6 条（AvGood-513 匹配 4 条、JavDB 匹配 2 条），不匹配 14 条，已排队解包 20 条；JavDB: 连接被中途关掉，已换新连接重试 2 次仍失败"
+	if got := batchItemLogLine(sc, "found", res, ""); got != want {
+		t.Fatalf("batch found line=%q want %q", got, want)
+	}
+	// auto-crawl: same folded line, own prefix, cached wording
+	cached := resourceResult{Items: items, Cached: true, CachedAt: 1767000000,
+		Unpacked: 3, UnpackPending: 2, UnpackFailed: 1, UnpackQueued: 17}
+	got := sceneResultLogLine("自动获取", sc, "skipped", cached, "已有缓存资源，跳过")
+	for _, w := range []string{"自动获取 MILFY 2025-07-02《MILFY Hot》已有缓存", "共 20 条，匹配 6 条", "AvGood-513 匹配 4 条", "不匹配 14 条", "已排队解包 17 条", "不重新搜索", "已解包 3 条", "解包失败 1 条"} {
+		if !strings.Contains(got, w) {
+			t.Fatalf("crawl cached line %q missing %q", got, w)
+		}
+	}
+	// empty/error keep counts and every failure reason
+	empty := sceneResultLogLine("后台批量搜索", sc, "error",
+		resourceResult{Errors: []string{"AvGood-513: HTTP 429", "JavDB: 连接被中途关掉"}}, "")
+	if !strings.Contains(empty, "搜索失败：共 0 条，匹配 0 条，不匹配 0 条") ||
+		!strings.Contains(empty, "AvGood-513: HTTP 429；JavDB: 连接被中途关掉") {
+		t.Fatalf("batch error line=%q", empty)
+	}
+	// unpack success: one line, channel named
+	pm := &parsedMagnet{Hex: "6443a4b9f19add8c50d773cd1a45ac02c9b2500f", SceneLabel: sceneLogLabel(sc)}
+	for channel, w := range map[string]string{
+		"HTTPS 缓存源":   "经HTTPS 缓存源成功",
+		"qBittorrent": "经qBittorrent成功",
+		"代理 UDP 中继找种（3 个做种者）": "经代理 UDP 中继找种（3 个做种者）成功",
+		"": "经找种网络成功",
+	} {
+		line := previewSuccessLogLine(pm, &previewResult{Channel: channel, FileCount: 2, TotalSize: 5 << 30}, 3*time.Second)
+		if !strings.Contains(line, w) || !strings.Contains(line, "MILFY 2025-07-02《MILFY Hot》") ||
+			!strings.Contains(line, "2 个文件，共 5.0 GB") {
+			t.Fatalf("preview success channel=%q line=%q", channel, line)
+		}
+		if channel == "qBittorrent" && !strings.Contains(line, "只读元数据，不下载文件内容") {
+			t.Fatalf("qB success line=%q", line)
+		}
+	}
+	// ring: 5000 kept, dialog limit 1000, trim amortized
+	if logCap != 5000 {
+		t.Fatalf("logCap=%d", logCap)
+	}
+	logMu.Lock()
+	oldBuf := logBuf
+	logBuf = make([]logEntry, 6000)
+	for i := range logBuf {
+		logBuf[i] = logEntry{Msg: "x"}
+	}
+	logMu.Unlock()
+	if n := len(recentLogs()); n != 5000 {
+		t.Fatalf("recentLogs=%d want 5000", n)
+	}
+	if n := len(recentLogsLimit(1000)); n != 1000 {
+		t.Fatalf("recentLogsLimit(1000)=%d", n)
+	}
+	logMu.Lock()
+	logBuf = make([]logEntry, logCap+logTrimSlack)
+	logMu.Unlock()
+	logInfo("日志减重复测试行")
+	logMu.Lock()
+	trimmed := len(logBuf)
+	logBuf = oldBuf
+	logMu.Unlock()
+	if trimmed != logCap {
+		t.Fatalf("after trim len=%d want %d", trimmed, logCap)
+	}
+	// secret cache: sanitize uses memory, setSetting invalidates
+	logSecretMu.Lock()
+	oldVals, oldAt, oldDirty := logSecretVals, logSecretAt, logSecretDirty
+	logSecretVals = []string{"cached-secret-value"}
+	logSecretAt = time.Now()
+	logSecretDirty = false
+	logSecretMu.Unlock()
+	if got := sanitizeLog("x cached-secret-value y"); strings.Contains(got, "cached-secret-value") {
+		t.Fatalf("sanitizeLog leaked cached secret: %q", got)
+	}
+	invalidateLogSecrets()
+	logSecretMu.Lock()
+	dirty := logSecretDirty
+	logSecretVals, logSecretAt, logSecretDirty = oldVals, oldAt, oldDirty
+	logSecretMu.Unlock()
+	if !dirty {
+		t.Fatal("invalidateLogSecrets did not mark dirty")
+	}
+	// wiring: quiet batch/crawl, suggest success silent, no queue
+	// or per-channel progress lines left in preview.go
+	for file, wants := range map[string][]string{
+		"resources.go":   {"quiet := opts.batch || crawl", "已排队解包 %d 条", "UnpackQueued"},
+		"autocrawl.go":   {`sceneResultLogLine("自动获取"`},
+		"batchsearch.go": {"func sceneResultLogLine", "已排队解包 %d 条"},
+		"browse.go":      {"tpdbGETMode", "false, \"筛选联想\""},
+		"preview.go":     {"previewSuccessLogLine", "res.Channel = \"HTTPS 缓存源\""},
+		"logbuf.go":      {"const logCap = 5000", "func logSecrets", "func recentLogsLimit"},
+		"main.go":        {"invalidateLogSecrets()", "recentLogsLimit(1000)"},
+	} {
+		b, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, w := range wants {
+			if !strings.Contains(string(b), w) {
+				t.Fatalf("%s missing %q", file, w)
+			}
+		}
+	}
+	b, err := os.ReadFile("preview.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, gone := range []string{"后台提前解包：本批", "经 HTTPS 缓存源拿到文件清单", "开始并行拉文件清单", "找到 %d 个做种者，开始"} {
+		if strings.Contains(string(b), gone) {
+			t.Fatalf("preview.go still logs duplicate line %q", gone)
+		}
+	}
+	if version != "2026.12.30-1833" {
+		t.Fatalf("version=%q", version)
 	}
 }

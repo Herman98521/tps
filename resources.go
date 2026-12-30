@@ -581,6 +581,10 @@ type resourceResult struct {
 	Unpacked      int `json:"unpacked,omitempty"`
 	UnpackPending int `json:"unpack_pending,omitempty"`
 	UnpackFailed  int `json:"unpack_failed,omitempty"` // tried, failed, reason on each row
+	// UnpackQueued: how many magnets this load newly queued for
+	// background unpack. Transient; folded into the one summary
+	// log line instead of a separate 排队 line per scene.
+	UnpackQueued int `json:"-"`
 	// RateLimited/Pause*: transient batch-search signal — a source
 	// answered 403/429 (or is still paused from one), so this
 	// result is incomplete, must not be cached as final, and the
@@ -1314,7 +1318,11 @@ func fetchResourcesLimited(ctx context.Context, sc Scene, limiter *sourceLimiter
 // and legacy rows. Used by fetchResourcesMode and by the
 // client-search plan step, which must know whether a search is
 // needed at all before asking the phone to fetch resource sites.
-func lookupCachedResources(sc Scene, codes []string, plugins []Plugin, crawl bool) (resourceResult, bool) {
+// quiet=true is the batch/auto-crawl path: no cache-hit log line
+// here, the caller's one completion line carries the same counts
+// (片商日期片名/共/匹配/不匹配/各站匹配/已排队解包). Detail-page
+// loads keep their cache-hit line.
+func lookupCachedResources(sc Scene, codes []string, plugins []Plugin, crawl, quiet bool) (resourceResult, bool) {
 	notice := futureNotice(sc, time.Now())
 	cacheKey := resourceCacheKey(sc, codes, plugins)
 	// Serve stored rows without searching: exact current key
@@ -1390,7 +1398,9 @@ func lookupCachedResources(sc Scene, codes []string, plugins []Plugin, crawl boo
 						 ON CONFLICT(code) DO UPDATE SET data=excluded.data,created=excluded.created`,
 						cacheKey, mb, hit.created)
 				}
-				logInfo("资源缓存 %s旧编号已迁移到新编号：共 %d 条，匹配 %d 条，原缓存时间保留", sceneLogLabel(sc), len(d.Items), usableResourceCount(d.Items))
+				if !quiet {
+					logInfo("资源缓存 %s旧编号已迁移到新编号：共 %d 条，匹配 %d 条，原缓存时间保留", sceneLogLabel(sc), len(d.Items), usableResourceCount(d.Items))
+				}
 			}
 			d.Cached = true
 			d.CachedAt = hit.created
@@ -1405,8 +1415,10 @@ func lookupCachedResources(sc Scene, codes []string, plugins []Plugin, crawl boo
 			// Match already-unpacked previews back (real size)
 			// and re-sort priority/volume; queue the rest.
 			d.Unpacked, d.UnpackPending, d.UnpackFailed = enrichResourcesFromPreview(d.Items, sc, codes)
-			queued := prefetchPreviewResourcesPrio(d.Items, !crawl, sceneLogLabel(sc))
-			logInfo("%s，不重新搜索；缓存于 %s，已解包 %d 条，后台解包中 %d 条，解包失败 %d 条，本次新排队解包 %d 条", cacheLine, time.Unix(hit.created, 0).Format("2006-01-02 15:04"), d.Unpacked, d.UnpackPending, d.UnpackFailed, queued)
+			d.UnpackQueued = prefetchPreviewResourcesPrio(d.Items, !crawl, sceneLogLabel(sc))
+			if !quiet {
+				logInfo("%s，不重新搜索；缓存于 %s，已解包 %d 条，后台解包中 %d 条，解包失败 %d 条，已排队解包 %d 条", cacheLine, time.Unix(hit.created, 0).Format("2006-01-02 15:04"), d.Unpacked, d.UnpackPending, d.UnpackFailed, d.UnpackQueued)
+			}
 			return d, true
 		}
 	}
@@ -1434,8 +1446,14 @@ func fetchResourcesModeOpts(ctx context.Context, sc Scene, force bool, limiter *
 		plugins = listPlugins(true)
 	}
 	cacheKey := resourceCacheKey(sc, codes, plugins)
+	// Batch and auto-crawl log exactly one line per scene (the
+	// caller's completion line); the resource-search summary below
+	// is detail-page only, so a 191-scene batch is 191 lines, not
+	// 191x3. Failure reasons travel back in result.Errors/Notes
+	// and the completion line prints them.
+	quiet := opts.batch || crawl
 	if !force {
-		if d, ok := lookupCachedResources(sc, codes, plugins, crawl); ok {
+		if d, ok := lookupCachedResources(sc, codes, plugins, crawl, quiet); ok {
 			return d
 		}
 	}
@@ -1629,13 +1647,6 @@ func fetchResourcesModeOpts(ctx context.Context, sc Scene, force bool, limiter *
 	if len(items) > usable {
 		summary += fmt.Sprintf("，不匹配 %d 条", len(items)-usable)
 	}
-	if len(errors) > 0 {
-		logWarn("%s；%s", summary, strings.Join(errors, "；"))
-	} else if len(notes) > 0 {
-		logInfo("%s（%s）", summary, strings.Join(notes, "；"))
-	} else {
-		logInfo("%s", summary)
-	}
 	result := resourceResult{Codes: codes, Items: items, Errors: errors,
 		Notes: notes, Notice: notice, Cached: false, Attempts: attempts}
 	for i, h := range hits {
@@ -1673,7 +1684,21 @@ func fetchResourcesModeOpts(ctx context.Context, sc Scene, force bool, limiter *
 	// priority/volume sort); page re-loads silently
 	// while unpack_pending > 0 as unpacks land.
 	result.Unpacked, result.UnpackPending, result.UnpackFailed = enrichResourcesFromPreview(result.Items, sc, codes)
-	prefetchPreviewResourcesPrio(result.Items, !crawl, sceneLogLabel(sc))
+	result.UnpackQueued = prefetchPreviewResourcesPrio(result.Items, !crawl, sceneLogLabel(sc))
+	if !quiet {
+		// Detail page: one summary line, unpack queue folded into
+		// its tail instead of a separate 排队 line.
+		if len(items) > 0 {
+			summary += fmt.Sprintf("，已排队解包 %d 条", result.UnpackQueued)
+		}
+		if len(errors) > 0 {
+			logWarn("%s；%s", summary, strings.Join(errors, "；"))
+		} else if len(notes) > 0 {
+			logInfo("%s（%s）", summary, strings.Join(notes, "；"))
+		} else {
+			logInfo("%s", summary)
+		}
+	}
 	return result
 }
 
