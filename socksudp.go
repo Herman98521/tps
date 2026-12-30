@@ -282,16 +282,28 @@ func discoverPeers(ctx context.Context, pm *parsedMagnet, via string, dial udpDi
 	go func() { defer wg.Done(); trackerPeers(dctx, pm, peers, dial, noteErr) }()
 	done := make(chan struct{})
 	go func() { wg.Wait(); close(done) }()
-	tick := time.NewTicker(500 * time.Millisecond)
+	tick := time.NewTicker(250 * time.Millisecond)
 	defer tick.Stop()
+	var firstPeerAt time.Time
 	for {
 		select {
 		case <-done:
 			return previewDiscovery{via, peers, responded, setupErr}
 		case <-tick.C:
-			if peers.len() >= 12 {
+			// Early exit: waiting the full budget for a handful
+			// of peers was the main unpack delay (15s x2 channels
+			// before metadata even starts). A few peers are
+			// enough for BEP9; take them and go.
+			if n := peers.len(); n >= 4 {
 				cancel()
 				return previewDiscovery{via, peers, responded, setupErr}
+			} else if n >= 1 {
+				if firstPeerAt.IsZero() {
+					firstPeerAt = time.Now()
+				} else if time.Since(firstPeerAt) >= 2500*time.Millisecond {
+					cancel()
+					return previewDiscovery{via, peers, responded, setupErr}
+				}
 			}
 		case <-ctx.Done():
 			cancel()

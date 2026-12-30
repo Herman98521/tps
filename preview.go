@@ -63,7 +63,7 @@ const (
 	previewMaxMetadata = 16 << 20 // 16 MiB info dict cap
 	previewMaxFiles    = 5000
 	previewPieceSize   = 16384 // BEP9 metadata piece
-	previewFetchBudget = 150 * time.Second
+	previewFetchBudget = 90 * time.Second
 )
 
 // ---------- magnet parsing ----------
@@ -895,44 +895,64 @@ func parseTorrentFile(data []byte, pm *parsedMagnet) (*previewResult, error) {
 // from network/parse failures.
 func fetchTorrentCache(ctx context.Context, pm *parsedMagnet) (*previewResult, bool, string) {
 	hash := strings.ToUpper(pm.Hex)
-	notFound, failed := 0, []string{}
+	type outcome struct {
+		res      *previewResult
+		notFound bool
+		failed   string
+	}
+	// All sources race in parallel: serial 15s-per-source waits
+	// made this fallback slower than DHT itself.
+	results := make(chan outcome, len(previewCacheSources))
 	for _, tmpl := range previewCacheSources {
-		target := fmt.Sprintf(tmpl, hash)
-		reqCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-		req, err := http.NewRequestWithContext(reqCtx, "GET", target, nil)
-		if err != nil {
-			cancel()
-			continue
-		}
-		req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36")
-		resp, err := outboundClient(target).Do(req)
-		if err != nil {
-			if msg, ok := classifyNetError(err); ok {
-				failed = append(failed, msg)
-			} else {
-				failed = append(failed, "网络错误")
+		go func(tmpl string) {
+			target := fmt.Sprintf(tmpl, hash)
+			reqCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			defer cancel()
+			req, err := http.NewRequestWithContext(reqCtx, "GET", target, nil)
+			if err != nil {
+				results <- outcome{failed: "网络错误"}
+				return
 			}
-			cancel()
-			continue
+			req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36")
+			resp, err := outboundClient(target).Do(req)
+			if err != nil {
+				if msg, ok := classifyNetError(err); ok {
+					results <- outcome{failed: msg}
+				} else {
+					results <- outcome{failed: "网络错误"}
+				}
+				return
+			}
+			body, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+			resp.Body.Close()
+			if resp.StatusCode == 404 {
+				results <- outcome{notFound: true}
+				return
+			}
+			if err != nil || resp.StatusCode != 200 {
+				results <- outcome{failed: fmt.Sprintf("HTTP %d", resp.StatusCode)}
+				return
+			}
+			res, err := parseTorrentFile(body, pm)
+			if err != nil {
+				results <- outcome{failed: err.Error()}
+				return
+			}
+			logInfo("磁力预览 %s 经 HTTPS 缓存源拿到元数据：%s", pm.Hex[:8], target)
+			results <- outcome{res: res}
+		}(tmpl)
+	}
+	notFound, failed := 0, []string{}
+	for range previewCacheSources {
+		o := <-results
+		if o.res != nil {
+			return o.res, true, ""
 		}
-		body, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
-		resp.Body.Close()
-		cancel()
-		if resp.StatusCode == 404 {
+		if o.notFound {
 			notFound++
-			continue
+		} else if o.failed != "" {
+			failed = append(failed, o.failed)
 		}
-		if err != nil || resp.StatusCode != 200 {
-			failed = append(failed, fmt.Sprintf("HTTP %d", resp.StatusCode))
-			continue
-		}
-		res, err := parseTorrentFile(body, pm)
-		if err != nil {
-			failed = append(failed, err.Error())
-			continue
-		}
-		logInfo("磁力预览 %s 经 HTTPS 缓存源拿到元数据：%s", pm.Hex[:8], target)
-		return res, true, ""
 	}
 	if notFound > 0 && len(failed) == 0 {
 		return nil, false, "公开 torrent 缓存服务里没有这个种子"
@@ -1001,40 +1021,77 @@ func previewErrCode(err error) string {
 var previewClassicFetch = fetchPreviewClassic
 
 func fetchPreviewClassic(ctx context.Context, pm *parsedMagnet, cfg netConfig) (*previewResult, error) {
-	// Discovery channels in order: SOCKS5 UDP relay through the
-	// configured proxy (when enabled, for NASes whose direct UDP
-	// egress is blocked), then direct UDP. HTTPS torrent cache is
-	// the last fallback below.
-	var attempts []previewDiscovery
-	var peers *peerSet
+	// Everything races in parallel — relay discovery, direct
+	// discovery and the HTTPS torrent cache — first metadata
+	// wins. The old serial chain (relay 15s -> direct 15s ->
+	// peers -> cache 45s) is why unpacking took tens of seconds
+	// to over a minute even when a channel could answer at once.
+	cacheCtx, cacheCancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cacheCancel()
+	type cacheOutcome struct {
+		res    *previewResult
+		found  bool
+		detail string
+	}
+	cacheCh := make(chan cacheOutcome, 1)
+	go func() {
+		res, found, detail := fetchTorrentCache(cacheCtx, pm)
+		cacheCh <- cacheOutcome{res, found, detail}
+	}()
+
+	type discOutcome struct{ d previewDiscovery }
+	discCh := make(chan discOutcome, 2)
+	channels := 0
 	if cfg.PreviewUDPRelay && cfg.ProxyURL != "" {
 		if proxy, err := relayProxyURL(cfg); err == nil {
-			d := discoverPeers(ctx, pm, "relay", socksUDPDialer(proxy), 15*time.Second)
-			attempts = append(attempts, d)
-			if d.peers.len() > 0 {
-				peers = d.peers
-				logInfo("磁力预览 %s 经代理 UDP 中继找到 %d 个 peer", pm.Hex[:8], d.peers.len())
-			} else if d.setupErr != "" {
-				logWarn("磁力预览 UDP 中继不通，回退直连: %s", d.setupErr)
-			}
+			channels++
+			go func() {
+				discCh <- discOutcome{discoverPeers(ctx, pm, "relay", socksUDPDialer(proxy), 10*time.Second)}
+			}()
 		}
 	}
-	if peers == nil {
-		d := discoverPeers(ctx, pm, "direct", directUDPDial, 15*time.Second)
-		attempts = append(attempts, d)
-		peers = d.peers
-	}
+	channels++
+	go func() {
+		discCh <- discOutcome{discoverPeers(ctx, pm, "direct", directUDPDial, 10*time.Second)}
+	}()
 
+	peers := &peerSet{}
+	var attempts []previewDiscovery
+	var cacheRes *cacheOutcome
+	// Collect discovery until we have peers or all channels end;
+	// a cache hit during discovery wins immediately.
+	for len(attempts) < channels && peers.len() == 0 {
+		select {
+		case o := <-discCh:
+			attempts = append(attempts, o.d)
+			for _, a := range o.d.peers.list() {
+				peers.add(a)
+			}
+			if o.d.via == "relay" && o.d.peers.len() > 0 {
+				logInfo("磁力预览 %s 经代理 UDP 中继找到 %d 个 peer", pm.Hex[:8], o.d.peers.len())
+			}
+			if o.d.setupErr != "" {
+				logWarn("磁力预览 %s 通道不通: %s", o.d.via, o.d.setupErr)
+			}
+		case c := <-cacheCh:
+			cacheRes = &c
+			if c.found {
+				return c.res, nil
+			}
+		case <-ctx.Done():
+			return nil, &previewError{"timeout", "预览超时，稍后重试"}
+		}
+	}
 	list := peers.list()
 	if len(list) == 0 {
-		// HTTPS metadata-cache fallback (works when UDP is blocked)
-		fbCtx, fbCancel := context.WithTimeout(context.Background(), 45*time.Second)
-		res, found, detail := fetchTorrentCache(fbCtx, pm)
-		fbCancel()
-		if found {
-			return res, nil
+		if cacheRes == nil {
+			c := <-cacheCh
+			cacheRes = &c
 		}
-		msg := "没找到 peer：" + discoveryFailDetail(attempts) + "；已改走 HTTPS torrent 缓存：" + detail
+		if cacheRes.found {
+			return cacheRes.res, nil
+		}
+		msg := "没找到 peer：" + discoveryFailDetail(attempts) + "；已改走 HTTPS torrent 缓存：" + cacheRes.detail
 		return nil, &previewError{"no_peers", msg}
 	}
 	if len(list) > 40 {
@@ -1047,7 +1104,7 @@ func fetchPreviewClassic(ctx context.Context, pm *parsedMagnet, cfg netConfig) (
 		err  error
 	}
 	results := make(chan outcome, len(list))
-	sem := make(chan struct{}, 8)
+	sem := make(chan struct{}, 16)
 	for _, addr := range list {
 		go func(addr string) {
 			sem <- struct{}{}
@@ -1066,18 +1123,27 @@ func fetchPreviewClassic(ctx context.Context, pm *parsedMagnet, cfg netConfig) (
 				return parseInfoFiles(o.info, pm)
 			}
 			lastErr = o.err
+		case c := <-cacheCh:
+			cacheRes = &c
+			if c.found {
+				return c.res, nil
+			}
+			// cache missed; keep waiting on peers only. Nil the
+			// channel so this case stops firing.
+			cacheCh = nil
 		case <-ctx.Done():
 			return nil, &previewError{"timeout", fmt.Sprintf("预览超时：已试 %d/%d 个 peer 还没拉到元数据，稍后重试", tried, len(list))}
 		}
 	}
-	fbCtx, fbCancel := context.WithTimeout(context.Background(), 45*time.Second)
-	res, found, detail := fetchTorrentCache(fbCtx, pm)
-	fbCancel()
-	if found {
-		return res, nil
+	if cacheRes == nil {
+		c := <-cacheCh
+		cacheRes = &c
+	}
+	if cacheRes.found {
+		return cacheRes.res, nil
 	}
 	return nil, &previewError{"metadata_failed",
-		fmt.Sprintf("元数据拉取失败：%d 个 peer 都没给（最后错误：%v），HTTPS torrent 缓存也未拿到：%s", len(list), lastErr, detail)}
+		fmt.Sprintf("元数据拉取失败：%d 个 peer 都没给（最后错误：%v），HTTPS torrent 缓存也未拿到：%s", len(list), lastErr, cacheRes.detail)}
 }
 
 // ---------- permanent cache (preview_cache) ----------
@@ -1249,7 +1315,7 @@ var (
 	previewJobsMu sync.Mutex
 	previewJobs   = map[string]*previewJob{} // by infohash
 	previewJobIDs = map[string]*previewJob{} // by job id
-	previewSem    = make(chan struct{}, 3)   // max concurrent fetches
+	previewSem    = make(chan struct{}, 8)   // max concurrent fetches
 )
 
 func startPreviewJob(pm *parsedMagnet) *previewJob {
@@ -1310,23 +1376,24 @@ func startPreviewJob(pm *parsedMagnet) *previewJob {
 // drops the excess, and a failed unpack only records a cooldown
 // (manual 预览 can still retry immediately).
 //
-// Concurrency is capped twice: 2 prefetch workers, and they run
-// through the same startPreviewJob/previewSem (3) as manual clicks,
-// so at most 2 of the 3 fetch slots are ever taken by prefetch and
-// a manual click always has a slot. Same-hash jobs are shared with
+// Concurrency: 6 prefetch workers through startPreviewJob/
+// previewSem (8) shared with manual clicks, so manual clicks
+// always have slots; detail-page resources queue high-priority
+// ahead of the auto-crawl backlog. Same-hash jobs are shared with
 // manual clicks, so clicking a magnet that is being prefetched
 // joins the running job instead of starting a second fetch.
 
 const (
-	previewPrefetchWorkers      = 2
+	previewPrefetchWorkers      = 6
 	previewPrefetchQueueSize    = 4096
 	previewPrefetchPerScene     = 200 // every found resource (bounded per scene)
-	previewPrefetchFailCooldown = 30 * time.Minute
+	previewPrefetchFailCooldown = 5 * time.Minute
 )
 
 var (
 	previewPrefetchOnce     sync.Once
 	previewPrefetchQueue    = make(chan *parsedMagnet, previewPrefetchQueueSize)
+	previewPrefetchQueueHi  = make(chan *parsedMagnet, previewPrefetchQueueSize)
 	previewPrefetchMu       sync.Mutex
 	previewPrefetchPending  = map[string]bool{}      // queued or running
 	previewPrefetchFailedAt = map[string]time.Time{} // last prefetch failure
@@ -1337,7 +1404,17 @@ var (
 // duplicates, placeholder hashes, recently-failed hashes and
 // queue overflow are skipped. Already-cached hashes are filtered
 // by the worker (a DB check per resource would slow the search).
+// prefetchPreviewResources queues at high priority (detail page /
+// upload): what the user is looking at unpacks first.
 func prefetchPreviewResources(items []Resource) int {
+	return prefetchPreviewResourcesPrio(items, true)
+}
+
+// prefetchPreviewResourcesPrio: high=false is the auto-crawl
+// backlog, which must never block the scene on screen — with a
+// single FIFO queue a crawl backlog meant detail-page resources
+// waited behind hundreds of crawl magnets ("没有后台解包").
+func prefetchPreviewResourcesPrio(items []Resource, high bool) int {
 	if len(items) == 0 {
 		return 0
 	}
@@ -1369,8 +1446,12 @@ func prefetchPreviewResources(items []Resource) int {
 		}
 		previewPrefetchPending[pm.Hex] = true
 		previewPrefetchMu.Unlock()
+		queue := previewPrefetchQueue
+		if high {
+			queue = previewPrefetchQueueHi
+		}
 		select {
-		case previewPrefetchQueue <- pm:
+		case queue <- pm:
 			queued++
 		default: // queue full: drop, never block the search
 			previewPrefetchMu.Lock()
@@ -1387,8 +1468,20 @@ func prefetchPreviewResources(items []Resource) int {
 }
 
 func previewPrefetchWorker() {
-	for pm := range previewPrefetchQueue {
-		runPreviewPrefetch(pm)
+	for {
+		// Drain the high queue first whenever anything is in it.
+		select {
+		case pm := <-previewPrefetchQueueHi:
+			runPreviewPrefetch(pm)
+			continue
+		default:
+		}
+		select {
+		case pm := <-previewPrefetchQueueHi:
+			runPreviewPrefetch(pm)
+		case pm := <-previewPrefetchQueue:
+			runPreviewPrefetch(pm)
+		}
 	}
 }
 

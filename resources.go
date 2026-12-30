@@ -1159,7 +1159,7 @@ func fetchResourcesMode(ctx context.Context, sc Scene, force bool, limiter *sour
 				// Match already-unpacked previews back (real size)
 				// and re-sort priority/volume; queue the rest.
 				d.Unpacked, d.UnpackPending = enrichResourcesFromPreview(d.Items, sc, codes)
-				prefetchPreviewResources(d.Items)
+				prefetchPreviewResourcesPrio(d.Items, !crawl)
 				return d
 			}
 		}
@@ -1335,7 +1335,7 @@ func fetchResourcesMode(ctx context.Context, sc Scene, force bool, limiter *sour
 	// priority/volume sort); page re-loads silently
 	// while unpack_pending > 0 as unpacks land.
 	result.Unpacked, result.UnpackPending = enrichResourcesFromPreview(result.Items, sc, codes)
-	prefetchPreviewResources(result.Items)
+	prefetchPreviewResourcesPrio(result.Items, !crawl)
 	return result
 }
 

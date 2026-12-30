@@ -2624,7 +2624,7 @@ func TestPreviewPrefetch(t *testing.T) {
 		t.Fatalf("cooldown re-queue = %d, want 0", n)
 	}
 
-	// concurrency cap: 4 queued, only 2 fetches run at once
+	// concurrency cap: 8 queued, only 6 fetches run at once
 	release := make(chan struct{})
 	started := make(chan string, 8)
 	previewFetch = func(ctx context.Context, pm *parsedMagnet) (*previewResult, error) {
@@ -2639,11 +2639,15 @@ func TestPreviewPrefetch(t *testing.T) {
 		"56789abcdef56789abcdef56789abcdef56789ab",
 		"6789abcdef6789abcdef6789abcdef6789abcdef",
 		"789abcdef789abcdef789abcdef789abcdef789a",
+		"89abcdef89abcdef89abcdef89abcdef89abcdef",
+		"9abcdef09abcdef09abcdef09abcdef09abcdef0",
+		"abcdef01abcdef01abcdef01abcdef01abcdef01",
+		"bcdef012bcdef012bcdef012bcdef012bcdef012",
 	} {
 		batch = append(batch, mk(h))
 	}
-	if n := prefetchPreviewResources(batch); n != 4 {
-		t.Fatalf("batch queued = %d, want 4", n)
+	if n := prefetchPreviewResources(batch); n != 8 {
+		t.Fatalf("batch queued = %d, want 8", n)
 	}
 	for i := 0; i < previewPrefetchWorkers; i++ {
 		select {
@@ -2654,29 +2658,50 @@ func TestPreviewPrefetch(t *testing.T) {
 	}
 	select {
 	case h := <-started:
-		t.Fatalf("third concurrent prefetch fetch started: %s", h)
+		t.Fatalf("extra concurrent prefetch fetch started: %s", h)
 	case <-time.After(200 * time.Millisecond):
 	}
 	close(release)
 	gotPut = map[string]bool{}
 	deadline = time.After(5 * time.Second)
-	for len(gotPut) < 4 {
+	for len(gotPut) < 8 {
 		select {
 		case h := <-put:
 			gotPut[h] = true
 		case <-deadline:
-			t.Fatalf("batch puts = %v, want 4", gotPut)
+			t.Fatalf("batch puts = %v, want 8", gotPut)
 		}
 	}
-	if previewPrefetchWorkers != 2 || previewPrefetchPerScene != 200 {
+	if previewPrefetchWorkers != 6 || previewPrefetchPerScene != 200 {
 		t.Fatal("prefetch limits changed without updating docs")
+	}
+	// unpack speed: parallel race + early discovery exit +
+	// detail-page priority queue + short failure cooldown
+	if previewPrefetchFailCooldown != 5*time.Minute || previewFetchBudget != 90*time.Second {
+		t.Fatal("unpack speed limits changed without updating docs")
+	}
+	pv, err := os.ReadFile("preview.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"previewPrefetchQueueHi", "prefetchPreviewResourcesPrio"} {
+		if !strings.Contains(string(pv), want) {
+			t.Fatalf("preview.go missing %q", want)
+		}
+	}
+	su, err := os.ReadFile("socksudp.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(su), "firstPeerAt") {
+		t.Fatal("discovery early exit missing")
 	}
 	// wiring: search results (fresh + cached) trigger prefetch
 	src, err := os.ReadFile("resources.go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Count(string(src), "prefetchPreviewResources(") != 2 {
+	if strings.Count(string(src), "prefetchPreviewResourcesPrio(") != 2 {
 		t.Fatal("fetchResourcesMode must prefetch on fresh and cached results")
 	}
 }
@@ -4620,7 +4645,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`animation:cardFloat 7s ease-in-out infinite`,
 		`<form class="card" method="post" action="/login">`,
 		`name="password"`,
-		`2026.12.30-0813`,
+		`2026.12.30-0823`,
 		`@media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}`,
 	} {
 		if !strings.Contains(loginHTML, want) {
@@ -4683,7 +4708,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`linear-gradient(158deg,#241055,#170a3d 55%,#1a0c3a)`,
 		`html[data-navpos="side"] .tools button,html[data-navpos="side"] #filterbtn`,
 		`@media(prefers-reduced-motion:reduce){header,.settabs,header::before,header::after,.settabs::before{animation:none}}`,
-		`2026.12.30-0813`,
+		`2026.12.30-0823`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -4774,7 +4799,7 @@ func TestMobileScrollFix(t *testing.T) {
 		`if(_fc===null){document.body.classList.toggle('filter-collapsed',window.innerWidth<=900)}`,
 		`*{scrollbar-width:none;-ms-overflow-style:none}`,
 		`*::-webkit-scrollbar{display:none;width:0;height:0}`,
-		`2026.12.30-0813`,
+		`2026.12.30-0823`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -4871,7 +4896,7 @@ func TestPerformerGenderColors(t *testing.T) {
 		`class="pill ${k}"`,
 		`${genderSym(g)} ${g}`, // filter checkboxes colored too
 		`<div class="pname">${genderSym(p.gender)}${esc(p.name)}</div>`,
-		`2026.12.30-0813`,
+		`2026.12.30-0823`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing gender color %q", want)
@@ -4898,7 +4923,7 @@ func TestMobileTapShadow(t *testing.T) {
 		`img,a{-webkit-user-drag:none}`,
 		// inputs/log stay selectable and copyable
 		`input,textarea,[contenteditable="true"],pre,code,#logbody{-webkit-touch-callout:default;-webkit-user-select:text;user-select:text}`,
-		`2026.12.30-0813`,
+		`2026.12.30-0823`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -4928,7 +4953,7 @@ func TestSpeedOptimizations(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"2026.12.30-0813", `rel="preconnect" href="https://cdn.theporndb.net"`,
+		"2026.12.30-0823", `rel="preconnect" href="https://cdn.theporndb.net"`,
 		"skeletonHTML(10)", "class=\"skel\"", "{timeout:35000}",
 		"similar=0", "/api/similar?", "loadSimilar()", `id="similarbox"`,
 		"Promise.all([api('/api/settings')", "fetchpriority",
@@ -4939,7 +4964,7 @@ func TestSpeedOptimizations(t *testing.T) {
 			t.Errorf("index missing %q", want)
 		}
 	}
-	if version != "2026.12.30-0813" {
+	if version != "2026.12.30-0823" {
 		t.Errorf("version = %q", version)
 	}
 	// precompressed shell is much smaller and round-trips
