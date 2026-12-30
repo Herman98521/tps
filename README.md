@@ -1,6 +1,6 @@
 # TPS (ThePornStash)
 
-<p align="center"><img src="assets/logo.png" width="160" alt="TPS logo"></p>
+<p align="center"><img src="assets/logo.png" width="160" alt="TPS"></p>
 
 ThePornDB 镜像站（Go + Postgres）：场景列表和详情永久缓存到 NAS
 （打开先读 NAS 秒显，NAS 每 5 分钟后台定时拉最新场景页、轮换刷新旧筛选页，
@@ -9,7 +9,7 @@ ThePornDB 镜像站（Go + Postgres）：场景列表和详情永久缓存到 NA
 打开翻页筛选更快），插件化资源搜索
 （单部手机优先、批量提交 NAS 后台单线程低频搜，页面请求随机间隔
 1–5 秒，403/429 立刻停并暂停延长间隔，连接被中途关掉自动换新连接重试，搜索失败不缓存为最终结果、重新提交真的重搜，锁屏/切页不停；多选时点影片只勾选不进详情，全选本页下拉可选全选/无资源/有资源），磁力预览与匹配资源
-后台解包（不匹配的不自动解包；标题/资源名/解包文件长名点一下左右滚动看全名，iPhone 上也能滚）、115 离线下载，手机导航汉堡菜单（顶栏只留品牌和菜单按钮，点开从顶部全屏打开竖排菜单、正常字号；导航栏高度同 TPDB 64px，任何页面下滚隐藏、上滚显示，不用滑回顶部；界面按设备宽度自适应，小屏手机/折叠屏/平板/电脑/超宽屏自动调整列数边距，横屏与刘海屏安全区适配；排序菜单不被卡片遮挡，登录密码输错回登录页重新输入），程序内置 Wiki 使用说明，Docker 一键部署。
+后台解包（不匹配的不自动解包；标题/资源名/解包文件长名点一下左右滚动看全名，iPhone 上也能滚）、115 离线下载，手机导航汉堡菜单（顶栏只留品牌和菜单按钮，点开从顶部全屏打开竖排菜单、正常字号；导航栏高度同 TPDB 64px，任何页面下滚隐藏、上滚显示，不用滑回顶部；界面按设备宽度自适应，小屏手机/折叠屏/平板/电脑/超宽屏自动调整列数边距，横屏与刘海屏安全区适配；排序菜单不被卡片遮挡，登录密码输错回登录页重新输入；列表工具栏紧凑两行，第一行多选/条数/卡片/排序/刷新、第二行整行分页，所有下拉箭头统一、每页条数的「页」字不被箭头挡住，手机菜单字号间距同 TPDB、打开全屏铺满无圆角且立刻显示不淡入；左上角品牌和登录页换成粉色 THEPornS 字标、透明底），程序内置 Wiki 使用说明，Docker 一键部署。
 
 每版更新点见 [CHANGELOG.md](CHANGELOG.md)（同步发 GitHub Release）。
 新增资源站插件见 [PLUGIN.md](PLUGIN.md)（声明式 JSON 插件，后台上传；
@@ -119,8 +119,8 @@ ThePornDB 镜像站（Go + Postgres）：场景列表和详情永久缓存到 NA
 
 容器图标：TPS 在容器端口免登录提供 `/favicon.ico`（真多尺寸 ICO，
 约 15KB）、`/favicon.png`、`/favicon.svg`、`/apple-touch-icon.png`、
-`/icon-192.png`、`/logo.png` 及 `/assets/`、`/static/`、`/public/`
-下的同名别名（TPS logo），全部带跨域头（面板在别的域名下用
+`/icon-192.png`、`/logo.png`、`/wordmark.png`（THEPornS 透明底字标）
+及 `/assets/`、`/static/`、`/public/` 下的同名别名，全部带跨域头（面板在别的域名下用
 fetch 抓图标也不会被浏览器拦），页面和登录页 head、`/site.webmanifest`
 也都链了图标；镜像带 `org.opencontainers.image.logo` / `.icon` /
 `net.unraid.docker.icon` 标签（https://raw.githubusercontent.com/Herman98521/tps/main/assets/logo.png）。

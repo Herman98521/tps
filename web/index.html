@@ -959,9 +959,8 @@ body.fest header,html[data-navpos="side"] body.fest header,html[data-navpos="sid
  #hambtn svg{width:25px;height:25px}
  #hambtn .hamx{display:none}
  body.nav-open{overflow:hidden}
- body.nav-open header,html[data-navpos="side"] body.nav-open header,html[data-navpos="side"][data-navcollapsed="1"] body.nav-open header{position:fixed;inset:0;margin:0;border-radius:0;border:0;z-index:45;flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:0;padding:20px 22px calc(18px + env(safe-area-inset-bottom));overflow-y:auto;background-color:var(--bar);animation:navMenuIn .22s ease}
+ body.nav-open header,html[data-navpos="side"] body.nav-open header,html[data-navpos="side"][data-navcollapsed="1"] body.nav-open header{position:fixed;inset:0;margin:0;border-radius:0;border:0;z-index:45;flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:0;padding:20px 22px calc(18px + env(safe-area-inset-bottom));overflow-y:auto;background-color:var(--bar)}
  body.nav-open.fest header,html[data-navpos="side"] body.nav-open.fest header,html[data-navpos="side"][data-navcollapsed="1"] body.nav-open.fest header{padding-top:56px}
- @keyframes navMenuIn{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
  body.nav-open .brandrow{order:1;padding-right:62px}
  body.nav-open #hambtn{position:absolute;top:18px;right:20px;margin:0;z-index:2}
  body.nav-open.fest #hambtn{top:52px}
@@ -981,7 +980,6 @@ body.fest header,html[data-navpos="side"] body.fest header,html[data-navpos="sid
  body.nav-open header .tools .toolabel{display:inline}
  body.nav-open header .tools button.ghost{padding:8px 12px}
 }
-@media(max-width:900px) and (prefers-reduced-motion:reduce){body.nav-open header{animation:none}}
 /* ---- nav bar height + hide on scroll (TPDB-style, 2026-12-30) ----
    TPDB's header bar is 64px tall; ours grew taller (festival
    garland reserved 42px on top, 46px hamburger, two-line brand).
@@ -1111,13 +1109,124 @@ input,select,textarea,button{max-width:100%}
  .res:hover{transform:none}
 }
 @media(hover:none){.card:hover{transform:none}}
+
+/* ---- compact two-row list toolbar (2026-12-30) ----
+   Red row: multi-select + count/fetched + card/sort + refresh.
+   Green row: the whole pager on one line. The frame is slim
+   (small padding/row gaps) and soft (18px radius, hairline
+   border, faint divider). Every dropdown arrow is the same
+   14px chevron: inline SVG for buttons, the same path as a
+   background for native selects, with right padding so text
+   (e.g. the 页 in 25 / 页) is never covered by the arrow. */
+.chev{width:14px;height:14px;flex:none;display:inline-block;vertical-align:-2px}
+.sortbtn,#pickmenubtn{display:inline-flex;align-items:center;gap:4px}
+select{appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239a8f85' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 10px center!important;background-size:14px 14px!important;padding-right:30px}
+.toolbar{position:relative;z-index:20;margin:0 0 12px;padding:6px 8px;border-radius:18px;background:linear-gradient(150deg,color-mix(in srgb,var(--glow) 10%,var(--card)),color-mix(in srgb,var(--glow) 6%,var(--card)) 58%,color-mix(in srgb,var(--glow2) 5%,var(--card)));border:.5px solid color-mix(in srgb,var(--glow) 22%,var(--border));backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px) saturate(1.3);box-shadow:0 12px 30px color-mix(in srgb,var(--glow) 14%,transparent),inset 0 1px 0 rgba(255,255,255,.18);color:var(--text2)}
+.toolbar-row{display:flex;align-items:center;gap:7px;min-width:0}
+.toolbar-red{flex-wrap:wrap;row-gap:6px}
+.toolbar-green{flex-wrap:nowrap;border-top:.5px solid color-mix(in srgb,var(--glow) 18%,var(--border));margin-top:6px;padding-top:6px}
+.toolbar-meta{flex:1 1 0;min-width:0;display:flex;flex-direction:column;justify-content:center;line-height:1.25}
+.toolbar-meta .tcount{font-size:13.5px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.toolbar-meta .tfetched{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.toolbar-meta .tfetched small{font-size:11.5px}
+.toolbar #multibtn{border-radius:999px;padding:7px 14px;flex:none}
+.toolbar #batchbar{flex:1 1 100%;order:5}
+.toolbar .sortwrap{gap:6px;flex:none}
+.toolbar .cardtoggle{width:84px;height:30px;border-radius:15px}
+.toolbar .cardtoggle .knob{top:5px;width:20px;height:20px;transform:translateX(55px)}
+.toolbar .cardtoggle.off .knob{transform:translateX(0)}
+.toolbar .cardtoggle .ctlabel{left:11px}
+.toolbar .cardtoggle.off .ctlabel{left:34px}
+.toolbar .sortbtn{font-size:14.5px;padding:6px 2px;white-space:nowrap}
+.refreshbtn{width:34px;height:34px;flex:none;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:17px;line-height:1}
+.toolbar-green>span,.toolbar-bottom>span:last-child{flex:1 1 auto;min-width:0}
+.toolbar .pager,.toolbar-bottom .pager{display:flex;flex-wrap:nowrap;align-items:center;gap:3px;width:100%}
+.toolbar .pager .pgnav,.toolbar .pager .pgnum,.toolbar-bottom .pager .pgnav,.toolbar-bottom .pager .pgnum{border-radius:8px;height:32px;min-width:29px}
+.toolbar .pager .pgnum.cur,.toolbar-bottom .pager .pgnum.cur{background:color-mix(in srgb,var(--accent) 16%,transparent);border-color:color-mix(in srgb,var(--accent) 55%,transparent);color:var(--accent-dark)}
+.toolbar .pager .perpage,.toolbar-bottom .pager .perpage{margin-left:4px;height:32px;border-radius:8px;padding:3px 24px 3px 8px;background-position:right 7px center!important}
+.toolbar .pager .jumpwrap,.toolbar-bottom .pager .jumpwrap{margin-left:4px;gap:4px}
+.toolbar .pager .jumpwrap input,.toolbar-bottom .pager .jumpwrap input{width:46px;height:32px;border-radius:8px}
+.toolbar .pager .jumpgo,.toolbar-bottom .pager .jumpgo{height:32px;border-radius:8px;padding:0 12px;background:var(--violet-grad);color:var(--on-accent);font-weight:600}
+.toolbar-bottom{border-radius:18px;padding:6px 8px}
+.toolbar-bottom .tcount{font-size:13.5px;white-space:nowrap}
+/* mobile menu type/spacing matched to TPDB: 16px/24px,
+   8px 12px padding, 4px item gap, 8px radius */
+@media(max-width:900px){
+ /* open menu fills the whole screen edge to edge: no rounded
+    corners, no margin/border/shadow, solid bar colour */
+ body.nav-open header,html[data-navpos="side"] body.nav-open header,html[data-navpos="side"][data-navcollapsed="1"] body.nav-open header{width:100dvw;height:100dvh;max-width:none;max-height:none;margin:0;border:0;border-radius:0;box-shadow:none;background:var(--bar);animation:none;transition:none}
+ body.nav-open header::before{border-radius:0;clip-path:none}
+ body.nav-open #garland{border-radius:0}
+ body.nav-open header nav.tabs{gap:4px}
+ body.nav-open header nav.tabs a{padding:8px 12px;border-radius:8px;font-size:16px;line-height:24px}
+ body.nav-open header nav.tabs a .navlabel{font-size:16px;line-height:24px}
+ body.nav-open header #filterbtn{padding:8px 12px;border-radius:8px;font-size:16px;line-height:24px;margin-top:4px}
+}
+@media(max-width:640px){
+ .toolbar{padding:6px 7px;border-radius:16px}
+ .toolbar-row{gap:5px}
+ .toolbar #multibtn{padding:6px 11px;font-size:13.5px}
+ .toolbar-meta .tcount{font-size:12.5px}
+ .toolbar-meta .tfetched,.toolbar-meta .tfetched small{font-size:11px}
+ .toolbar .cardtoggle{width:76px;height:28px}
+ .toolbar .cardtoggle .knob{top:4px;transform:translateX(48px)}
+ .toolbar .cardtoggle.off .knob{transform:translateX(0)}
+ .toolbar .cardtoggle .ctlabel{left:9px;font-size:12.5px}
+ .toolbar .cardtoggle.off .ctlabel{left:31px}
+ .toolbar .sortbtn{font-size:13.5px;padding:5px 0}
+ .refreshbtn{width:31px;height:31px;font-size:15px}
+ .toolbar .pager,.toolbar-bottom .pager{gap:1px}
+ .toolbar .pager .pgnav,.toolbar .pager .pgnum,.toolbar-bottom .pager .pgnav,.toolbar-bottom .pager .pgnum{min-width:21px;height:31px;padding:0 1px;font-size:12.5px;border-radius:7px}
+ .toolbar .pager .pgellipsis,.toolbar-bottom .pager .pgellipsis{padding:0;font-size:12px}
+ .toolbar .pager .perpage,.toolbar-bottom .pager .perpage{margin-left:2px;height:31px;width:61px;padding:2px 20px 2px 6px;font-size:12.5px;background-position:right 5px center!important}
+ .toolbar .pager .jumpwrap,.toolbar-bottom .pager .jumpwrap{margin-left:2px;gap:3px}
+ .toolbar .pager .jumpwrap input,.toolbar-bottom .pager .jumpwrap input{width:35px;height:31px;padding:2px 3px;font-size:12.5px}
+ .toolbar .pager .jumpgo,.toolbar-bottom .pager .jumpgo{height:31px;padding:0 7px;font-size:12.5px}
+ .toolbar-bottom .tcount{display:none}
+}
+@media(max-width:380px){
+ .toolbar .cardtoggle{width:70px}
+ .toolbar .cardtoggle .knob{transform:translateX(42px)}
+ .toolbar .cardtoggle.off .knob{transform:translateX(0)}
+ .toolbar .pager .pgnav,.toolbar .pager .pgnum,.toolbar-bottom .pager .pgnav,.toolbar-bottom .pager .pgnum{min-width:19px;font-size:12px}
+ .toolbar .pager .perpage,.toolbar-bottom .pager .perpage{width:56px;padding-left:5px}
+ .toolbar .pager .jumpwrap input,.toolbar-bottom .pager .jumpwrap input{width:32px}
+ .toolbar .pager .jumpgo,.toolbar-bottom .pager .jumpgo{padding:0 6px}
+ .toolbar #multibtn{padding:6px 9px}
+ .refreshbtn{width:29px;height:29px}
+}
+@media(max-width:340px){
+ .toolbar .pager .pgnav,.toolbar .pager .pgnum,.toolbar-bottom .pager .pgnav,.toolbar-bottom .pager .pgnum{min-width:18px}
+ .toolbar .pager .pgellipsis,.toolbar-bottom .pager .pgellipsis{font-size:11px}
+ .toolbar .pager .perpage,.toolbar-bottom .pager .perpage{width:54px}
+ .toolbar .pager .jumpwrap input,.toolbar-bottom .pager .jumpwrap input{width:30px}
+ .toolbar .pager .jumpgo,.toolbar-bottom .pager .jumpgo{padding:0 5px}
+}
+/* ---- THEPornS wordmark brand (transparent PNG, 2026-12-30) ----
+   Header/login brand is the pink THEPornS wordmark on a
+   transparent background (no box, no border); the square logo
+   only shows in the collapsed sidebar, where the wide wordmark
+   does not fit. This block is last so the older square-logo
+   sizing rules (36px/32px !important) cannot squash it. */
+.brandicon{display:none;width:38px;height:38px;border-radius:9px;box-shadow:0 4px 14px rgba(0,0,0,.4);border:1px solid var(--menu-line)}
+.logowrap{position:relative;display:inline-block;line-height:0}
+header .logowrap img.wordmark{width:auto!important;height:34px!important;display:block;border:0;box-shadow:none}
+html[data-navpos="side"] header .logowrap img.wordmark{height:32px!important}
+html[data-navpos="side"][data-navcollapsed="1"] .brandicon{display:block}
+#logodeco{top:-13px;right:-11px}
+#logodeco.hat{left:auto;right:1px;transform:translate(0,-72%) rotate(13deg)}
+@media(max-width:900px){
+ html[data-navpos="side"][data-navcollapsed="1"] .brandicon{display:none}
+ header .logowrap img.wordmark,html[data-navpos="side"] header .logowrap img.wordmark{height:32px!important}
+}
+@media(max-width:380px){header .logowrap img.wordmark,html[data-navpos="side"] header .logowrap img.wordmark{height:29px!important}}
 </style><script>try{var _t=localStorage.getItem('tps_theme')||'orange',_m=localStorage.getItem('tps_mode')||'auto';
 var _h=new Date().getHours();document.documentElement.dataset.theme=_t;
 document.documentElement.dataset.navpos=localStorage.getItem('tps_navpos')==='side'?'side':'top';
 document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_collapsed')==='1'?'1':'0';
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
-<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.30-2320</div></div></div>
+<header><div id="garland"></div><div class="brandrow"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2026.12.30-2348</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -1127,7 +1236,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <span class="headspacer" style="flex:1"></span>
 <div class="navgroup toolgroup">工具</div>
 <div class="tools"><button id="avatarbtn" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"></button><button class="ghost" id="maskbtn" title="遮罩模式：模糊封面" onclick="toggleMask()"></button>
-<span class="langwrap"><button class="ghost" id="langbtn" title="语言 / Language / 言語" aria-label="语言" aria-haspopup="listbox" aria-expanded="false" onclick="toggleLangMenu(event)"><span class="flag" id="langflag"></span><span class="langlabel" id="langlabel">中文</span><span class="langcaret">▾</span></button></span>
+<span class="langwrap"><button class="ghost" id="langbtn" title="语言 / Language / 言語" aria-label="语言" aria-haspopup="listbox" aria-expanded="false" onclick="toggleLangMenu(event)"><span class="flag" id="langflag"></span><span class="langlabel" id="langlabel">中文</span><span class="langcaret"><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></button></span>
 <button class="ghost" id="themebtn" title="主题" aria-label="主题" onclick="toggleThemePanel(event)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21a9 9 0 1 1 9-9c0 2-1.6 3-3.6 3H15a2.6 2.6 0 0 0-2.1 4.1c.3.6-.4 1.9-.9 1.9z"/><circle cx="7.5" cy="10.5" r="1.3" fill="#f97316" stroke="none"/><circle cx="12" cy="7.5" r="1.3" fill="#33649f" stroke="none"/><circle cx="16.5" cy="10.5" r="1.3" fill="#27684f" stroke="none"/><circle cx="9" cy="15" r="1.3" fill="#c2708f" stroke="none"/></svg></button>
 <button class="ghost" title="日志" onclick="closeNavMenu();openLogs()"><span class="toolicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 3h9l4 4v14H6z"/><path d="M9 9h7M9 13h7M9 17h4"/></svg></span><span class="toolabel">日志</span></button>
 <button class="ghost" title="设置" onclick="navTo('/settings/network')"><span class="toolicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span><span class="toolabel">设置</span></button></div></header>
@@ -1298,9 +1407,9 @@ function trTextRaw(src){
  const t=src.trim();if(!t)return src;
  const e=I18N[t];
  if(e)return src.replace(t,e[LANGS.indexOf(curLang)]);
- let m=t.match(/^Showing ([\d,]+) to ([\d,]+) of ([\d,]+) results$/);
- if(m){const v=curLang==='zh'?`显示第 ${m[1]} 至 ${m[2]} 条，共 ${m[3]} 条结果`
-   :curLang==='ja'?`${m[3]} 件中 ${m[1]}〜${m[2]} 件を表示`:t;return src.replace(t,v)}
+ let m=t.match(/^([\d,]+)–([\d,]+) · ([\d,]+) results$/);
+ if(m){const v=curLang==='zh'?`${m[1]}–${m[2]} · 共 ${m[3]} 条`
+   :curLang==='ja'?`${m[1]}–${m[2]} · 全 ${m[3]} 件`:t;return src.replace(t,v)}
  m=t.match(/^(\d+) \/ page$/);
  if(m){const v=curLang==='zh'?m[1]+' / 页':curLang==='ja'?m[1]+' / ページ':t;return src.replace(t,v)}
  m=t.match(/^有资源 · (\d+)条$/);
@@ -1315,8 +1424,8 @@ function trTextRaw(src){
  if(m){const v=curLang==='en'?`Background search ${m[1]}/${m[2]} (${m[3]}%) · ${m[4]} left · found ${m[5]} scenes, ${m[6]} resources`:curLang==='ja'?`バックグラウンド検索 ${m[1]}/${m[2]}（${m[3]}%）· 残り ${m[4]} 件 · ${m[5]} 件で ${m[6]} リソース`:t;return src.replace(t,v)}
  m=t.match(/^后台搜索中 (\d+)\/(\d+)$/);
  if(m){const v=curLang==='en'?`Searching in background ${m[1]}/${m[2]}`:curLang==='ja'?`バックグラウンド検索中 ${m[1]}/${m[2]}`:t;return src.replace(t,v)}
- if(t==='↻ 刷新')return src.replace(t,curLang==='en'?'↻ Refresh':curLang==='ja'?'↻ 更新':t);
- if(t==='Sort ⌄')return src.replace(t,curLang==='zh'?'排序 ⌄':curLang==='ja'?'並び替え ⌄':t);
+ if(t==='刷新')return src.replace(t,curLang==='en'?'Refresh':curLang==='ja'?'更新':t);
+ if(t==='Sort')return src.replace(t,curLang==='zh'?'排序':curLang==='ja'?'並び替え':t);
  return src}
 const _trCache=new Map();
 function trText(src){const k=curLang+'\x00'+src;let v=_trCache.get(k);
@@ -2467,9 +2576,9 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <p>TPS 是 ThePornDB 的镜像浏览站：场景、表演者、网站、标签跟官网一样看，另外能搜资源、后台解包看真实体积、下载到 115。下面按功能说明，点目录可跳到对应章节。</p>
  <div class="toc">${[['wiki-browse','浏览与筛选'],['wiki-res','资源与解包'],['wiki-net','客户端网络'],['wiki-plugin','插件'],['wiki-115','115 下载'],['wiki-auto','自动获取'],['wiki-db','数据库'],['wiki-ui','界面与主题'],['wiki-faq','常见问题']].map(([id,t])=>`<button onclick="wikiGo('${id}')">${t}</button>`).join('')}</div>
  <div class="wikicard" id="wiki-browse"><h2>浏览与筛选</h2><ul>
- <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / Wiki，点卡片进详情。手机上顶栏只留 TPS 和右上角菜单按钮，点开是从顶部全屏打开的菜单（场景/表演者/表演者网站/网站/标签/Wiki 竖排、正常字号，筛选在下面，头像/遮罩/语言/主题/日志/设置在最底下一排），点右上角 × 关闭。导航栏高度和 TPDB 一样（64px）；在任何页面往下滚动导航栏会自动隐藏，往上滚动马上显示，不用滑回最上面（电脑版侧边导航的侧栏不隐藏）。从详情返回列表（包括返回第 2 页以后）会直接显示，不用再点「应用」筛选。界面会按设备宽度自适应：小屏手机、折叠屏、平板、电脑和超宽屏的卡片列数、边距和字号都会自动调整，横屏和刘海屏也不会被遮挡。</li>
+ <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / Wiki，点卡片进详情。左上角品牌是粉色 THEPornS 字标（透明底，登录页也是这个字标）。手机上顶栏只留字标和右上角菜单按钮，点开立刻全屏铺满显示（跟 TPDB 一样不淡入、不滑动，底下页面不会透出来）、无圆角的菜单（场景/表演者/表演者网站/网站/标签/Wiki 竖排、字号和间距跟 TPDB 一样，筛选在下面，头像/遮罩/语言/主题/日志/设置在最底下一排），点右上角 × 立刻关闭。导航栏高度和 TPDB 一样（64px）；在任何页面往下滚动导航栏会自动隐藏，往上滚动马上显示，不用滑回最上面（电脑版侧边导航的侧栏不隐藏）。从详情返回列表（包括返回第 2 页以后）会直接显示，不用再点「应用」筛选。界面会按设备宽度自适应：小屏手机、折叠屏、平板、电脑和超宽屏的卡片列数、边距和字号都会自动调整，横屏和刘海屏也不会被遮挡。</li>
  <li>左侧筛选可按关键词、标签、表演者、性别、日期、网站、导演、时长筛，选好点「应用」；演员性别颜色：女粉、男蓝、跨性别紫、非二元黄、间性青、未知灰。</li>
- <li>卡片/表格两种视图可切换；每页 25/50/100 条；排序跟 TPDB 一样，排序菜单打开时完整显示在卡片上方、不会被卡片遮挡。登录密码输错会回到登录页并提示密码错误，可直接重新输入。</li>
+ <li>列表上方是紧凑的两行工具栏：第一行多选、条数和拉取时间、卡片/表格切换、排序和圆形刷新按钮，第二行整行分页（页码、每页条数、跳页都在一行，手机上页码自动收少保证不换行）；所有下拉箭头是同一种小箭头，每页条数的「页」字不会被箭头挡住。卡片/表格两种视图可切换；每页 25/50/100 条；排序跟 TPDB 一样，排序菜单打开时完整显示在卡片上方、不会被卡片遮挡。登录密码输错会回到登录页并提示密码错误，可直接重新输入。</li>
  <li>场景数据永久缓存到 NAS：看过的场景列表页和影片详情都存在 NAS 数据库里不过期，打开、翻页、筛选先读 NAS 秒显，不用现等 TPDB；NAS 每 5 分钟后台定时拉最新场景页（25/50/100 每页都备好），旧筛选页也会轮换刷新；打开旧场景先秒显缓存、后台拉 TPDB 最新详情换上，下次打开就是新的。手机网络加载到的场景也会存回 NAS。升级时旧数据库的场景缓存表会自动补齐新列，不用清库。看过的列表页另外还存在这台手机/浏览器的本地缓存里（最多留一天），重新打开 TPS、来回翻页、重复同一筛选都先秒显备好的页面，再在后台悄悄拉最新数据换上，不用干等（已有资源标记仍实时刷新）；打开 TPS 后空闲时还会用手机网络提前备好场景前两页和表演者/表演者网站/网站/标签的第一页，切换标签不用现等；一页加载完会提前备好后面 3 页和上一页（连封面一起），手指碰到页码按钮也会先备那一页，点「下一页」通常已经准备好。提前备数据只走手机网络，手机没开代理直连不了时不备、不占 NAS 上传流量；代价是会多用一点手机流量（备了没看的页）。每页 50/100 条时几个分块同时拉；卡片先显示、已有资源标记随后补上。点「刷新」仍是强制拉最新。</li>
  <li>卡片上有「已有资源」标记的，表示本地已缓存到匹配资源，标记会实时更新，返回列表也立即显示。</li>
  <li>标题或文件名太长显示不全时，点一下选中就会左右滚动显示完整名字，再点一下停；解包文件清单里的长文件名也一样（iPhone 上也能滚），后台解包刷新列表时正在滚动的名字不会被打断。</li></ul></div>
@@ -2734,11 +2843,14 @@ function setPerPage(fn,v){perPage=normPerPage(v);
 // TPDB pagination window: first page 1..7 … last, middle
 // 1 … cur-3..cur+3 … last, last page 1 … last-6..last.
 function pageWindow(cur,last){cur=Math.min(Math.max(1,cur),Math.max(1,last));
- if(last<=9)return Array.from({length:last},(_,i)=>i+1);
- const set=new Set([1,last]);
- for(let n=cur-3;n<=cur+3;n++)if(n>=1&&n<=last)set.add(n);
- if(cur<=4)for(let n=1;n<=7;n++)set.add(n);
- if(cur>=last-3)for(let n=last-6;n<=last;n++)set.add(n);
+ const compact=typeof window!=='undefined'&&window.innerWidth<=640;
+ if(last<=(compact?7:9))return Array.from({length:last},(_,i)=>i+1);
+ const set=new Set([1,last]),r=compact?1:3;
+ for(let n=cur-r;n<=cur+r;n++)if(n>=1&&n<=last)set.add(n);
+ if(compact){if(cur<=3)for(let n=1;n<=5;n++)set.add(n);
+  if(cur>=last-2)for(let n=last-4;n<=last;n++)set.add(n)}
+ else{if(cur<=4)for(let n=1;n<=7;n++)set.add(n);
+  if(cur>=last-3)for(let n=last-6;n<=last;n++)set.add(n)}
  const out=[];let prev=0;
  for(const n of [...set].sort((a,b)=>a-b)){if(n-prev>1)out.push('…');out.push(n);prev=n}
  return out}
@@ -2804,7 +2916,7 @@ function bindDatePicker(){const inp=$('f_date');if(!inp)return;
  syncDateUI()}
 function sortHTML(){return `<span class="sortwrap">
  <span class="cardtoggle ${cardView?'':'off'}" title="Card / Table" onclick="toggleCardView()"><span class="ctlabel">${cardView?'Card':'Table'}</span><span class="knob"></span></span>
- <button class="sortbtn" onclick="document.getElementById('sortmenu').classList.toggle('open')">Sort ⌄</button>
+ <button class="sortbtn" onclick="document.getElementById('sortmenu').classList.toggle('open')">Sort <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
  <span class="sortmenu" id="sortmenu">${SORTS.map(([v,label])=>
   `<div class="${sortVal===v?'on':''}" onclick="setSort('${v}')">${label}</div>`).join('')}</span></span>`}
 function toggleCardView(){cardView=!cardView;document.body.classList.toggle('listview',!cardView);
@@ -2836,17 +2948,17 @@ function scenesPage(){renderTabs('scenes');document.title='Scenes - TPS';$('filt
  sortVal=SORTS.some(([v])=>v===_sv)?_sv:'most_relevant';
  $('app').innerHTML=`<div class="layout">${filterPanelHTML()}
  <div class="content">
- <div class="bar"><button class="ghost" id="multibtn" onclick="toggleMulti()">多选</button>
- <span id="batchbar"><span class="pickmenu-wrap"><button type="button" class="ghost" id="pickmenubtn" aria-haspopup="menu" aria-expanded="false" onclick="togglePickMenu(event)">全选本页 <span aria-hidden="true">⌄</span></button><span class="pickmenu" id="pickmenu" role="menu"></span></span>
+ <div class="toolbar"><div class="toolbar-row toolbar-red"><button class="ghost" id="multibtn" onclick="toggleMulti()">多选</button>
+ <span id="batchbar"><span class="pickmenu-wrap"><button type="button" class="ghost" id="pickmenubtn" aria-haspopup="menu" aria-expanded="false" onclick="togglePickMenu(event)">全选本页 <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><span class="pickmenu" id="pickmenu" role="menu"></span></span>
  <span id="selinfo">已选 0</span><button class="ghost" onclick="clearPicks()">清空选择</button><select id="batchdir"><option value="">目录：默认</option></select>
  <button id="batchsearchbtn" onclick="batchSearchResources()">搜索选中资源</button>
  <button onclick="batchDownload()">批量下载</button></span>
- <span style="flex:1"></span><span id="fetched"><small></small></span>
- <button class="ghost" onclick="load(page,false,true)">↻ 刷新</button></div>
+ <span class="toolbar-meta"><span class="tcount" id="showing">…</span><span class="tfetched" id="fetched"><small></small></span></span>
+ ${sortHTML()}<button class="ghost refreshbtn" title="刷新" aria-label="刷新" onclick="load(page,false,true)">↻</button></div>
+ <div class="toolbar-row toolbar-green"><span id="pager1"></span></div></div>
  <div id="batchprogress" class="batchprogress" hidden><div class="bptrack"><div class="bpfill" id="bpfill"></div></div><span class="bptext" id="bptext"></span><button class="bpstop" id="bpstop" onclick="stopBatchSearch()">停止任务</button></div>
- <div class="showing"><span id="showing">Showing …</span><span class="pagerwrap"><span id="pager1"></span>${sortHTML()}</span></div>
  <div class="err" id="err"></div><div class="grid" id="grid">${skeletonHTML(10)}</div>
- <div class="showing" style="margin-top:14px"><span id="showing2"></span><span id="pager2"></span></div>
+ <div class="showing toolbar-bottom" style="margin-top:14px"><span class="tcount" id="showing2"></span><span id="pager2"></span></div>
  </div></div>`;
  bindSuggest();restoreMulti();pollBatchSearch();
  for(const k of filterIds)if(q.get(k))$('f_'+k).value=q.get(k);
@@ -2907,11 +3019,11 @@ function scenesPage(){renderTabs('scenes');document.title='Scenes - TPS';$('filt
   // refresh from TPDB in the background without blanking the grid.
   scenes=listCache.scenes.slice();page=initPage;lastPage=Math.max(listCache.lastPage,initPage);
   const from=(page-1)*perPage+1,to=(page-1)*perPage+scenes.length;
-  const txt=`Showing ${fmtNum(from)} to ${fmtNum(to)} of ${fmtNum(listCache.total||to)} results`;
+  const txt=`${fmtNum(from)}–${fmtNum(to)} · ${fmtNum(listCache.total||to)} results`;
   $('showing').textContent=txt;$('showing2').textContent=txt;
   $('pager1').innerHTML=pagerHTML('load',page,lastPage,'1');
   $('pager2').innerHTML=pagerHTML('load',page,lastPage,'2');
-  if($('fetched'))$('fetched').innerHTML='<small>拉取于 '+(listCache.fetched_at||'')+(listCache.first_created?' · 首条创建于 '+esc(listCache.first_created):'')+'</small>';
+  if($('fetched')){$('fetched').innerHTML='<small>拉取于 '+(listCache.fetched_at||'')+'</small>';$('fetched').title=listCache.first_created?'首条创建于 '+listCache.first_created:''}
   document.body.classList.toggle('listview',!cardView);renderSceneGrid();
   refreshResourceMarks();
   load(initPage,true,false,true);
@@ -3002,11 +3114,11 @@ async function load(p,keepURL,force,silent){if(p<1||(p>lastPage&&p>1))return;
   if(d._countsApplied)rememberSceneMarks(scenes);
   $('err').style.color='var(--danger)';$('err').textContent=(d.errors||[]).join('；');
   const from=scenes.length?(page-1)*perPage+1:0,to=(page-1)*perPage+scenes.length;
-  const txt=`Showing ${fmtNum(from)} to ${fmtNum(to)} of ${fmtNum(d.total||to)} results`;
+  const txt=`${fmtNum(from)}–${fmtNum(to)} · ${fmtNum(d.total||to)} results`;
   $('showing').textContent=txt;$('showing2').textContent=txt;
   $('pager1').innerHTML=pagerHTML('load',page,lastPage,'1');
   $('pager2').innerHTML=pagerHTML('load',page,lastPage,'2');
-  if($('fetched'))$('fetched').innerHTML='<small>拉取于 '+(d.fetched_at||'')+(d.first_created?' · 首条创建于 '+esc(d.first_created):'')+'</small>';
+  if($('fetched')){$('fetched').innerHTML='<small>拉取于 '+(d.fetched_at||'')+'</small>';$('fetched').title=d.first_created?'首条创建于 '+d.first_created:''}
   document.querySelectorAll('.sortmenu div').forEach((el,i)=>el.classList.toggle('on',SORTS[i][0]===(d.sort||sortVal)));
   if(!keepURL)syncScenesURL();
   listCache={key:listKeyFor(page),scenes:scenes.slice(),page:page,
@@ -3138,11 +3250,11 @@ function browsePage(tab){curTab=tab;renderTabs(tab);document.title=tabTitles[tab
    `<button class="${bletter===L?'on':''}" onclick="bletter=bletter==='${L}'?'':'${L}';browsePage(curTab)">${L}</button>`).join('')+'</div>',true)}
  panel+='</aside>';
  $('app').innerHTML=`<div class="layout">${panel}
- <div class="content"><div class="bar"><span style="flex:1"></span><span id="bfetched"></span>
- <button class="ghost" onclick="loadBrowse(bpage,false,true)">↻ 刷新</button></div>
- <div class="showing"><span id="bshowing">Showing …</span><span id="bpager1"></span></div>
+ <div class="content"><div class="toolbar"><div class="toolbar-row toolbar-red"><span class="toolbar-meta"><span class="tcount" id="bshowing">…</span><span class="tfetched" id="bfetched"></span></span>
+ <button class="ghost refreshbtn" title="刷新" aria-label="刷新" onclick="loadBrowse(bpage,false,true)">↻</button></div>
+ <div class="toolbar-row toolbar-green"><span id="bpager1"></span></div></div>
  <div class="err" id="berr"></div><div class="grid" id="bgrid">${skeletonHTML(10)}</div>
- <div class="showing" style="margin-top:14px"><span id="bshowing2"></span><span id="bpager2"></span></div></div></div>`;
+ <div class="showing toolbar-bottom" style="margin-top:14px"><span class="tcount" id="bshowing2"></span><span id="bpager2"></span></div></div></div>`;
  $('b_q').addEventListener('keydown',e=>{if(e.key==='Enter'){bq=e.target.value.trim();loadBrowse(1)}});
  const bInitPage=Math.max(1,+q.get('page')||1);blast=Math.max(blast,bInitPage);
  loadBrowse(bInitPage,true)}
@@ -3160,7 +3272,7 @@ async function loadBrowse(p,keepURL,forceBrowse,silent){if(p<1||(p>blast&&p>1))r
   blast=d.last_page||1;bitems=d.items||[];
   $('berr').style.color='var(--danger)';$('berr').textContent=d.warning||'';
   const from=bitems.length?(bpage-1)*perPage+1:0,to=(bpage-1)*perPage+bitems.length;
-  const txt=`Showing ${fmtNum(from)} to ${fmtNum(to)} of ${fmtNum(d.total||to)} results`;
+  const txt=`${fmtNum(from)}–${fmtNum(to)} · ${fmtNum(d.total||to)} results`;
   $('bshowing').textContent=txt;$('bshowing2').textContent=txt;
   $('bpager1').innerHTML=pagerHTML('loadBrowse',bpage,blast,'1');
   $('bpager2').innerHTML=pagerHTML('loadBrowse',bpage,blast,'2');
@@ -3212,7 +3324,7 @@ async function performerPage(slug,forcePerf){perfKey=slug;renderTabs('performers
   if(perfListCache&&perfListCache.key===cacheKey&&perfListCache.scenes.length){
    scenes=perfListCache.scenes.slice();ppage=initPage;plast=Math.max(perfListCache.lastPage,initPage);
    const from=(ppage-1)*perPage+1,to=(ppage-1)*perPage+scenes.length;
-   const txt=`Showing ${fmtNum(from)} to ${fmtNum(to)} of ${fmtNum(perfListCache.total||to)} results`;
+   const txt=`${fmtNum(from)}–${fmtNum(to)} · ${fmtNum(perfListCache.total||to)} results`;
    $('pshowing').textContent=txt;$('pshowing2').textContent=txt;
    $('ppager1').innerHTML=pagerHTML('loadPerfScenes',ppage,plast,'1');
    $('ppager2').innerHTML=pagerHTML('loadPerfScenes',ppage,plast,'2');
@@ -3250,23 +3362,22 @@ function renderPerformer(){const x=perf,ex=x.extras||{};
     x.site_performers.map(sp=>`<button title="按片商筛选" onclick="navTo('/scenes?site_id=${sp.site_id||0}&site=${encodeURIComponent(sp.name)}')">${esc(sp.name)}</button>`).join('')}</div>`:''}
   </div>
  </div>
- <div class="similar"><div style="display:flex;justify-content:space-between;align-items:center">
- <h3>Scenes</h3><span class="sortwrap">
- <button class="sortbtn" onclick="document.getElementById('psortmenu').classList.toggle('open')">Sort ⌄</button>
- <span class="sortmenu" id="psortmenu">${SORTS.map(([v,label])=>
-  `<div class="${psort===v?'on':''}" onclick="psort='${v}';loadPerfScenes(1)">${label}</div>`).join('')}</span></span></div>
- <div class="bar"><button class="ghost" id="multibtn" onclick="toggleMulti()">多选</button>
- <span id="batchbar"><span class="pickmenu-wrap"><button type="button" class="ghost" id="pickmenubtn" aria-haspopup="menu" aria-expanded="false" onclick="togglePickMenu(event)">全选本页 <span aria-hidden="true">⌄</span></button><span class="pickmenu" id="pickmenu" role="menu"></span></span>
+ <div class="similar"><h3>Scenes</h3>
+ <div class="toolbar"><div class="toolbar-row toolbar-red"><button class="ghost" id="multibtn" onclick="toggleMulti()">多选</button>
+ <span id="batchbar"><span class="pickmenu-wrap"><button type="button" class="ghost" id="pickmenubtn" aria-haspopup="menu" aria-expanded="false" onclick="togglePickMenu(event)">全选本页 <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><span class="pickmenu" id="pickmenu" role="menu"></span></span>
  <span id="selinfo">已选 0</span><button class="ghost" onclick="clearPicks()">清空选择</button><select id="batchdir"><option value="">目录：默认</option>
  ${dirs.map(d=>`<option value="${d.id}">${esc(d.name)}${d.is_default?'（默认）':''}</option>`).join('')}</select>
  <button id="batchsearchbtn" onclick="batchSearchResources()">搜索选中资源</button>
  <button onclick="batchDownload()">批量下载</button></span>
- <span style="flex:1"></span><span id="pfetched"></span>
- <button class="ghost" onclick="loadPerfScenes(ppage,false,true)">↻ 刷新</button></div>
+ <span class="toolbar-meta"><span class="tcount" id="pshowing">…</span><span class="tfetched" id="pfetched"></span></span>
+ <span class="sortwrap"><button class="sortbtn" onclick="document.getElementById('psortmenu').classList.toggle('open')">Sort <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+ <span class="sortmenu" id="psortmenu">${SORTS.map(([v,label])=>
+  `<div class="${psort===v?'on':''}" onclick="psort='${v}';loadPerfScenes(1)">${label}</div>`).join('')}</span></span>
+ <button class="ghost refreshbtn" title="刷新" aria-label="刷新" onclick="loadPerfScenes(ppage,false,true)">↻</button></div>
+ <div class="toolbar-row toolbar-green"><span id="ppager1"></span></div></div>
  <div id="batchprogress" class="batchprogress" hidden><div class="bptrack"><div class="bpfill" id="bpfill"></div></div><span class="bptext" id="bptext"></span><button class="bpstop" id="bpstop" onclick="stopBatchSearch()">停止任务</button></div>
- <div class="showing"><span id="pshowing">Showing …</span><span id="ppager1"></span></div>
  <div class="err" id="perr"></div><div class="grid" id="pgrid">${skeletonHTML(10)}</div>
- <div class="showing" style="margin-top:14px"><span id="pshowing2"></span><span id="ppager2"></span></div>
+ <div class="showing toolbar-bottom" style="margin-top:14px"><span class="tcount" id="pshowing2"></span><span id="ppager2"></span></div>
  </div></div>`}
 let perfSeq=0;
 async function loadPerfScenes(p,keepURL,force,silent){if(p<1||(p>plast&&p>1))return;
@@ -3283,11 +3394,11 @@ async function loadPerfScenes(p,keepURL,force,silent){if(p<1||(p>plast&&p>1))ret
   if(d._countsApplied)rememberSceneMarks(scenes);
   $('perr').style.color='var(--danger)';$('perr').textContent=(d.errors||[]).join('；');
   const from=scenes.length?(ppage-1)*perPage+1:0,to=(ppage-1)*perPage+scenes.length;
-  const txt=`Showing ${fmtNum(from)} to ${fmtNum(to)} of ${fmtNum(d.total||to)} results`;
+  const txt=`${fmtNum(from)}–${fmtNum(to)} · ${fmtNum(d.total||to)} results`;
   $('pshowing').textContent=txt;$('pshowing2').textContent=txt;
   $('ppager1').innerHTML=pagerHTML('loadPerfScenes',ppage,plast,'1');
   $('ppager2').innerHTML=pagerHTML('loadPerfScenes',ppage,plast,'2');
-  if($('pfetched'))$('pfetched').innerHTML='<small>拉取于 '+(d.fetched_at||'')+(d.first_created?' · 首条创建于 '+esc(d.first_created):'')+'</small>';
+  if($('pfetched')){$('pfetched').innerHTML='<small>拉取于 '+(d.fetched_at||'')+'</small>';$('pfetched').title=d.first_created?'首条创建于 '+d.first_created:''}
   document.querySelectorAll('#psortmenu div').forEach((el,i)=>el.classList.toggle('on',SORTS[i][0]===psort));
   const menu=$('psortmenu');if(menu)menu.classList.remove('open');
   if(!keepURL){const u=new URLSearchParams();
@@ -3844,7 +3955,7 @@ async function loadDbRows(){const body=$('dbbody');if(!body)return;
   +(dbState.sort?'&sort='+encodeURIComponent(dbState.sort)+'&dir='+dbState.dir:''));
   const cols=(t.columns||[]).map(c=>c.name);
   const head=cols.map(c=>{const on=(dbState.sort||d.sort)===c;
-   const arrow=on?` <span class="sortarrow">${(dbState.dir||d.dir)==='asc'?'▲':'▼'}</span>`:'';
+   const arrow=on?` <span class="sortarrow"><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${(dbState.dir||d.dir)==='asc'?'m6 15 6-6 6 6':'m6 9 6 6 6-6'}"/></svg></span>`:'';
    return `<th class="sortable" title="点击排序（升/降序）" onclick="dbSort('${c}')">${esc(c)}${arrow}</th>`}).join('');
   const rows=(d.rows||[]).map(r=>`<tr>${cols.map(c=>`<td>${dbCell(r[c])}</td>`).join('')}</tr>`).join('');
   const pages=Math.max(1,Math.ceil(d.total/d.per_page));
@@ -3885,7 +3996,7 @@ function dirNodeVisible(n){if(!_dirFilter)return true;
 function renderDirTree(nodes,root){const vis=nodes.filter(dirNodeVisible);
  if(!vis.length)return '<small>无匹配文件夹</small>';
  return vis.map(n=>`<div class="node ${root?'root':''}"><div class="nrow ${_dirSel&&_dirSel.id===n.id?'sel':''}" onclick="clickDirNode('${n.id}')">
- <span class="tog">${n.children&&!n.children.length?'':(n.open?'▾':'▸')}</span>
+ <span class="tog">${n.children&&!n.children.length?'':`<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="transform:rotate(${n.open?0:-90}deg)"><path d="m6 9 6 6 6-6"/></svg>`}</span>
  <span>${esc(n.name)}</span></div>
  ${n.open&&n.children?renderDirTree(n.children,false):''}</div>`).join('')}
 function refreshDirPicker(){const t=$('dirtree');if(!t)return;
