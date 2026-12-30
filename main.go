@@ -1,6 +1,7 @@
 // TPS (ThePornStash) - self-hosted western scene browser + 115 offline downloader.
-// Go + Postgres. TPDB mirror: data straight from ThePornDB API (no data cache;
-// only magnet resources are cached).
+// Go + Postgres. TPDB mirror: scene lists/details are permanently
+// cached on the NAS and refreshed in the background; magnet
+// resources are cached permanently too.
 // Resources: AvGood / JavDB / SkrBT magnet search by derived code.
 // Download: 115 offline task API with cookie or QR-code login.
 package main
@@ -65,7 +66,7 @@ var favicon192PNG []byte
 //go:embed assets/favicon.svg
 var faviconSVG []byte
 
-const version = "2026.12.30-2217"
+const version = "2026.12.30-2232"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -116,6 +117,7 @@ func main() {
 	migrateLegacyUserResources()  // old user-system uploads -> resource_cache (once)
 	startPreviewPrefetchWorkers() // resume the persisted unpack backlog
 	startBatchSearchWorker()      // resume queued background batch search
+	go sceneCacheScheduler()      // cron pull-new for the permanent NAS scene cache
 	go dbShareScheduler()         // weekly GitHub export + database-source updates
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", gzipMiddleware(handle))
@@ -149,7 +151,7 @@ CREATE TABLE IF NOT EXISTS preview_backlog(infohash TEXT PRIMARY KEY, magnet TEX
 ALTER TABLE preview_backlog ADD COLUMN IF NOT EXISTS scene_label TEXT NOT NULL DEFAULT '';
 UPDATE preview_backlog SET not_before=0 WHERE not_before>0;
 CREATE TABLE IF NOT EXISTS marks(k TEXT PRIMARY KEY, favourite BOOLEAN NOT NULL DEFAULT FALSE, collected BOOLEAN NOT NULL DEFAULT FALSE);
-CREATE TABLE IF NOT EXISTS plugins(id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL UNIQUE, version TEXT NOT NULL DEFAULT '1.0.0', description TEXT NOT NULL DEFAULT '', data JSONB NOT NULL, enabled BOOLEAN NOT NULL DEFAULT TRUE, created BIGINT NOT NULL DEFAULT 0, updated BIGINT NOT NULL DEFAULT 0);`+crawlDDL+batchSearchDDL)
+CREATE TABLE IF NOT EXISTS plugins(id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL UNIQUE, version TEXT NOT NULL DEFAULT '1.0.0', description TEXT NOT NULL DEFAULT '', data JSONB NOT NULL, enabled BOOLEAN NOT NULL DEFAULT TRUE, created BIGINT NOT NULL DEFAULT 0, updated BIGINT NOT NULL DEFAULT 0);`+crawlDDL+batchSearchDDL+sceneCacheDDL)
 	if err != nil {
 		return err
 	}
@@ -522,7 +524,7 @@ body{margin:0;background:radial-gradient(920px 560px at 85% -10%,rgba(124,58,237
 .card button:hover{filter:brightness(1.1)}
 @media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}
 </style></head><body>
-<form class="card" method="post" action="/login"><img src="/logo.png" alt="TPS"><h2>TPS</h2><div class="ver">2026.12.30-2217</div>
+<form class="card" method="post" action="/login"><img src="/logo.png" alt="TPS"><h2>TPS</h2><div class="ver">2026.12.30-2232</div>
 <input type="password" name="password" placeholder="访问密码" autocomplete="current-password">
 <button type="submit">登录</button></form></body></html>`
 
@@ -758,7 +760,7 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		}
 		sendJSON(w, 200, res)
 	case path == "/api/scene":
-		sc, err := sceneDetail(q.Get("id"))
+		sc, err := sceneDetailMode(q.Get("id"), q.Get("force") == "1")
 		if err != nil {
 			sendErr(w, err)
 			return
@@ -780,6 +782,9 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			sc.PerformerList = []Performer{{ID: pid, Name: q.Get("performer")}}
 		}
 		sendJSON(w, 200, map[string]any{"items": similarScenes(sc)})
+	case path == "/api/scenes/cache" && r.Method == "POST":
+		// Phone-loaded scene data joins the permanent NAS cache.
+		handleStoreClientScenes(w, r)
 	case path == "/api/scenes":
 		page, _ := strconv.Atoi(q.Get("page"))
 		if page < 1 {

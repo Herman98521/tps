@@ -896,15 +896,36 @@ var (
 	}{}
 )
 
-// sceneDetail pulls one scene from TPDB: GET /scenes/<slug>.
-// Similar scenes are attached by the handler.
+// sceneDetail serves the permanent NAS cache first: 打开旧场景先秒显缓存，
+// an old scene opens at once from Postgres while a background refresh
+// pulls the latest TPDB copy for the next open. Only a scene
+// never cached (or force) waits on TPDB. Similar scenes are
+// attached by the handler.
 func sceneDetail(slug string) (Scene, error) {
-	sceneDetailMu.Lock()
-	if hit, ok := sceneDetailCache[slug]; ok && time.Since(hit.at) < time.Minute {
+	return sceneDetailMode(slug, false)
+}
+
+func sceneDetailMode(slug string, force bool) (Scene, error) {
+	if !force {
+		sceneDetailMu.Lock()
+		if hit, ok := sceneDetailCache[slug]; ok && time.Since(hit.at) < time.Minute {
+			sceneDetailMu.Unlock()
+			return hit.sc, nil
+		}
 		sceneDetailMu.Unlock()
-		return hit.sc, nil
+		if sc, updated, complete, ok := loadSceneDetail(slug); ok {
+			if !complete || time.Since(time.Unix(updated, 0)) > sceneDetailRefreshAfter {
+				refreshSceneDetailAsync(sc.Slug)
+			}
+			return sc, nil
+		}
 	}
-	sceneDetailMu.Unlock()
+	return fetchSceneDetailUpstream(slug)
+}
+
+// fetchSceneDetailUpstream pulls one scene from TPDB
+// (GET /scenes/<slug>) and permanently caches it on the NAS.
+func fetchSceneDetailUpstream(slug string) (Scene, error) {
 	key := getSetting("tpdb_key", "TPDB_API_KEY")
 	if key == "" {
 		return Scene{}, fmt.Errorf("未设置 ThePornDB API Key（设置页或 TPDB_API_KEY）")
@@ -925,7 +946,7 @@ func sceneDetail(slug string) (Scene, error) {
 		return Scene{}, fmt.Errorf("找不到该影片")
 	}
 	sc := normTPDB(d.Data)
-	logInfo("TPDB 影片详情读取成功：%s，表演者 %d 位，标签 %d 个，耗时 %s；详情缓存 60 秒，期间资源轮询不重复拉 TPDB，走 NAS 流量", sceneLogLabel(sc), len(sc.PerformerList), len(sc.TagList), fmtElapsed(time.Since(start)))
+	logInfo("TPDB 影片详情读取成功：%s，表演者 %d 位，标签 %d 个，耗时 %s；已永久缓存到 NAS，旧详情打开先秒显、后台再拉新，走 NAS 流量", sceneLogLabel(sc), len(sc.PerformerList), len(sc.TagList), fmtElapsed(time.Since(start)))
 	sceneDetailMu.Lock()
 	if len(sceneDetailCache) > 512 {
 		sceneDetailCache = map[string]struct {
@@ -937,7 +958,11 @@ func sceneDetail(slug string) (Scene, error) {
 		sc Scene
 		at time.Time
 	}{sc, time.Now()}
+	if sc.Slug != "" {
+		sceneDetailCache[sc.Slug] = sceneDetailCache[slug]
+	}
 	sceneDetailMu.Unlock()
+	storeSceneDetail(sc, true)
 	return sc, nil
 }
 
@@ -953,11 +978,12 @@ func similarScenes(sc Scene) []Scene {
 	} else {
 		return []Scene{}
 	}
-	items, _, _, _, err := tpdbScenes(f, 1, 25, false)
+	entry, err := sceneListEntry(f, 1, 25, false)
 	if err != nil {
 		logWarn("类似场景读取失败：%s，原因 %v；影片详情本身不受影响，只是类似场景区为空", sceneLogLabel(sc), err)
 		return []Scene{}
 	}
+	items := entry.Items
 	out := []Scene{}
 	for _, it := range items {
 		if it.ID == sc.ID || (sc.Slug != "" && it.Slug == sc.Slug) {
@@ -984,18 +1010,45 @@ func formatCreated(s string) string {
 	return s
 }
 
-// listScenes pulls the page straight from TPDB every time (no list cache),
-// in TPDB's default /scenes order. Local-only criteria (duration,
-// favourite/collected, date-range end) filter the returned page.
+// sceneListEntry returns one list page from the permanent NAS
+// cache when present (stale copies refresh in the background),
+// otherwise pulls TPDB once and caches it permanently. Force
+// always pulls fresh and replaces the cached page.
+func sceneListEntry(f Filters, page, perPage int, force bool) (cachedSceneList, error) {
+	perPage = normalizePerPage(perPage)
+	if !force {
+		if entry, ok := loadSceneList(f, page, perPage); ok {
+			if time.Since(time.Unix(entry.Updated, 0)) > sceneListRefreshAfter {
+				refreshSceneListAsync(f, page, perPage)
+			}
+			return entry, nil
+		}
+	}
+	entry, err := fetchAndStoreSceneList(f, page, perPage, force)
+	if err != nil && !force {
+		// Upstream down but a cached page exists (e.g. stored by
+		// the phone network meanwhile): serve it, never blank.
+		if cached, ok := loadSceneList(f, page, perPage); ok {
+			return cached, nil
+		}
+	}
+	return entry, err
+}
+
+// listScenes serves the page from the permanent NAS scene cache
+// (background pull-new keeps it current; force pulls TPDB now).
+// Local-only criteria (duration, favourite/collected, date-range
+// end) filter the returned page; marks/counts are always live.
 func listScenes(page, perPage int, f Filters, force bool) map[string]any {
 	perPage = normalizePerPage(perPage)
-	items, lastPage, total, warning, err := tpdbScenes(f, page, perPage, force)
+	entry, err := sceneListEntry(f, page, perPage, force)
+	items, lastPage, total := entry.Items, entry.LastPage, entry.Total
 	errors := []string{}
 	if err != nil {
 		errors = append(errors, err.Error())
 		items = []Scene{}
-	} else if warning != "" {
-		errors = append(errors, warning)
+	} else if entry.Warning != "" {
+		errors = append(errors, entry.Warning)
 	}
 	if items == nil {
 		items = []Scene{}
@@ -1010,10 +1063,14 @@ func listScenes(page, perPage int, f Filters, force bool) map[string]any {
 	if len(items) > 0 {
 		firstCreated = formatCreated(items[0].Created)
 	}
+	fetchedAt := entry.FetchedAt
+	if fetchedAt == "" {
+		fetchedAt = time.Now().Format("15:04:05")
+	}
 	return map[string]any{
 		"items": filtered, "last_page": lastPage, "total": total,
 		"errors": errors, "page": page, "per_page": perPage, "unfiltered": len(items),
-		"sort": f.sortOrder(), "fetched_at": time.Now().Format("15:04:05"),
-		"first_created": firstCreated,
+		"sort": f.sortOrder(), "fetched_at": fetchedAt,
+		"first_created": firstCreated, "from_nas_cache": entry.FromCache,
 	}
 }

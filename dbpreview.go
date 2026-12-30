@@ -41,6 +41,8 @@ var dbPreviewTables = map[string]struct {
 	comment string
 	orderBy string
 }{
+	"scene_cache":           {"场景详情永久缓存（NAS，后台拉新）", "updated"},
+	"scene_list_cache":      {"场景列表页永久缓存（NAS，后台拉新）", "updated"},
 	"resource_cache":        {"磁力资源缓存（永久，已有资源不重搜）", "created"},
 	"preview_cache":         {"磁力预览文件清单缓存（永久）", "created"},
 	"preview_backlog":       {"后台解包排队（重启不丢，失败快速重试3次）", "queued"},
@@ -58,7 +60,7 @@ var dbPreviewTables = map[string]struct {
 	"batch_search_items":    {"后台批量搜索排队（重启续跑）", "id"},
 }
 
-var dbPreviewOrder = []string{"resource_cache", "preview_cache", "preview_backlog", "settings", "plugins", "dirs", "rules", "tasks", "marks", "crawl_runs", "crawl_items", "crawl_source_settings", "crawl_seen", "batch_search_runs", "batch_search_items"}
+var dbPreviewOrder = []string{"scene_cache", "scene_list_cache", "resource_cache", "preview_cache", "preview_backlog", "settings", "plugins", "dirs", "rules", "tasks", "marks", "crawl_runs", "crawl_items", "crawl_source_settings", "crawl_seen", "batch_search_runs", "batch_search_items"}
 
 // sensitiveSettingKey: settings values for these keys are never shown.
 func sensitiveSettingKey(k string) bool {

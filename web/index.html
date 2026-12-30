@@ -961,7 +961,7 @@ document.documentElement.dataset.navpos=localStorage.getItem('tps_navpos')==='si
 document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_collapsed')==='1'?'1':'0';
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
-<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.30-2217</div></div></div>
+<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.30-2232</div></div></div>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
 <nav class="tabs" id="tabs"></nav>
@@ -1336,6 +1336,29 @@ async function tpdbFetch(path,params,force){
   if((r.status===429||r.status>=500)&&attempt<2){
    await new Promise(res=>setTimeout(res,attempt?1000:400));continue}
   throw e}}
+// Scene data loaded over the phone network joins the permanent
+// NAS cache (fire-and-forget), so the next open — on any device —
+// reads it from the NAS at once while background pull-new keeps
+// it current. NAS-loaded pages are already cached server-side.
+function storeClientScenes(payload){try{
+ fetch('/api/scenes/cache',{method:'POST',
+  headers:{'Content-Type':'application/json'},
+  body:JSON.stringify(payload),keepalive:true}).catch(()=>{})}catch(e){}}
+async function nasScenes(params){
+ const d=await api('/api/scenes?'+params.toString(),{timeout:35000});
+ if(d.errors&&d.errors.length&&!(d.items||[]).length)
+  throw new Error(d.errors.join('；'));
+ d._countsApplied=true;return d}
+// Scene lists read the permanent NAS cache first (instant, no
+// TPDB wait; stale copies refresh in the NAS background). Only a
+// NAS miss/failure falls back to phone-direct TPDB, whose result
+// is then stored back into the NAS cache.
+async function sceneListFetch(params,force){
+ try{return await nasScenes(params)}
+ catch(e){return directScenes(params)}}
+async function nasScene(slug,force){
+ return api('/api/scene?id='+encodeURIComponent(slug)+
+  '&similar=0'+(force?'&force=1':''),{timeout:35000})}
 function sceneLogLabelJS(sc){if(!sc)return'';
  const site=(sc.site_short||sc.site||'').trim();
  const date=String(sc.date||'').trim().slice(0,10);
@@ -1842,6 +1865,8 @@ async function directScenes(params){
   if(f.favourite&&sc.favourite!==(f.favourite==='1'))return false;
   if(f.collected&&sc.collected!==(f.collected==='1'))return false;
   return true});
+ if(!r.warning)storeClientScenes({params:p.toString(),page,
+  per_page:perPage,items,last_page:r.lastPage,total:r.total});
  return{items:filtered,last_page:r.lastPage,total:r.total,
   _countsApplied:needMarks,
   errors:r.warning?[r.warning]:[],page,per_page:perPage,
@@ -1877,6 +1902,7 @@ async function directScene(slug){
   new URLSearchParams(),false);
  if(!d.data)throw new Error('找不到该影片');
  const sc=normScene(d.data);
+ storeClientScenes({scene:sc});
  await applyNasMarksCounts([sc],false);
  return sc}
 async function directPerformer(slug){
@@ -2251,7 +2277,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / Wiki，点卡片进详情。</li>
  <li>左侧筛选可按关键词、标签、表演者、性别、日期、网站、导演、时长筛，选好点「应用」；演员性别颜色：女粉、男蓝、跨性别紫、非二元黄、间性青、未知灰。</li>
  <li>卡片/表格两种视图可切换；每页 25/50/100 条；排序跟 TPDB 一样。</li>
- <li>打开、翻页和筛选都提前备好：看过的列表页会存在这台手机/浏览器的本地缓存里（最多留一天），重新打开 TPS、来回翻页、重复同一筛选都先秒显备好的页面，再在后台悄悄拉最新数据换上，不用干等（已有资源标记仍实时刷新）；打开 TPS 后空闲时还会用手机网络提前备好场景前两页和表演者/表演者网站/网站/标签的第一页，切换标签不用现等；一页加载完会提前备好后面 3 页和上一页（连封面一起），手指碰到页码按钮也会先备那一页，点「下一页」通常已经准备好。提前备数据只走手机网络，手机没开代理直连不了时不备、不占 NAS 上传流量；代价是会多用一点手机流量（备了没看的页）。每页 50/100 条时几个分块同时拉；卡片先显示、已有资源标记随后补上。点「刷新」仍是强制拉最新。</li>
+ <li>场景数据永久缓存到 NAS：看过的场景列表页和影片详情都存在 NAS 数据库里不过期，打开、翻页、筛选先读 NAS 秒显，不用现等 TPDB；NAS 每 5 分钟后台定时拉最新场景页（25/50/100 每页都备好），旧筛选页也会轮换刷新；打开旧场景先秒显缓存、后台拉 TPDB 最新详情换上，下次打开就是新的。手机网络加载到的场景也会存回 NAS。看过的列表页另外还存在这台手机/浏览器的本地缓存里（最多留一天），重新打开 TPS、来回翻页、重复同一筛选都先秒显备好的页面，再在后台悄悄拉最新数据换上，不用干等（已有资源标记仍实时刷新）；打开 TPS 后空闲时还会用手机网络提前备好场景前两页和表演者/表演者网站/网站/标签的第一页，切换标签不用现等；一页加载完会提前备好后面 3 页和上一页（连封面一起），手指碰到页码按钮也会先备那一页，点「下一页」通常已经准备好。提前备数据只走手机网络，手机没开代理直连不了时不备、不占 NAS 上传流量；代价是会多用一点手机流量（备了没看的页）。每页 50/100 条时几个分块同时拉；卡片先显示、已有资源标记随后补上。点「刷新」仍是强制拉最新。</li>
  <li>卡片上有「已有资源」标记的，表示本地已缓存到匹配资源，标记会实时更新，返回列表也立即显示。</li>
  <li>标题或文件名太长显示不全时，点一下选中就会左右滚动显示完整名字，再点一下停；解包文件清单里的长文件名也一样（iPhone 上也能滚），后台解包刷新列表时正在滚动的名字不会被打断。</li></ul></div>
  <div class="wikicard" id="wiki-res"><h2>资源与解包</h2><ul>
@@ -2261,7 +2287,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <li>不匹配的资源红色标记列在下方并说明原因，不计入「已有资源」。</li>
  <li>每条资源可预览文件清单、打开原站、复制磁链、下载到 115；也可以点「我来分享」上传磁力。</li></ul></div>
  <div class="wikicard" id="wiki-net"><h2>客户端网络</h2><ul>
- <li>影片数据优先用手机/浏览器自己的网络直连 TPDB 加载，省 NAS 上传流量；手机开着代理时跟直连官网一样快，没开代理访问不了时会自动改回 NAS 加载，不会一直转圈。</li>
+ <li>场景列表和详情先读 NAS 永久缓存秒显，NAS 后台定时拉新、打开旧场景后台更新；NAS 没缓存或拉取失败时改用手机/浏览器自己的网络直连 TPDB 加载，加载到的场景存回 NAS。表演者/网站/标签等浏览页仍优先手机直连，省 NAS 上传流量；没开代理访问不了时自动改 NAS 加载，不会一直转圈。</li>
  <li>搜索资源也优先用手机网络抓页面，搜到后永久缓存到 NAS 数据库；资源站不允许浏览器跨域读取的，会自动改 NAS 搜索并写明原因。</li>
 <li>日志里每条都标明流量来源：蓝标「NAS流量」是 NAS 出去拉的，绿标「客户端流量」是手机/浏览器自己拉的，灰标「NAS本机」是 NAS 内部的事（启动、设置、导入等）。不只是搜索资源日志详细：系统启动/登录、设置保存、插件、TPDB 列表/详情、115、数据库、自动获取、批量搜索、磁力解包、上传和手机直连日志都写清对象、数量、耗时、结果、失败原因和下一步；网络失败会写明先检查哪边的代理，密码/Key/Token/完整磁力只记已填写或已更新、不记录内容。批量搜索和自动获取每部只写一行汇总（片商、日期、片名、共/匹配/不匹配、哪个站匹配几条、已排队解包几条、失败原因都在一行里），解包成功只写一条并写明渠道（代理中继找种/NAS 直连找种/HTTPS 缓存源/qBittorrent），失败逐条写原因和重试；筛选联想查询成功不记日志、失败才记。日志保留最近 5000 条：页面显示最近 1000 条，导出日志含最近 5000 条；日志只在内存里，容器重启会清空。</li>
  <li>场景页点「多选」后直接点影片卡片就是选中/取消选中，不会进详情页（表格视图点整行也一样，点「View」仍可进详情）；可跨页勾选（翻页后已选不丢、「已选」是跨页总数、「清空选择」一次清完），多选栏有「全选本页」下拉按钮，可选全选本页、全选本页无资源、全选本页有资源（菜单里写明各有几部，选哪项本页就只留那类、其他页已选不丢，逐页累加），再点「搜索选中资源」，全部已选会提交到 NAS 后台逐部搜索：切换页面、锁屏、关掉页面都不会停（队列存在 NAS 数据库里，重启也会接着搜），多选栏下面有进度条（几/几、百分比、还剩几部、已找到几部）和「停止任务」按钮，回到页面进度和标记自动更新；搜到的永久缓存到 NAS，已有可用缓存资源的直接显示不重搜；没搜到或上次搜索失败的，重新点「搜索选中资源」会真的重新搜索（失败结果不会被当成最终结果缓存，旧版本已缓存的失败记录也会自动作废重搜）。批量搜索走 NAS 网络（用设置里的代理/过 CF；NAS 代理没填时是 NAS 直连，单部详情走手机网络能搜不代表批量能搜，日志会写明代理未填写），单部详情页搜索仍优先走手机网络。批量搜索有风险把控：单线程、低频率请求（每个页面请求后随机间隔 1–5 秒，每部每源最多 3 个关键词、每词最多进 3 个详情页），已有缓存的直接显示不发请求、成功页面也缓存复用；一旦源站返回 403 或 429，立刻停止该源并暂停（首次 10 分钟，再犯 20/40/60 分钟，源站给了 Retry-After 就按它等），请求间隔同时翻倍延长（最高 60 秒），进度条会写明暂停到几点；被限流的那部不会算没找到，暂停结束后自动接着搜，暂停期间已有缓存的影片照常完成。没有哪种设置能保证永不被封，越慢越稳。如果代理或源站把连接中途关掉（日志写「连接被中途关掉」），程序会自动换一条新连接重试最多 2 次，批量搜索重试时也照样隔随机 1–5 秒、不连发；重试还失败才记进日志，并写明是哪部影片（片商、日期、片名）、共找到几条、匹配几条、哪个站匹配了几条、哪个源失败；磁力预览和手机直连加载的日志同样写明片商、日期、片名。403/429 不重试、照常立刻停。自动获取（后台爬）和批量下载也由 NAS 搜索。注意：TPDB API Key 会下发到已登录的浏览器。</li></ul></div>
@@ -2774,10 +2800,8 @@ async function load(p,keepURL,force,silent){if(p<1||(p>lastPage&&p>1))return;
   const g=$('grid');if(g)g.classList.add('loading')}
  try{const params=scenesListParams(page);if(force)params.set('force','1');
   const key=listCacheKey('scenes',params);
-  const {data:d,fromCache,stale,revalidate}=await cachedList(key,force,()=>clientOrNas(
-   ()=>directScenes(params),
-   ()=>api('/api/scenes?'+params.toString(),{timeout:35000})
-    .then(x=>{x._countsApplied=true;return x}),force));
+  const {data:d,fromCache,stale,revalidate}=await cachedList(key,force,
+   ()=>sceneListFetch(params,force));
   if(seq!==loadSeq)return; // a newer page/filter already won
   if(d.errors&&d.errors.length&&!(d.items||[]).length)throw new Error(d.errors.join('；'));
   scenes=d.items||[];lastPage=d.last_page||1;
@@ -3055,10 +3079,8 @@ async function loadPerfScenes(p,keepURL,force,silent){if(p<1||(p>plast&&p>1))ret
   const g=$('pgrid');if(g)g.classList.add('loading')}
  try{const params=perfListParams(ppage);if(force)params.set('force','1');
   const key=listCacheKey('perf:'+perfKey,params);
-  const {data:d,fromCache,stale,revalidate}=await cachedList(key,force,()=>clientOrNas(
-   ()=>directScenes(params),
-   ()=>api('/api/scenes?'+params.toString(),{timeout:35000})
-    .then(x=>{x._countsApplied=true;return x}),force));
+  const {data:d,fromCache,stale,revalidate}=await cachedList(key,force,
+   ()=>sceneListFetch(params,force));
   if(seq!==perfSeq)return;
   if(d.errors&&d.errors.length&&!(d.items||[]).length)throw new Error(d.errors.join('；'));
   scenes=d.items||[];plast=d.last_page||1;
@@ -3098,7 +3120,7 @@ let cur=null,curRes=[],curCodes=[];
 async function detailPage(slug,forceDetail){renderTabs('scenes');$('filterbtn').style.display='none';
  $('app').innerHTML='<div class="detail">加载中…</div>';
  try{const dirsP=loadDirs().catch(()=>{});
-  cur=await clientOrNas(()=>directScene(slug),()=>api('/api/scene?id='+encodeURIComponent(slug)+'&similar=0',{timeout:35000}),forceDetail,d=>sceneLogLabelJS(d));
+  cur=await nasScene(slug,forceDetail).catch(()=>directScene(slug));
   await dirsP;
   document.title=cur.title+' - TPS';renderDetail();loadRes(false);loadSimilar();
  }catch(e){$('app').innerHTML=`<div class="detail"><button class="ghost" onclick="history.back()">‹ Back</button>
