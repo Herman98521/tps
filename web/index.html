@@ -388,7 +388,9 @@ html[data-cardmark="f"] .card.hasres .rescountbadge{display:inline-flex}
 .pill.gnb{background:rgba(234,179,8,.18);border-color:rgba(202,138,4,.7);color:var(--heading)}.pill.gnb .sym{background:#ca8a04}
 .pill.gi{background:rgba(20,184,166,.15);border-color:rgba(20,184,166,.6);color:var(--heading)}.pill.gi .sym{background:#14b8a6}
 .pill.gu{background:rgba(156,163,175,.16);border-color:rgba(156,163,175,.55);color:var(--heading)}.pill.gu .sym{background:#9ca3af}
-.gsym{display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:50%;color:#fff;font-size:13px;font-weight:800;line-height:1;vertical-align:-3px;flex:none}
+.gsym{display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:50%;color:#fff;font-size:13px;font-weight:800;line-height:1;vertical-align:-.22em;flex:none}
+.pill .sym svg,.gsym svg{display:block;width:12px;height:12px;flex:none}
+.gsym svg{width:13px;height:13px}
 .gsym.gf{background:#ec4899}.gsym.gm{background:#3b82f6}.gsym.gtf,.gsym.gtm{background:#a855f7}
 .gsym.gnb{background:#ca8a04}.gsym.gi{background:#14b8a6}.gsym.gu{background:#9ca3af}
 .gchecks label{display:flex;align-items:center;gap:7px}
@@ -959,7 +961,7 @@ document.documentElement.dataset.navpos=localStorage.getItem('tps_navpos')==='si
 document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_collapsed')==='1'?'1':'0';
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
-<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.30-2209</div></div></div>
+<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.30-2210</div></div></div>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
 <nav class="tabs" id="tabs"></nav>
@@ -1899,8 +1901,16 @@ function genderKind(g){g=String(g||'').toUpperCase().replace(/[\s-]+/g,'_');
  if(g.includes('NON_BINARY')||g==='NB')return 'gnb';
  if(g.includes('INTERSEX'))return 'gi';
  return 'gu'}
-const GENDER_META={gf:['♀','Female'],gm:['♂','Male'],gtf:['⚧','Transgender Female'],
- gtm:['⚧','Transgender Male'],gnb:['◐','Non-Binary'],gi:['⚥','Intersex'],gu:['?','Unknown']};
+// symbols are inline SVG (geometrically centered in the circle on every
+// platform; text glyphs ♀/♂ sit off-center with mobile font metrics)
+const GSYM_SVG=p=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const GENDER_META={gf:[GSYM_SVG('<circle cx="12" cy="9" r="5"/><path d="M12 14v7M8.5 17.5h7"/>'),'Female'],
+ gm:[GSYM_SVG('<circle cx="10" cy="14" r="5.5"/><path d="M14 10L20 4M14.5 4H20v5.5"/>'),'Male'],
+ gtf:[GSYM_SVG('<circle cx="11" cy="12" r="4.5"/><path d="M14.2 8.8L19 4M14.5 4H19v4.5M11 16.5V21M8.5 18.8h5"/>'),'Transgender Female'],
+ gtm:[GSYM_SVG('<circle cx="11" cy="12" r="4.5"/><path d="M14.2 8.8L19 4M14.5 4H19v4.5M11 16.5V21M8.5 18.8h5"/>'),'Transgender Male'],
+ gnb:[GSYM_SVG('<circle cx="12" cy="12" r="7"/><path d="M12 5a7 7 0 0 1 0 14z" fill="currentColor" stroke="none"/>'),'Non-Binary'],
+ gi:[GSYM_SVG('<circle cx="11" cy="12" r="4.5"/><path d="M14.2 8.8L19 4M14.5 4H19v4.5M11 16.5V21M8.5 18.8h5"/>'),'Intersex'],
+ gu:['?','Unknown']};
 function genderLabel(g){const k=genderKind(g);return GENDER_META[k][1]}
 function performerPills(s,pickable){const list=s.performer_list||[];
  return list.map(p=>{const k=genderKind(p.gender),m=GENDER_META[k];

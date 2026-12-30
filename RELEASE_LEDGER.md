@@ -1,14 +1,15 @@
-# Release ledger — 2026.12.30-2209（iPhone 长文件名滚动修复+顶栏裁切+细线头像/卡片细边框）
+# Release ledger — 2026.12.30-2210（iPhone 长文件名滚动修复+顶栏裁切+细线头像/卡片细边框）
 
-追加：「还是不能滚动呀。」（2026-12-30 22:02，iPhone 截图：详情页多条已解包资源展开文件清单，红圈圈住长文件名行 milfy.26.04.15.shay.sights.milf.fashion.mod… 一行省略，点一下不滚动）；2137 已发，本批在其上叠加，版号改 2026.12.30-2209，发版
+追加：「还是不能滚动呀。」（2026-12-30 22:02，iPhone 截图：详情页多条已解包资源展开文件清单，红圈圈住长文件名行 milfy.26.04.15.shay.sights.milf.fashion.mod… 一行省略，点一下不滚动）；2137 已发，本批在其上叠加，版号改 2026.12.30-2210，发版
 
 - [x] 根因：长名滚动动画是 CSS @keyframes mqScroll + var(--mq-x)/var(--mq-dur)，iOS Safari 不执行带 CSS 变量的 @keyframes，动画根本不动（安卓 Chrome 正常）；且 toggleMarquee 只用 inner.scrollWidth 量溢出，Safari 省略号截断时 scrollWidth 可等于 clientWidth，误判放得下直接 return。另后台解包轮询 loadRes 每 1.5 秒整表重渲染，mq-on 类被复制到新 DOM 但动画不续，滚动也会被打断
 - [x] 修复（web/index.html）：删 @keyframes/CSS 变量动画，滚动改 JS Web Animations（inner.animate 往返、两端停顿、约 55px/s 封顶 14 秒，无 WAAPI 时 transition 往返兜底，prefers-reduced-motion 改横滑）；marqueeOverflow 按 max-content 自然宽度实测溢出；选中内层 width:max-content；stopMarquee 统一取消动画、同时只滚一个；loadRes 重渲染前记 mqState（磁力+资源名/解包文件名+文本），恢复预览后按磁力找回同一行重启滚动
 - [x] 追加顶栏装饰/导航裁切修复（web/index.html 样式末尾）：≤900px 侧栏转顶栏的 padding:9px 14px（折叠 8px 16px）与 body.fest header{padding-top:42px} 同权重靠后/更高权重，把节日花环预留的顶部留白覆盖掉，手机存了侧栏偏好时花环压住品牌+导航行；末尾以更高权重重申所有导航模式 fest padding-top:42px。花环方角溢出顶栏圆角→border-top-*-radius:inherit 裁到圆角内；顶栏光带/描边装饰 header::after z-index:2 盖在导航上→改 z-index:0（子元素 z-index:1）；手机横滚导航 overflow-y:hidden 裁掉选中胶囊辉光→nav.tabs 上下 padding 8/12 + 负 margin 抵消。TestSpeedOptimizations 断言同步
 - [x] 追加默认头像改细线人物（assets/default-avatar.svg：去掉实心人像剪影+星点，改描边细线头圆+肩弧 stroke-width 7、橙环 7→4，深色底保留；断言锁定无 fill="#f4f6fb" 实心）+ 卡片边框改细（玻璃卡组 .setcard/.fpanel/.card/.bcard/.dcard/.rescard 等 border 1px→.5px 发丝线，.perfcard 同步 .5px；断言锁定）
 - [x] 追加顶栏双层边框改一层细边框（web/index.html）：删 header::after 渐变描边层（原 border 1px + ::after padding:1px mask 渐变环 = 双层）及末尾 z-index 覆盖、reduced-motion 名单同步；glassFloat 动画 50% 的 0 0 0 1px 环去掉；顶栏主边框 1px→.5px 发丝线。断言锁定无 header::after/无 1px 环
-- [x] 同步 Wiki（浏览与筛选章长名滚动句）/README（顶部简介+缓存段）/CHANGELOG 2209 条目；版本号改 2026.12.30-2209 三处（main.go const+登录页 / web/index.html / docker.yml），代码无 2137 残留（台账/CHANGELOG 历史除外）；TestLongTitleMarquee 断言同步新机制并断言旧 @keyframes/var(--mq-*) 已删
-- [x] 测试 gofmt 无输出、go vet/test/build 通过（TestLongTitleMarquee 同步）、前端 2 个 script 块 node --check + JS harness（模拟 Safari 省略号 scrollWidth==clientWidth 时按自然宽度量出溢出、WAAPI 往返动画启动、同时只滚一个、再点停、短名点击穿透）通过；发版 2209；NAS/iPhone 实机待拉新版看：解包文件长名点一下滚动、再点停、解包轮询刷新时不打断
+- [x] 追加手机端性别图标错位居中修复（web/index.html）：性别符号原是文字字形 ♀/♂/⚧/◐/⚥ 塞进彩色圆圈，手机字体基线/字形度量与桌面不同，符号在圆圈里偏上/偏下错位；改内联 SVG 几何符号（GSYM_SVG：女圆+十字/男圆+箭头/跨性别·双性圆+箭头+十字/非二元半圆，未知保留 ?），.pill .sym svg/.gsym svg 定尺寸 block 居中，.gsym vertical-align 固定 -3px 改 -.22em 随字号对齐。断言同步
+- [x] 同步 Wiki（浏览与筛选章长名滚动句）/README（顶部简介+缓存段）/CHANGELOG 2210 条目；版本号改 2026.12.30-2210 三处（main.go const+登录页 / web/index.html / docker.yml），代码无 2137 残留（台账/CHANGELOG 历史除外）；TestLongTitleMarquee 断言同步新机制并断言旧 @keyframes/var(--mq-*) 已删
+- [x] 测试 gofmt 无输出、go vet/test/build 通过（TestLongTitleMarquee 同步）、前端 2 个 script 块 node --check + JS harness（模拟 Safari 省略号 scrollWidth==clientWidth 时按自然宽度量出溢出、WAAPI 往返动画启动、同时只滚一个、再点停、短名点击穿透）通过；发版 2210；NAS/iPhone 实机待拉新版看：解包文件长名点一下滚动、再点停、解包轮询刷新时不打断
 
 # Release ledger — 2026.12.30-2137（只解包匹配资源）
 
