@@ -70,7 +70,7 @@ var favicon192PNG []byte
 //go:embed assets/favicon.svg
 var faviconSVG []byte
 
-const version = "2026.12.31-0107"
+const version = "2026.12.31-0126"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -166,7 +166,8 @@ CREATE TABLE IF NOT EXISTS preview_backlog(infohash TEXT PRIMARY KEY, magnet TEX
 ALTER TABLE preview_backlog ADD COLUMN IF NOT EXISTS scene_label TEXT NOT NULL DEFAULT '';
 UPDATE preview_backlog SET not_before=0 WHERE not_before>0;
 CREATE TABLE IF NOT EXISTS marks(k TEXT PRIMARY KEY, favourite BOOLEAN NOT NULL DEFAULT FALSE, collected BOOLEAN NOT NULL DEFAULT FALSE);
-CREATE TABLE IF NOT EXISTS plugins(id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL UNIQUE, version TEXT NOT NULL DEFAULT '1.0.0', description TEXT NOT NULL DEFAULT '', data JSONB NOT NULL, enabled BOOLEAN NOT NULL DEFAULT TRUE, created BIGINT NOT NULL DEFAULT 0, updated BIGINT NOT NULL DEFAULT 0);`+crawlDDL+batchSearchDDL+sceneCacheDDL)
+CREATE TABLE IF NOT EXISTS plugins(id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL UNIQUE, version TEXT NOT NULL DEFAULT '1.0.0', description TEXT NOT NULL DEFAULT '', data JSONB NOT NULL, enabled BOOLEAN NOT NULL DEFAULT TRUE, created BIGINT NOT NULL DEFAULT 0, updated BIGINT NOT NULL DEFAULT 0, sort_order BIGINT NOT NULL DEFAULT 0);
+ALTER TABLE plugins ADD COLUMN IF NOT EXISTS sort_order BIGINT NOT NULL DEFAULT 0;`+crawlDDL+batchSearchDDL+sceneCacheDDL)
 	if err != nil {
 		return err
 	}
@@ -541,7 +542,7 @@ body{margin:0;background:radial-gradient(920px 560px at 85% -10%,rgba(124,58,237
 .card button:hover{filter:brightness(1.1)}
 @media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}
 </style></head><body>
-<form class="card" method="post" action="/login"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><div class="ver">2026.12.31-0107</div>
+<form class="card" method="post" action="/login"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><div class="ver">2026.12.31-0126</div>
 <div class="err" id="loginerr" hidden>密码错误，请重新输入</div>
 <input type="password" name="password" placeholder="访问密码" autocomplete="current-password" autofocus>
 <button type="submit">登录</button></form></body></html>`
@@ -1122,6 +1123,25 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		} else {
 			logWarn("插件删除未执行：编号 %d 不存在，可能已经删过", id)
 		}
+		sendJSON(w, 200, map[string]any{"ok": true})
+	case path == "/api/plugins/reorder" && r.Method == "POST":
+		var d struct {
+			IDs []int64 `json:"ids"`
+		}
+		if err := bodyJSON(r, &d); err != nil || len(d.IDs) == 0 {
+			sendErr(w, fmt.Errorf("插件顺序参数错误"))
+			return
+		}
+		if err := reorderPlugins(d.IDs); err != nil {
+			sendErr(w, err)
+			return
+		}
+		invalidateEnabledPluginsCache()
+		names := []string{}
+		for _, p := range listPlugins(false) {
+			names = append(names, p.Name)
+		}
+		logInfo("插件顺序已保存：%s；详情页搜索记录、批量搜索都按这个顺序，靠前的源先搜", strings.Join(names, " → "))
 		sendJSON(w, 200, map[string]any{"ok": true})
 	case path == "/api/plugins/export" && r.Method == "GET":
 		id, _ := strconv.ParseInt(q.Get("id"), 10, 64)

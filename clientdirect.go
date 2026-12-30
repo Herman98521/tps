@@ -125,7 +125,7 @@ func handleResources(w http.ResponseWriter, r *http.Request) {
 			sendJSON(w, 200, clientSearchPlan(sc, d.Force))
 			return
 		}
-		sendJSON(w, 200, fetchResources(sc, d.Force))
+		sendJSON(w, 200, fetchResourcesDetail(sc, d.Force))
 		return
 	}
 	q := r.URL.Query()
@@ -138,7 +138,11 @@ func handleResources(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	sendJSON(w, 200, fetchResources(sc, q.Get("force") == "1"))
+	if q.Get("force") == "1" {
+		sendJSON(w, 200, fetchResourcesDetail(sc, true))
+		return
+	}
+	sendJSON(w, 200, fetchResourcesDetailPoll(sc))
 }
 
 // clientSearchPlan answers the plan step: a cached result when
@@ -153,8 +157,17 @@ func clientSearchPlan(sc Scene, force bool) any {
 		}
 	}
 	if len(plugins) == 0 {
-		return fetchResources(sc, force)
+		return fetchResourcesDetail(sc, force)
 	}
+	if result, done, exists := manualRunSnapshot(sc); exists && done && !force {
+		return result
+	}
+	// Start the run (and its 25s slow-source watchdog) now: plugins
+	// the phone has not finished by then are searched by the NAS in
+	// the background, and each plugin the phone finishes first is
+	// submitted and shown first.
+	getManualRun(sc, codes, plugins, resourceCacheKey(sc, codes, plugins),
+		futureNotice(sc, time.Now()), force)
 	type planPlugin struct {
 		Name      string   `json:"name"`
 		SearchURL string   `json:"search_url"`
@@ -194,6 +207,7 @@ type clientDetailLink struct {
 }
 
 type clientSearchSession struct {
+	plugin   string // per-plugin pipeline session (empty = all-at-once)
 	scene    Scene
 	force    bool
 	pages    []clientPage
@@ -256,11 +270,188 @@ func clientPluginOK(p Plugin, sc Scene, codes []string, pages []clientPage) (boo
 	return true, ""
 }
 
+// clientHitFromPages extracts one plugin's hit from pages the
+// phone fetched (search pages + exact-match detail pages), using
+// the same extraction/matching as NAS searching.
+func clientHitFromPages(p Plugin, sc Scene, codes []string,
+	pages []clientPage, detail []clientDetailLink,
+	detailPages []clientPage) sourceHit {
+	detailByURL := map[string]clientPage{}
+	for _, pg := range detailPages {
+		detailByURL[pg.URL] = pg
+	}
+	pageByURL := map[string]string{}
+	for _, pg := range pages {
+		if pg.Plugin == p.Name {
+			pageByURL[pluginSearchURL(p, pg.Keyword)] = pg.HTML
+		}
+	}
+	detailCount := 0
+	for _, dl := range detail {
+		if dl.Plugin == p.Name {
+			pageByURL[dl.URL] = detailByURL[dl.URL].HTML
+			detailCount++
+		}
+	}
+	fetch := func(u string, headers map[string]string) (string, string, error) {
+		if html, found := pageByURL[u]; found {
+			return html, "client", nil
+		}
+		return "", "client", fmt.Errorf("手机未抓取该页")
+	}
+	hit := searchPlugin(p, sc, codes, fetch)
+	logInfo("资源搜索 %s 的 %s 由手机网络完成：手机抓了 %d 个搜索页、%d 个详情页，提取到 %d 条，错误 %d 个；结果回 NAS 匹配并永久缓存", sceneLogLabel(sc), p.Name, len(pluginKeywords(p, sc, codes)), detailCount, len(hit.items), len(hit.errs))
+	return hit
+}
+
+// clientRunFor returns the manual-search run a phone submission
+// feeds, creating it when the plan step did not (older frontend).
+func clientRunFor(sc Scene, force bool) (*manualSearchRun, []Plugin, []string) {
+	codes := deriveCodes(sc)
+	plugins := listPlugins(true)
+	run, _ := getManualRun(sc, codes, plugins,
+		resourceCacheKey(sc, codes, plugins), futureNotice(sc, time.Now()), force)
+	return run, plugins, codes
+}
+
+// submitClientPluginFailure notes why the phone could not search
+// a plugin and hands that source to the NAS background search.
+func submitClientPluginFailure(run *manualSearchRun, p Plugin, reason string) resourceResult {
+	if reason != "" {
+		run.addClientNote(fmt.Sprintf(
+			"%s: 手机网络直连失败（%s），已改 NAS 搜索", p.Name, reason))
+	}
+	run.startNASJob(p)
+	result, _ := run.snapshot()
+	return result
+}
+
+// handleClientPluginPages is one plugin's phone pipeline: search
+// pages in, exact-match detail links out (or the merged snapshot
+// when this plugin is done / handed to the NAS). Whichever plugin
+// the phone finishes first is merged and shown first; the rest
+// keep going and update the same run.
+func handleClientPluginPages(w http.ResponseWriter, sc Scene, force bool,
+	pluginName string, pages []clientPage) {
+	run, plugins, codes := clientRunFor(sc, force)
+	var plugin *Plugin
+	for i := range plugins {
+		if plugins[i].Name == pluginName {
+			plugin = &plugins[i]
+			break
+		}
+	}
+	if plugin == nil {
+		sendErr(w, fmt.Errorf("插件不存在或未启用：%s", pluginName))
+		return
+	}
+	p := *plugin
+	if ok, reason := clientPluginOK(p, sc, codes, pages); !ok {
+		sendJSON(w, 200, submitClientPluginFailure(run, p, reason))
+		return
+	}
+	detail := []clientDetailLink{}
+	seenDetail := map[string]bool{}
+	overflow := false
+	for _, pg := range pages {
+		if pg.Plugin != p.Name {
+			continue
+		}
+		links, _ := pluginDetailLinks(p, sc, codes, pg.HTML,
+			pluginSearchURL(p, pg.Keyword))
+		for _, link := range links {
+			if seenDetail[link] {
+				continue
+			}
+			seenDetail[link] = true
+			if len(detail) >= maxClientDetail {
+				overflow = true
+				continue
+			}
+			detail = append(detail, clientDetailLink{p.Name, link,
+				pluginSearchURL(p, pg.Keyword)})
+		}
+	}
+	if overflow {
+		sendJSON(w, 200, submitClientPluginFailure(run, p, "详情页太多"))
+		return
+	}
+	if len(detail) == 0 {
+		run.submitClientHit(p.Name, clientHitFromPages(p, sc, codes, pages, nil, nil))
+		result, _ := run.snapshot()
+		sendJSON(w, 200, result)
+		return
+	}
+	raw := make([]byte, 16)
+	if _, err := rand.Read(raw); err != nil {
+		sendErr(w, err)
+		return
+	}
+	token := hex.EncodeToString(raw)
+	sess := &clientSearchSession{plugin: p.Name, scene: sc, force: force,
+		pages: pages, detail: detail, overflow: map[string]bool{}, at: time.Now()}
+	clientSearchMu.Lock()
+	for k, old := range clientSearchSessions {
+		if time.Since(old.at) > 10*time.Minute {
+			delete(clientSearchSessions, k)
+		}
+	}
+	if len(clientSearchSessions) > 40 {
+		clientSearchSessions = map[string]*clientSearchSession{}
+	}
+	clientSearchSessions[token] = sess
+	clientSearchMu.Unlock()
+	result, _ := run.snapshot()
+	sendJSON(w, 200, map[string]any{
+		"need_detail": true, "token": token, "detail": detail,
+		"result": result,
+	})
+}
+
+// finishClientPluginDetail completes one plugin's phone pipeline
+// after its detail pages arrive.
+func finishClientPluginDetail(sess *clientSearchSession,
+	detailPages []clientPage) resourceResult {
+	sc := sess.scene
+	run, plugins, codes := clientRunFor(sc, sess.force)
+	var plugin *Plugin
+	for i := range plugins {
+		if plugins[i].Name == sess.plugin {
+			plugin = &plugins[i]
+			break
+		}
+	}
+	if plugin == nil {
+		result, _ := run.snapshot()
+		return result
+	}
+	p := *plugin
+	detailByURL := map[string]clientPage{}
+	for _, pg := range detailPages {
+		detailByURL[pg.URL] = pg
+	}
+	for _, dl := range sess.detail {
+		pg, found := detailByURL[dl.URL]
+		if !found || pg.Error != "" {
+			return submitClientPluginFailure(run, p, "详情页抓取失败")
+		}
+		if isBlocked(nil, pg.HTML) {
+			return submitClientPluginFailure(run, p, "详情页 Cloudflare 拦截")
+		}
+	}
+	run.submitClientHit(p.Name,
+		clientHitFromPages(p, sc, codes, sess.pages, sess.detail, detailPages))
+	result, _ := run.snapshot()
+	return result
+}
+
 func handleClientSearchPages(w http.ResponseWriter, r *http.Request) {
 	var d struct {
 		Scene       Scene        `json:"scene"`
 		Force       bool         `json:"force"`
 		Token       string       `json:"token"`
+		Partial     bool         `json:"partial"`
+		Plugin      string       `json:"plugin"`
 		Pages       []clientPage `json:"pages"`
 		DetailPages []clientPage `json:"detail_pages"`
 	}
@@ -283,6 +474,10 @@ func handleClientSearchPages(w http.ResponseWriter, r *http.Request) {
 			sendErr(w, err)
 			return
 		}
+		if sess.plugin != "" {
+			sendJSON(w, 200, finishClientPluginDetail(sess, d.DetailPages))
+			return
+		}
 		sendJSON(w, 200, finalizeClientSearch(sess, d.DetailPages))
 		return
 	}
@@ -298,6 +493,10 @@ func handleClientSearchPages(w http.ResponseWriter, r *http.Request) {
 	storeClientScene(sc)
 	if err := clientPagesValid(d.Pages); err != nil {
 		sendErr(w, err)
+		return
+	}
+	if d.Partial && d.Plugin != "" {
+		handleClientPluginPages(w, sc, d.Force, d.Plugin, d.Pages)
 		return
 	}
 	codes := deriveCodes(sc)
@@ -406,29 +605,11 @@ func finalizeClientSearch(sess *clientSearchSession, detailPages []clientPage) r
 			}
 			continue
 		}
-		pageByURL := map[string]string{}
-		for _, pg := range sess.pages {
-			if pg.Plugin == p.Name {
-				pageByURL[pluginSearchURL(p, pg.Keyword)] = pg.HTML
-			}
-		}
-		for _, dl := range sess.detail {
-			if dl.Plugin == p.Name {
-				pageByURL[dl.URL] = detailByURL[dl.URL].HTML
-			}
-		}
-		fetch := func(u string, headers map[string]string) (string, string, error) {
-			if html, found := pageByURL[u]; found {
-				return html, "client", nil
-			}
-			return "", "client", fmt.Errorf("手机未抓取该页")
-		}
-		clientHits[p.Name] = searchPlugin(p, sc, codes, fetch)
-		hit := clientHits[p.Name]
-		logInfo("资源搜索 %s 的 %s 由手机网络完成：手机抓了 %d 个搜索页、%d 个详情页，提取到 %d 条，错误 %d 个；结果回 NAS 匹配并永久缓存", sceneLogLabel(sc), p.Name, len(pluginKeywords(p, sc, codes)), len(sess.detail), len(hit.items), len(hit.errs))
+		clientHits[p.Name] = clientHitFromPages(p, sc, codes, sess.pages, sess.detail, detailPages)
 	}
-	return fetchResourcesMode(context.Background(), sc, sess.force,
-		nil, nil, clientHits, notes)
+	return fetchResourcesModeOpts(context.Background(), sc, sess.force,
+		nil, nil, clientHits, notes,
+		fetchOptions{fast: true, partial: true, waitPartial: true})
 }
 
 // decodeBodyJSON is bodyJSON with a caller-chosen size cap and

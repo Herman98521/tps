@@ -482,6 +482,10 @@ label{font-size:13px;color:var(--text2)}
 .endpoint a{background:var(--accent);color:var(--on-accent);text-decoration:none;padding:10px 18px;border-radius:0 8px 8px 0;display:flex;align-items:center;font-size:14px}
 .rescard{background:var(--card);border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,.08);padding:16px 18px;margin-bottom:16px}
 .rescard h3{margin:0 0 6px;font-size:19px;color:var(--heading)}
+.ressummary{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 4px;padding:9px 11px;border:.5px solid var(--border);border-radius:12px;background:var(--muted-bg)}
+.ressummary .resstat{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;background:var(--card);border:.5px solid var(--border);font-size:12.5px;line-height:1.5;color:var(--muted);white-space:nowrap}
+.ressummary .resstat b{color:var(--text);font-weight:700}
+.ressummary .resstat.searching{color:var(--accent);border-color:var(--accent)}
 .res{border:1px solid var(--border);border-radius:8px;padding:7px 10px;margin:5px 0;background:var(--card);transition:border-color .15s,box-shadow .15s,transform .18s}
 .res .resrow{display:flex;gap:9px;align-items:center}
 .res:hover,.res:focus-within{border-color:var(--accent);box-shadow:0 1px 6px var(--accent-shadow);transform:translateX(6px)}
@@ -574,6 +578,9 @@ html[data-mode="night"] .badge.sub{background:#0d3f3a;border-color:#14524b;color
 .rulerow .draghandle{cursor:grab;color:var(--faint);font-size:18px;padding:4px 2px;user-select:none;flex:none}
 .rulerow .draghandle:active{cursor:grabbing}
 .rulerow.dragging{opacity:.45;background:var(--muted-bg);border-radius:12px}
+.pluginrow .draghandle{cursor:grab;color:var(--faint);font-size:20px;line-height:1;padding:12px 8px;margin:-8px 0 -8px -8px;user-select:none;-webkit-user-select:none;flex:none;touch-action:none;-webkit-touch-callout:none}
+.pluginrow .draghandle:active{cursor:grabbing}
+.pluginrow.dragging{opacity:.65;background:var(--muted-bg);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.25);position:relative;z-index:2}
 .savebar{display:flex;justify-content:flex-end;margin:6px 0 24px}
 .selabel{font-style:italic;color:var(--muted);font-size:13px;margin:2px 0 8px}
 .addlabel{font-weight:700;color:var(--heading);font-size:14px;margin:8px 0 6px}
@@ -786,6 +793,7 @@ html[data-mode="night"] .badge.upload{background:#123324;border-color:#1f5c3a;co
 .shareform .opts{display:flex;gap:14px 22px;flex-wrap:wrap}
 .shareform .opts label{display:inline-flex;align-items:center;gap:6px;font-weight:400;color:var(--text2);margin:4px 0;cursor:pointer}
 .shareform .opts input{accent-color:var(--accent);width:17px;height:17px}
+.sharetitlehead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:16px 0 7px}.sharetitlehead label{margin:0}.sharetitlehead button{padding:5px 12px;border-radius:999px;font-size:13px;font-weight:700}.sharetitlehint{display:block;margin-top:6px;color:var(--muted);line-height:1.5}
 .sharefoot{display:flex;gap:12px;margin-top:22px}
 .sharefoot button{flex:1;padding:13px;border-radius:12px;font-size:16px;font-weight:700}
 .sharefoot .save{background:#f5b301;color:#1f2937}
@@ -1493,7 +1501,7 @@ document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_coll
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
 <div id="topprogress" aria-hidden="true"></div>
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2026.12.31-0107</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2026.12.31-0126</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -1715,7 +1723,7 @@ const I18N={
 'Not Found':['未找到','Not Found','見つかりません'],
 '设置':['设置','Settings','設定'],'菜单':['菜单','Menu','メニュー'],'工具':['工具','Tools','ツール'],'TPS 用户':['TPS 用户','TPS User','TPS ユーザー'],'自定义头像':['自定义头像','Custom avatar','カスタムアバター'],'头像设置':['头像设置','Avatar settings','アバター設定'],'头像':['头像','Avatar','アバター'],'上传图片':['上传图片','Upload image','画像をアップロード'],'恢复默认':['恢复默认','Restore default','デフォルトに戻す'],'网络':['网络','Network','ネットワーク'],'插件':['插件','Plugins','プラグイン'],'数据库':['数据库','Database','データベース'],'系统':['系统','System','システム'],'日志':['日志','Logs','ログ'],'主题':['主题','Theme','テーマ'],
 '折叠':['折叠','Collapse','折りたたむ'],'关闭':['关闭','Close','閉じる'],
-'刷新':['刷新','Refresh','更新'],'导出日志':['导出日志','Export logs','ログを書き出す'],'导出':['导出','Export','書き出す'],'导出全部插件':['导出全部插件','Export all plugins','全プラグインを書き出す'],
+'刷新':['刷新','Refresh','更新'],'导出日志':['导出日志','Export logs','ログを書き出す'],'导出':['导出','Export','書き出す'],'导出全部插件':['导出全部插件','Export all plugins','全プラグインを書き出す'],'拖动排序':['拖动排序','Drag to sort','ドラッグで並び替え'],'插件顺序已保存':['插件顺序已保存','Plugin order saved','プラグイン順を保存しました'],
 '加载中…':['加载中…','Loading…','読み込み中…'],'多选':['多选','Select','複数選択'],
 '取消多选':['取消多选','Cancel','キャンセル'],'全选':['全选','Select all','すべて選択'],'全选本页':['全选本页','Select page','このページを選択'],'全选本页无资源':['全选本页无资源','Select page: no resources','このページ：リソースなしを選択'],'全选本页有资源':['全选本页有资源','Select page: has resources','このページ：リソースありを選択'],'清空选择':['清空选择','Clear selection','選択をクリア'],
 '批量下载':['批量下载','Batch download','一括ダウンロード'],'搜索选中资源':['搜索选中资源','Search selected','選択を検索'],'停止任务':['停止任务','Stop task','タスクを停止'],'重试':['重试','Retry','再試行'],
@@ -2613,7 +2621,7 @@ async function mapLimitClient(items,limit,fn){
    while(i<items.length){const idx=i++;
     out[idx]=await fn(items[idx],idx)}}));
  return out}
-async function fetchResourcesClientFirst(force,sceneObj){
+async function fetchResourcesClientFirst(force,sceneObj,onPartial){
  const scene=minimalResourceScene(sceneObj||cur);
  const plan=await api('/api/resources',{method:'POST',
   headers:{'Content-Type':'application/json'},
@@ -2623,41 +2631,59 @@ async function fetchResourcesClientFirst(force,sceneObj){
   headers:{'Content-Type':'application/json'},
   body:JSON.stringify({scene,force:!!force})});
  if(!force&&tpdbDirectDown()){reportClientLog('WARN','资源搜索 '+sceneLogLabelJS(scene)+' 手机直连刚失败过，改走 NAS 网络搜索（NAS 流量），避免白等。请检查手机代理是否开着');return nasSearch()}
- try{
-  const jobs=[];
-  for(const p of plan.plugins||[])
-   for(const kw of p.keywords||[])
-    jobs.push({plugin:p,keyword:kw,
-     blocked:!force&&hostClientSearchBlocked(p.host)});
+ // Per-plugin pipelines with one shared fetch limit: whichever
+ // plugin the phone finishes first is submitted to the NAS and
+ // shown first, the rest keep fetching and update the same list.
+ // A plugin the phone cannot fetch is handed to NAS background
+ // search by the server; slow plugins never hold the others up.
+ let activeFetches=0;const fetchWaiters=[];
+ const limitedFetch=async url=>{
+  if(activeFetches>=8)await new Promise(r=>fetchWaiters.push(r));
+  activeFetches++;
+  try{return await clientFetchPage(url)}
+  finally{activeFetches--;const next=fetchWaiters.shift();if(next)next()}};
+ const pluginPipeline=async p=>{
+  const jobs=(p.keywords||[]).map(kw=>({keyword:kw,
+   blocked:!force&&hostClientSearchBlocked(p.host)}));
   const pages=await mapLimitClient(jobs,8,async job=>{
-   const url=job.plugin.search_url
-    .replaceAll('{keyword}',encodeURIComponent(job.keyword));
-   if(job.blocked)return{plugin:job.plugin.name,
-    keyword:job.keyword,url,error:'跨域被拦（已记住）'};
-   try{const html=await clientFetchPage(url);
-    setHostClientSearchBlocked(job.plugin.host,false);
-    return{plugin:job.plugin.name,keyword:job.keyword,url,html}}
-   catch(e){if(!e.httpStatus)setHostClientSearchBlocked(job.plugin.host,true);
-    return{plugin:job.plugin.name,keyword:job.keyword,url,
+   const url=p.search_url.replaceAll('{keyword}',
+    encodeURIComponent(job.keyword));
+   if(job.blocked)return{plugin:p.name,keyword:job.keyword,url,
+    error:'跨域被拦（已记住）'};
+   try{const html=await limitedFetch(url);
+    setHostClientSearchBlocked(p.host,false);
+    return{plugin:p.name,keyword:job.keyword,url,html}}
+   catch(e){if(!e.httpStatus)setHostClientSearchBlocked(p.host,true);
+    return{plugin:p.name,keyword:job.keyword,url,
      error:'手机直连失败：'+
       (e&&e.name==='AbortError'?'超时':(e&&e.message)||e)}}});
-  const okPages=pages.filter(p=>!p.error).length;
-  reportClientLog(okPages?'INFO':'WARN','资源搜索 '+sceneLogLabelJS(scene)+' 手机网络抓搜索页完成：共 '+jobs.length+' 页，成功 '+okPages+' 页，失败/被拦 '+(jobs.length-okPages)+' 页；失败的源会改 NAS 补搜，成功的回 NAS 匹配缓存');
+  const okPages=pages.filter(x=>!x.error).length;
+  reportClientLog(okPages?'INFO':'WARN','资源搜索 '+sceneLogLabelJS(scene)+' 手机网络抓 '+p.name+' 搜索页完成：共 '+jobs.length+' 页，成功 '+okPages+' 页，失败/被拦 '+(jobs.length-okPages)+' 页；先完成的插件先显示，失败的源改 NAS 后台补搜');
   let d=await postJSONGzip('/api/resources/client-pages',
-   {scene,force:!!force,pages});
+   {scene,force:!!force,partial:true,plugin:p.name,pages});
   if(d.need_detail){
+   if(d.result&&onPartial)onPartial(d.result);
    const detailPages=await mapLimitClient(d.detail||[],8,async dl=>{
-    try{const html=await clientFetchPage(dl.url);
+    try{const html=await limitedFetch(dl.url);
      return{plugin:dl.plugin,url:dl.url,html}}
     catch(e){return{plugin:dl.plugin,url:dl.url,
      error:'手机直连失败：'+
       (e&&e.name==='AbortError'?'超时':(e&&e.message)||e)}}});
-   const okDetail=detailPages.filter(p=>!p.error).length;
-   reportClientLog(okDetail?'INFO':'WARN','资源搜索 '+sceneLogLabelJS(scene)+' 手机网络抓详情页完成：共 '+detailPages.length+' 页，成功 '+okDetail+' 页，失败/被拦 '+(detailPages.length-okDetail)+' 页；失败的源会改 NAS 补搜');
+   const okDetail=detailPages.filter(x=>!x.error).length;
+   reportClientLog(okDetail?'INFO':'WARN','资源搜索 '+sceneLogLabelJS(scene)+' 手机网络抓 '+p.name+' 详情页完成：共 '+detailPages.length+' 页，成功 '+okDetail+' 页，失败/被拦 '+(detailPages.length-okDetail)+' 页；失败的源改 NAS 后台补搜');
    d=await postJSONGzip('/api/resources/client-pages',
     {token:d.token,detail_pages:detailPages})}
-  return d;
+  if(d&&onPartial)onPartial(d);
+  return d};
+ try{
+  const results=await Promise.all((plan.plugins||[]).map(pluginPipeline));
+  // Prefer a finished snapshot; otherwise the most complete one
+  // (the page then polls the NAS run until background sources land).
+  return results.find(d=>d&&!d.searching)||
+   results.sort((a,b)=>((b&&b.attempts||[]).length-(a&&a.attempts||[]).length)||
+    ((b&&b.items||[]).length-(a&&a.items||[]).length))[0]||nasSearch();
  }catch(e){reportClientLog('WARN','资源搜索 '+sceneLogLabelJS(scene)+' 手机网络搜索失败（原因：'+((e&&e.message)||e)+'），已改 NAS 搜索（NAS 流量）。请检查手机代理是否开着；NAS 代理也确认一下');return nasSearch()}}
+
 function fmtDate(s){const m=String(s||'').match(/(\d{4})-(\d{2})-(\d{2})/);return m?`${m[1]}.${m[2]}.${m[3]}`:(s||'')}
 function fmtDateLong(s){const m=String(s||'').match(/(\d{4})-(\d{2})-(\d{2})/);if(!m)return s||'';
  const mon=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m[2]-1];
@@ -2981,18 +3007,18 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <li>卡片上有「已有资源」标记的，表示本地已缓存到匹配资源，标记会实时更新，返回列表也立即显示。</li>
  <li>资源名和解包文件清单里的文件名太长显示不全时，只有选中的资源才左右滚动显示完整名字（iPhone 上也能滚）：点一条资源选中它（展开预览也算选中），它的资源名和解包文件名开始滚动，没选中的资源不滚动；点选中的资源名再点一下取消选中、停止滚动，选中另一条时上一条自动停。后台解包刷新列表后选中状态保留、继续滚动。场景卡片的长标题点一下滚动、再点一下停。</li></ul></div>
  <div class="wikicard" id="wiki-res"><h2>资源与解包</h2><ul>
- <li>详情页资源只靠你上传启用的插件搜索，加上用户上传的资源一起显示；搜到的结果永久缓存进数据库，已有资源不重复搜索，点「重新搜索资源」才重搜。</li>
+ <li>详情页资源只靠你上传启用的插件搜索，加上用户上传的资源一起显示；搜到的结果永久缓存进数据库，已有资源不重复搜索，点「重新搜索资源」才重搜。单部搜索已加速：详情页 4 个同时抓、同一详情页只抓一次，搜到匹配资源先显示、其余源后台继续搜完自动更新，慢源最多等 25 秒先返回已搜到的；批量搜索和自动获取的低频限速不变。</li>
  <li>只解包匹配的上的资源：拉到匹配资源就自动后台解包，匹配真实体积和文件名；暗淡弱化的不匹配资源不自动解包（想看可点「预览」手动解包）；已解包且内容匹配的排前面，无法解包的排后面，组内按 4K中字＞4K＞1080p中字＞1080p＞720p、同级体积大的在前，解包完成实时重新排序。</li>
  <li>解包失败时资源行只显示一句短提示（如「解包失败 · 无人做种 · 正在重试」），不再把找种、缓存源、qB 的整串失败过程铺满页面；完整原因保留在日志里。失败后几秒自动重试，最多重试 3 次，还不行就停下不再自动重试，想再试点「预览」手动重试。</li>
  <li>不匹配的资源整行暗淡弱化（降饱和、细边框、灰色警告标），列在下方并说明原因；悬停或选中时恢复清晰，方便查看和下载，不计入「已有资源」。</li>
- <li>每条资源可预览文件清单、打开原站、复制磁链、下载到 115；也可以点「我来分享」上传磁力。资源下方「搜索记录」点开后不会因后台解包刷新自动折叠，自己点一下才收起。</li></ul></div>
+ <li>每条资源可预览文件清单、打开原站、复制磁链、下载到 115；也可以点「我来分享」上传磁力，分享标题会按「片商.年月日 片名」自动生成（如 DirtyMasseur.21.01.31 Hands All Over Her，片商和日期用点号连写、中间没有空格），选分辨率、来源、字幕后自动补到标题后面（手动改过不再覆盖，可点「自动格式」重新生成）。资源下方「搜索记录」点开后不会因后台解包刷新自动折叠，自己点一下才收起。</li></ul></div>
  <div class="wikicard" id="wiki-net"><h2>客户端网络</h2><ul>
  <li>场景列表和详情先读 NAS 永久缓存秒显，NAS 后台定时拉新、打开旧场景后台更新；NAS 没缓存或拉取失败时改用手机/浏览器自己的网络直连 TPDB 加载，加载到的场景存回 NAS。表演者/网站/标签等浏览页仍优先手机直连，省 NAS 上传流量；没开代理访问不了时自动改 NAS 加载，不会一直转圈。</li>
- <li>搜索资源也优先用手机网络抓页面，搜到后永久缓存到 NAS 数据库；资源站不允许浏览器跨域读取的，会自动改 NAS 搜索并写明原因。</li>
+ <li>搜索资源也优先用手机网络抓页面，搜到后永久缓存到 NAS 数据库；资源站不允许浏览器跨域读取的，会自动改 NAS 搜索并写明原因。手机端按插件并行抓，哪个插件先抓完先显示，其余插件继续抓、搜完自动更新。</li>
 <li>日志里每条都标明流量来源：蓝标「NAS流量」是 NAS 出去拉的，绿标「客户端流量」是手机/浏览器自己拉的，灰标「NAS本机」是 NAS 内部的事（启动、设置、导入等）。不只是搜索资源日志详细：系统启动/登录、设置保存、插件、TPDB 列表/详情、115、数据库、自动获取、批量搜索、磁力解包、上传和手机直连日志都写清对象、数量、耗时、结果、失败原因和下一步；网络失败会写明先检查哪边的代理，密码/Key/Token/完整磁力只记已填写或已更新、不记录内容。批量搜索和自动获取每部只写一行汇总（片商、日期、片名、共/匹配/不匹配、哪个站匹配几条、已排队解包几条、失败原因都在一行里），解包成功只写一条并写明渠道（代理中继找种/NAS 直连找种/HTTPS 缓存源/qBittorrent），失败逐条写原因和重试；筛选联想查询成功不记日志、失败才记。日志保留最近 5000 条：页面显示最近 1000 条，导出日志含最近 5000 条；日志只在内存里，容器重启会清空。</li>
  <li>场景页点「多选」后直接点影片卡片就是选中/取消选中，不会进详情页（表格视图点整行也一样，点「View」仍可进详情）；可跨页勾选（翻页后已选不丢、「已选」是跨页总数、「清空选择」一次清完），多选栏有「全选本页」下拉按钮，可选全选本页、全选本页无资源、全选本页有资源（菜单里写明各有几部，选哪项本页就只留那类、其他页已选不丢，逐页累加），再点「搜索选中资源」，全部已选会提交到 NAS 后台逐部搜索：切换页面、锁屏、关掉页面都不会停（队列存在 NAS 数据库里，重启也会接着搜），多选栏下面有进度条（几/几、百分比、还剩几部、已找到几部）和「停止任务」按钮，回到页面进度和标记自动更新；搜到的永久缓存到 NAS，已有可用缓存资源的直接显示不重搜；没搜到或上次搜索失败的，重新点「搜索选中资源」会真的重新搜索（失败结果不会被当成最终结果缓存，旧版本已缓存的失败记录也会自动作废重搜）。批量搜索走 NAS 网络（用设置里的代理/过 CF；NAS 代理没填时是 NAS 直连，单部详情走手机网络能搜不代表批量能搜，日志会写明代理未填写），单部详情页搜索仍优先走手机网络。批量搜索有风险把控：单线程、低频率请求（每个页面请求后随机间隔 1–5 秒，每部每源最多 3 个关键词、每词最多进 3 个详情页），已有缓存的直接显示不发请求、成功页面也缓存复用；一旦源站返回 403 或 429，立刻停止该源并暂停（首次 10 分钟，再犯 20/40/60 分钟，源站给了 Retry-After 就按它等），请求间隔同时翻倍延长（最高 60 秒），进度条会写明暂停到几点；被限流的那部不会算没找到，暂停结束后自动接着搜，暂停期间已有缓存的影片照常完成。没有哪种设置能保证永不被封，越慢越稳。如果代理或源站把连接中途关掉（日志写「连接被中途关掉」），程序会自动换一条新连接重试最多 2 次，批量搜索重试时也照样隔随机 1–5 秒、不连发；重试还失败才记进日志，并写明是哪部影片（片商、日期、片名）、共找到几条、匹配几条、哪个站匹配了几条、哪个源失败；磁力预览和手机直连加载的日志同样写明片商、日期、片名。403/429 不重试、照常立刻停。自动获取（后台爬）和批量下载也由 NAS 搜索。注意：TPDB API Key 会下发到已登录的浏览器。</li></ul></div>
  <div class="wikicard" id="wiki-plugin"><h2>插件</h2><ul>
- <li>设置 → 插件：上传插件文件启用后，详情页就用它搜资源；插件只定搜索词和页面选择器，搜索、抓磁力、匹配、排序、缓存都由 TPS 做，插件不执行代码。</li>
+ <li>设置 → 插件：上传插件文件启用后，详情页就用它搜资源；插件只定搜索词和页面选择器，搜索、抓磁力、匹配、排序、缓存都由 TPS 做，插件不执行代码。拖动插件左边的 ⠿ 手柄可排序（手机按住手柄上下拖），松开自动保存，靠前的源先搜。</li>
  <li>每个插件可单独导出，也可导出全部打包备份，换一台 TPS 上传即可导入。</li>
  <li>资源匹配逻辑在设置 → 插件里写明：片名完全对上、片商加日期、演员加片名等强组合任一成立就算匹配，缺演员一项不单独判不匹配。</li></ul></div>
  <div class="wikicard" id="wiki-115"><h2>115 下载</h2><ul>
@@ -3937,7 +3963,6 @@ function renderDetail(){const s=cur;
  <div class="endpoint"><span class="eplabel">Endpoint</span><span class="epurl">${esc(endpoint)}</span>
  <a href="${esc(endpoint)}" target="_blank" rel="noopener">Run Query</a></div>
  <div class="rescard"><h3>资源链接</h3>
- <small>只靠上传插件搜索 + 用户上传的资源一起显示（上传资源和爬到的存同一个数据库），已解包内容匹配优先、无法解包排后，组内按 4K中字＞4K＞1080p中字＞1080p＞720p 排序；结果永久缓存 NAS 数据库，已有资源不重搜</small>
  <div class="row"><select id="dldir"><option value="">目录：默认</option>
  ${dirs.map(d=>`<option value="${d.id}">${esc(d.name)}</option>`).join('')}</select>
  <button class="ghost" onclick="loadRes(true)">重新搜索资源</button>
@@ -4031,13 +4056,23 @@ async function loadRes(force,silent){const box=$('res');if(!box||!cur)return;
   .filter(([,b])=>b&&!b.hidden).map(([m,b])=>[m,b.innerHTML]));
  if(mqSelectedSlug&&mqSelectedSlug!==slug)clearResourceMarquee();
  mqSelectedSlug=slug;
- try{const d=silent?await api(`/api/resources?id=${encodeURIComponent(slug)}&force=0`):await fetchResourcesClientFirst(force);
- if(seq!==resSeq||!cur||(cur.slug||cur.id)!==slug||!$('res'))return;
+ const renderRes=d=>{
+ if(seq!==resSeq||!cur||(cur.slug||cur.id)!==slug||!$('res'))return false;
  curRes=d.items||[];curCodes=d.codes||[];
  const cacheNote=d.cached?`（来自缓存${d.cached_at?'，缓存于 '+new Date(d.cached_at*1000).toLocaleString():'，'}点「重新搜索资源」刷新）`:'';
  box.innerHTML=`<small>搜索番号：${esc((d.codes||[]).join(' / '))}${cacheNote}</small>`+
  (d.notice?`<div style="color:var(--warn)"><small>${esc(d.notice)}</small></div>`:'')+
- (curRes.length?(()=>{const mm=curRes.filter(r=>r.match_status==='mismatch').length;return `<div><small>共 ${curRes.length} 条资源${mm?`（匹配 ${curRes.length-mm} 条，不匹配 ${mm} 条已暗淡弱化列在下方并说明原因）`:''}，匹配的抓到后自动后台解包并匹配真实体积，不匹配的不解包，已解包且内容匹配的优先排前、无法解包的排后，组内按优先级 4K中字＞4K＞1080p中字＞1080p＞720p、同级体积大的在前面，不匹配的沉底${(d.unpack_pending||d.unpack_failed)?`；已解包 ${d.unpacked||0} 条${d.unpack_pending?`，还有 ${d.unpack_pending} 条后台解包中，实时匹配、实时重新排序`:''}${d.unpack_failed?`，${d.unpack_failed} 条解包失败`:''}`:''}</small></div>`})():'')+
+ (()=>{const mm=curRes.filter(r=>r.match_status==='mismatch').length;
+ const elapsed=d.search_elapsed_ms?`<span class="resstat">用时 <b>${d.search_elapsed_ms>=1000?(d.search_elapsed_ms/1000).toFixed(1)+'s':d.search_elapsed_ms+'ms'}</b></span>`:'';
+ const stats=[curRes.length?`<span class="resstat">共 <b>${curRes.length}</b> 条</span>`:'',
+  curRes.length?`<span class="resstat">匹配 <b>${curRes.length-mm}</b></span>`:'',
+  mm?`<span class="resstat">不匹配 <b>${mm}</b></span>`:'',
+  d.unpacked?`<span class="resstat">已解包 <b>${d.unpacked}</b></span>`:'',
+  d.unpack_pending?`<span class="resstat">解包中 <b>${d.unpack_pending}</b></span>`:'',
+  d.unpack_failed?`<span class="resstat">解包失败 <b>${d.unpack_failed}</b></span>`:'',
+  elapsed,
+  d.searching?`<span class="resstat searching">后台继续搜 ${esc((d.search_pending||[]).join('、'))}，搜完自动更新</span>`:''].filter(Boolean).join('');
+ return stats?`<div class="ressummary">${stats}</div>`:''})()+
  ((!d.attempts||!d.attempts.length)&&(d.notes||[]).length?`<p>${esc(d.notes.join('；'))}</p>`:'')+
  (curRes.map((r,i)=>{const isMag=!r.link_type||r.link_type==='magnet';
   return `<div class="res${r.match_status==='mismatch'?' mismatch':''}" id="resrow${i}" onclick="selectResourceRow(this,event)"><div class="resrow">${r.uploaded?`<span class="uavatar" title="${esc(r.uploader||'随机用户')} 上传"><img src="${avatarSVG(r.uploader||'随机用户')}" alt=""></span>`:`<span class="magicon" title="磁力链接">🧲</span>`}
@@ -4057,7 +4092,7 @@ async function loadRes(force,silent){const box=$('res');if(!box||!cur)return;
   <div class="resbtns">${isMag?`<button class="ghost" id="pvbtn${i}" onclick="togglePreview(${i})">预览</button>`:''}${(r.page_url||r.page)?`<a class="ghost" style="text-decoration:none;background:var(--muted-bg);color:var(--text)" href="${esc(r.page_url||r.page)}" target="_blank" rel="noopener">原站</a>`:''}
   <button class="ghost" onclick="navigator.clipboard.writeText(curRes[${i}].magnet);toast('链接已复制')">${isMag?'复制磁链':'复制链接'}</button>
   ${isMag?`<button onclick="downloadOne(${i})">下载到 115</button>`:(r.link_type==='http'?`<a href="${esc(r.magnet)}" target="_blank" rel="noopener"><button>打开链接</button></a>`:'')}
-  ${r.uploaded?`<button class="ghost" onclick="delUpload(${i})">删除</button>`:''}</div></div><div class="preview" id="pv${i}" hidden></div></div>`}).join('')||((d.attempts&&d.attempts.length)?'<p>没找到资源，失败原因见下方搜索记录，可稍后重新搜索，或点「我来分享」上传。</p>':''))+
+  ${r.uploaded?`<button class="ghost" onclick="delUpload(${i})">删除</button>`:''}</div></div><div class="preview" id="pv${i}" hidden></div></div>`}).join('')||(d.searching?'<p>搜索中…慢的源还在后台继续搜，搜到自动显示。</p>':((d.attempts&&d.attempts.length)?'<p>没找到资源，失败原因见下方搜索记录，可稍后重新搜索，或点「我来分享」上传。</p>':'')))+
  attemptsHTML(d,slug);
  curRes.forEach((r,i)=>{if(!openPreviews.has(r.magnet))return;
   if(pvCache[r.magnet])togglePreview(i,true);
@@ -4072,10 +4107,13 @@ async function loadRes(force,silent){const box=$('res');if(!box||!cur)return;
  // Any state change (unpacked/pending/failed) resets the
  // no-progress counter, so the fast 1.5s cadence lasts while
  // unpacks are actually landing.
- const state=(d.unpacked||0)+'/'+(d.unpack_pending||0)+'/'+(d.unpack_failed||0);
+ const state=(d.unpacked||0)+'/'+(d.unpack_pending||0)+'/'+(d.unpack_failed||0)+'/'+(d.searching?1:0)+'/'+((d.attempts||[]).length)+'/'+curRes.length;
  if(state!==resLastState){resLastState=state;resPollCount=0}
  if((d.unpacked||0)>resLastUnpacked){resLastUnpacked=d.unpacked||0;resPollCount=0}
- scheduleResPoll(slug,d.unpack_pending||0,d.unpack_failed||0);
+ scheduleResPoll(slug,(d.unpack_pending||0)+(d.searching?1:0),d.unpack_failed||0);
+ return true};
+ try{const d=silent?await api(`/api/resources?id=${encodeURIComponent(slug)}&force=0`):await fetchResourcesClientFirst(force,null,partial=>renderRes(partial));
+ renderRes(d);
  }catch(e){if(seq!==resSeq)return;
   if(silent){scheduleResPoll(slug,1,0);return}
   box.innerHTML='<span style="color:var(--danger)">'+esc(e.message)+'</span> <button class="ghost" onclick="loadRes(true)">重试</button>'}
@@ -4259,9 +4297,9 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <select id="testsubtitle"><option value="">字幕（自动）</option><option value="中字">中字</option></select>
   <button onclick="testRules()">测试</button><span id="testresult" style="flex-basis:100%"></span></div></div></div>`;
  else if(setTab==='plugins'&&setSub==='plugins')body=`<div class="setcard"><h2>资源站插件<span class="qtip" data-tip="插件 JSON 里 use_bypass=true 时，该站被 Cloudflare 拦会自动经 trawl/FlareSolverr 过墙重试。&#10;不写或 false 则只直连/走代理。">?</span></h2>
-  <p><small>声明式 JSON 插件（不执行代码）：keyword_templates 决定该源怎么搜。TPS 已无内置源，资源搜索只靠这里上传并启用的插件并发搜索；AvGood / JavDB / SkrBT 也一样，仓库 plugins/ 保留了这三个插件文件，上传启用即可。格式见仓库 PLUGIN.md。文件上限 256KB，同名插件上传会覆盖更新。</small></p>
+  <p><small>声明式 JSON 插件（不执行代码）：keyword_templates 决定该源怎么搜。TPS 已无内置源，资源搜索只靠这里上传并启用的插件并发搜索；AvGood / JavDB / SkrBT 也一样，仓库 plugins/ 保留了这三个插件文件，上传启用即可。格式见仓库 PLUGIN.md。文件上限 256KB，同名插件上传会覆盖更新。拖动插件左边的 ⠿ 手柄可排序（手机按住手柄上下拖），松开自动保存，靠前的源先搜。</small></p>
   <p><small><b>搜索流程（插件定规则，TPS 执行）：</b>① 插件的 keyword_templates 定搜索词模板 → ② TPS 按模板渲染搜索词、请求 search_url 搜索 → ③ 插件的 detail_regex / magnet_regex 等选择器定进哪个详情页、抓哪块磁力 → ④ TPS 执行抓取（进详情页、提取磁力/资源名/大小）→ ⑤ TPS 做匹配判断：抓到的全部磁力由 TPS 按强组合规则判断是不是本片资源（纯片名、片商+日期、演员+片名等任一强组合命中即匹配，缺演员一项不单独判不一致），插件不参与判断 → ⑥ TPS hash 去重、按 4K中字＞4K＞1080p中字＞1080p＞720p 排序展示。缓存规则：原来已有资源的场景，模板变了也不自动重搜，只有手动点「重新搜索资源」才重搜；原来没搜到的，模板/源变更后自动按新词重搜。</small></p>
-  ${(window._plugins||[]).map(p=>`<div class="setrow"><div class="lab"><b>${esc(p.name)} <small>v${esc(p.version)}</small></b>
+  <div id="pluginlist">${(window._plugins||[]).map(p=>`<div class="setrow pluginrow" data-id="${p.id}"><span class="draghandle" title="拖动排序" aria-label="拖动排序" onpointerdown="pluginDragStart(event)">⠿</span><div class="lab"><b>${esc(p.name)} <small>v${esc(p.version)}</small></b>
   <small>${esc(p.description||'')} · ${esc(p.search_url)}</small></div>
   <div class="ctl"><span class="switch ${p.enabled?'on':''}" title="启用/停用" onclick="togglePlugin(${p.id},${p.enabled?'false':'true'})"></span>
   <input id="plugkw-${p.id}" placeholder="测试关键词" style="max-width:170px">
@@ -4269,7 +4307,7 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <a href="/api/plugins/export?id=${p.id}" download><button class="ghost" type="button">导出</button></a>
   <button class="ghost" onclick="delPlugin(${p.id})">删除</button>
   <span id="plugtest-${p.id}" style="flex-basis:100%"></span></div></div>`).join('')
-  ||'<p><small>暂无插件，上传或粘贴一个 JSON 插件开始。</small></p>'}
+  ||'<p><small>暂无插件，上传或粘贴一个 JSON 插件开始。</small></p>'}</div>
   ${(window._plugins||[]).length?`<div class="setrow"><div class="lab"><b>导出全部插件</b><small>把全部插件打包成一个压缩包，每个插件一个文件，解压后可逐个上传导入</small></div>
   <div class="ctl"><a href="/api/plugins/export" download><button type="button">导出全部插件</button></a></div></div>`:''}
   <div class="setrow"><div class="lab"><b>上传插件文件</b><small>.json 文件，校验通过后保存</small></div>
@@ -4528,6 +4566,50 @@ async function togglePlugin(id,enabled){try{await api('/api/plugins/toggle',{met
  settingsPage('plugins','plugins')}catch(e){toast(e.message)}}
 async function delPlugin(id){if(!confirm('删除这个插件？'))return;
  try{await api('/api/plugins?id='+id,{method:'DELETE'});settingsPage('plugins','plugins')}catch(e){toast(e.message)}}
+let _dragPlugin=null;
+function pluginDragStart(e){
+ if(e.button!==undefined&&e.button>0)return;
+ const row=e.currentTarget.closest('.pluginrow');if(!row)return;
+ const list=row.parentNode;
+ _dragPlugin={row,list,pointerId:e.pointerId,
+  before:[...list.querySelectorAll('.pluginrow')].map(el=>el.dataset.id).join(',')};
+ row.classList.add('dragging');
+ try{e.currentTarget.setPointerCapture(e.pointerId)}catch(_){}
+ e.preventDefault();
+ window.addEventListener('pointermove',pluginDragMove,{passive:false});
+ window.addEventListener('pointerup',pluginDragEnd);
+ window.addEventListener('pointercancel',pluginDragCancel)}
+function pluginDragMove(e){
+ if(!_dragPlugin||e.pointerId!==_dragPlugin.pointerId)return;
+ e.preventDefault();
+ const{row,list}=_dragPlugin;
+ if(e.clientY<80)window.scrollBy(0,-14);
+ else if(e.clientY>innerHeight-80)window.scrollBy(0,14);
+ const rows=[...list.querySelectorAll('.pluginrow:not(.dragging)')];
+ const next=rows.find(r=>{const rect=r.getBoundingClientRect();
+  return e.clientY<rect.top+rect.height/2});
+ if(next)list.insertBefore(row,next);else list.appendChild(row)}
+function pluginDragCleanup(){
+ window.removeEventListener('pointermove',pluginDragMove);
+ window.removeEventListener('pointerup',pluginDragEnd);
+ window.removeEventListener('pointercancel',pluginDragCancel);
+ if(_dragPlugin)_dragPlugin.row.classList.remove('dragging')}
+async function pluginDragEnd(e){
+ if(!_dragPlugin||e.pointerId!==_dragPlugin.pointerId)return;
+ const{list,before}=_dragPlugin;pluginDragCleanup();_dragPlugin=null;
+ const ids=[...list.querySelectorAll('.pluginrow')].map(r=>+r.dataset.id);
+ if(!ids.length||ids.join(',')===before)return;
+ try{await api('/api/plugins/reorder',{method:'POST',
+   headers:{'Content-Type':'application/json'},body:JSON.stringify({ids})});
+  const byId=new Map((window._plugins||[]).map(p=>[p.id,p]));
+  window._plugins=ids.map(id=>byId.get(id)).filter(Boolean);
+  toast('插件顺序已保存')}
+ catch(err){toast(err.message);settingsPage('plugins','plugins')}}
+function pluginDragCancel(e){
+ if(!_dragPlugin||e.pointerId!==_dragPlugin.pointerId)return;
+ const{list,before}=_dragPlugin;pluginDragCleanup();_dragPlugin=null;
+ const byId=new Map([...list.querySelectorAll('.pluginrow')].map(r=>[r.dataset.id,r]));
+ before.split(',').forEach(id=>{const row=byId.get(id);if(row)list.appendChild(row)})}
 async function testPlugin(id){const box=$('plugtest-'+id);const kw=($('plugkw-'+id)||{}).value||'';
  window._plugTesting=window._plugTesting||{};
  if(window._plugTesting[id])return;
@@ -4567,9 +4649,34 @@ const SHARE_RES=['480P','720P','1080P','2K','4K','8K'];
 const SHARE_SRC=['蓝光原盘/ISO','蓝光原盘/REMUX','BDRip/BluRayEncode','WEB-DL/WEBRip','HDTV/HDTVRip','其他'];
 const SHARE_LANG=['生肉','简中','繁中','简日双语','繁日双语','简英双语','中字','其他'];
 const SHARE_SUB=['外挂','内封','内嵌'];
-let shareIdentity=null;
+let shareIdentity=null,shareTitleManual=false;
+function shareAutoTitle(){if(!cur)return '';
+ const clean=v=>String(v||'').replace(/\s+/g,' ').trim();
+ // Canonical head is dot-joined with no spaces, e.g.
+ // DirtyMasseur.21.01.31 Hands All Over Her
+ const site=clean(cur.site).replace(/\s+/g,'');
+ const m=String(cur.date||'').match(/(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);
+ const date=m?[m[1].slice(2),m[2].padStart(2,'0'),m[3].padStart(2,'0')].join('.'):'';
+ const head=[site,date].filter(Boolean).join('.');
+ const parts=[];if(head)parts.push(head);
+ const perfs=(cur.performer_list||[]).map(x=>clean(x&&x.name)).filter(Boolean);
+ let title=clean(cur.title);
+ // Do not repeat a site/date/performer prefix the scene title
+ // already carries; the generated head is the canonical one.
+ for(const pre of [head,site,...perfs])if(pre&&title.toLowerCase().startsWith(pre.toLowerCase()))title=title.slice(pre.length).replace(/^[\s.\-–—:：]+/,'').trim();
+ if(title)parts.push(title);
+ const tags=[];const res=shareRadio('sh_res');
+ if(res)tags.push(res.replace(/P$/,'p'));
+ const src={'蓝光原盘/ISO':'ISO','蓝光原盘/REMUX':'REMUX','BDRip/BluRayEncode':'BDRip','WEB-DL/WEBRip':'WEB-DL','HDTV/HDTVRip':'HDTV'}[shareRadio('sh_src')];
+ if(src)tags.push(src);
+ const lang=shareRadio('sh_lang'),sub=shareRadio('sh_sub');
+ if(lang&&lang!=='生肉'&&lang!=='其他')tags.push(lang+(sub||''));
+ return (parts.join(' ')+(tags.length?' '+tags.map(x=>'['+x+']').join(' '):'')).slice(0,300).trim()}
+function refreshShareTitle(force){const input=$('sh_title');if(!input||(shareTitleManual&&!force))return;
+ if(force)shareTitleManual=false;input.value=shareAutoTitle();
+ const hint=$('sh_title_hint');if(hint)hint.textContent='已按「片商.年月日 片名」自动生成（如 DirtyMasseur.21.01.31 Hands All Over Her）；选分辨率 / 来源 / 字幕会自动补到标题后面。手动改过后不再覆盖，点「自动格式」可重新生成。'}
 function shareOpts(name,opts){return `<div class="opts">${opts.map(o=>
- `<label><input type="radio" name="${name}" value="${esc(o)}">${esc(o)}</label>`).join('')}</div>`}
+ `<label><input type="radio" name="${name}" value="${esc(o)}" onchange="refreshShareTitle()">${esc(o)}</label>`).join('')}</div>`}
 // Avatar is generated in the frontend at render time from the
 // uploader nickname (deterministic 5x5 identicon); it is never
 // stored in the database.
@@ -4622,7 +4729,7 @@ function openShare(){if(!cur)return;
  $('sharemodal').classList.add('open');
  $('shareform').innerHTML=`
  <div class="shareident" id="shareident">随机头像生成中…</div>
- <label>标题</label><input type="text" id="sh_title" value="${esc(cur.title||'')}">
+ <div class="sharetitlehead"><label>标题</label><button type="button" class="ghost" onclick="refreshShareTitle(true)">自动格式</button></div><input type="text" id="sh_title" value="" oninput="shareTitleManual=true"><small class="sharetitlehint" id="sh_title_hint"></small>
  <label>分享链接</label><input type="text" id="sh_link" placeholder="磁力 / ED2K / http 链接">
  <label>资源大小</label><input type="text" id="sh_size" placeholder="如 19.14 GB">
  <label>分辨率</label>${shareOpts('sh_res',SHARE_RES)}
@@ -4633,7 +4740,7 @@ function openShare(){if(!cur)return;
  <div class="sharefoot"><button class="ghost" onclick="closeShare()">返回</button>
  <button class="save" onclick="submitShare()">保存</button></div>
  <p id="shmsg" class="err"></p>`;
- newShareIdentity()}
+ shareTitleManual=false;refreshShareTitle(true);newShareIdentity()}
 function closeShare(){$('sharemodal').classList.remove('open')}
 function shareRadio(name){const el=document.querySelector(`input[name="${name}"]:checked`);return el?el.value:''}
 async function submitShare(){try{const d=await api('/api/upload',{method:'POST',

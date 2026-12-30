@@ -593,6 +593,19 @@ type resourceResult struct {
 	PauseUntil  int64  `json:"-"`
 	PauseSource string `json:"-"`
 	PauseReason string `json:"-"`
+	// Searching/SearchPending: single-scene manual search returned
+	// early with what was found so far (first matched resources, or
+	// the 25s slow-source budget) while the remaining keywords /
+	// sources keep searching in the background on the NAS. The
+	// frontend polls and re-renders until Searching is false; the
+	// final result is cached permanently exactly as before.
+	// Transient: a partial result is never written to resource_cache.
+	Searching     bool     `json:"searching,omitempty"`
+	SearchPending []string `json:"search_pending,omitempty"`
+	// SearchElapsedMs is how long this search has taken so far
+	// (partial snapshot) or took in total (final), shown in the
+	// resource summary box. Transient; cached results omit it.
+	SearchElapsedMs int64 `json:"search_elapsed_ms,omitempty"`
 }
 
 // resourceCacheFresh: resource cache is permanent (user requirement);
@@ -1307,6 +1320,50 @@ func fetchResourcesBatch(sc Scene) resourceResult {
 
 type fetchOptions struct {
 	batch bool
+	// fast+partial: single-scene detail-page manual search only.
+	// Detail pages 4-concurrent with cross-keyword dedupe, first
+	// matched resources shown immediately, slow sources return
+	// what they have after manualSearchBudget and finish in the
+	// background. Batch search, auto-crawl and batch download
+	// keep the old synchronous, low-frequency behaviour.
+	fast        bool
+	partial     bool
+	waitPartial bool
+}
+
+// manualSearchBudget is how long a single-scene manual search
+// waits before showing what it has: a slow source (e.g. a
+// Cloudflare bypass taking up to bypassTimeout) no longer holds
+// the whole result hostage; it finishes in the background and
+// the page polls the completed result in.
+var manualSearchBudget = 25 * time.Second
+
+// fetchResourcesDetail is the detail-page manual search (fast +
+// partial). fetchResources stays synchronous-final for batch
+// download, which must pick the best resource of the full set.
+func fetchResourcesDetail(sc Scene, force bool) resourceResult {
+	return fetchResourcesModeOpts(context.Background(), sc, force, nil, nil, nil, nil,
+		fetchOptions{fast: true, partial: true, waitPartial: true})
+}
+
+// fetchResourcesDetailPoll returns the current manual-search
+// snapshot immediately (searching=true while background sources
+// finish); it never starts a duplicate search for a scene whose
+// phone/NAS search is already running.
+func fetchResourcesDetailPoll(sc Scene) resourceResult {
+	return fetchResourcesModeOpts(context.Background(), sc, false, nil, nil, nil, nil,
+		fetchOptions{fast: true, partial: true})
+}
+
+func manualRunSnapshot(sc Scene) (resourceResult, bool, bool) {
+	manualSearchMu.Lock()
+	run, ok := manualSearchRuns[manualRunKey(sc)]
+	manualSearchMu.Unlock()
+	if !ok {
+		return resourceResult{}, false, false
+	}
+	result, done := run.snapshot()
+	return result, done, true
 }
 
 // fetchResourcesLimited is the auto-crawl path: per-source
@@ -1451,26 +1508,19 @@ func fetchResourcesModeOpts(ctx context.Context, sc Scene, force bool, limiter *
 		plugins = listPlugins(true)
 	}
 	cacheKey := resourceCacheKey(sc, codes, plugins)
-	// Batch and auto-crawl log exactly one line per scene (the
-	// caller's completion line); the resource-search summary below
-	// is detail-page only, so a 191-scene batch is 191 lines, not
-	// 191x3. Failure reasons travel back in result.Errors/Notes
-	// and the completion line prints them.
 	quiet := opts.batch || crawl
+	if opts.partial && !crawl && !opts.batch {
+		return fetchResourcesManual(sc, codes, plugins, cacheKey, notice,
+			force, clientHits, clientNotes, opts.waitPartial)
+	}
 	if !force {
 		if d, ok := lookupCachedResources(sc, codes, plugins, crawl, quiet, opts.batch); ok {
 			return d
 		}
 	}
-	// Only enabled uploaded plugins are searched, concurrently and
-	// failure-isolated. (AvGood/JavDB/SkrBT are no longer built in;
-	// their plugin JSONs stay in plugins/ and can be uploaded.)
 	var wg sync.WaitGroup
 	jobs := pluginSourceJobs(plugins, sc, codes)
 	if opts.batch {
-		// Batch: one plugin at a time, fewer keywords/detail
-		// pages per scene, every page fetch through the rate
-		// limiter (global single-thread gate + interval + pause).
 		jobs = nil
 		for _, p := range plugins {
 			p := p
@@ -1489,20 +1539,21 @@ func fetchResourcesModeOpts(ctx context.Context, sc Scene, force bool, limiter *
 		}
 	}
 	hits := make([]sourceHit, len(jobs))
+	started := make([]bool, len(jobs))
 	if opts.batch {
 		for i, job := range jobs {
+			started[i] = true
 			hits[i] = job.run()
 			if hits[i].rateLimited {
-				// 403/429: stop now — do not start the next
-				// source either; the scene is deferred whole.
 				break
 			}
 		}
 	}
 	for i, job := range jobs {
 		if opts.batch {
-			break // already run sequentially above
+			break
 		}
+		started[i] = true
 		if hit, ok := clientHits[job.name]; ok {
 			hits[i] = hit
 			continue
@@ -1524,15 +1575,44 @@ func fetchResourcesModeOpts(ctx context.Context, sc Scene, force bool, limiter *
 		}(i, job)
 	}
 	wg.Wait()
-	// JavDB-plugin no-result is expected for western codes: one
-	// short note (find its hit by name, not index).
+	hitsByName := map[string]sourceHit{}
+	resolved := map[string]bool{}
 	for i, job := range jobs {
-		if job.name == "JavDB" && len(hits[i].items) == 0 && len(hits[i].errs) == 0 {
-			if isWesternScene(sc, codes) {
-				hits[i].notes = []string{"JavDB: 无结果（欧美番号通常不在 JavDB）"}
-			} else {
-				hits[i].notes = []string{"JavDB: 无结果"}
+		if started[i] {
+			hitsByName[job.name] = hits[i]
+			resolved[job.name] = true
+		}
+	}
+	return buildResourceResult(sc, codes, plugins, hitsByName, resolved,
+		clientNotes, notice, cacheKey, searchStart, quiet, crawl, true)
+}
+
+// buildResourceResult merges per-source hits into the displayed /
+// cached result: hash dedupe (best copy wins, all sources kept),
+// match verification, preserved uploads/imports, priority+volume
+// sort, background-unpack queueing. final=false is a manual-search
+// partial snapshot: same merge, but never cached and no summary
+// log line yet (the final build does both, once).
+func buildResourceResult(sc Scene, codes []string, plugins []Plugin,
+	hitsByName map[string]sourceHit, resolved map[string]bool,
+	clientNotes []string, notice, cacheKey string, searchStart time.Time,
+	quiet, crawl, final bool) resourceResult {
+	hits := make([]sourceHit, 0, len(plugins))
+	pending := []string{}
+	for _, p := range plugins {
+		if h, ok := hitsByName[p.Name]; ok {
+			h = cloneSourceHit(h)
+			if p.Name == "JavDB" && resolved[p.Name] && len(h.items) == 0 && len(h.errs) == 0 {
+				if isWesternScene(sc, codes) {
+					h.notes = []string{"JavDB: 无结果（欧美番号通常不在 JavDB）"}
+				} else {
+					h.notes = []string{"JavDB: 无结果"}
+				}
 			}
+			hits = append(hits, h)
+		}
+		if !resolved[p.Name] {
+			pending = append(pending, p.Name)
 		}
 	}
 	found := map[string]Resource{}
@@ -1545,13 +1625,8 @@ func fetchResourcesModeOpts(ctx context.Context, sc Scene, force bool, limiter *
 		attempts = append(attempts, h.attempts...)
 		for _, r := range h.items {
 			r.Score = scoreResource(sc, codes, r)
-			// Below-threshold hits are kept and listed as red
-			// mismatch rows with reasons (verifyResource below),
-			// never silently filtered out.
-			// dedupe by btih hash: keep the best-matching copy, but
-			// remember every source that had it (multi-source label).
 			if old, ok := found[r.Hash]; ok {
-				srcs := old.Sources
+				srcs := append([]string(nil), old.Sources...)
 				seen := false
 				for _, x := range srcs {
 					if x == r.Source {
@@ -1594,7 +1669,6 @@ func fetchResourcesModeOpts(ctx context.Context, sc Scene, force bool, limiter *
 			}
 		}
 	}
-	// 搜索记录按插件分组（插件列表顺序），组内保持搜索顺序
 	order := map[string]int{}
 	for i, p := range plugins {
 		order[p.Name] = i
@@ -1602,9 +1676,7 @@ func fetchResourcesModeOpts(ctx context.Context, sc Scene, force bool, limiter *
 	sort.SliceStable(attempts, func(i, j int) bool {
 		return order[attempts[i].Source] < order[attempts[j].Source]
 	})
-	if len(jobs) == 0 && !crawl {
-		// No enabled plugin: a clear empty
-		// result with guidance, not an error and no search record.
+	if len(plugins) == 0 && !crawl {
 		notes = append(notes, noSourceNote)
 	}
 	errors = dedupeErrors(errors)
@@ -1617,9 +1689,6 @@ func fetchResourcesModeOpts(ctx context.Context, sc Scene, force bool, limiter *
 		}
 		items = append(items, r)
 	}
-	// Uploaded/imported resources live in the same cache and must
-	// survive a re-search: merge them back (hash dedupe, upload
-	// metadata wins over a crawled copy of the same link).
 	for _, keep := range preservedItems(sc, codes) {
 		foundKeep := false
 		for i := range items {
@@ -1640,10 +1709,6 @@ func fetchResourcesModeOpts(ctx context.Context, sc Scene, force bool, limiter *
 		}
 	}
 	sortResources(items)
-	// One concise summary line: which scene, how many matched
-	// out of how many found, and which source failed why. (The
-	// old line dumped every search code and a bare total, so
-	// “找到 20 条” hid that only 6 matched this scene.)
 	usable := usableResourceCount(items)
 	summary := fmt.Sprintf("资源搜索 %s：共 %d 条，匹配 %d 条；用了 %d 个插件、试了 %d 个搜索词，耗时 %s", sceneLogLabel(sc), len(items), usable, len(plugins), len(attempts), fmtElapsed(time.Since(searchStart)))
 	if bySrc := matchedBySourceLine(items); bySrc != "" {
@@ -1653,11 +1718,13 @@ func fetchResourcesModeOpts(ctx context.Context, sc Scene, force bool, limiter *
 		summary += fmt.Sprintf("，不匹配 %d 条", len(items)-usable)
 	}
 	result := resourceResult{Codes: codes, Items: items, Errors: errors,
-		Notes: notes, Notice: notice, Cached: false, Attempts: attempts}
-	for i, h := range hits {
-		if h.rateLimited {
+		Notes: notes, Notice: notice, Cached: false, Attempts: attempts,
+		Searching: !final && len(pending) > 0, SearchPending: pending,
+		SearchElapsedMs: time.Since(searchStart).Milliseconds()}
+	for _, p := range plugins {
+		if h, ok := hitsByName[p.Name]; ok && h.rateLimited {
 			result.RateLimited = true
-			result.PauseSource = jobs[i].name
+			result.PauseSource = p.Name
 			if !h.pauseUntil.IsZero() {
 				result.PauseUntil = h.pauseUntil.Unix()
 			}
@@ -1673,32 +1740,16 @@ func fetchResourcesModeOpts(ctx context.Context, sc Scene, force bool, limiter *
 	if result.Errors == nil {
 		result.Errors = []string{}
 	}
-	// Don't permanently cache an empty result for an unreleased scene:
-	// search again on next visit after it comes out.
-	// A search that failed (errors, nothing usable found) is NOT
-	// cached as final: caching it made every later batch/detail
-	// load replay the same errors instantly without ever
-	// re-searching (32 scenes all "failed" in 1 second). Only a
-	// completed search (found something, or cleanly found
-	// nothing) is permanent.
-	if cacheKey != "" && !result.RateLimited && !(notice != "" && len(items) == 0) && !(len(errors) > 0 && usable == 0) {
+	if final && cacheKey != "" && !result.RateLimited && !(notice != "" && len(items) == 0) && !(len(errors) > 0 && usable == 0) {
 		b, _ := json.Marshal(result)
 		_, _ = pool.Exec(context.Background(),
 			`INSERT INTO resource_cache(code,data,created) VALUES($1,$2,$3)
 			 ON CONFLICT(code) DO UPDATE SET data=excluded.data,created=excluded.created`,
 			cacheKey, b, time.Now().Unix())
 	}
-	// Search just found these: unpack their magnets in the
-	// background into preview_cache, so 预览 reads the cache
-	// instead of waiting on DHT/BEP9. Non-blocking, best-effort.
-	// Match already-unpacked previews back (real size,
-	// priority/volume sort); page re-loads silently
-	// while unpack_pending > 0 as unpacks land.
 	result.Unpacked, result.UnpackPending, result.UnpackFailed = enrichResourcesFromPreview(result.Items, sc, codes)
 	result.UnpackQueued = prefetchPreviewResourcesPrio(result.Items, !crawl, sceneLogLabel(sc))
-	if !quiet {
-		// Detail page: one summary line, unpack queue folded into
-		// its tail instead of a separate 排队 line.
+	if final && !quiet {
 		if len(items) > 0 {
 			summary += fmt.Sprintf("，已排队解包 %d 条", result.UnpackQueued)
 		}
@@ -1710,6 +1761,277 @@ func fetchResourcesModeOpts(ctx context.Context, sc Scene, force bool, limiter *
 			logInfo("%s", summary)
 		}
 	}
+	return result
+}
+
+// ---------- single-scene manual search: partial + background ----------
+//
+// One run per scene. Sources report progress after every keyword;
+// the first matched resources (or the 25s budget) return to the
+// page immediately while the rest keep searching on the NAS, and
+// the page polls this run until it finishes and caches the final
+// result permanently. Client-network searches feed the same run
+// plugin by plugin (whichever plugin the phone finishes first is
+// shown first); a plugin the phone cannot fetch, or has not
+// finished within the budget, is searched by the NAS instead.
+type manualSearchRun struct {
+	key         string
+	sc          Scene
+	codes       []string
+	plugins     []Plugin
+	cacheKey    string
+	notice      string
+	started     time.Time
+	mu          sync.Mutex
+	hits        map[string]sourceHit
+	resolved    map[string]bool
+	startedJobs map[string]bool
+	clientNotes []string
+	result      resourceResult
+	done        bool
+	doneAt      time.Time
+	loggedEarly bool
+}
+
+var (
+	manualSearchMu   sync.Mutex
+	manualSearchRuns = map[string]*manualSearchRun{}
+)
+
+func manualRunKey(sc Scene) string {
+	for _, k := range []string{sc.Slug, sc.ID} {
+		if strings.TrimSpace(k) != "" {
+			return k
+		}
+	}
+	return sc.Site + "|" + sc.Date + "|" + sc.Title
+}
+
+// getManualRun returns the live run for this scene, creating it
+// when needed. A finished run is kept briefly so polls after an
+// uncacheable final (errors / unreleased) do not start a new
+// search; an explicit force replaces a finished run.
+func getManualRun(sc Scene, codes []string, plugins []Plugin,
+	cacheKey, notice string, force bool) (*manualSearchRun, bool) {
+	key := manualRunKey(sc)
+	manualSearchMu.Lock()
+	defer manualSearchMu.Unlock()
+	if run, ok := manualSearchRuns[key]; ok {
+		run.mu.Lock()
+		done, doneAt := run.done, run.doneAt
+		run.mu.Unlock()
+		if !done {
+			return run, false
+		}
+		if !force && time.Since(doneAt) < 2*time.Minute {
+			return run, false
+		}
+		delete(manualSearchRuns, key)
+	}
+	if len(manualSearchRuns) > 64 {
+		for k, run := range manualSearchRuns {
+			run.mu.Lock()
+			done := run.done
+			run.mu.Unlock()
+			if done {
+				delete(manualSearchRuns, k)
+			}
+		}
+	}
+	run := &manualSearchRun{
+		key: key, sc: sc, codes: codes, plugins: plugins,
+		cacheKey: cacheKey, notice: notice, started: time.Now(),
+		hits: map[string]sourceHit{}, resolved: map[string]bool{},
+		startedJobs: map[string]bool{},
+	}
+	run.result = run.buildLocked(false)
+	manualSearchRuns[key] = run
+	// Slow-source budget: anything still unresolved then (a phone
+	// fetch that never landed, a bypass source still solving) is
+	// searched / finished by the NAS in the background.
+	time.AfterFunc(manualSearchBudget, func() { run.startUnresolvedNAS() })
+	if len(plugins) == 0 {
+		run.mu.Lock()
+		run.finishLocked()
+		run.mu.Unlock()
+	}
+	return run, true
+}
+
+func (run *manualSearchRun) buildLocked(final bool) resourceResult {
+	return buildResourceResult(run.sc, run.codes, run.plugins, run.hits,
+		run.resolved, run.clientNotes, run.notice, run.cacheKey,
+		run.started, false, false, final)
+}
+
+func (run *manualSearchRun) finishLocked() {
+	if run.done {
+		return
+	}
+	run.done = true
+	run.doneAt = time.Now()
+	run.result = run.buildLocked(true)
+	run.result.Searching = false
+	run.result.SearchPending = nil
+	key := run.key
+	time.AfterFunc(2*time.Minute, func() {
+		manualSearchMu.Lock()
+		if manualSearchRuns[key] == run {
+			delete(manualSearchRuns, key)
+		}
+		manualSearchMu.Unlock()
+	})
+}
+
+func (run *manualSearchRun) maybeFinishLocked() {
+	for _, p := range run.plugins {
+		if !run.resolved[p.Name] {
+			run.result = run.buildLocked(false)
+			return
+		}
+	}
+	run.finishLocked()
+}
+
+// updateHit records a progress snapshot (resolved=false) or a
+// finished source (resolved=true) and rebuilds the snapshot.
+func (run *manualSearchRun) updateHit(name string, hit sourceHit, resolved bool) {
+	run.mu.Lock()
+	defer run.mu.Unlock()
+	if run.done {
+		return
+	}
+	run.hits[name] = cloneSourceHit(hit)
+	if resolved {
+		run.resolved[name] = true
+	}
+	run.maybeFinishLocked()
+}
+
+func (run *manualSearchRun) addClientNote(note string) {
+	if note == "" {
+		return
+	}
+	run.mu.Lock()
+	defer run.mu.Unlock()
+	for _, n := range run.clientNotes {
+		if n == note {
+			return
+		}
+	}
+	run.clientNotes = append(run.clientNotes, note)
+	if !run.done {
+		run.result = run.buildLocked(false)
+	}
+}
+
+// startNASJob searches one plugin on the NAS (fast path) unless it
+// is already resolved or already running.
+func (run *manualSearchRun) startNASJob(p Plugin) {
+	run.mu.Lock()
+	if run.done || run.resolved[p.Name] || run.startedJobs[p.Name] {
+		run.mu.Unlock()
+		return
+	}
+	run.startedJobs[p.Name] = true
+	run.mu.Unlock()
+	go func() {
+		hit := searchPluginFast(p, run.sc, run.codes, nil, func(h sourceHit) {
+			run.updateHit(p.Name, h, false)
+		})
+		run.updateHit(p.Name, hit, true)
+	}()
+}
+
+func (run *manualSearchRun) startUnresolvedNAS() {
+	run.mu.Lock()
+	plugins := append([]Plugin(nil), run.plugins...)
+	run.mu.Unlock()
+	for _, p := range plugins {
+		run.startNASJob(p)
+	}
+}
+
+// submitClientHit records a plugin the phone searched itself. It
+// is ignored when the NAS already took that source over (budget
+// watchdog) so a late phone result never double-searches.
+func (run *manualSearchRun) submitClientHit(name string, hit sourceHit) bool {
+	run.mu.Lock()
+	if run.done || run.resolved[name] || run.startedJobs[name] {
+		run.mu.Unlock()
+		return false
+	}
+	run.startedJobs[name] = true
+	run.mu.Unlock()
+	run.updateHit(name, hit, true)
+	return true
+}
+
+func (run *manualSearchRun) snapshot() (resourceResult, bool) {
+	run.mu.Lock()
+	defer run.mu.Unlock()
+	return run.result, run.done
+}
+
+// waitEarly returns as soon as the run finishes, matched
+// resources are available to show, or the slow-source budget
+// elapses — whichever comes first. The run keeps going either way.
+func (run *manualSearchRun) waitEarly() resourceResult {
+	for {
+		result, done := run.snapshot()
+		if done || usableResourceCount(result.Items) > 0 ||
+			time.Since(run.started) >= manualSearchBudget {
+			if !done {
+				run.mu.Lock()
+				if !run.loggedEarly {
+					run.loggedEarly = true
+					pending := strings.Join(result.SearchPending, "、")
+					logInfo("资源搜索 %s 已先显示 %d 条（匹配 %d 条），%s 还在后台继续搜，搜完自动更新并永久缓存", sceneLogLabel(run.sc), len(result.Items), usableResourceCount(result.Items), pending)
+				}
+				run.mu.Unlock()
+			}
+			return result
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// fetchResourcesManual is the detail-page path. wait=true (the
+// initial load / re-search) waits for the first usable resources
+// or the budget; wait=false (polling) returns the current
+// snapshot immediately. clientHits from an all-at-once phone
+// submission are recorded as resolved; every other plugin is
+// searched by the NAS.
+func fetchResourcesManual(sc Scene, codes []string, plugins []Plugin,
+	cacheKey, notice string, force bool, clientHits map[string]sourceHit,
+	clientNotes []string, wait bool) resourceResult {
+	if !force && len(clientHits) == 0 {
+		manualSearchMu.Lock()
+		_, hasRun := manualSearchRuns[manualRunKey(sc)]
+		manualSearchMu.Unlock()
+		if !hasRun {
+			if d, ok := lookupCachedResources(sc, codes, plugins, false, false, false); ok {
+				return d
+			}
+		}
+	}
+	run, created := getManualRun(sc, codes, plugins, cacheKey, notice, force)
+	for _, note := range clientNotes {
+		run.addClientNote(note)
+	}
+	for name, hit := range clientHits {
+		run.submitClientHit(name, hit)
+	}
+	if len(clientHits) > 0 || wait || created {
+		// NAS search / NAS fallback for everything the phone did
+		// not already finish. A pure poll (wait=false, no client
+		// hits) never starts a duplicate search.
+		run.startUnresolvedNAS()
+	}
+	if wait {
+		return run.waitEarly()
+	}
+	result, _ := run.snapshot()
 	return result
 }
 

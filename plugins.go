@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -44,6 +45,11 @@ type Plugin struct {
 	Headers          map[string]string `json:"headers,omitempty"`
 	UseBypass        bool              `json:"use_bypass,omitempty"`
 	Enabled          bool              `json:"enabled"`
+	// SortOrder is the user drag-sorted position (settings page,
+	// touch-friendly handle). It decides plugin list order,
+	// search-record grouping and batch-search source order.
+	// Not part of the plugin JSON format: exports omit it.
+	SortOrder int64 `json:"sort_order,omitempty"`
 }
 
 // pluginVars are the variables usable in keyword_templates.
@@ -225,8 +231,9 @@ func savePlugin(p Plugin) (Plugin, error) {
 	data, _ := json.Marshal(p)
 	var id int64
 	err := pool.QueryRow(context.Background(),
-		`INSERT INTO plugins(name,version,description,data,enabled,created,updated)
-		 VALUES($1,$2,$3,$4,$5,$6,$6)
+		`INSERT INTO plugins(name,version,description,data,enabled,created,updated,sort_order)
+		 VALUES($1,$2,$3,$4,$5,$6,$6,
+		   (SELECT COALESCE(MAX(sort_order),0)+1 FROM plugins))
 		 ON CONFLICT(name) DO UPDATE SET version=excluded.version,
 		   description=excluded.description, data=excluded.data,
 		   enabled=excluded.enabled, updated=excluded.updated
@@ -241,9 +248,9 @@ func listPlugins(enabledOnly bool) []Plugin {
 	if pool == nil {
 		return out
 	}
-	q := `SELECT id,data,enabled FROM plugins ORDER BY name`
+	q := `SELECT id,data,enabled,sort_order FROM plugins ORDER BY sort_order ASC, name ASC`
 	if enabledOnly {
-		q = `SELECT id,data,enabled FROM plugins WHERE enabled=TRUE ORDER BY name`
+		q = `SELECT id,data,enabled,sort_order FROM plugins WHERE enabled=TRUE ORDER BY sort_order ASC, name ASC`
 	}
 	rows, err := pool.Query(context.Background(), q)
 	if err != nil {
@@ -254,16 +261,53 @@ func listPlugins(enabledOnly bool) []Plugin {
 		var id int64
 		var data []byte
 		var enabled bool
-		if rows.Scan(&id, &data, &enabled) != nil {
+		var sortOrder int64
+		if rows.Scan(&id, &data, &enabled, &sortOrder) != nil {
 			continue
 		}
 		var p Plugin
 		if json.Unmarshal(data, &p) == nil {
-			p.ID, p.Enabled = id, enabled
+			p.ID, p.Enabled, p.SortOrder = id, enabled, sortOrder
 			out = append(out, p)
 		}
 	}
 	return out
+}
+
+// reorderPlugins saves the drag-sorted plugin order. ids must be
+// exactly the current plugin set (no duplicates, none missing),
+// so a stale page can never half-apply an old order.
+func reorderPlugins(ids []int64) error {
+	if pool == nil {
+		return fmt.Errorf("数据库未连接")
+	}
+	current := listPlugins(false)
+	if len(ids) != len(current) {
+		return fmt.Errorf("插件顺序已变化，请刷新页面再拖")
+	}
+	known := map[int64]bool{}
+	for _, p := range current {
+		known[p.ID] = true
+	}
+	seen := map[int64]bool{}
+	for _, id := range ids {
+		if !known[id] || seen[id] {
+			return fmt.Errorf("插件顺序已变化，请刷新页面再拖")
+		}
+		seen[id] = true
+	}
+	tx, err := pool.Begin(context.Background())
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(context.Background())
+	for i, id := range ids {
+		if _, err := tx.Exec(context.Background(),
+			`UPDATE plugins SET sort_order=$1 WHERE id=$2`, i+1, id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(context.Background())
 }
 
 // ---------- plugin export ----------
@@ -272,6 +316,7 @@ func listPlugins(enabledOnly bool) []Plugin {
 // backed up, shared, and re-imported on another TPS.
 func exportPluginJSON(p Plugin) []byte {
 	p.ID = 0
+	p.SortOrder = 0
 	data, _ := json.MarshalIndent(p, "", "  ")
 	return append(data, '\n')
 }
@@ -638,40 +683,123 @@ type pluginPageResult struct {
 // trawl/FlareSolverr retries on detail pages as well.
 func pluginPageItems(p Plugin, sc Scene, codes []string, page, searchURL string,
 	headers map[string]string, fetch pageFetcher) pluginPageResult {
+	return pluginPageItemsOpts(p, sc, codes, page, searchURL, headers, fetch, 1, nil)
+}
+
+// pluginPageItemsOpts is pluginPageItems with a detail-page
+// concurrency cap and an optional cross-keyword detail-link dedupe
+// set. Only the single-scene manual search passes concurrency > 1
+// (detail pages 4 at a time, same host) and a shared seen set, so a
+// detail page surfaced by several keywords is fetched once. Batch
+// search and auto-crawl keep the serial, per-keyword behaviour.
+// A 403/429 (or CF block) stops starting any further detail fetch
+// for this source immediately; fetches already in flight finish
+// but their magnets are still merged before the stop is reported.
+func pluginPageItemsOpts(p Plugin, sc Scene, codes []string, page, searchURL string,
+	headers map[string]string, fetch pageFetcher, detailConcurrency int,
+	seenDetail map[string]bool) pluginPageResult {
 	res := pluginPageResult{items: extractPluginMagnets(p, page, searchURL)}
 	links, total := pluginDetailLinks(p, sc, codes, page, searchURL)
 	res.detailTotal = total
+	if seenDetail != nil && detailConcurrency > 1 {
+		uniq := links[:0]
+		for _, link := range links {
+			if seenDetail[link] {
+				continue
+			}
+			seenDetail[link] = true
+			uniq = append(uniq, link)
+		}
+		links = uniq
+	}
 	seen := map[string]bool{}
 	for _, r := range res.items {
 		seen[r.Hash] = true
 	}
-	for _, link := range links {
-		res.detailCount++
-		h := map[string]string{}
-		for k, v := range headers {
-			h[k] = v
-		}
-		h["Referer"] = searchURL
-		dp, dvia, err := fetch(link, h)
-		if dvia == "trawl" || dvia == "flaresolverr" {
-			res.via = dvia
-		}
-		if err != nil || isBlocked(err, dp) {
-			if _, _, rateLimited := rateLimitInfo(err, dp); rateLimited {
-				// 403/429 (or CF block): stop entering detail
-				// pages immediately, do not try the rest.
-				res.blockedErr = err
-				if res.blockedErr == nil {
-					res.blockedErr = fmt.Errorf("HTTP 403")
+	type detailFetch struct {
+		page string
+		via  string
+		err  error
+		skip bool
+	}
+	fetched := make([]detailFetch, len(links))
+	if detailConcurrency <= 1 {
+		for i, link := range links {
+			if res.blockedErr != nil {
+				fetched[i].skip = true
+				continue
+			}
+			h := map[string]string{}
+			for k, v := range headers {
+				h[k] = v
+			}
+			h["Referer"] = searchURL
+			dp, dvia, err := fetch(link, h)
+			fetched[i] = detailFetch{page: dp, via: dvia, err: err}
+			if err != nil || isBlocked(err, dp) {
+				if _, _, rateLimited := rateLimitInfo(err, dp); rateLimited {
+					res.blockedErr = err
+					if res.blockedErr == nil {
+						res.blockedErr = fmt.Errorf("HTTP 403")
+					}
 				}
-				return res
+			}
+		}
+	} else {
+		var stopped atomic.Bool
+		sem := make(chan struct{}, detailConcurrency)
+		var wg sync.WaitGroup
+		for i, link := range links {
+			wg.Add(1)
+			go func(i int, link string) {
+				defer wg.Done()
+				sem <- struct{}{}
+				defer func() { <-sem }()
+				if stopped.Load() {
+					fetched[i].skip = true
+					return
+				}
+				h := map[string]string{}
+				for k, v := range headers {
+					h[k] = v
+				}
+				h["Referer"] = searchURL
+				dp, dvia, err := fetch(link, h)
+				fetched[i] = detailFetch{page: dp, via: dvia, err: err}
+				if err != nil || isBlocked(err, dp) {
+					if _, _, rateLimited := rateLimitInfo(err, dp); rateLimited {
+						stopped.Store(true)
+					}
+				}
+			}(i, link)
+		}
+		wg.Wait()
+	}
+	for i, link := range links {
+		df := fetched[i]
+		if df.skip {
+			continue
+		}
+		res.detailCount++
+		if df.via == "trawl" || df.via == "flaresolverr" {
+			res.via = df.via
+		}
+		if df.err != nil || isBlocked(df.err, df.page) {
+			if _, _, rateLimited := rateLimitInfo(df.err, df.page); rateLimited {
+				if res.blockedErr == nil {
+					res.blockedErr = df.err
+					if res.blockedErr == nil {
+						res.blockedErr = fmt.Errorf("HTTP 403")
+					}
+				}
+				continue
 			}
 			if res.detailErr == "" {
-				res.detailErr = strings.TrimPrefix(shortSourceError(p.Name, err), p.Name+": ")
+				res.detailErr = strings.TrimPrefix(shortSourceError(p.Name, df.err), p.Name+": ")
 			}
 			continue
 		}
-		for _, r := range markDetail(extractPluginMagnets(p, dp, link)) {
+		for _, r := range markDetail(extractPluginMagnets(p, df.page, link)) {
 			if seen[r.Hash] {
 				// Same hash already found on the search page: upgrade
 				// it to detail-kept with the detail row's name/size.
@@ -720,6 +848,27 @@ func rateLimitErrText(p Plugin, err error, page string, status int, paused *batc
 	return fmt.Sprintf("%s: 源站返回 HTTP %d，已立刻停止该源并延长间隔", p.Name, status)
 }
 
+// pluginSearchOptions controls the single-scene manual fast path:
+// detail pages fetched detailConcurrency at a time with cross-
+// keyword detail dedupe, and onProgress called with a snapshot of
+// the hit after every keyword (exact template first, as declared)
+// so the detail page can show the first matched resources while
+// the remaining keywords keep searching in the background.
+type pluginSearchOptions struct {
+	keywordCap        int
+	detailConcurrency int
+	onProgress        func(sourceHit)
+}
+
+func cloneSourceHit(h sourceHit) sourceHit {
+	out := h
+	out.items = append([]Resource(nil), h.items...)
+	out.errs = append([]string(nil), h.errs...)
+	out.notes = append([]string(nil), h.notes...)
+	out.attempts = append([]searchAttempt(nil), h.attempts...)
+	return out
+}
+
 // searchPlugin runs one plugin like a built-in source: every keyword
 // tried, attempts recorded line by line; a 403/429 (or CF block)
 // stops the source immediately instead of trying the next keyword.
@@ -730,6 +879,20 @@ func searchPlugin(p Plugin, sc Scene, codes []string, fetch pageFetcher) sourceH
 // searchPluginCaps additionally caps how many keywords are tried
 // (batch search uses a smaller cap to keep request volume low).
 func searchPluginCaps(p Plugin, sc Scene, codes []string, fetch pageFetcher, keywordCap int) sourceHit {
+	return searchPluginOpts(p, sc, codes, fetch, pluginSearchOptions{keywordCap: keywordCap})
+}
+
+// searchPluginFast is the single-scene manual search: detail pages
+// 4-concurrent with cross-keyword dedupe, progress after each
+// keyword. Batch search / auto-crawl never use it (their low-
+// frequency limits are unchanged).
+func searchPluginFast(p Plugin, sc Scene, codes []string, fetch pageFetcher,
+	onProgress func(sourceHit)) sourceHit {
+	return searchPluginOpts(p, sc, codes, fetch, pluginSearchOptions{
+		detailConcurrency: 4, onProgress: onProgress})
+}
+
+func searchPluginOpts(p Plugin, sc Scene, codes []string, fetch pageFetcher, opts pluginSearchOptions) sourceHit {
 	if fetch == nil {
 		if p.UseBypass {
 			fetch = cfBypassFetcher(p.Name, false, nil)
@@ -740,8 +903,14 @@ func searchPluginCaps(p Plugin, sc Scene, codes []string, fetch pageFetcher, key
 	hit := sourceHit{}
 	firstErr := ""
 	keywords := pluginKeywords(p, sc, codes)
-	if keywordCap > 0 && len(keywords) > keywordCap {
-		keywords = keywords[:keywordCap]
+	if opts.keywordCap > 0 && len(keywords) > opts.keywordCap {
+		keywords = keywords[:opts.keywordCap]
+	}
+	seenDetail := map[string]bool{}
+	progress := func() {
+		if opts.onProgress != nil {
+			opts.onProgress(cloneSourceHit(hit))
+		}
 	}
 	for _, term := range keywords {
 		termStart := time.Now()
@@ -767,9 +936,11 @@ func searchPluginCaps(p Plugin, sc Scene, codes []string, fetch pageFetcher, key
 			if firstErr == "" {
 				firstErr = shortSourceError(p.Name, err)
 			}
+			progress()
 			continue
 		}
-		pr := pluginPageItems(p, sc, codes, page, u, headers, fetch)
+		pr := pluginPageItemsOpts(p, sc, codes, page, u, headers, fetch,
+			opts.detailConcurrency, seenDetail)
 		items := pr.items
 		if pr.via != "" {
 			via = pr.via
@@ -798,6 +969,7 @@ func searchPluginCaps(p Plugin, sc Scene, codes []string, fetch pageFetcher, key
 				hit.pauseUntil = paused.Until
 			}
 			hit.errs = []string{rateLimitErrText(p, pr.blockedErr, "", status, paused)}
+			progress()
 			return hit
 		}
 		kept := keptCount(sc, codes, items)
@@ -817,6 +989,7 @@ func searchPluginCaps(p Plugin, sc Scene, codes []string, fetch pageFetcher, key
 			hit.attempts[len(hit.attempts)-1].Reason += detailNote
 		}
 		hit.items = append(hit.items, items...)
+		progress()
 	}
 	if len(hit.items) == 0 {
 		if firstErr != "" {

@@ -2802,7 +2802,7 @@ func TestUnpackMatchSort(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"unpack_pending", "loadRes(false,true)",
-		"已解包", "体积大的在前面", "后台解包中，实时匹配、实时重新排序", "解包失败", "unpack_error", "unpack_failed", "unpackErrorShort",
+		"已解包 <b>", "解包中 <b>", "解包失败 <b>", "ressummary", "unpack_error", "unpack_failed", "unpackErrorShort",
 		// auto-refresh cap counts no-progress polls, not total:
 		// new unpacks reset the counter so many-resource scenes
 		// keep re-sorting past ~3 minutes
@@ -3154,7 +3154,7 @@ func TestWikiPage(t *testing.T) {
 	if !isSPAPath("/wiki") {
 		t.Fatal("/wiki must be an SPA path")
 	}
-	if version != "2026.12.31-0107" {
+	if version != "2026.12.31-0126" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -3389,7 +3389,7 @@ func TestMismatchHitsListedWithReasons(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"不匹配 ${mm} 条已暗淡弱化列在下方并说明原因",
+	for _, want := range []string{"不匹配 <b>${mm}</b>", "ressummary",
 		"与本片不一致", "match_status!=='mismatch'"} {
 		if !strings.Contains(string(html), want) {
 			t.Fatalf("frontend missing %q", want)
@@ -4123,7 +4123,7 @@ func TestMobileHamburgerNav(t *testing.T) {
 		`if(navMenuPrevW<=900&&w>900)closeNavMenu();navMenuPrevW=w;`,
 		// language menu flips up from the bottom tool row
 		`top=r.bottom+8+mh>innerHeight?r.top-mh-8:r.bottom+8`,
-		`2026.12.31-0107`,
+		`2026.12.31-0126`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -4175,7 +4175,7 @@ func TestNavBarHeightScrollHide(t *testing.T) {
 		`if(document.body)document.body.classList.remove('nav-hidden')}`,
 		// wiki explains it
 		`导航栏高度和 TPDB 一样（64px）；在任何页面往下滚动导航栏会自动隐藏，往上滚动马上显示，不用滑回最上面`,
-		`2026.12.31-0107`,
+		`2026.12.31-0126`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -4199,7 +4199,7 @@ func TestNavBarHeightScrollHide(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(changelog), "## 2026.12.31-0107") ||
+	if !strings.Contains(string(changelog), "## 2026.12.31-0126") ||
 		!strings.Contains(string(changelog), "导航栏高度改成和 TPDB 一致（64px），并加滚动隐藏") {
 		t.Error("CHANGELOG.md missing 2303 nav entry")
 	}
@@ -4225,7 +4225,7 @@ func TestResponsiveAllDevices(t *testing.T) {
 		"@media(max-height:500px) and (orientation:landscape)",
 		"@media(pointer:coarse)",
 		"界面会按设备宽度自适应",
-		"2026.12.31-0107",
+		"2026.12.31-0126",
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -4245,7 +4245,7 @@ func TestResponsiveAllDevices(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(changelog), "## 2026.12.31-0107") ||
+	if !strings.Contains(string(changelog), "## 2026.12.31-0126") ||
 		!strings.Contains(string(changelog), "UI 自适应各设备") {
 		t.Error("CHANGELOG.md missing 2308 responsive entry")
 	}
@@ -4790,7 +4790,7 @@ func TestRealtimeMatchSortMarks(t *testing.T) {
 	for _, want := range []string{
 		// fast real-time poll, backoff but never stops while open
 		"scheduleResPoll", "resPollCount<80?1500:5000", "if(!pending)return;",
-		"实时匹配、实时重新排序",
+		"解包中 <b>", "ressummary",
 		// open previews preserved by magnet across re-sort
 		"openPreviews", "curRes.findIndex(r=>r.magnet===magnet)",
 		// matched count written back for instant back-navigation mark
@@ -4940,7 +4940,7 @@ func TestUploadRandomAvatarNoUserSystem(t *testing.T) {
 		}
 	}
 	for _, want := range []string{"我来分享", "/api/upload", "function avatarSVG(seed)", "avatarSVG(r.uploader", "randomNickname()",
-		"换一个", "随机头像", "用户上传", "delUpload"} {
+		"换一个", "随机头像", "用户上传", "delUpload", "function shareAutoTitle()", "refreshShareTitle(true)", "自动格式", "片商.年月日 片名", "DirtyMasseur.21.01.31 Hands All Over Her", "shareTitleManual=true"} {
 		if !strings.Contains(string(html), want) {
 			t.Errorf("web/index.html missing upload %q", want)
 		}
@@ -5311,7 +5311,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`animation:cardFloat 7s ease-in-out infinite`,
 		`<form class="card" method="post" action="/login">`,
 		`name="password"`,
-		`2026.12.31-0107`,
+		`2026.12.31-0126`,
 		`@media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}`,
 	} {
 		if !strings.Contains(loginHTML, want) {
@@ -5374,7 +5374,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`linear-gradient(158deg,#241055,#170a3d 55%,#1a0c3a)`,
 		`html[data-navpos="side"] .tools button,html[data-navpos="side"] #filterbtn`,
 		`@media(prefers-reduced-motion:reduce){header,.settabs,header::before,.settabs::before{animation:none}}`,
-		`2026.12.31-0107`,
+		`2026.12.31-0126`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5469,7 +5469,7 @@ func TestMobileScrollFix(t *testing.T) {
 		`if(_fc===null){document.body.classList.toggle('filter-collapsed',window.innerWidth<=900)}`,
 		`*{scrollbar-width:none;-ms-overflow-style:none}`,
 		`*::-webkit-scrollbar{display:none;width:0;height:0}`,
-		`2026.12.31-0107`,
+		`2026.12.31-0126`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5574,7 +5574,7 @@ func TestPerformerGenderColors(t *testing.T) {
 		`class="pill ${k}"`,
 		`${genderSym(g)} ${g}`, // filter checkboxes colored too
 		`<div class="pname">${genderSym(p.gender)}${esc(p.name)}</div>`,
-		`2026.12.31-0107`,
+		`2026.12.31-0126`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing gender color %q", want)
@@ -5601,7 +5601,7 @@ func TestMobileTapShadow(t *testing.T) {
 		`img,a{-webkit-user-drag:none}`,
 		// inputs/log stay selectable and copyable
 		`input,textarea,[contenteditable="true"],pre,code,#logbody{-webkit-touch-callout:default;-webkit-user-select:text;user-select:text}`,
-		`2026.12.31-0107`,
+		`2026.12.31-0126`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5631,7 +5631,7 @@ func TestSpeedOptimizations(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"2026.12.31-0107", `rel="preconnect" href="https://cdn.theporndb.net"`,
+		"2026.12.31-0126", `rel="preconnect" href="https://cdn.theporndb.net"`,
 		"skeletonHTML(10)", "class=\"skel\"", "{timeout:35000}",
 		"similar=0", "/api/similar?", "loadSimilar()", `id="similarbox"`,
 		"Promise.all([api('/api/settings')", "fetchpriority",
@@ -5645,7 +5645,7 @@ func TestSpeedOptimizations(t *testing.T) {
 			t.Errorf("index missing %q", want)
 		}
 	}
-	if version != "2026.12.31-0107" {
+	if version != "2026.12.31-0126" {
 		t.Errorf("version = %q", version)
 	}
 	// precompressed shell is much smaller and round-trips
@@ -5732,20 +5732,20 @@ func TestSpeedOptimizations(t *testing.T) {
 func TestClientDirectLoading(t *testing.T) {
 	h := indexHTML
 	for _, want := range []string{
-		"2026.12.31-0107", "/api/client-config", "clientOrNas",
+		"2026.12.31-0126", "/api/client-config", "clientOrNas",
 		"directScenes", "directBrowse", "directScene", "directPerformer",
 		"directSimilar", "directSuggest", "tpdbDirectDown",
 		"fetchResourcesClientFirst", "/api/resources/client-pages",
 		"plan_only:true", "tps_client_search_blocked",
 		"applyNasMarksCounts", "minimalSceneIdentity",
-		"client:'手机网络'", "已解包且内容匹配的优先排前、无法解包的排后",
+		"client:'手机网络'", "ressummary", "search_elapsed_ms",
 		"没开代理自动改 NAS 加载/搜索",
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("index missing %q", want)
 		}
 	}
-	if version != "2026.12.31-0107" {
+	if version != "2026.12.31-0126" {
 		t.Errorf("version = %q", version)
 	}
 	// client scene cache round-trip (resource polls need no TPDB)
@@ -5831,7 +5831,7 @@ func TestBatchSearchSelected(t *testing.T) {
 		// lock screen cannot stop it), progress polled back
 		"api('/api/resources/batch-search',{method:'POST'",
 		"items:picked.map(minimalResourceScene)",
-		"async function fetchResourcesClientFirst(force,sceneObj)",
+		"async function fetchResourcesClientFirst(force,sceneObj,onPartial)",
 		"minimalResourceScene(sceneObj||cur)",
 		// progress on the button, live marks, summary toast
 		"后台搜索中 ${st.processed}/${st.total}",
@@ -5841,7 +5841,7 @@ func TestBatchSearchSelected(t *testing.T) {
 		"let batchSearchBusy=false",
 		// wiki documents it
 		"提交到 NAS 后台逐部搜索",
-		"2026.12.31-0107",
+		"2026.12.31-0126",
 	} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("frontend missing batch search %q", want)
@@ -5850,7 +5850,7 @@ func TestBatchSearchSelected(t *testing.T) {
 	if n := strings.Count(s, `id="batchsearchbtn"`); n != 2 {
 		t.Fatalf("batchsearchbtn count=%d want 2 (scenes + performer scenes)", n)
 	}
-	if version != "2026.12.31-0107" {
+	if version != "2026.12.31-0126" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5887,7 +5887,7 @@ func TestCrossPageSelection(t *testing.T) {
 		"先勾选影片（可跨页勾选）",
 		// wiki documents it
 		"可跨页勾选（翻页后已选不丢",
-		"2026.12.31-0107",
+		"2026.12.31-0126",
 	} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("frontend missing cross-page selection %q", want)
@@ -5899,7 +5899,7 @@ func TestCrossPageSelection(t *testing.T) {
 	if strings.Contains(s, "document.querySelectorAll('.pick:checked')") {
 		t.Fatal("selection must come from pickedScenes basket, not current-page DOM")
 	}
-	if version != "2026.12.31-0107" {
+	if version != "2026.12.31-0126" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5978,7 +5978,7 @@ func TestBackgroundBatchSearch(t *testing.T) {
 			"要停止后台搜索任务吗？",
 			"bindSuggest();restoreMulti();pollBatchSearch();",
 			"renderPerformer();restoreMulti();pollBatchSearch();",
-			"2026.12.31-0107",
+			"2026.12.31-0126",
 		},
 	} {
 		b, err := os.ReadFile(file)
@@ -5999,7 +5999,7 @@ func TestBackgroundBatchSearch(t *testing.T) {
 	if strings.Contains(string(html), "fetchResourcesClientFirst(false,sc)") {
 		t.Fatal("batch search must not run in the phone browser loop anymore")
 	}
-	if version != "2026.12.31-0107" {
+	if version != "2026.12.31-0126" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -6042,7 +6042,7 @@ func TestPlainLogsAndBatchProgress(t *testing.T) {
 			"reportClientLog", "/api/logs/client", "客户端流量，没走 NAS 上传",
 			"请检查手机代理是否开着", ".logbadge.src-nas", "LOG_LEVEL",
 			`id="batchprogress"`, `id="bpfill"`, `id="bpstop"`, "停止任务",
-			"stopBatchSearch()", "后台搜索进度", "2026.12.31-0107",
+			"stopBatchSearch()", "后台搜索进度", "2026.12.31-0126",
 		},
 	} {
 		b, err := os.ReadFile(file)
@@ -6062,7 +6062,7 @@ func TestPlainLogsAndBatchProgress(t *testing.T) {
 	if n := strings.Count(string(html), `id="batchprogress"`); n != 2 {
 		t.Fatalf("batch progress bars=%d, want scenes+performer", n)
 	}
-	if version != "2026.12.31-0107" {
+	if version != "2026.12.31-0126" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -6081,7 +6081,7 @@ func TestAllLogsDetailed(t *testing.T) {
 		t.Fatalf("settingNamesLog=%q", got)
 	}
 	for _, tc := range []struct{ msg, want string }{
-		{"系统启动完成：TPS 2026.12.31-0107", "NAS本机"},
+		{"系统启动完成：TPS 2026.12.31-0126", "NAS本机"},
 		{"设置已保存：本次更新 NAS 代理地址", "NAS本机"},
 		{"插件已导出：AvGood v1", "NAS本机"},
 		{"数据库缓存导入完成", "NAS本机"},
@@ -6114,7 +6114,7 @@ func TestAllLogsDetailed(t *testing.T) {
 		"extimport.go":   {"外部资源导入完成"},
 		"uploads.go":     {"用户上传资源完成", "上传资源已删除"},
 		"dbpreview.go":   {"数据库预览已打开", "数据库预览读取完成"},
-		"web/index.html": {"手机网络抓搜索页完成", "手机网络抓详情页完成", "耗时", "2026.12.31-0107"},
+		"web/index.html": {"手机网络抓 ", "搜索页完成", "详情页完成", "耗时", "2026.12.31-0126"},
 	} {
 		b, err := os.ReadFile(file)
 		if err != nil {
@@ -6126,7 +6126,7 @@ func TestAllLogsDetailed(t *testing.T) {
 			}
 		}
 	}
-	if version != "2026.12.31-0107" {
+	if version != "2026.12.31-0126" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -6262,7 +6262,7 @@ func TestBatchRateLimit(t *testing.T) {
 		},
 		"web/index.html": {
 			"源站限流暂停中", "间隔已延长到", "单线程、低频率请求",
-			"2026.12.31-0107",
+			"2026.12.31-0126",
 		},
 	} {
 		b, err := os.ReadFile(file)
@@ -6275,7 +6275,7 @@ func TestBatchRateLimit(t *testing.T) {
 			}
 		}
 	}
-	if version != "2026.12.31-0107" {
+	if version != "2026.12.31-0126" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -6385,7 +6385,7 @@ func TestSourceConnClosedRetryAndLogs(t *testing.T) {
 	for file, wants := range map[string][]string{
 		"resources.go":   {"func isConnClosedError", "换新连接重试", "匹配 %d 条", "fetchPageOnce"},
 		"batchsearch.go": {"隔随机 1–5 秒低频间隔换新连接重试", "func batchItemLogLine"},
-		"web/index.html": {"连接被中途关掉", "2026.12.31-0107"},
+		"web/index.html": {"连接被中途关掉", "2026.12.31-0126"},
 	} {
 		b, err := os.ReadFile(file)
 		if err != nil {
@@ -6397,7 +6397,7 @@ func TestSourceConnClosedRetryAndLogs(t *testing.T) {
 			}
 		}
 	}
-	if version != "2026.12.31-0107" {
+	if version != "2026.12.31-0126" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -6444,7 +6444,7 @@ func TestLogSceneLabelAndMatchedBySource(t *testing.T) {
 		"main.go":        {"ADD COLUMN IF NOT EXISTS scene_label"},
 		"resources.go":   {"matchedBySourceLine(items)", "sceneLogLabel(sc)"},
 		"batchsearch.go": {"matchedBySourceLine(res.Items)"},
-		"web/index.html": {"sceneLogLabelJS", "影片数据 '+label+", "2026.12.31-0107"},
+		"web/index.html": {"sceneLogLabelJS", "影片数据 '+label+", "2026.12.31-0126"},
 	} {
 		b, err := os.ReadFile(file)
 		if err != nil {
@@ -6508,7 +6508,7 @@ func TestMultiSelectClickAndPickMenu(t *testing.T) {
 		// wiki documents it
 		"直接点影片卡片就是选中/取消选中，不会进详情页",
 		"可选全选本页、全选本页无资源、全选本页有资源",
-		"2026.12.31-0107",
+		"2026.12.31-0126",
 	} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("frontend missing multi-select click/menu %q", want)
@@ -6520,7 +6520,7 @@ func TestMultiSelectClickAndPickMenu(t *testing.T) {
 	if strings.Contains(s, "function toggleAll(c)") || strings.Contains(s, `id="all"`) {
 		t.Fatal("old 全选本页 checkbox must be replaced by the dropdown")
 	}
-	if version != "2026.12.31-0107" {
+	if version != "2026.12.31-0126" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -6660,7 +6660,7 @@ func TestLogDedupe(t *testing.T) {
 			t.Fatalf("preview.go still logs duplicate line %q", gone)
 		}
 	}
-	if version != "2026.12.31-0107" {
+	if version != "2026.12.31-0126" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -6673,7 +6673,7 @@ func TestLogDedupe(t *testing.T) {
 // explicit batch submit re-searches empty/mismatch-only scenes
 // while scenes with usable cached resources still return cache.
 func TestBatchResearchAfterFailure(t *testing.T) {
-	if version != "2026.12.31-0107" {
+	if version != "2026.12.31-0126" {
 		t.Fatalf("version = %s", version)
 	}
 	// Poisoned row: exact current key, 0 items, errors -> re-search.
@@ -6724,12 +6724,12 @@ func TestBatchResearchAfterFailure(t *testing.T) {
 // suggest cache/debounce/stale guard, and the indexed
 // resource_cache scene-segment lookup for card marks.
 func TestListPagingSpeed(t *testing.T) {
-	if version != "2026.12.31-0107" {
+	if version != "2026.12.31-0126" {
 		t.Errorf("version = %q", version)
 	}
 	h := indexHTML
 	for _, want := range []string{
-		"2026.12.31-0107", "listPageCache", "cachedList", "prefetchList",
+		"2026.12.31-0126", "listPageCache", "cachedList", "prefetchList",
 		"LIST_CACHE_TTL=120000", "knownSceneMarks", "applyKnownSceneMarks",
 		"_countsApplied", "suggestCache", "suggestCached", "},150)})",
 		"my!==seq", "seq!==loadSeq", "seq!==browseSeq", "seq!==perfSeq",
@@ -6803,12 +6803,12 @@ func TestListPagingSpeed(t *testing.T) {
 // Unpack failure rows stay one short phrase; the long DHT/cache/qB
 // chain remains available in logs and the badge title.
 func TestUnpackErrorShortWording(t *testing.T) {
-	if version != "2026.12.31-0107" {
+	if version != "2026.12.31-0126" {
 		t.Errorf("version = %q", version)
 	}
 	h := indexHTML
 	for _, want := range []string{
-		"2026.12.31-0107", "function unpackErrorShort(e)",
+		"2026.12.31-0126", "function unpackErrorShort(e)",
 		"return '无人做种'", "return '连接中断'", "return '获取超时'",
 		"解包失败 · 无人做种 · 正在重试",
 		"解包失败 · 无人做种 · 点预览重试",
@@ -6836,7 +6836,7 @@ func TestUnpackErrorShortWording(t *testing.T) {
 // unknown / imported / uploaded (the UI's 匹配 N 条口径） queue
 // as before, and a manual 预览 click still works on a mismatch.
 func TestUnpackMatchedOnly(t *testing.T) {
-	if version != "2026.12.31-0107" {
+	if version != "2026.12.31-0126" {
 		t.Errorf("version = %q", version)
 	}
 	oldPut, oldFail := previewBacklogPut, previewFailureGetMany
@@ -6910,8 +6910,8 @@ func TestUnpackMatchedOnly(t *testing.T) {
 	for file, wants := range map[string][]string{
 		"preview.go": {`if r.MatchStatus == "mismatch"`, "只解包匹配的上的资源"},
 		"main.go":    {"unpack_matched_only_purge", "match_status' IS DISTINCT FROM 'mismatch'"},
-		"web/index.html": {"2026.12.31-0107", "只解包匹配的上的资源",
-			"暗淡弱化的不匹配资源不自动解包", "不匹配的不解包"},
+		"web/index.html": {"2026.12.31-0126", "只解包匹配的上的资源",
+			"暗淡弱化的不匹配资源不自动解包", "不匹配 <b>${mm}</b>"},
 		"README.md": {"只解包匹配的上的资源", "不匹配的不自动解包"},
 	} {
 		src, err := os.ReadFile(file)
@@ -6936,12 +6936,12 @@ func TestUnpackMatchedOnly(t *testing.T) {
 // pager/nav hover or touch prefetches the target — all
 // phone-direct only, never NAS upload.
 func TestPrewarmAndStaleListCache(t *testing.T) {
-	if version != "2026.12.31-0107" {
+	if version != "2026.12.31-0126" {
 		t.Errorf("version = %q", version)
 	}
 	h := indexHTML
 	for _, want := range []string{
-		"2026.12.31-0107", "LIST_STALE_MAX=86400000",
+		"2026.12.31-0126", "LIST_STALE_MAX=86400000",
 		"tps_list_cache_v1", "persistListCache", "hydrateListCache",
 		"stale:true", "revalidate:startListFetch",
 		"prefetchAround", "for(const off of [1,2,3,-1])",
@@ -6989,7 +6989,7 @@ func TestPrewarmAndStaleListCache(t *testing.T) {
 // and rotates stale filter pages, and opening a stale list or
 // old scene serves the cache at once with a background refresh.
 func TestNasScenePermanentCache(t *testing.T) {
-	if version != "2026.12.31-0107" {
+	if version != "2026.12.31-0126" {
 		t.Errorf("version = %q", version)
 	}
 	// cache keys: local-only marks don't split entries, slice
@@ -7020,13 +7020,13 @@ func TestNasScenePermanentCache(t *testing.T) {
 		"main.go": {"sceneCacheDDL", "go sceneCacheScheduler()",
 			`"/api/scenes/cache"`, "sceneDetailMode"},
 		"dbpreview.go": {`"scene_cache"`, `"scene_list_cache"`},
-		"web/index.html": {"2026.12.31-0107", "场景数据永久缓存到 NAS",
+		"web/index.html": {"2026.12.31-0126", "场景数据永久缓存到 NAS",
 			"storeClientScenes", "sceneListFetch", "nasScenes",
 			"每 5 分钟后台定时拉最新场景页",
 			"打开旧场景先秒显缓存、后台拉 TPDB 最新详情换上"},
 		"README.md": {"场景列表和详情永久缓存到 NAS",
 			"每 5 分钟后台定时拉最新场景页", "scene_list_cache"},
-		"CHANGELOG.md": {"## 2026.12.31-0107", "场景数据永久缓存到 NAS，后台定时拉新"},
+		"CHANGELOG.md": {"## 2026.12.31-0126", "场景数据永久缓存到 NAS，后台定时拉新"},
 	} {
 		src, err := os.ReadFile(file)
 		if err != nil {
@@ -7050,7 +7050,7 @@ func TestNasScenePermanentCache(t *testing.T) {
 // and a schema failure must not be logged as "database not
 // ready" (ping had already succeeded).
 func TestSceneCacheLegacyTableMigration(t *testing.T) {
-	if version != "2026.12.31-0107" {
+	if version != "2026.12.31-0126" {
 		t.Errorf("version = %q", version)
 	}
 	for _, want := range []string{
@@ -7087,9 +7087,9 @@ func TestSceneCacheLegacyTableMigration(t *testing.T) {
 		}
 	}
 	for file, wants := range map[string][]string{
-		"web/index.html": {"2026.12.31-0107", "旧数据库的场景缓存表会自动补齐新列，不用清库"},
+		"web/index.html": {"2026.12.31-0126", "旧数据库的场景缓存表会自动补齐新列，不用清库"},
 		"README.md":      {"旧数据库的场景缓存表会自动补齐新列，不用清库"},
-		"CHANGELOG.md":   {"## 2026.12.31-0107", "column \"scene_id\" does not exist"},
+		"CHANGELOG.md":   {"## 2026.12.31-0126", "column \"scene_id\" does not exist"},
 	} {
 		b, err := os.ReadFile(file)
 		if err != nil {
@@ -7104,7 +7104,7 @@ func TestSceneCacheLegacyTableMigration(t *testing.T) {
 }
 
 func TestSortMenuNotOccludedAndLoginErrorReturns(t *testing.T) {
-	if version != "2026.12.31-0107" {
+	if version != "2026.12.31-0126" {
 		t.Fatalf("version=%s", version)
 	}
 	html, err := os.ReadFile("web/index.html")
@@ -7117,7 +7117,7 @@ func TestSortMenuNotOccludedAndLoginErrorReturns(t *testing.T) {
 		".sortwrap{position:relative;z-index:20;",
 		"排序菜单打开时完整显示在卡片上方、不会被卡片遮挡",
 		"登录密码输错会回到登录页并提示密码错误",
-		"2026.12.31-0107",
+		"2026.12.31-0126",
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -7144,7 +7144,7 @@ func TestSortMenuNotOccludedAndLoginErrorReturns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(changelog), "## 2026.12.31-0107") {
+	if !strings.Contains(string(changelog), "## 2026.12.31-0126") {
 		t.Error("CHANGELOG missing 2313")
 	}
 }
@@ -7157,7 +7157,7 @@ func TestSortMenuNotOccludedAndLoginErrorReturns(t *testing.T) {
 // Every dropdown arrow is the same 14px chevron and the per-page
 // select reserves arrow space so 页 is never covered.
 func TestCompactTwoRowToolbar(t *testing.T) {
-	if version != "2026.12.31-0107" {
+	if version != "2026.12.31-0126" {
 		t.Fatalf("version=%s", version)
 	}
 	html, err := os.ReadFile("web/index.html")
@@ -7197,7 +7197,7 @@ func TestCompactTwoRowToolbar(t *testing.T) {
 		// wiki explains it
 		"列表上方是紧凑的两行工具栏",
 		"所有下拉箭头是同一种小箭头，每页条数的「页」字不会被箭头挡住",
-		"2026.12.31-0107",
+		"2026.12.31-0126",
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -7225,7 +7225,7 @@ func TestCompactTwoRowToolbar(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(changelog), "## 2026.12.31-0107") ||
+	if !strings.Contains(string(changelog), "## 2026.12.31-0126") ||
 		!strings.Contains(string(changelog), "列表工具栏改成紧凑柔和的两行") {
 		t.Error("CHANGELOG.md missing 2328 toolbar entry")
 	}
@@ -7235,7 +7235,7 @@ func TestCompactTwoRowToolbar(t *testing.T) {
 // the login page; the square logo stays favicon/container icon
 // and the collapsed-sidebar mark.
 func TestWordmarkBrand(t *testing.T) {
-	if version != "2026.12.31-0107" {
+	if version != "2026.12.31-0126" {
 		t.Fatalf("version=%s", version)
 	}
 	img, err := png.Decode(bytes.NewReader(wordmarkPNG))
@@ -7279,7 +7279,7 @@ func TestWordmarkBrand(t *testing.T) {
 		}
 	}
 	if !strings.Contains(loginHTML, `<img class="wordmark" src="/wordmark.png" alt="THEPornS">`) ||
-		!strings.Contains(loginHTML, "2026.12.31-0107") {
+		!strings.Contains(loginHTML, "2026.12.31-0126") {
 		t.Error("login page missing THEPornS wordmark / version")
 	}
 	html, err := os.ReadFile("web/index.html")
@@ -7294,7 +7294,7 @@ func TestWordmarkBrand(t *testing.T) {
 		`header .logowrap img.wordmark{width:auto!important;height:34px!important;`,
 		`html[data-navpos="side"][data-navcollapsed="1"] .brandicon{display:block}`,
 		"左上角品牌是粉色 THEPornS 字标（透明底，登录页也是这个字标）",
-		"2026.12.31-0107",
+		"2026.12.31-0126",
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -7319,7 +7319,7 @@ func TestWordmarkBrand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(changelog), "## 2026.12.31-0107") ||
+	if !strings.Contains(string(changelog), "## 2026.12.31-0126") ||
 		!strings.Contains(string(changelog), "左上角品牌换成 THEPornS 字标") {
 		t.Error("CHANGELOG.md missing 2346 wordmark entry")
 	}
@@ -7350,20 +7350,20 @@ func TestTopProgressLoading(t *testing.T) {
 		`@keyframes tpsspin`,
 		`const loadingHTML=()=>'<div class="loadspin">加载中…</div>';`,
 		`屏幕最顶部有一条粉色进度条`,
-		"2026.12.31-0107",
+		"2026.12.31-0126",
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
 		}
 	}
-	if version != "2026.12.31-0107" {
+	if version != "2026.12.31-0126" {
 		t.Errorf("version = %s", version)
 	}
 	changelog, err := os.ReadFile("CHANGELOG.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(changelog), "## 2026.12.31-0107") ||
+	if !strings.Contains(string(changelog), "## 2026.12.31-0126") ||
 		!strings.Contains(string(changelog), "顶部进度条") {
 		t.Error("CHANGELOG.md missing 0002 top-progress entry")
 	}
@@ -7389,13 +7389,13 @@ func TestTabletFilterAdaptation(t *testing.T) {
 		`@media(min-width:641px) and (max-width:900px)`,
 		`.fpanel{width:242px;flex:none;position:sticky;top:76px;`,
 		`平板上筛选框收窄成左侧一列`,
-		"2026.12.31-0107",
+		"2026.12.31-0126",
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
 		}
 	}
-	if version != "2026.12.31-0107" {
+	if version != "2026.12.31-0126" {
 		t.Errorf("version = %s", version)
 	}
 }
@@ -7434,7 +7434,7 @@ func TestButtonHeightsCompact(t *testing.T) {
 		`.toolbar button,.toolbar-bottom button{min-height:27px}`,
 		`.toolbar .pager .jumpgo,.toolbar-bottom .pager .jumpgo{height:27px}`,
 		`筛选框里的「应用」按钮和左边的下拉框一样高，列表工具栏的按钮调矮了`,
-		"2026.12.31-0107",
+		"2026.12.31-0126",
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -7451,11 +7451,11 @@ func TestButtonHeightsCompact(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(changelog), "## 2026.12.31-0107") ||
+	if !strings.Contains(string(changelog), "## 2026.12.31-0126") ||
 		!strings.Contains(string(changelog), "两者统一成一样高") {
 		t.Error("CHANGELOG missing 0019 button-height entry")
 	}
-	if version != "2026.12.31-0107" {
+	if version != "2026.12.31-0126" {
 		t.Errorf("version = %s", version)
 	}
 }
@@ -7486,7 +7486,7 @@ func TestHasResCardRingThinnerSaturated(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(changelog), "## 2026.12.31-0107") ||
+	if !strings.Contains(string(changelog), "## 2026.12.31-0126") ||
 		!strings.Contains(string(changelog), "细框改成卡片自身的实线边框") {
 		t.Error("CHANGELOG missing has-resource ring entry")
 	}
@@ -7506,7 +7506,7 @@ func TestButtonTextCenteredBatchDirHeight(t *testing.T) {
 		`.toolbar #batchbar button,.toolbar #batchbar select,.toolbar #batchbar input{height:27px;min-height:27px}`,
 		`.toolbar .pager button,.toolbar-bottom .pager button{min-height:27px}`,
 		`多选栏的「目录：默认」下拉框和旁边的按钮一样高、文字完整显示不被遮挡，所有按钮的文字都上下左右居中`,
-		"2026.12.31-0107",
+		"2026.12.31-0126",
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -7523,11 +7523,11 @@ func TestButtonTextCenteredBatchDirHeight(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(changelog), "## 2026.12.31-0107") ||
+	if !strings.Contains(string(changelog), "## 2026.12.31-0126") ||
 		!strings.Contains(string(changelog), "所有按钮的文字（带图标的连图标一起）都上下左右居中") {
 		t.Error("CHANGELOG missing 0030 button-centering entry")
 	}
-	if version != "2026.12.31-0107" {
+	if version != "2026.12.31-0126" {
 		t.Errorf("version = %s", version)
 	}
 }
@@ -7544,7 +7544,7 @@ func TestMismatchResourceDimmed(t *testing.T) {
 		`.res.mismatch.mq-selected{border-color:var(--accent-border);box-shadow:0 0 0 1px var(--accent-border);opacity:.92;filter:saturate(.8)}`,
 		`.badge.mismatch{background:var(--muted-bg);border-color:var(--border);color:var(--muted);font-size:11px;font-weight:400`,
 		`不匹配的资源整行暗淡弱化`,
-		"2026.12.31-0107",
+		"2026.12.31-0126",
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -7566,11 +7566,11 @@ func TestMismatchResourceDimmed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(changelog), "## 2026.12.31-0107") ||
+	if !strings.Contains(string(changelog), "## 2026.12.31-0126") ||
 		!strings.Contains(string(changelog), "不匹配资源暗淡弱化") {
 		t.Error("CHANGELOG missing mismatch-dimmed entry")
 	}
-	if version != "2026.12.31-0107" {
+	if version != "2026.12.31-0126" {
 		t.Errorf("version = %s", version)
 	}
 }
@@ -7593,7 +7593,7 @@ func TestReturnToFilterListNotEmpty(t *testing.T) {
 		"const stillDetail=()=>location.pathname.startsWith('/scenes/')&&",
 		"if(!stillDetail())return; // backed out while loading: keep list",
 		"从筛选页点进场景再返回，列表会按离开时的样子直接显示",
-		"2026.12.31-0107",
+		"2026.12.31-0126",
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -7617,11 +7617,11 @@ func TestReturnToFilterListNotEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(changelog), "## 2026.12.31-0107") ||
+	if !strings.Contains(string(changelog), "## 2026.12.31-0126") ||
 		!strings.Contains(string(changelog), "返回筛选页不再是空的") {
 		t.Error("CHANGELOG missing return-to-filter entry")
 	}
-	if version != "2026.12.31-0107" {
+	if version != "2026.12.31-0126" {
 		t.Errorf("version = %s", version)
 	}
 }
@@ -7641,7 +7641,7 @@ func TestMenuIconDisplacementBottomDeform(t *testing.T) {
 		"body.nav-open header .tools #maskbtn,body.nav-open header .tools #themebtn{width:44px;padding:0}",
 		"body.nav-open header .tools svg,body.nav-open header .tools img{flex:none}",
 		"菜单图标和「筛选」文字左对齐，底部一排图标按钮都是正圆/正方形不变形、不换行",
-		"2026.12.31-0107",
+		"2026.12.31-0126",
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -7672,7 +7672,7 @@ func TestAttemptsRecordStaysOpen(t *testing.T) {
 		`<summary onclick="rememberAttemptsClick(this)">搜索记录`,
 		"attemptsHTML(d,slug);",
 		"资源下方「搜索记录」点开后不会因后台解包刷新自动折叠",
-		"2026.12.31-0107",
+		"2026.12.31-0126",
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -7692,11 +7692,11 @@ func TestAttemptsRecordStaysOpen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(changelog), "## 2026.12.31-0107") ||
+	if !strings.Contains(string(changelog), "## 2026.12.31-0126") ||
 		!strings.Contains(string(changelog), "修搜索记录点开后自动折叠") {
 		t.Error("CHANGELOG missing attempts-record entry")
 	}
-	if version != "2026.12.31-0107" {
+	if version != "2026.12.31-0126" {
 		t.Errorf("version = %s", version)
 	}
 }
@@ -7722,7 +7722,7 @@ func TestNavMenuOpensMidPage(t *testing.T) {
 		"if(now-navMenuToggleAt<350)return;navMenuToggleAt=now;",
 		"if(navMenuPrevW<=900&&w>900)closeNavMenu();navMenuPrevW=w;",
 		"在页面中间点右上角菜单按钮也能直接打开，不用滑回最上面，关闭后回到原来的位置",
-		"2026.12.31-0107",
+		"2026.12.31-0126",
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -7739,11 +7739,11 @@ func TestNavMenuOpensMidPage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(changelog), "## 2026.12.31-0107") ||
+	if !strings.Contains(string(changelog), "## 2026.12.31-0126") ||
 		!strings.Contains(string(changelog), "页面中间点菜单直接打开") {
 		t.Error("CHANGELOG missing mid-page menu entry")
 	}
-	if version != "2026.12.31-0107" {
+	if version != "2026.12.31-0126" {
 		t.Errorf("version = %s", version)
 	}
 }
@@ -7760,13 +7760,213 @@ func TestThemePanelMovedDownNoDeform(t *testing.T) {
 		"#themepanel .dots button{flex:none;width:34px;height:34px;min-width:34px;min-height:34px;aspect-ratio:1}",
 		"body.nav-open #themepanel{top:auto;bottom:calc(76px + env(safe-area-inset-bottom));z-index:320;",
 		"主题面板在导航栏下方留了间距",
-		"2026.12.31-0107",
+		"2026.12.31-0126",
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
 		}
 	}
-	if version != "2026.12.31-0107" {
-		t.Errorf("version = %q, want 2026.12.31-0107", version)
+	if version != "2026.12.31-0126" {
+		t.Errorf("version = %q, want 2026.12.31-0126", version)
+	}
+}
+
+// Single-scene manual search speed-up, step 1: detail pages fetch
+// 4-concurrent and a detail link surfaced by several keywords is
+// fetched once; progress fires after every keyword so the first
+// matched resources can show while the rest keep searching.
+func TestManualSearchFastDetailConcurrencyDedupe(t *testing.T) {
+	p := Plugin{Name: "FastSrc", SearchURL: "https://example.com/search?q={keyword}",
+		KeywordTemplates: []string{"{code}", "{site} {performer}"},
+		DetailRegex:      `/detail/(\d+)`, MaxDetailPages: 10, Enabled: true}
+	sc := Scene{Title: "Horny Babe Needs Cum", Date: "2026-09-29", Site: "Vixen",
+		SiteShort: "vixen", Performers: []string{"Haley Spades"}}
+	codes := deriveCodes(sc)
+	var links strings.Builder
+	for i := 1; i <= 6; i++ {
+		fmt.Fprintf(&links, `<a href="/detail/%d">Vixen 26 09 29 Horny Babe Needs Cum</a>`, i)
+	}
+	searchPage := links.String()
+	var mu sync.Mutex
+	fetched := map[string]int{}
+	var curConc, maxConc atomic.Int32
+	fetch := func(u string, h map[string]string) (string, string, error) {
+		if strings.Contains(u, "/search") {
+			return searchPage, "direct", nil
+		}
+		mu.Lock()
+		fetched[u]++
+		mu.Unlock()
+		n := curConc.Add(1)
+		for {
+			old := maxConc.Load()
+			if n <= old || maxConc.CompareAndSwap(old, n) {
+				break
+			}
+		}
+		time.Sleep(120 * time.Millisecond)
+		curConc.Add(-1)
+		id := u[strings.LastIndex(u, "/")+1:]
+		hash := "ABCDEF0123456789ABCDEF0123456789ABCDEF0" + id
+		return fmt.Sprintf(`<h1>Vixen 26 09 29 Horny Babe Needs Cum 1080p</h1>
+			<a href="magnet:?xt=urn:btih:%s&dn=x">dl</a> 1.0 GB`, hash), "direct", nil
+	}
+	progress := 0
+	firstItems := -1
+	start := time.Now()
+	hit := searchPluginFast(p, sc, codes, fetch, func(h sourceHit) {
+		progress++
+		if firstItems < 0 {
+			firstItems = len(h.items)
+		}
+	})
+	elapsed := time.Since(start)
+	if len(fetched) != 6 {
+		t.Fatalf("detail pages fetched=%v, want 6 unique", fetched)
+	}
+	for u, n := range fetched {
+		if n != 1 {
+			t.Fatalf("detail %s fetched %d times, want cross-keyword dedupe once", u, n)
+		}
+	}
+	if maxConc.Load() < 3 {
+		t.Fatalf("detail max concurrency=%d, want >=3 (cap 4)", maxConc.Load())
+	}
+	if elapsed > 600*time.Millisecond {
+		t.Fatalf("fast detail search took %s, serial would be >720ms", elapsed)
+	}
+	if progress != 2 || firstItems == 0 || len(hit.items) != 6 || len(hit.attempts) != 2 {
+		t.Fatalf("progress=%d firstItems=%d hit items=%d attempts=%d",
+			progress, firstItems, len(hit.items), len(hit.attempts))
+	}
+	// Batch/crawl path stays serial and per-keyword (no dedupe):
+	// the same plugin through searchPlugin fetches details twice.
+	mu.Lock()
+	fetched = map[string]int{}
+	mu.Unlock()
+	_ = searchPlugin(p, sc, codes, fetch)
+	mu.Lock()
+	defer mu.Unlock()
+	for u, n := range fetched {
+		if n != 2 {
+			t.Fatalf("legacy detail %s fetched %d times, want 2 (unchanged)", u, n)
+		}
+	}
+}
+
+// Steps 2+3: first matched resources return while slow sources
+// keep searching in the background; after the budget the page
+// gets what it has instead of waiting for the slowest source.
+func TestManualSearchPartialAndBudget(t *testing.T) {
+	oldBudget := manualSearchBudget
+	manualSearchBudget = 10 * time.Second // watchdog must not fire mid-test
+	defer func() { manualSearchBudget = oldBudget }()
+	sc := Scene{Slug: "partial-test-scene", Title: "Horny Babe Needs Cum",
+		Date: "2026-09-29", Site: "Vixen", SiteShort: "vixen",
+		Performers: []string{"Haley Spades"}}
+	plugins := []Plugin{{Name: "FastSrc"}, {Name: "SlowSrc"}}
+	run, _ := getManualRun(sc, deriveCodes(sc), plugins, "", "", true)
+	matched := Resource{Name: "Vixen 26 09 29 Horny Babe Needs Cum 1080p",
+		Magnet: "https://example.com/file", LinkType: "http",
+		Hash: "abcdef0123456789abcdef0123456789abcdef01", Source: "FastSrc"}
+	run.updateHit("FastSrc", sourceHit{items: []Resource{matched}}, true)
+	start := time.Now()
+	result := run.waitEarly()
+	if time.Since(start) > 2*time.Second {
+		t.Fatalf("waitEarly blocked %s despite matched resources", time.Since(start))
+	}
+	if !result.Searching || len(result.SearchPending) != 1 ||
+		result.SearchPending[0] != "SlowSrc" || usableResourceCount(result.Items) != 1 {
+		t.Fatalf("partial result=%+v", result)
+	}
+	run.updateHit("SlowSrc", sourceHit{}, true)
+	result, done := run.snapshot()
+	if !done || result.Searching || usableResourceCount(result.Items) != 1 {
+		t.Fatalf("final result done=%v %+v", done, result)
+	}
+	// Budget: nothing matched yet, slow source still running ->
+	// return what we have after the budget, still searching.
+	sc2 := sc
+	sc2.Slug = "budget-test-scene"
+	run2, _ := getManualRun(sc2, deriveCodes(sc2), plugins, "", "", true)
+	run2.updateHit("FastSrc", sourceHit{}, true)
+	manualSearchBudget = 200 * time.Millisecond
+	start = time.Now()
+	result = run2.waitEarly()
+	if elapsed := time.Since(start); elapsed < 180*time.Millisecond || elapsed > 2*time.Second {
+		t.Fatalf("budget wait=%s, want ~200ms", elapsed)
+	}
+	if !result.Searching {
+		t.Fatalf("budget result not searching: %+v", result)
+	}
+	run2.updateHit("SlowSrc", sourceHit{}, true)
+	if _, done := run2.snapshot(); !done {
+		t.Fatal("run2 should finish in background")
+	}
+	if manualSearchBudget != 200*time.Millisecond {
+		t.Fatal("budget var")
+	}
+	// Frontend wiring: per-plugin phone pipelines, partial render,
+	// searching poll.
+	raw, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := string(raw)
+	for _, want := range []string{
+		"pluginPipeline", "partial:true,plugin:p.name",
+		"onPartial(d.result)", "d.searching", "search_pending",
+		"后台继续搜", "ressummary", "search_elapsed_ms", "用时 <b>",
+		"2026.12.31-0126",
+	} {
+		if !strings.Contains(h, want) {
+			t.Errorf("web/index.html missing %q", want)
+		}
+	}
+	if strings.Contains(h, "只靠上传插件搜索 + 用户上传的资源一起显示") {
+		t.Error("resource description paragraph should be deleted")
+	}
+	if version != "2026.12.31-0126" {
+		t.Errorf("version = %q, want 2026.12.31-0126", version)
+	}
+}
+
+// Plugin drag-sort: touch-friendly handle (Pointer Events +
+// touch-action:none, so phones can drag), order persisted in the
+// database and used by every plugin list.
+func TestPluginDragSort(t *testing.T) {
+	raw, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := string(raw)
+	for _, want := range []string{
+		`id="pluginlist"`, "pluginrow", "pluginDragStart(event)",
+		"pluginDragMove", "pluginDragEnd", "pluginDragCancel",
+		"touch-action:none", "setPointerCapture",
+		"/api/plugins/reorder", "插件顺序已保存",
+		"拖动插件左边的 ⠿ 手柄可排序（手机按住手柄上下拖）",
+		"2026.12.31-0126",
+	} {
+		if !strings.Contains(h, want) {
+			t.Errorf("web/index.html missing %q", want)
+		}
+	}
+	for _, file := range []string{"plugins.go", "main.go"} {
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{"sort_order", "reorderPlugins"} {
+			if file == "main.go" && want == "reorderPlugins" {
+				want = "/api/plugins/reorder"
+			}
+			if !strings.Contains(string(raw), want) {
+				t.Errorf("%s missing %q", file, want)
+			}
+		}
+	}
+	if version != "2026.12.31-0126" {
+		t.Errorf("version = %q, want 2026.12.31-0126", version)
 	}
 }
