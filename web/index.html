@@ -1276,6 +1276,103 @@ html[data-navpos="top"] #garland{display:none}
 .loadspin::before{content:"";width:22px;height:22px;flex:0 0 auto;border-radius:50%;border:3px solid var(--border);border-top-color:#ed207b;animation:tpsspin .7s linear infinite}
 @keyframes tpsspin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.loadspin::before{animation-duration:1.6s}#topprogress{transition:opacity .3s ease}}
+
+/* ---- tablet filter adaptation (2026-12-31): on iPad-size
+   screens the filter box no longer squeezes the cards and
+   the header no longer wraps to two rows. 901-1200px:
+   compact one-row header (icon-only tools), slimmer filter
+   column, smaller card minimum. 641-900px (tablet portrait):
+   filter stays a left column instead of a full-width block
+   pushing cards off screen. ---- */
+@media(min-width:901px) and (max-width:1200px){
+ html[data-navpos="top"] header{flex-wrap:nowrap;gap:8px;padding:8px 12px}
+ html[data-navpos="top"] nav.tabs{flex-wrap:nowrap;gap:2px}
+ html[data-navpos="top"] nav.tabs a{padding:7px 8px;gap:5px}
+ html[data-navpos="top"] nav.tabs a .navlabel{font-size:14px;white-space:nowrap}
+ html[data-navpos="top"] .tools{flex-wrap:nowrap;gap:5px}
+ html[data-navpos="top"] .tools .toolabel{display:none}
+ html[data-navpos="top"] .tools .toolicon{margin-right:0}
+ html[data-navpos="top"] header .logowrap img.wordmark{height:30px!important}
+ .layout{gap:12px}
+ .fpanel{width:248px;padding:4px 12px 12px;top:76px;max-height:calc(100dvh - 92px)}
+ .fhead{padding:10px 2px}
+ .grid{--card-min:185px}body.filter-collapsed .grid{--card-min:175px}
+}
+@media(min-width:641px) and (max-width:900px){
+ .layout{flex-direction:row;gap:12px;align-items:flex-start}
+ .fpanel{width:242px;flex:none;position:sticky;top:76px;max-height:calc(100dvh - 92px);overflow-y:auto;padding:4px 12px 12px}
+ .fhead{padding:10px 2px}
+ .grid{--card-min:175px}body.filter-collapsed .grid{--card-min:165px}
+}
+
+/* nav show/hide vs filter box: shown nav sits above the
+   filter (sticky offset below the 64px bar, never covered);
+   hidden nav lets the filter slide up to the top edge with
+   no blank gap left behind. */
+.fpanel{transition:top .28s ease,max-height .28s ease}
+@media(min-width:641px){
+ html[data-navpos="top"] .fpanel,html[data-navpos="top"] body.fest .fpanel{top:76px;max-height:calc(100dvh - 92px)}
+ html[data-navpos="top"] body.nav-hidden .fpanel{top:12px;max-height:calc(100dvh - 24px)}
+}
+@media(min-width:641px) and (max-width:900px){
+ body.nav-hidden:not(.nav-open) .fpanel{top:12px;max-height:calc(100dvh - 24px)}
+}
+@media(prefers-reduced-motion:reduce){.fpanel{transition:none}}
+
+/* ---- button heights (2026-12-31): the filter Apply button
+   matches the select beside it exactly, and the list toolbar
+   controls are slimmer so the two rows take less space. The
+   coarse-pointer 40px minimum used to inflate toolbar buttons
+   (multi-select/sort/refresh/pager/Go) well past their drawn
+   heights on phones and tablets. ---- */
+.fbody input:not([type="checkbox"]),.fbody select{height:38px;min-height:38px;padding-top:0;padding-bottom:0}
+.applybtn{height:38px;min-height:38px;padding:0 20px;display:inline-flex;align-items:center;justify-content:center}
+.toolbar{padding:5px 8px;margin-bottom:10px}
+.toolbar-green{margin-top:5px;padding-top:5px}
+.toolbar button,.toolbar-bottom button{min-height:28px}
+.toolbar #multibtn{height:28px;padding:0 13px}
+.toolbar .sortbtn{height:28px;padding:0 2px}
+.toolbar .refreshbtn{width:28px;height:28px}
+.toolbar .cardtoggle{height:28px}
+.toolbar .cardtoggle .knob{top:4px}
+.toolbar-meta{line-height:1.15}
+.toolbar-meta .tcount{font-size:13px}
+.toolbar-meta .tfetched,.toolbar-meta .tfetched small{font-size:11px}
+.toolbar .pager .pgnav,.toolbar .pager .pgnum,.toolbar-bottom .pager .pgnav,.toolbar-bottom .pager .pgnum{height:28px}
+.toolbar .pager .perpage,.toolbar-bottom .pager .perpage{height:28px}
+.toolbar .pager .jumpwrap input,.toolbar-bottom .pager .jumpwrap input{height:28px}
+.toolbar .pager .jumpgo,.toolbar-bottom .pager .jumpgo{height:28px}
+.toolbar #batchbar button,.toolbar #batchbar select,.toolbar #batchbar input{height:28px;min-height:28px}
+.toolbar-bottom{padding:5px 8px}
+@media(max-width:640px){
+ .toolbar{padding:5px 7px}
+ .toolbar button,.toolbar-bottom button{min-height:27px}
+ .toolbar #multibtn{height:27px;padding:0 11px}
+ .toolbar .sortbtn{height:27px;padding:0}
+ .toolbar .refreshbtn{width:27px;height:27px}
+ .toolbar .cardtoggle{height:26px}
+ .toolbar .cardtoggle .knob{top:4px;width:18px;height:18px;transform:translateX(50px)}
+ .toolbar .cardtoggle.off .knob{transform:translateX(0)}
+ .toolbar-meta .tcount{font-size:12.5px}
+ .toolbar-meta .tfetched,.toolbar-meta .tfetched small{font-size:10.5px}
+ .toolbar .pager .pgnav,.toolbar .pager .pgnum,.toolbar-bottom .pager .pgnav,.toolbar-bottom .pager .pgnum{height:27px}
+ .toolbar .pager .perpage,.toolbar-bottom .pager .perpage{height:27px}
+ .toolbar .pager .jumpwrap input,.toolbar-bottom .pager .jumpwrap input{height:27px}
+ .toolbar .pager .jumpgo,.toolbar-bottom .pager .jumpgo{height:27px}
+ .toolbar #batchbar button,.toolbar #batchbar select,.toolbar #batchbar input{height:27px;min-height:27px}
+}
+@media(max-width:380px){
+ .toolbar .cardtoggle .knob{transform:translateX(44px)}
+ .toolbar .cardtoggle.off .knob{transform:translateX(0)}
+ .toolbar .refreshbtn{width:27px;height:27px}
+}
+
+/* ---- has-resource card ring (2026-12-31): thinner frame,
+   more saturated colour. Marks A/F drew a 3px/2px accent ring
+   plus a soft glow, which looked heavy on the phone grid; the
+   ring is now 1.5px/1px in a saturation-boosted accent. ---- */
+html[data-cardmark="a"] .card.hasres{--resring:hsl(from var(--accent) h min(100%,calc(s*1.45)) calc(l*.92));box-shadow:0 0 0 1.5px var(--resring),0 0 10px color-mix(in srgb,var(--resring) 55%,transparent),0 1px 3px rgba(0,0,0,.12)}
+html[data-cardmark="f"] .card.hasres{--resring:hsl(from var(--accent) h min(100%,calc(s*1.45)) calc(l*.92));box-shadow:0 0 0 1px var(--resring),0 0 8px color-mix(in srgb,var(--resring) 55%,transparent),0 1px 3px rgba(0,0,0,.12)}
 </style><script>try{var _t=localStorage.getItem('tps_theme')||'orange',_m=localStorage.getItem('tps_mode')||'auto';
 var _h=new Date().getHours();document.documentElement.dataset.theme=_t;
 document.documentElement.dataset.navpos=localStorage.getItem('tps_navpos')==='side'?'side':'top';
@@ -1283,7 +1380,7 @@ document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_coll
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
 <div id="topprogress" aria-hidden="true"></div>
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2026.12.31-0004</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2026.12.31-0021</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -2668,7 +2765,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <p>TPS 是 ThePornDB 的镜像浏览站：场景、表演者、网站、标签跟官网一样看，另外能搜资源、后台解包看真实体积、下载到 115。下面按功能说明，点目录可跳到对应章节。</p>
  <div class="toc">${[['wiki-browse','浏览与筛选'],['wiki-res','资源与解包'],['wiki-net','客户端网络'],['wiki-plugin','插件'],['wiki-115','115 下载'],['wiki-auto','自动获取'],['wiki-db','数据库'],['wiki-ui','界面与主题'],['wiki-faq','常见问题']].map(([id,t])=>`<button onclick="wikiGo('${id}')">${t}</button>`).join('')}</div>
  <div class="wikicard" id="wiki-browse"><h2>浏览与筛选</h2><ul>
- <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / Wiki，点卡片进详情。左上角品牌是粉色 THEPornS 字标（透明底，登录页也是这个字标）。手机上顶栏只留字标和右上角菜单按钮，点开立刻全屏铺满显示（跟 TPDB 一样不淡入、不滑动，底下页面不会透出来）、无圆角的菜单（场景/表演者/表演者网站/网站/标签/Wiki 竖排、字号和间距跟 TPDB 一样，筛选在下面，头像/遮罩/语言/主题/日志/设置在最底下一排），点右上角 × 立刻关闭；头部跟 TPDB 一样是贴顶全宽的深蓝实色栏（无圆角、无悬浮边距）；页面加载时屏幕最顶部有一条粉色进度条（切页、翻页、筛选、进详情、搜资源时走动，加载完走满消失，后台轮询和提前备数据不触发，缓存秒显时不闪），详情/演员/设置页加载中还有转圈动画；菜单是原地展开的，打开时左上角字标和右上角按钮的位置都不动，只有按钮图标变成 ×。点左上角字标回首页（场景页），菜单打开时点字标也会先关菜单再回首页。导航栏高度和 TPDB 一样（64px）；在任何页面往下滚动导航栏会自动隐藏，往上滚动马上显示，不用滑回最上面（电脑版侧边导航的侧栏不隐藏）。从详情返回列表（包括返回第 2 页以后）会直接显示，不用再点「应用」筛选。界面会按设备宽度自适应：小屏手机、折叠屏、平板、电脑和超宽屏的卡片列数、边距和字号都会自动调整，横屏和刘海屏也不会被遮挡。</li>
+ <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / Wiki，点卡片进详情。左上角品牌是粉色 THEPornS 字标（透明底，登录页也是这个字标）。手机上顶栏只留字标和右上角菜单按钮，点开立刻全屏铺满显示（跟 TPDB 一样不淡入、不滑动，底下页面不会透出来）、无圆角的菜单（场景/表演者/表演者网站/网站/标签/Wiki 竖排、字号和间距跟 TPDB 一样，筛选在下面，头像/遮罩/语言/主题/日志/设置在最底下一排），点右上角 × 立刻关闭；头部跟 TPDB 一样是贴顶全宽的深蓝实色栏（无圆角、无悬浮边距）；页面加载时屏幕最顶部有一条粉色进度条（切页、翻页、筛选、进详情、搜资源时走动，加载完走满消失，后台轮询和提前备数据不触发，缓存秒显时不闪），详情/演员/设置页加载中还有转圈动画；菜单是原地展开的，打开时左上角字标和右上角按钮的位置都不动，只有按钮图标变成 ×。点左上角字标回首页（场景页），菜单打开时点字标也会先关菜单再回首页。导航栏高度和 TPDB 一样（64px）；在任何页面往下滚动导航栏会自动隐藏，往上滚动马上显示，不用滑回最上面（电脑版侧边导航的侧栏不隐藏）。从详情返回列表（包括返回第 2 页以后）会直接显示，不用再点「应用」筛选。界面会按设备宽度自适应：小屏手机、折叠屏、平板、电脑和超宽屏的卡片列数、边距和字号都会自动调整，横屏和刘海屏也不会被遮挡；平板上筛选框收窄成左侧一列、不挤压卡片，顶栏保持一行不换行；导航栏出现时在筛选框上方、不挡筛选框，隐藏时筛选框滑到顶部、不留空白；筛选框里的「应用」按钮和左边的下拉框一样高，列表工具栏的按钮调矮了、占的空间更少；有资源的卡片边框更细、颜色更饱和。</li>
  <li>左侧筛选可按关键词、标签、表演者、性别、日期、网站、导演、时长筛，选好点「应用」；演员性别颜色：女粉、男蓝、跨性别紫、非二元黄、间性青、未知灰。</li>
  <li>列表上方是紧凑的两行工具栏：第一行多选、条数和拉取时间、卡片/表格切换、排序和圆形刷新按钮，第二行整行分页（页码、每页条数、跳页都在一行，手机上页码自动收少保证不换行）；所有下拉箭头是同一种小箭头，每页条数的「页」字不会被箭头挡住。卡片/表格两种视图可切换；每页 25/50/100 条；排序跟 TPDB 一样，排序菜单打开时完整显示在卡片上方、不会被卡片遮挡。登录密码输错会回到登录页并提示密码错误，可直接重新输入。</li>
  <li>场景数据永久缓存到 NAS：看过的场景列表页和影片详情都存在 NAS 数据库里不过期，打开、翻页、筛选先读 NAS 秒显，不用现等 TPDB；NAS 每 5 分钟后台定时拉最新场景页（25/50/100 每页都备好），旧筛选页也会轮换刷新；打开旧场景先秒显缓存、后台拉 TPDB 最新详情换上，下次打开就是新的。手机网络加载到的场景也会存回 NAS。升级时旧数据库的场景缓存表会自动补齐新列，不用清库。看过的列表页另外还存在这台手机/浏览器的本地缓存里（最多留一天），重新打开 TPS、来回翻页、重复同一筛选都先秒显备好的页面，再在后台悄悄拉最新数据换上，不用干等（已有资源标记仍实时刷新）；打开 TPS 后空闲时还会用手机网络提前备好场景前两页和表演者/表演者网站/网站/标签的第一页，切换标签不用现等；一页加载完会提前备好后面 3 页和上一页（连封面一起），手指碰到页码按钮也会先备那一页，点「下一页」通常已经准备好。提前备数据只走手机网络，手机没开代理直连不了时不备、不占 NAS 上传流量；代价是会多用一点手机流量（备了没看的页）。每页 50/100 条时几个分块同时拉；卡片先显示、已有资源标记随后补上。点「刷新」仍是强制拉最新。</li>
