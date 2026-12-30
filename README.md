@@ -22,7 +22,9 @@ ThePornDB 镜像站（Go + Postgres）：数据直连 ThePornDB API，
 2. **首页**：卡片严格照 ThePornDB 卡片（白卡圆角轻阴影、海报占满卡宽自然比例不裁剪；
    海报底部深色半透明条左日期 `yyyy.mm.dd` + 时长 `hh:mm:ss`、右片商小 logo + 片商名；
    下面白底片名、细分隔线、演员药丸：女性浅粉底 ♀、男性浅蓝底 ♂，卡片上不堆标签）。
-   选择框默认隐藏，点「多选」才显示选择框和批量栏（目录下拉 + 批量下载）。
+   选择框默认隐藏，点「多选」才显示选择框和批量栏（目录下拉 + 搜索选中资源 + 批量下载；
+   可跨页勾选，「搜索选中资源」提交到 NAS 后台逐部搜索，切换页面/锁屏都不停，
+   队列落库、重启续跑，页面只轮询进度和标记）。
    左侧筛选栏 1:1 照 TPDB（Search/Exclude/Hash/Tags/Performers/Performer
    Genders/Date/Site/Directors/Duration/Favourite/Collected，实体输入带 API
    联想下拉），可收起（状态记住）；收藏/已收集为本地标记存数据库，在详情页标记。

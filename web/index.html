@@ -918,7 +918,7 @@ document.documentElement.dataset.navpos=localStorage.getItem('tps_navpos')==='si
 document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_collapsed')==='1'?'1':'0';
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
-<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.30-1454</div></div></div>
+<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.30-1632</div></div></div>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
 <nav class="tabs" id="tabs"></nav>
@@ -1082,6 +1082,8 @@ function trText(src){
  if(m){const v=curLang==='en'?`· ${m[1]}`:curLang==='ja'?`· ${m[1]}件`:t;return src.replace(t,v)}
  m=t.match(/^已选 (\d+)$/);
  if(m){const v=curLang==='en'?`Selected ${m[1]}`:curLang==='ja'?`${m[1]} 件選択`:t;return src.replace(t,v)}
+ m=t.match(/^后台搜索中 (\d+)\/(\d+)$/);
+ if(m){const v=curLang==='en'?`Searching in background ${m[1]}/${m[2]}`:curLang==='ja'?`バックグラウンド検索中 ${m[1]}/${m[2]}`:t;return src.replace(t,v)}
  if(t==='↻ 刷新')return src.replace(t,curLang==='en'?'↻ Refresh':curLang==='ja'?'↻ 更新':t);
  if(t==='Sort ⌄')return src.replace(t,curLang==='zh'?'排序 ⌄':curLang==='ja'?'並び替え ⌄':t);
  return src}
@@ -1978,7 +1980,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <div class="wikicard" id="wiki-net"><h2>客户端网络</h2><ul>
  <li>影片数据优先用手机/浏览器自己的网络直连 TPDB 加载，省 NAS 上传流量；手机开着代理时跟直连官网一样快，没开代理访问不了时会自动改回 NAS 加载，不会一直转圈。</li>
  <li>搜索资源也优先用手机网络抓页面，搜到后永久缓存到 NAS 数据库；资源站不允许浏览器跨域读取的，会自动改 NAS 搜索并写明原因。</li>
- <li>场景页点「多选」后可跨页勾选（翻页后已选不丢、「全选本页」逐页累加、「已选」是跨页总数、「清空选择」一次清完），再点「搜索选中资源」逐部搜索全部已选：走手机网络、搜到的永久缓存到 NAS、卡片上的资源标记实时更新；已有缓存的直接显示不重搜。自动获取（后台爬）和批量下载仍由 NAS 搜索。注意：TPDB API Key 会下发到已登录的浏览器。</li></ul></div>
+ <li>场景页点「多选」后可跨页勾选（翻页后已选不丢、「全选本页」逐页累加、「已选」是跨页总数、「清空选择」一次清完），再点「搜索选中资源」，全部已选会提交到 NAS 后台逐部搜索：切换页面、锁屏、关掉页面都不会停（队列存在 NAS 数据库里，重启也会接着搜），按钮上显示进度，回到页面标记自动更新；搜到的永久缓存到 NAS，已有缓存的直接显示不重搜。批量搜索走 NAS 网络（用设置里的代理/过 CF），单部详情页搜索仍优先走手机网络。自动获取（后台爬）和批量下载也由 NAS 搜索。注意：TPDB API Key 会下发到已登录的浏览器。</li></ul></div>
  <div class="wikicard" id="wiki-plugin"><h2>插件</h2><ul>
  <li>设置 → 插件：上传插件文件启用后，详情页就用它搜资源；插件只定搜索词和页面选择器，搜索、抓磁力、匹配、排序、缓存都由 TPS 做，插件不执行代码。</li>
  <li>每个插件可单独导出，也可导出全部打包备份，换一台 TPS 上传即可导入。</li>
@@ -2078,13 +2080,14 @@ async function refreshResourceMarks(){
  }catch(e){/* marks are decorative: next tick retries */}
  finally{markPollBusy=false}}
 setInterval(refreshResourceMarks,3000);
+pollBatchSearch();
 window.addEventListener('pageshow',e=>{if(!e.persisted)return;
  // bfcache restore (Android back gesture): the frozen page may
  // carry stale marks / a stopped resource poll — refresh both now.
- refreshResourceMarks();
+ refreshResourceMarks();pollBatchSearch();
  if($('res')&&cur)loadRes(false,true)});
 document.addEventListener('visibilitychange',()=>{
- if(!document.hidden){refreshResourceMarks();
+ if(!document.hidden){refreshResourceMarks();pollBatchSearch();
   if($('res')&&cur)loadRes(false,true)}});
 try{cardView=localStorage.getItem('tps_view')!=='table'}catch(e){}
 const SORTS=[['most_relevant','Most Relevant'],['recently_created','Recently Added'],
@@ -2278,7 +2281,7 @@ function scenesPage(){renderTabs('scenes');document.title='Scenes - TPS';$('filt
  <div class="err" id="err"></div><div class="grid" id="grid">${skeletonHTML(10)}</div>
  <div class="showing" style="margin-top:14px"><span id="showing2"></span><span id="pager2"></span></div>
  </div></div>`;
- bindSuggest();restoreMulti();
+ bindSuggest();restoreMulti();pollBatchSearch();
  for(const k of filterIds)if(q.get(k))$('f_'+k).value=q.get(k);
  // legacy date_from/date_to -> single date
  if(!q.get('date')&&(q.get('date_from')||q.get('date_to'))){
@@ -2452,43 +2455,67 @@ async function batchDownload(){const picked=[...pickedScenes.values()];
  body:JSON.stringify({items:picked,dir_id:$('batchdir').value?+$('batchdir').value:null})});
  toast(d.results.map(r=>`${r.status==='ok'?'✓':'✗'} ${r.title} → ${r.dir||''} ${r.status==='ok'?'':r.message}`).join('\n'))}catch(e){toast(e.message)}}
 // Batch resource search from the scenes list: tick some across
-// pages (or 全选本页 page by page), then search the whole basket
-// one by one over this
-// device's network (same client-first path as the detail page);
-// results are permanently cached on the NAS and the card marks
-// update live as each scene finishes. Scenes that already have
-// cached resources return instantly without re-searching.
-let batchSearchBusy=false;
+// pages (or 全选本页 page by page), then submit the whole basket
+// to the NAS, which searches it in the background one scene at
+// a time. The queue is persisted on the NAS, so switching
+// pages, locking the screen or closing the tab does not stop
+// it (the old in-browser loop died with the locked phone);
+// this page only polls progress and refreshes the card marks.
+// Results are permanently cached on the NAS; scenes that
+// already have cached resources return instantly without
+// re-searching. Batch search therefore uses the NAS network
+// (proxy / 过CF settings), while single-scene detail search
+// stays phone-network-first.
+let batchSearchBusy=false,batchSearchState=null,batchPollTimer=null;
+function batchSearchBtnText(st){
+ if(st&&st.running)return `后台搜索中 ${st.processed}/${st.total}`;
+ return '搜索选中资源'}
+function applyBatchSearchState(st){
+ batchSearchState=st;
+ const btn=$('batchsearchbtn');
+ if(btn){btn.disabled=false;btn.textContent=batchSearchBtnText(st);
+  btn.title=st&&st.running?'正在 NAS 后台搜索，切换页面/锁屏都不会停；点此可停止':''}
+ applyLang()}
+function batchSearchSummary(st){
+ return `后台搜索${st.status==='stopped'?'已停止':'完成'}：${st.total} 部里 ${st.found_scenes} 部有资源（共 ${st.found_resources} 条）`+
+  `${st.empty?`，${st.empty} 部没找到`:''}${st.errors?`，${st.errors} 部搜索失败`:''}`+
+  `${st.cached?`，${st.cached} 部已有缓存直接显示`:''}。结果已缓存到 NAS，标记已更新`}
+async function pollBatchSearch(){
+ if(document.hidden)return;
+ try{const st=await api('/api/resources/batch-search');
+  const wasRunning=batchSearchState&&batchSearchState.running;
+  applyBatchSearchState(st);
+  if(st.running){refreshResourceMarks();scheduleBatchPoll()}
+  else if(st.run_id&&(wasRunning||
+   String(st.run_id)!==localStorage.getItem('tps_batch_notified'))){
+   // Finished while this page was away / phone locked: report
+   // the summary once when the user comes back.
+   try{localStorage.setItem('tps_batch_notified',String(st.run_id))}catch(e){}
+   refreshResourceMarks();toast(batchSearchSummary(st))}}
+ catch(e){/* progress is decorative: next tick retries */}}
+function scheduleBatchPoll(){
+ if(batchPollTimer)return;
+ batchPollTimer=setTimeout(()=>{batchPollTimer=null;pollBatchSearch()},3000)}
 async function batchSearchResources(){
  if(batchSearchBusy)return;
+ if(batchSearchState&&batchSearchState.running){
+  if(!confirm('后台搜索正在进行（切换页面/锁屏都不会停）。要停止吗？正在搜的这一部会搜完，后面的不再搜。'))return;
+  batchSearchBusy=true;
+  try{applyBatchSearchState(await api('/api/resources/batch-search/stop',{method:'POST'}));
+   toast('已停止后台搜索，正在搜的这一部搜完后停');scheduleBatchPoll()}
+  catch(e){toast(e.message)}finally{batchSearchBusy=false}
+  return}
  const picked=[...pickedScenes.values()];
  if(!picked.length)return toast('先勾选影片（可跨页勾选、点「全选本页」选整页，或只勾几部）');
  batchSearchBusy=true;
- const btn=$('batchsearchbtn');
- let found=0,total=0,none=0,failed=0,cached=0;
- const pickedKeys=new Set(picked.map(sceneKeyOf));
- const rerender=()=>{if(!scenes.some(sc=>pickedKeys.has(sceneKeyOf(sc))))return;
-  if($('grid'))renderGridPreservePicks('grid',
-   cardView?scenes.map((sc,i)=>sceneCard(sc,i,true)).join(''):sceneTableHTML(scenes));
-  else if($('pgrid'))renderGridPreservePicks('pgrid',
-   scenes.map((sc,i)=>sceneCard(sc,i,true)).join('')||'No scenes')};
- try{
-  for(let n=0;n<picked.length;n++){
-   const sc=picked[n];
-   if(btn){btn.disabled=true;btn.textContent=`搜索中 ${n+1}/${picked.length}`}
-   try{const d=await fetchResourcesClientFirst(false,sc);
-    const matched=(d.items||[]).filter(r=>r.match_status!=='mismatch').length;
-    sc.resource_count=matched;
-    updateSceneResourceCount(sceneKeyOf(sc),matched);
-    if(d.cached)cached++;
-    if(matched){found++;total+=matched}else none++;
-   }catch(e){failed++}
-   rerender();applyLang()}
-  toast(`搜索完成：${picked.length} 部里 ${found} 部有资源（共 ${total} 条）`+
-   `${none?`，${none} 部没找到`:''}${failed?`，${failed} 部搜索失败`:''}`+
-   `${cached?`，${cached} 部已有缓存直接显示`:''}。结果已缓存到 NAS，标记已更新`);
- }finally{batchSearchBusy=false;
-  if(btn){btn.disabled=false;btn.textContent='搜索选中资源'}applyLang()}}
+ try{const st=await api('/api/resources/batch-search',{method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({items:picked.map(minimalResourceScene)})});
+  applyBatchSearchState(st);
+  toast(`已提交后台搜索 ${st.queued||picked.length} 部${st.skipped?`（${st.skipped} 部已在队列中）`:''}：在 NAS 后台逐部搜，切换页面、锁屏都不会停，搜完标记自动更新`);
+  scheduleBatchPoll()}
+ catch(e){toast(e.message)}
+ finally{batchSearchBusy=false}}
 // ---- browse pages ----
 let curTab='scenes',bpage=1,blast=1,bq='',bgender='',bletter='',bitems=[],bsort='';
 const tabTitles={performers:'Performers','performer-sites':'Performer-Sites',sites:'Sites',tags:'Tags'};
@@ -2561,7 +2588,7 @@ async function performerPage(slug,forcePerf){perfKey=slug;renderTabs('performers
   document.title=perf.name+' - TPS';
   const q=new URLSearchParams(location.search);initPerPage(q);
   psort=SORTS.some(([v])=>v===q.get('orderBy'))?q.get('orderBy'):'most_relevant';
-  renderPerformer();restoreMulti();
+  renderPerformer();restoreMulti();pollBatchSearch();
   const initPage=Math.max(1,+q.get('page')||1);
   const cacheKey=slug+'|'+initPage+'|'+psort+'|'+perPage;
   if(perfListCache&&perfListCache.key===cacheKey&&perfListCache.scenes.length){

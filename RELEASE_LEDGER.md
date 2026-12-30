@@ -1,4 +1,12 @@
-# Release ledger — 2026.12.30-1454（场景页搜索选中资源按钮）
+# Release ledger — 2026.12.30-1632（批量搜索后台搜）
+
+追加：「批量搜索的时候让他在后台搜，不管我页面怎么操作都不会停止。不管是切换页面或者锁屏都不会停止。」（2026-12-30 16:27，附截图：1454 已选 191 部、搜索中 28/191；1454 已发，本批在其上叠加）
+
+- [x] 根因：1454 批量搜索跑在手机浏览器 JS 循环里（fetchResourcesClientFirst 逐部），切页丢进度 UI、锁屏被系统挂起/杀掉就停。改 NAS 后台：新增 batchsearch.go，队列落库 batch_search_runs/batch_search_items（initDB DDL，dbpreview 白名单同步），单 worker 逐部 fetchResources（启用插件、NAS 代理/过CF 设置、永久缓存、后台解包，已有缓存直接回不重搜）；启动 startBatchSearchWorker 把 running 残留重置 pending 续跑，容器重启不丢
+- [x] 接口：POST /api/resources/batch-search 提交（去重、已在队列 pending/running 的跳过并报 skipped、一次上限 2000 部），GET 同路径查最新 run 进度（按 items 聚合不漂移），POST /api/resources/batch-search/stop 手动停止（pending 取消、正在搜的搜完）；前端只提交+3 秒轮询，按钮显示「后台搜索中 n/总数」（三语），轮询时 refreshResourceMarks 实时更新标记；切回场景页/演员页、pageshow、visibilitychange、页面加载都 pollBatchSearch 恢复进度；锁屏期间搜完的回来 toast 汇总一次（localStorage tps_batch_notified 防重复）
+- [x] 口径变化写明：批量搜索改走 NAS 网络（只有 NAS 能在锁屏时继续），单部详情搜索仍手机优先；Wiki 客户端网络章、CHANGELOG、README 同步；旧浏览器批量循环删除（fetchResourcesClientFirst(false,sc) 不再存在，TestBackgroundBatchSearch 断言）
+- [x] 版本号改 2026.12.30-1632 三处（main.go const+登录页 / web/index.html / docker.yml）+ CHANGELOG 条目，代码无 1454 残留（台账/CHANGELOG 历史除外）；TestBatchSearchSelected 断言同步新口径，新增 TestBackgroundBatchSearch（去重/分类口径/DDL/启动续跑/路由/停止/前端轮询接线/旧循环已删）
+- [x] 测试 gofmt 无输出、go vet/test/build 通过（go1.23.4 临时下载到 ~/.cache/tps-go 跑，/tmp 空间不足）、前端 2 个 script 块 node --check + batch 前端 JS harness（提交→切页恢复进度→锁屏 hidden 不轮询→解锁汇总一次不重复）通过；不上传（等确认）；NAS 实机待拉新版看：选 191 部提交后锁屏/切页回来进度继续、标记更新、搜完汇总、手动停止、重启续跑
 
 追加：「场景页显示一个按钮，全选或者部分选择的场景影片进行搜索资源的按钮。弄好后给我看预览图。」（2026-12-30 14:52；1444 已发，本批在其上叠加）
 

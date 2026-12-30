@@ -3117,7 +3117,7 @@ func TestWikiPage(t *testing.T) {
 	if !isSPAPath("/wiki") {
 		t.Fatal("/wiki must be an SPA path")
 	}
-	if version != "2026.12.30-1454" {
+	if version != "2026.12.30-1632" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5033,7 +5033,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`animation:cardFloat 7s ease-in-out infinite`,
 		`<form class="card" method="post" action="/login">`,
 		`name="password"`,
-		`2026.12.30-1454`,
+		`2026.12.30-1632`,
 		`@media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}`,
 	} {
 		if !strings.Contains(loginHTML, want) {
@@ -5096,7 +5096,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`linear-gradient(158deg,#241055,#170a3d 55%,#1a0c3a)`,
 		`html[data-navpos="side"] .tools button,html[data-navpos="side"] #filterbtn`,
 		`@media(prefers-reduced-motion:reduce){header,.settabs,header::before,header::after,.settabs::before{animation:none}}`,
-		`2026.12.30-1454`,
+		`2026.12.30-1632`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5191,7 +5191,7 @@ func TestMobileScrollFix(t *testing.T) {
 		`if(_fc===null){document.body.classList.toggle('filter-collapsed',window.innerWidth<=900)}`,
 		`*{scrollbar-width:none;-ms-overflow-style:none}`,
 		`*::-webkit-scrollbar{display:none;width:0;height:0}`,
-		`2026.12.30-1454`,
+		`2026.12.30-1632`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5296,7 +5296,7 @@ func TestPerformerGenderColors(t *testing.T) {
 		`class="pill ${k}"`,
 		`${genderSym(g)} ${g}`, // filter checkboxes colored too
 		`<div class="pname">${genderSym(p.gender)}${esc(p.name)}</div>`,
-		`2026.12.30-1454`,
+		`2026.12.30-1632`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing gender color %q", want)
@@ -5323,7 +5323,7 @@ func TestMobileTapShadow(t *testing.T) {
 		`img,a{-webkit-user-drag:none}`,
 		// inputs/log stay selectable and copyable
 		`input,textarea,[contenteditable="true"],pre,code,#logbody{-webkit-touch-callout:default;-webkit-user-select:text;user-select:text}`,
-		`2026.12.30-1454`,
+		`2026.12.30-1632`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5353,7 +5353,7 @@ func TestSpeedOptimizations(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"2026.12.30-1454", `rel="preconnect" href="https://cdn.theporndb.net"`,
+		"2026.12.30-1632", `rel="preconnect" href="https://cdn.theporndb.net"`,
 		"skeletonHTML(10)", "class=\"skel\"", "{timeout:35000}",
 		"similar=0", "/api/similar?", "loadSimilar()", `id="similarbox"`,
 		"Promise.all([api('/api/settings')", "fetchpriority",
@@ -5364,7 +5364,7 @@ func TestSpeedOptimizations(t *testing.T) {
 			t.Errorf("index missing %q", want)
 		}
 	}
-	if version != "2026.12.30-1454" {
+	if version != "2026.12.30-1632" {
 		t.Errorf("version = %q", version)
 	}
 	// precompressed shell is much smaller and round-trips
@@ -5451,7 +5451,7 @@ func TestSpeedOptimizations(t *testing.T) {
 func TestClientDirectLoading(t *testing.T) {
 	h := indexHTML
 	for _, want := range []string{
-		"2026.12.30-1454", "/api/client-config", "clientOrNas",
+		"2026.12.30-1632", "/api/client-config", "clientOrNas",
 		"directScenes", "directBrowse", "directScene", "directPerformer",
 		"directSimilar", "directSuggest", "tpdbDirectDown",
 		"fetchResourcesClientFirst", "/api/resources/client-pages",
@@ -5464,7 +5464,7 @@ func TestClientDirectLoading(t *testing.T) {
 			t.Errorf("index missing %q", want)
 		}
 	}
-	if version != "2026.12.30-1454" {
+	if version != "2026.12.30-1632" {
 		t.Errorf("version = %q", version)
 	}
 	// client scene cache round-trip (resource polls need no TPDB)
@@ -5546,21 +5546,21 @@ func TestBatchSearchSelected(t *testing.T) {
 		"async function batchSearchResources()",
 		"const picked=[...pickedScenes.values()];",
 		"先勾选影片（可跨页勾选、点「全选本页」选整页，或只勾几部）",
-		// one by one over this device's network, cached on NAS,
-		// already-cached scenes return without re-searching
-		"fetchResourcesClientFirst(false,sc)",
+		// submitted to the NAS background queue (page switch /
+		// lock screen cannot stop it), progress polled back
+		"api('/api/resources/batch-search',{method:'POST'",
+		"items:picked.map(minimalResourceScene)",
 		"async function fetchResourcesClientFirst(force,sceneObj)",
 		"minimalResourceScene(sceneObj||cur)",
 		// progress on the button, live marks, summary toast
-		"搜索中 ${n+1}/${picked.length}",
-		"updateSceneResourceCount(sceneKeyOf(sc),matched)",
-		"renderGridPreservePicks('grid'",
-		"搜索完成：${picked.length} 部里 ${found} 部有资源",
+		"后台搜索中 ${st.processed}/${st.total}",
+		"async function pollBatchSearch()",
+		"切换页面、锁屏都不会停",
 		"结果已缓存到 NAS，标记已更新",
 		"let batchSearchBusy=false",
 		// wiki documents it
-		"点「搜索选中资源」逐部搜索",
-		"2026.12.30-1454",
+		"提交到 NAS 后台逐部搜索",
+		"2026.12.30-1632",
 	} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("frontend missing batch search %q", want)
@@ -5569,7 +5569,7 @@ func TestBatchSearchSelected(t *testing.T) {
 	if n := strings.Count(s, `id="batchsearchbtn"`); n != 2 {
 		t.Fatalf("batchsearchbtn count=%d want 2 (scenes + performer scenes)", n)
 	}
-	if version != "2026.12.30-1454" {
+	if version != "2026.12.30-1632" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5606,7 +5606,7 @@ func TestCrossPageSelection(t *testing.T) {
 		"先勾选影片（可跨页勾选）",
 		// wiki documents it
 		"可跨页勾选（翻页后已选不丢",
-		"2026.12.30-1454",
+		"2026.12.30-1632",
 	} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("frontend missing cross-page selection %q", want)
@@ -5618,7 +5618,107 @@ func TestCrossPageSelection(t *testing.T) {
 	if strings.Contains(s, "document.querySelectorAll('.pick:checked')") {
 		t.Fatal("selection must come from pickedScenes basket, not current-page DOM")
 	}
-	if version != "2026.12.30-1454" {
+	if version != "2026.12.30-1632" {
+		t.Fatalf("version=%q", version)
+	}
+}
+
+// TestBackgroundBatchSearch covers the 1627 batch: batch search
+// moved from the phone browser loop (killed by lock screen) to
+// a persisted NAS queue — submit once, worker drains it, page
+// only polls; restart resumes, explicit stop only.
+func TestBackgroundBatchSearch(t *testing.T) {
+	// dedupe + validation helpers
+	scenes := dedupeBatchScenes([]Scene{
+		{Slug: "a", Title: "A"}, {Slug: "a", Title: "A again"},
+		{ID: "uuid-1", Title: "B"}, {Title: "no identity"},
+		{Slug: "b", Title: "C"},
+	})
+	if len(scenes) != 3 || scenes[0].Slug != "a" || scenes[1].ID != "uuid-1" || scenes[2].Slug != "b" {
+		t.Fatalf("dedupeBatchScenes=%+v", scenes)
+	}
+	if scenes[0].Source != "tpdb" {
+		t.Fatalf("source default=%q", scenes[0].Source)
+	}
+	if batchSceneKey(Scene{Slug: "x", ID: "y"}) != "slug:x" ||
+		batchSceneKey(Scene{ID: "y"}) != "id:y" ||
+		batchSceneKey(Scene{}) != "" {
+		t.Fatal("batchSceneKey口径不对")
+	}
+	// classification口径: cached / found / mismatch-only / error / empty
+	cases := []struct {
+		res    resourceResult
+		status string
+		usable int
+	}{
+		{resourceResult{Cached: true, Items: []Resource{{MatchStatus: "ok"}}}, "cached", 1},
+		{resourceResult{Items: []Resource{{MatchStatus: "ok"}, {MatchStatus: "mismatch"}}}, "found", 1},
+		{resourceResult{Items: []Resource{{MatchStatus: "mismatch"}}}, "empty", 0},
+		{resourceResult{Errors: []string{"源超时"}}, "error", 0},
+		{resourceResult{Notes: []string{"无结果"}}, "empty", 0},
+	}
+	for i, c := range cases {
+		status, usable, _, _ := classifyBatchResult(c.res)
+		if status != c.status || usable != c.usable {
+			t.Fatalf("case %d: status=%q usable=%d want %q/%d", i, status, usable, c.status, c.usable)
+		}
+	}
+	// wiring: DDL, startup resume, routes, worker, stop
+	for file, wants := range map[string][]string{
+		"batchsearch.go": {
+			"CREATE TABLE IF NOT EXISTS batch_search_runs",
+			"CREATE TABLE IF NOT EXISTS batch_search_items",
+			"UNIQUE(run_id,scene_key)",
+			"func startBatchSearchWorker()",
+			"SET status='pending',updated=$1 WHERE status='running'",
+			"func batchSearchDrainOnce() bool",
+			"res := fetchResources(sc, false)",
+			"func submitBatchSearch(items []Scene)",
+			"status IN ('pending','running')",
+			"func stopBatchSearch() batchSearchStatus",
+			"SET status='cancelled'",
+			`"/api/resources/batch-search"`,
+			`"/api/resources/batch-search/stop"`,
+		},
+		"main.go": {
+			"startBatchSearchWorker()",
+			"crawlDDL+batchSearchDDL",
+			"handleBatchSearch(w, r)",
+		},
+		"dbpreview.go": {
+			`"batch_search_runs"`,
+			`"batch_search_items"`,
+		},
+		"web/index.html": {
+			"已提交后台搜索",
+			"pollBatchSearch();",
+			"tps_batch_notified",
+			"/api/resources/batch-search/stop",
+			"后台搜索正在进行（切换页面/锁屏都不会停）",
+			"bindSuggest();restoreMulti();pollBatchSearch();",
+			"renderPerformer();restoreMulti();pollBatchSearch();",
+			"2026.12.30-1632",
+		},
+	} {
+		b, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range wants {
+			if !strings.Contains(string(b), want) {
+				t.Fatalf("%s missing %q", file, want)
+			}
+		}
+	}
+	// the old in-browser batch loop must be gone
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(html), "fetchResourcesClientFirst(false,sc)") {
+		t.Fatal("batch search must not run in the phone browser loop anymore")
+	}
+	if version != "2026.12.30-1632" {
 		t.Fatalf("version=%q", version)
 	}
 }
