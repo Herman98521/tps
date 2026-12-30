@@ -7,6 +7,7 @@ package main
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -24,6 +25,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -62,7 +64,7 @@ var favicon192PNG []byte
 //go:embed assets/favicon.svg
 var faviconSVG []byte
 
-const version = "2026.12.29-2356"
+const version = "2026.12.30-0813"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -105,7 +107,7 @@ func main() {
 	migrateLegacyUserResources() // old user-system uploads -> resource_cache (once)
 	go dbShareScheduler()        // weekly GitHub export + database-source updates
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", handle)
+	mux.HandleFunc("/", gzipMiddleware(handle))
 	logInfo("TPS %s 启动，监听 :%s", version, port)
 	log.Fatal(http.ListenAndServe("0.0.0.0:"+port, mux))
 }
@@ -124,11 +126,20 @@ CREATE TABLE IF NOT EXISTS plugins(id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL 
 }
 
 // ---------- settings ----------
+// In-memory settings cache: getSetting ran a DB query on every TPDB
+// request (API key, proxy, ...), several per page load. Values change
+// only through setSetting (settings page), which updates the cache;
+// env overrides still win and are read live.
+var settingCache sync.Map // k -> string
+
 func getSetting(k, env string) string {
 	if env != "" {
 		if v := os.Getenv(env); v != "" {
 			return v
 		}
+	}
+	if v, ok := settingCache.Load(k); ok {
+		return v.(string)
 	}
 	if pool == nil {
 		return ""
@@ -138,10 +149,12 @@ func getSetting(k, env string) string {
 	if err != nil {
 		return ""
 	}
+	settingCache.Store(k, v)
 	return v
 }
 
 func setSetting(k, v string) {
+	settingCache.Store(k, v)
 	if pool == nil {
 		return
 	}
@@ -256,11 +269,11 @@ func isTransientTPDBError(err error) bool {
 }
 
 // tpdbJSON GETs one TPDB endpoint with retry: up to 4 attempts,
-// backoff 0.4s/1s/2.5s, a fresh cache-bust URL per attempt (makeURL),
+// backoff 0.2s/0.6s/1.5s, a fresh cache-bust URL per attempt (makeURL),
 // and idle connections dropped between attempts so a stale pooled
 // connection (the EOF source) is never reused twice.
 func tpdbJSON(makeURL func() string, key string, out any, timeout time.Duration) (http.Header, error) {
-	backoff := []time.Duration{400 * time.Millisecond, time.Second, 2500 * time.Millisecond}
+	backoff := []time.Duration{200 * time.Millisecond, 600 * time.Millisecond, 1500 * time.Millisecond}
 	var hdr http.Header
 	var err error
 	for attempt := 0; ; attempt++ {
@@ -281,27 +294,38 @@ func tpdbJSON(makeURL func() string, key string, out any, timeout time.Duration)
 	}
 }
 
-// tpdbHeaders: no-cache request headers so no proxy/CDN layer serves a
-// stale TPDB API response.
+// tpdbHeaders: just the auth header. The old no-cache request
+// headers forced every TPDB call past the CDN to the origin, which
+// is why TPS felt slower than the TPDB site itself (the site rides
+// the CDN). Freshness is bounded by the _cb bucket below instead.
 func tpdbHeaders(key string) map[string]string {
-	return map[string]string{
-		"Authorization": "Bearer " + key,
-		"Cache-Control": "no-cache, no-store",
-		"Pragma":        "no-cache",
-	}
+	return map[string]string{"Authorization": "Bearer " + key}
 }
 
-// cacheBust adds a unique _cb param. TPDB's API is fronted by a CDN that
-// caches by exact URL: page=1&per_page=20&orderBy=most_relevant was
-// served stale for ~2h (verified 2026-12-28), while the same URL with
-// any extra param returned the newest scenes immediately. TPDB accepts
-// the unknown param.
-func cacheBust(v url.Values) url.Values {
+// cacheBust adds a _cb param bucketed to 30 seconds. TPDB's API is
+// fronted by a CDN that caches by exact URL with a long TTL:
+// page=1&per_page=20&orderBy=most_relevant was served stale for ~2h
+// (verified 2026-12-28). A unique _cb per request fixed freshness
+// but made every call a CDN MISS to the origin — slow. Bucketing
+// _cb to 30s keeps staleness under ~30s (the bucket URL is first
+// seen at the bucket start, then the bucket rolls) while repeat
+// calls inside the bucket (pagination, back/forward, detail +
+// similar, several users) hit the CDN like the official site.
+// Explicit refresh (force) uses a unique _cb and always re-fetches.
+const tpdbCacheBucketSec = 30
+
+func cacheBust(v url.Values) url.Values { return cacheBustForce(v, false) }
+
+func cacheBustForce(v url.Values, force bool) url.Values {
 	out := url.Values{}
 	for k, vs := range v {
 		out[k] = append([]string{}, vs...)
 	}
-	out.Set("_cb", strconv.FormatInt(time.Now().UnixNano(), 36))
+	if force {
+		out.Set("_cb", strconv.FormatInt(time.Now().UnixNano(), 36))
+	} else {
+		out.Set("_cb", strconv.FormatInt(time.Now().Unix()/tpdbCacheBucketSec, 36))
+	}
 	return out
 }
 
@@ -393,7 +417,7 @@ body{margin:0;background:radial-gradient(920px 560px at 85% -10%,rgba(124,58,237
 .card button:hover{filter:brightness(1.1)}
 @media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}
 </style></head><body>
-<form class="card" method="post" action="/login"><img src="/logo.png" alt="TPS"><h2>TPS</h2><div class="ver">2026.12.29-2356</div>
+<form class="card" method="post" action="/login"><img src="/logo.png" alt="TPS"><h2>TPS</h2><div class="ver">2026.12.30-0813</div>
 <input type="password" name="password" placeholder="访问密码" autocomplete="current-password">
 <button type="submit">登录</button></form></body></html>`
 
@@ -461,6 +485,83 @@ func validAvatarSetting(v string) error {
 	return fmt.Errorf("头像只能是上传的图片或预设头像")
 }
 
+// gzipMiddleware compresses HTML/JSON/text responses. The SPA shell
+// and scene-list JSON were served uncompressed; over the reverse
+// proxy on mobile that was most of the 加载中 wait. Binary payloads
+// (icons, DB export .gz, plugin zip) pass through untouched, as do
+// small bodies where gzip would not pay off.
+type gzipCapture struct {
+	http.ResponseWriter
+	status int
+	body   bytes.Buffer
+}
+
+func (g *gzipCapture) WriteHeader(code int) { g.status = code }
+func (g *gzipCapture) Write(b []byte) (int, error) {
+	if g.status == 0 {
+		g.status = 200
+	}
+	return g.body.Write(b)
+}
+
+func gzipMiddleware(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+			next(w, r)
+			return
+		}
+		g := &gzipCapture{ResponseWriter: w}
+		next(g, r)
+		if g.status == 0 {
+			g.status = 200
+		}
+		ct := g.Header().Get("Content-Type")
+		compressible := strings.Contains(ct, "application/json") ||
+			strings.Contains(ct, "text/html") || strings.Contains(ct, "text/plain")
+		body := g.body.Bytes()
+		if !compressible || len(body) < 1024 ||
+			g.Header().Get("Content-Encoding") != "" || g.status == 304 {
+			w.WriteHeader(g.status)
+			_, _ = w.Write(body)
+			return
+		}
+		var buf bytes.Buffer
+		gz, _ := gzip.NewWriterLevel(&buf, gzip.BestSpeed)
+		_, _ = gz.Write(body)
+		_ = gz.Close()
+		h := w.Header()
+		h.Set("Content-Encoding", "gzip")
+		h.Add("Vary", "Accept-Encoding")
+		h.Del("Content-Length")
+		w.WriteHeader(g.status)
+		_, _ = w.Write(buf.Bytes())
+	}
+}
+
+// serveIndex serves the SPA shell precompressed with an ETag:
+// repeat loads revalidate (304, no body) instead of re-downloading
+// ~290KB, and a new release changes the ETag so nobody is stuck on
+// a stale shell.
+func serveIndex(w http.ResponseWriter, r *http.Request) {
+	h := w.Header()
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set("Cache-Control", "no-cache")
+	h.Set("ETag", indexETag)
+	h.Add("Vary", "Accept-Encoding")
+	if r.Header.Get("If-None-Match") == indexETag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		h.Set("Content-Encoding", "gzip")
+		h.Set("Content-Length", strconv.Itoa(len(indexHTMLGzip)))
+		_, _ = w.Write(indexHTMLGzip)
+		return
+	}
+	h.Set("Content-Length", strconv.Itoa(len(indexHTML)))
+	_, _ = w.Write([]byte(indexHTML))
+}
+
 func handle(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
 	switch {
@@ -520,10 +621,9 @@ func handle(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	switch {
 	case isSPAPath(path):
-		// SPA shell for every page route (refresh-safe, back-button friendly)
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-store")
-		_, _ = w.Write([]byte(indexHTML))
+		// SPA shell for every page route (refresh-safe, back-button
+		// friendly), precompressed + ETag revalidation.
+		serveIndex(w, r)
 	case path == "/api/suggest":
 		items, err := tpdbIndexSearch(q.Get("type"), q.Get("q"))
 		if err != nil {
@@ -558,8 +658,21 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		}
 		one := []Scene{sc}
 		applyMarks(one)
-		one[0].Similar = similarScenes(one[0])
+		// Similar Scenes is a second upstream request; the detail
+		// page passes similar=0 and loads it async via /api/similar
+		// so the detail itself renders first instead of waiting.
+		if q.Get("similar") != "0" {
+			one[0].Similar = similarScenes(one[0])
+		}
 		sendJSON(w, 200, one[0])
+	case path == "/api/similar":
+		pid, _ := strconv.ParseInt(q.Get("performer_id"), 10, 64)
+		sid, _ := strconv.ParseInt(q.Get("site_id"), 10, 64)
+		sc := Scene{ID: q.Get("exclude_id"), Slug: q.Get("exclude_slug"), SiteID: sid}
+		if pid != 0 || q.Get("performer") != "" {
+			sc.PerformerList = []Performer{{ID: pid, Name: q.Get("performer")}}
+		}
+		sendJSON(w, 200, map[string]any{"items": similarScenes(sc)})
 	case path == "/api/scenes":
 		page, _ := strconv.Atoi(q.Get("page"))
 		if page < 1 {

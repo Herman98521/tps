@@ -1,5 +1,5 @@
 <!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>TPS</title><link rel="shortcut icon" type="image/x-icon" href="/favicon.ico"><link rel="icon" type="image/x-icon" href="/favicon.ico" sizes="16x16 24x24 32x32 48x48 64x64"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png"><link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link rel="manifest" href="/site.webmanifest">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>TPS</title><link rel="preconnect" href="https://api.theporndb.net" crossorigin><link rel="preconnect" href="https://cdn.theporndb.net" crossorigin><link rel="dns-prefetch" href="https://cdn.theporndb.net"><link rel="shortcut icon" type="image/x-icon" href="/favicon.ico"><link rel="icon" type="image/x-icon" href="/favicon.ico" sizes="16x16 24x24 32x32 48x48 64x64"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png"><link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link rel="manifest" href="/site.webmanifest">
 <style>
 /* ---- themes: 18 themes x day/night, CSS variables ---- */
 :root{--bg:#f3f4f6;--card:#ffffff;--accent:#f97316;--accent-dark:#ea580c;--accent-soft:#ffedd5;--accent-border:#fed7aa;--accent-bg:#fff7ed;--text:#1f2937;--text2:#374151;--muted:#6b7280;--faint:#9ca3af;--heading:#111827;--border:#e5e7eb;--input-border:#d1d5db;--muted-bg:#f3f4f6;--bar:#1f2937;--bar-text:#ffffff;--bar-muted:#d1d5db;--bar-btn:#374151;--deco:#fdba74;--deco2:#ffedd5;--danger:#a93226;--ok:#27684f;--warn:#96682a;--focus:rgba(249,115,22,.35);--accent-shadow:rgba(249,115,22,.15);--menu-text:var(--bar-text);--menu-muted:var(--bar-muted);--menu-line:color-mix(in srgb,var(--bar-text) 18%,transparent);--menu-chip:var(--bar-btn);--menu-chip2:color-mix(in srgb,var(--accent) 22%,var(--bar-btn));--menu-glass:var(--bar);--on-accent:#fff}
@@ -41,13 +41,14 @@ html[data-theme="shuangwan"]{--bg:#fffefc;--card:#ffffff;--accent:#00B7C7;--acce
 html[data-theme="shuangwan"][data-mode="night"]{--bg:#282825;--card:#51504a;--accent:#00B7C7;--accent-dark:#4ccdd8;--accent-soft:#00525a;--accent-border:#58ced3;--accent-bg:#65645d;--text:#40c9d5;--text2:#6fd5da;--muted:#36898f;--faint:#326c6f;--heading:#ffffff;--border:#929087;--input-border:#fcf9e9;--muted-bg:#42413c;--bar:#3c3c38;--bar-text:#40c9d5;--bar-muted:#3e9399;--bar-btn:#6a6961;--deco:#FCF9E8;--deco2:#00B7C7;--danger:#f0a49c;--ok:#7fbfa3;--warn:#d9b380;--focus:rgba(252,249,232,0.45);--accent-shadow:rgba(252,249,232,0.25);--glow:#FCF9E8;--glow2:#00B7C7;--violet-grad:linear-gradient(100deg,#00B7C7,#71d5d6);--on-accent:#2e4645}
 /* ---- festival decorations (original SVG/CSS, theme-tinted) ---- */
 .logo-s{position:relative;display:inline-block}
-#logodeco{position:absolute;top:-22px;right:-19px;width:26px;height:31px;pointer-events:none;display:none;transform:rotate(14deg);transform-origin:20% 90%;z-index:2;filter:drop-shadow(0 2px 3px rgba(0,0,0,.3))}
+#logodeco{position:absolute;top:-15px;right:-15px;width:19px;height:23px;pointer-events:none;display:none;transform:rotate(14deg);transform-origin:20% 90%;z-index:2;filter:drop-shadow(0 2px 3px rgba(0,0,0,.3))}
 /* hat worn on the S: brim rests on top of the letter, body stays visible */
 #logodeco.hat{left:50%;right:auto;top:1px;width:31px;height:37px;transform:translate(-46%,-72%) rotate(13deg);transform-origin:50% 74%}
 body.fest #logodeco{display:block}
-#garland{position:absolute;top:0;left:0;right:0;height:46px;pointer-events:none;overflow:hidden;display:none;z-index:1}
+#garland{position:absolute;top:0;left:0;right:0;height:34px;pointer-events:none;overflow:hidden;display:none;z-index:0}
 body.fest #garland{display:block}
-body.fest header{padding-top:40px}
+body.fest header{padding-top:42px}
+header>*:not(#garland){position:relative;z-index:1}
 body.fest .fpanel{top:108px;max-height:calc(100vh - 124px)}
 #garland svg{width:100%;height:100%;display:block}
 @keyframes twinkle{0%,100%{opacity:1}50%{opacity:.45}}
@@ -57,16 +58,8 @@ body.fest .fpanel{top:108px;max-height:calc(100vh - 124px)}
 @keyframes smokecurl{0%{transform:translateY(0) scale(.7);opacity:.5}100%{transform:translateY(-16px) scale(1.25);opacity:0}}
 .smoke{animation:smokecurl 4.5s ease-out infinite}
 @media(prefers-reduced-motion:reduce){#garland .tw,.snowflake,.smoke{animation:none}}
-#festbanner{display:none;min-height:168px;align-items:center;padding:18px 40px;margin:0 -16px 6px;overflow:hidden;position:relative}
-body.fest #festbanner{display:flex}
-#festbanner .festscene{position:absolute;inset:0;line-height:0;-webkit-mask-image:linear-gradient(to bottom,transparent,#000 16%,#000 84%,transparent),linear-gradient(to right,transparent,#000 7%,#000 93%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(to bottom,transparent,#000 16%,#000 84%,transparent),linear-gradient(to right,transparent,#000 7%,#000 93%,transparent);mask-composite:intersect}
-#festbanner .festscene svg{width:100%;height:100%;display:block}
-#festbanner .festtxt{position:relative;z-index:2;align-self:center;padding:12px 18px;border-radius:12px;background:color-mix(in srgb,var(--card) 45%,transparent);backdrop-filter:blur(3px)}
-#festbanner .festgreet{font-size:22px;font-weight:800;color:var(--heading)}
-#festbanner .festsub{font-size:13px;color:var(--muted);margin-top:3px}
-#festfoot{display:none;width:100%;height:clamp(220px,34vh,280px);margin-top:8px;overflow:hidden;-webkit-mask-image:linear-gradient(to bottom,transparent,#000 24%,#000 86%,transparent),linear-gradient(to right,transparent,#000 5%,#000 95%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(to bottom,transparent,#000 24%,#000 86%,transparent),linear-gradient(to right,transparent,#000 5%,#000 95%,transparent);mask-composite:intersect}
-body.fest #festfoot{display:block}
-#festfoot svg{width:100%;height:100%;display:block}
+.skel{border-radius:14px;min-height:210px;background:linear-gradient(100deg,var(--muted-bg) 40%,var(--card) 50%,var(--muted-bg) 60%);background-size:200% 100%;animation:skelshine 1.2s linear infinite}
+@keyframes skelshine{to{background-position:-200% 0}}
 
 .hl{border-radius:4px;padding:0 3px;font-weight:600}
 .hl-site{background:#ffedd5;color:#9a3412}.hl-date{background:#cfdff2;color:#1e40af}
@@ -163,7 +156,6 @@ html[data-navpos="side"] .tools button:last-child{grid-column:1/-1}
 html[data-navpos="side"] .tools>*{min-width:0;max-width:100%}
 html[data-navpos="side"] #maskbtn,html[data-navpos="side"] #themebtn{width:100%;border-radius:8px}
 html[data-navpos="side"] main{margin-left:188px}
-html[data-navpos="side"] #festfoot{margin-left:188px;width:calc(100% - 188px)}
 html[data-navpos="side"] .fpanel{top:16px;max-height:calc(100vh - 32px)}
 html[data-navpos="side"] #themepanel{left:188px;right:auto;top:auto;bottom:16px}
 nav.tabs .navicon{display:inline-flex;flex:none}
@@ -181,7 +173,6 @@ html[data-navpos="side"] .tools .toolicon svg{width:17px;height:17px}
 /* collapsed sidebar: narrow, icons only, tooltips via title */
 html[data-navpos="side"][data-navcollapsed="1"] header{width:68px;padding:14px 6px 10px;border-radius:18px}
 html[data-navpos="side"][data-navcollapsed="1"] main{margin-left:92px}
-html[data-navpos="side"][data-navcollapsed="1"] #festfoot{margin-left:92px;width:calc(100% - 92px)}
 html[data-navpos="side"][data-navcollapsed="1"] #themepanel{left:92px}
 html[data-navpos="side"][data-navcollapsed="1"] .brand{display:none}
 html[data-navpos="side"][data-navcollapsed="1"] .brandrow{justify-content:center;padding:0 0 2px}
@@ -236,7 +227,6 @@ html[data-navpos="side"][data-navcollapsed="1"] #navcollapse svg{transform:rotat
  html[data-navpos="side"] nav.tabs .navicon{display:inline-flex}
  html[data-navpos="side"][data-navcollapsed="1"] header{width:auto;padding:8px 16px}
  html[data-navpos="side"][data-navcollapsed="1"] main{margin-left:0}
- html[data-navpos="side"][data-navcollapsed="1"] #festfoot{margin-left:0;width:100%}
  html[data-navpos="side"][data-navcollapsed="1"] .brand{display:flex}
  html[data-navpos="side"][data-navcollapsed="1"] nav.tabs .navlabel{display:inline}
  html[data-navpos="side"][data-navcollapsed="1"] #filterbtn{font-size:14px;padding:8px 14px}
@@ -261,7 +251,6 @@ html[data-navpos="side"][data-navcollapsed="1"] #navcollapse svg{transform:rotat
  html[data-navpos="side"] .tools button{width:auto}
  html[data-navpos="side"] #maskbtn,html[data-navpos="side"] #themebtn{width:40px;border-radius:50%}
  html[data-navpos="side"] main{margin-left:0}
- html[data-navpos="side"] #festfoot{margin-left:0;width:100%}
  html[data-navpos="side"] #themepanel{left:auto;right:16px;top:64px;bottom:auto}}
 .brand{display:flex;flex-direction:column;line-height:1.05}.logo{font-weight:800;font-size:20px;color:var(--accent);letter-spacing:.04em}.version{font-size:11px;color:var(--menu-muted);margin-top:2px}
 input,select,textarea{background:var(--card);border:1px solid var(--input-border);color:var(--text);border-radius:8px;padding:8px 10px}
@@ -898,7 +887,7 @@ document.documentElement.dataset.navpos=localStorage.getItem('tps_navpos')==='si
 document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_collapsed')==='1'?'1':'0';
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
-<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.29-2356</div></div></div>
+<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.30-0813</div></div></div>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
 <nav class="tabs" id="tabs"></nav>
@@ -911,7 +900,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <button class="ghost" id="themebtn" title="主题" aria-label="主题" onclick="toggleThemePanel(event)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21a9 9 0 1 1 9-9c0 2-1.6 3-3.6 3H15a2.6 2.6 0 0 0-2.1 4.1c.3.6-.4 1.9-.9 1.9z"/><circle cx="7.5" cy="10.5" r="1.3" fill="#f97316" stroke="none"/><circle cx="12" cy="7.5" r="1.3" fill="#33649f" stroke="none"/><circle cx="16.5" cy="10.5" r="1.3" fill="#27684f" stroke="none"/><circle cx="9" cy="15" r="1.3" fill="#c2708f" stroke="none"/></svg></button>
 <button class="ghost" title="日志" onclick="openLogs()"><span class="toolicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 3h9l4 4v14H6z"/><path d="M9 9h7M9 13h7M9 17h4"/></svg></span><span class="toolabel">日志</span></button>
 <button class="ghost" title="设置" onclick="navTo('/settings/network')"><span class="toolicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span><span class="toolabel">设置</span></button></div></header>
-<div id="themepanel"></div><div id="langmenu" role="listbox" aria-label="语言"></div><main><div id="festbanner"></div><div id="app"></div></main><footer id="festfoot"></footer>
+<div id="themepanel"></div><div id="langmenu" role="listbox" aria-label="语言"></div><main><div id="app"></div></main>
 <div class="modal" id="logs"><div class="sheet">
  <div class="row"><button class="ghost" onclick="closeLogs()">关闭</button>
  <button class="ghost" onclick="loadLogs()">刷新</button>
@@ -929,6 +918,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const skeletonHTML=n=>Array.from({length:n||10},()=>'<div class="skel"></div>').join('');
 const placeholder='data:image/svg+xml;utf8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="100%" height="100%" fill="#d1d5db"/><text x="50%" y="52%" font-size="28" fill="#6b7280" text-anchor="middle" font-family="sans-serif">No Image</text></svg>');
 function imgErr(el){el.onerror=null;el.src=placeholder}
 
@@ -1171,7 +1161,12 @@ function initCronEditors(){
  document.querySelectorAll('.croned').forEach(el=>{
   const id=el.dataset.cronId;cronSyncFields(id);cronPreview(id)})}
 
-async function api(url,opt){if((!opt||!opt.method)&&url.startsWith('/api/'))url+=(url.includes('?')?'&':'?')+'_='+Date.now();const r=await fetch(url,opt);const d=await r.json().catch(()=>({}));
+async function api(url,opt){opt=opt||{};if(!opt.method&&url.startsWith('/api/'))url+=(url.includes('?')?'&':'?')+'_='+Date.now();
+ let timer=null;if(opt.timeout&&!opt.signal){const c=new AbortController();opt.signal=c.signal;
+  timer=setTimeout(()=>c.abort(),opt.timeout)}
+ let r;try{r=await fetch(url,opt)}catch(e){if(timer)clearTimeout(timer);
+  if(e&&e.name==='AbortError')throw new Error('请求超时，网络或上游太慢，请点重试');throw e}
+ if(timer)clearTimeout(timer);const d=await r.json().catch(()=>({}));
  if(r.status===401){location.reload();throw new Error('未登录，请刷新重新登录')}
  if(!r.ok){const msg=d.error||(r.status===504?'请求超时（反代等待过久），请稍后重试或查看日志':r.status===502||r.status===503?'服务暂时不可用，请稍后重试':'请求失败（HTTP '+r.status+'）');
  const e=new Error(msg);e.status=r.status;throw e}return d}
@@ -1346,155 +1341,12 @@ function garlandSVG(kind){ // one continuous wire across the very top, dense glo
    bulbs+=`<g transform="translate(${x+22},${wireY(x+22)+16}) scale(.78)">${ornament(k)}</g>`}}
  return `<svg viewBox="0 0 ${W} 48" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
  <path d="${pts}" stroke="var(--deco)" stroke-width="2.2" fill="none" opacity=".95"/>${bulbs}</svg>`}
-function pineTree(x,y,h,c,snow,deco){const w=h*.4; // scalloped clay tiers + highlight + shadow
- const tier=(ty,tw,th)=>`<path d="M${x} ${ty-th}q${tw*.55} ${th*.55} ${tw} ${th}q-${tw*.34} ${th*.16}-${tw*.52} -${th*.06}q-${tw*.18} ${th*.24}-${tw*.48} ${th*.06}q-${tw*.3} ${th*.18}-${tw*.52} -${th*.06}q-${tw*.18} ${th*.22}-${tw*.48} ${th*.06}z" fill="${c}"/>`;
- return `<g><ellipse cx="${x}" cy="${y+3}" rx="${w*.85}" ry="5" fill="#000000" opacity=".14"/>
- <rect x="${x-2.4}" y="${y-6}" width="4.8" height="8" rx="2" fill="#7a5230"/>
- ${tier(y-h*.52,w*.62,h*.52)}${tier(y-h*.24,w*.84,h*.5)}${tier(y,w,h*.48)}
- <path d="M${x} ${y-h}q${w*.3} ${h*.3} ${w*.42} ${h*.52}q-${w*.2} ${h*.1}-${w*.42} -${h*.04}z" fill="#ffffff" opacity=".14"/>
- ${snow?`<path d="M${x-w*.4} ${y-h*.5}q${w*.4} 5 ${w*.8} 0M${x-w*.55} ${y-h*.2}q${w*.55} 6 ${w*1.1} 0" stroke="#ffffff" stroke-width="3" fill="none" opacity=".8" stroke-linecap="round"/>
- <ellipse cx="${x}" cy="${y-h+2}" rx="${w*.2}" ry="3.4" fill="#ffffff" opacity=".9"/>`:''}
- ${deco?[[0,-.78,'#e8736a'],[-.3,-.52,'#f2c14e'],[.32,-.46,'#7fb069'],[-.42,-.24,'#e88ca0'],[.45,-.18,'#f2c14e'],[0,-.3,'#e8736a']].map(([dx,dy,cc])=>
-  `<circle cx="${x+dx*w}" cy="${y+dy*h}" r="3.4" fill="${cc}"/><circle cx="${x+dx*w-1.1}" cy="${y+dy*h-1.1}" r="1.1" fill="#ffffff" opacity=".85"/>`).join(''):''}</g>`}
-function sceneSVG(kind,uid,name){ // clay-volume layered festival landscape
- const winter=name==='圣诞'||name==='元旦',spring=name==='春节'||name==='元宵',dusk=name==='七夕'||name==='中秋',warm='#f6c177';
- let stars='';for(let i=0;i<80;i++){const x=(i*173)%1200,y=6+(i*37)%112;
-  stars+=i%9===0?`<path d="M${x} ${y-4}l1.2 3 3 1.2-3 1.2L${x} ${y+4}l-1.2-3-3-1.2 3-1.2z" fill="${spring?'#f2c14e':'#ffffff'}" opacity=".75"/>`
-   :`<circle cx="${x}" cy="${y}" r="${i%6===0?2:1.2}" fill="${spring?'#f7d774':'#ffffff'}" opacity="${.3+(i%4)*.17}"/>`}
- let snow='';if(winter)for(let i=0;i<46;i++){
-  snow+=`<circle class="snowflake" style="animation-delay:${-(i%11)*.8}s;animation-duration:${6+(i%5)}s" cx="${(i*97)%1200}" cy="${(i*23)%70}" r="${1.4+(i%3)*.8}" fill="#ffffff" opacity=".92"/>`}
- const giftBox=(x,y,sc,box,rib)=>`<g transform="translate(${x},${y}) scale(${sc})">
-   <ellipse cx="0" cy="16" rx="24" ry="4.6" fill="#000000" opacity=".16"/>
-   <rect x="-19" y="-8" width="38" height="24" rx="4" fill="${box}"/>
-   <rect x="-19" y="-8" width="13" height="24" rx="4" fill="#ffffff" opacity=".16"/>
-   <rect x="-22" y="-15" width="44" height="9" rx="4" fill="${box}"/>
-   <rect x="-22" y="-15" width="44" height="4" rx="2" fill="#ffffff" opacity=".22"/>
-   <rect x="-3.4" y="-15" width="6.8" height="31" fill="${rib}"/>
-   <path d="M0-15q-13-12-17-4-3 7 17 4zM0-15q13-12 17-4 3 7-17 4z" fill="${rib}"/></g>`;
- const clayHouse=(x,y,sc,roof,wall)=>`<g transform="translate(${x},${y}) scale(${sc})">
-   <ellipse cx="2" cy="9" rx="52" ry="7" fill="#000000" opacity=".17"/>
-   <rect x="24" y="-66" width="11" height="24" rx="3" fill="#8a5a3b"/>
-   <path class="smoke" d="M29-70q-7-10 1-18 7-7 2-16" stroke="#ffffff" stroke-width="5" fill="none" opacity=".45" stroke-linecap="round"/>
-   <rect x="-40" y="-42" width="80" height="50" rx="9" fill="${wall}"/>
-   <rect x="-40" y="-42" width="27" height="50" rx="9" fill="#ffffff" opacity=".15"/>
-   <rect x="22" y="-42" width="18" height="50" rx="9" fill="#000000" opacity=".13"/>
-   <path d="M-50-38Q0-84 50-38l-9 5Q0-66-41-33z" fill="${roof}"/>
-   <path d="M-52-40Q0-88 52-40q-8 9-17 3-7 7-15 1-8 6-16 0-8 6-16 0-8 6-15-1-9 6-17-3-8 6-16-1z" fill="${winter?'#ffffff':spring?'#f2c14e':'var(--accent-soft)'}" opacity="${winter?.96:.92}"/>
-   <ellipse cx="-14" cy="-62" rx="17" ry="5" fill="#ffffff" opacity="${winter?.75:.3}" transform="rotate(-16 -14 -62)"/>
-   <circle cx="-21" cy="-20" r="17" fill="${warm}" opacity=".34"/><circle cx="21" cy="-20" r="17" fill="${warm}" opacity=".34"/>
-   <path d="M-29-8v-17a8 8 0 0 1 16 0v17zM13-8v-17a8 8 0 0 1 16 0v17z" fill="${warm}"/>
-   <path d="M-21-33v25M-29-18h16M21-33v25M13-18h16" stroke="#8a5a3b" stroke-width="2.2"/>
-   <path d="M-9 8v-24a9 9 0 0 1 18 0v24z" fill="#6b3f24"/>
-   <circle cx="0" cy="-22" r="7.5" fill="none" stroke="#2e7d52" stroke-width="4"/>
-   <circle cx="-5" cy="-27" r="2.1" fill="#e8736a"/><circle cx="5" cy="-27" r="2.1" fill="#f2c14e"/><circle cx="0" cy="-15" r="2.1" fill="#e8736a"/>
-   <circle cx="5.5" cy="-4" r="1.9" fill="#f2c14e"/>
-   ${winter?`<path d="M-44-34q44 13 88 0" stroke="#5b4636" stroke-width="1.6" fill="none"/>
-   ${[-36,-18,0,18,36].map((lx,i)=>`<circle cx="${lx}" cy="${-31+Math.abs(lx)/9}" r="3" fill="${['#e8736a','#f2c14e','#7fb069','#e88ca0','#f2c14e'][i]}"/><circle cx="${lx-1}" cy="${-32+Math.abs(lx)/9}" r="1" fill="#ffffff" opacity=".85"/>`).join('')}`:''}
-  </g>`;
- const moonBig=(cx,cy,r)=>`<circle cx="${cx}" cy="${cy}" r="${r*1.75}" fill="url(#mg${uid})"/>
-   <circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#moon${uid})"/>
-   <circle cx="${cx-r*.34}" cy="${cy-r*.3}" r="${r*.17}" fill="#ecd29a" opacity=".65"/>
-   <circle cx="${cx+r*.4}" cy="${cy+r*.3}" r="${r*.13}" fill="#ecd29a" opacity=".55"/>
-   <circle cx="${cx+r*.16}" cy="${cy-r*.52}" r="${r*.09}" fill="#ecd29a" opacity=".5"/>
-   <ellipse cx="${cx-r*.42}" cy="${cy-r*.5}" rx="${r*.4}" ry="${r*.2}" fill="#ffffff" opacity=".4" transform="rotate(-24 ${cx-r*.42} ${cy-r*.5})"/>`;
- const clouds=(col,op)=>`<g fill="${col}" opacity="${op}">
-   <path d="M60 118q70-20 150-8 60 9 44 22-90 14-194-14z"/>
-   <path d="M880 132q80-22 170-10 66 9 46 24-102 15-216-14z"/>
-   <path d="M420 150q64-16 134-7 52 7 38 19-80 12-172-12z"/></g>`;
- const magpieFlock=(()=>{let s='';const pts=[[180,86],[262,64],[348,50],[438,44],[530,48],[950,58],[1032,76],[1104,100],[120,116],[1010,120]];
-  for(const [x,y] of pts)s+=`<path d="M${x} ${y}q9-11 20-6-7 3-9 8 5-4 13-3-9 8-20 6-9 3-18-2 8-1 11-6-5 1-11-2 7-5 14 5z" fill="#3b3554" opacity=".82"/>`;
-  return s})();
- const couple=`<g fill="#3b3554"><path d="M724 148q-3-34 7-52 3-9 10-9 6 0 8 8 8 16 13 53z"/>
-   <circle cx="740" cy="79" r="8"/><path d="M732 74q8-11 17-3-9 1-17 3z"/>
-   <path d="M772 148q2-36 9-54 3-8 10-8 7 1 8 9 5 18 6 53z"/>
-   <circle cx="791" cy="78" r="8"/><path d="M783 72h17l-3-7h-11z"/>
-   <path d="M750 108q10 7 20 1" stroke="#3b3554" stroke-width="5" fill="none" stroke-linecap="round"/></g>`;
- const plum=`<g><path d="M-6 8q90 8 150 52M52 16q44 22 62 58M104 38q34 12 48 40" stroke="#5b4636" stroke-width="7" fill="none" stroke-linecap="round"/>
-   ${[[44,20],[86,30],[126,48],[66,52],[112,74],[152,66],[30,44]].map(([x,y])=>
-    `<g transform="translate(${x},${y})">${[0,72,144,216,288].map(a=>`<ellipse cx="${Math.cos(a*Math.PI/180)*6}" cy="${Math.sin(a*Math.PI/180)*6}" rx="6.4" ry="4.6" fill="#f2b8c6" transform="rotate(${a} ${Math.cos(a*Math.PI/180)*6} ${Math.sin(a*Math.PI/180)*6})"/>`).join('')}<circle r="2.6" fill="#f2c14e"/></g>`).join('')}</g>`;
- const osmanthus=`<g><path d="M120 224q4-70-16-118M116 168q-34-22-58-58M118 150q30-30 34-76" stroke="#5b4636" stroke-width="9" fill="none" stroke-linecap="round"/>
-   ${[[70,86,54],[140,64,62],[196,104,48],[104,128,58]].map(([x,y,r])=>
-    `<circle cx="${x}" cy="${y}" r="${r}" fill="#2e6b4f"/><circle cx="${x-r*.34}" cy="${y-r*.34}" r="${r*.55}" fill="#ffffff" opacity=".13"/>`).join('')}
-   ${Array.from({length:34},(_,i)=>`<circle cx="${44+(i*47)%196}" cy="${34+(i*31)%128}" r="2.6" fill="#f2c14e" opacity=".92"/>`).join('')}</g>`;
- const firecrackers=`<g transform="translate(1128,6)"><line x1="0" y1="0" x2="0" y2="16" stroke="#5b4636" stroke-width="3"/>
-   ${Array.from({length:7},(_,i)=>`<g transform="translate(${i%2?9:-9},${26+i*17}) rotate(${i%2?14:-14})">
-    <rect x="-8" y="-11" width="16" height="22" rx="5" fill="#c93b32"/><rect x="-8" y="-11" width="6" height="22" rx="3" fill="#ffffff" opacity=".18"/>
-    <rect x="-8" y="-3" width="16" height="4" fill="#f2c14e"/></g>`).join('')}
-   <circle cx="0" cy="152" r="5" fill="#f2c14e"/></g>`;
- const coins=Array.from({length:9},(_,i)=>`<g transform="translate(${90+i*118},${238-(i%3)*5})">
-   <circle r="9" fill="#f2c14e"/><circle r="9" fill="none" stroke="#d9a441" stroke-width="2"/>
-   <rect x="-3" y="-3" width="6" height="6" fill="#c93b32"/></g>`).join('');
- const deer=`<g transform="translate(556,206)" fill="#8a5a3b">
-   <ellipse cx="0" cy="0" rx="24" ry="14"/><path d="M18-6q10-20 24-26l6 8q-12 8-16 22z"/>
-   <circle cx="48" cy="-32" r="8"/><path d="M44-39q-4-14-16-18M50-39q2-15 13-20" stroke="#8a5a3b" stroke-width="3.4" fill="none" stroke-linecap="round"/>
-   <path d="M-16 10v22M14 10v22" stroke="#8a5a3b" stroke-width="5" stroke-linecap="round"/>
-   <circle cx="-6" cy="-4" r="3" fill="#ffffff" opacity=".75"/><circle cx="7" cy="3" r="2.6" fill="#ffffff" opacity=".75"/>
-   <path d="M-24-4q-10-3-12-13 10 1 14 9z"/><circle cx="55" cy="-30" r="2.6" fill="#c93b32"/></g>`;
- const baubles=[[240,54,13,'#e8736a'],[420,34,9,'#f2c14e'],[980,44,15,'#d98a68'],[1108,92,10,'#e88ca0'],[120,96,9,'#7fb069']]
-  .map(([x,y,r,c])=>`<circle cx="${x}" cy="${y}" r="${r*1.7}" fill="${c}" opacity=".14"/><circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>
-   <ellipse cx="${x-r*.36}" cy="${y-r*.4}" rx="${r*.34}" ry="${r*.2}" fill="#ffffff" opacity=".8" transform="rotate(-24 ${x-r*.36} ${y-r*.4})"/>
-   <path d="M${x-r} ${y+r*.18}q${r} ${r*.5} ${r*2} 0" stroke="#ffffff" stroke-width="1.8" fill="none" opacity=".55"/>`).join('');
- const village=name==='七夕'?'':clayHouse(168,208,1.28,'#7a4a2e','#a9714b')+clayHouse(356,220,.94,'#8a5a3b','#b57e52')
-  +clayHouse(786,216,.98,'#7a4a2e','#b57e52')+clayHouse(1036,214,1.06,'#7a4a2e','#a9714b')+(name==='圣诞'||name==='元旦'?clayHouse(520,224,.8,'#8a5a3b','#9c6644'):'');
- const trees=name==='七夕'?'':[52,282,470,626,918,1146].map((x,i)=>
-  pineTree(x,226+(i%3)*6,78+(i%3)*20,i%2?'var(--deco)':'#2e6b4f',winter,name==='圣诞'&&i===3)).join('');
- const bigTree=name==='圣诞'?`<g>${pineTree(656,232,150,'#256b4a',true,true)}
-   <path d="M656 66l3.6 8 8.6 1-6.3 5.8 1.6 8.5-7.5-4.2-7.5 4.2 1.6-8.5-6.3-5.8 8.6-1z" fill="#f2c14e"/></g>`:'';
- const gifts=(name==='圣诞'||name==='元旦')?giftBox(596,228,.92,'#c93b32','#f2c14e')+giftBox(884,234,.78,'#2e7d52','#f2b8c6')+giftBox(936,238,.6,'#e88ca0','#ffffff')
-  :(name==='春节'||name==='元宵')?giftBox(584,232,.85,'#c93b32','#f2c14e')+giftBox(902,236,.66,'#d64541','#f7d774'):'';
- const lanterns=(name==='春节'||name==='元宵'||name==='中秋')?`<g>
-   <path d="M40 2q200 50 400 16M760 0q200 46 400 10" stroke="#5b4636" stroke-width="4" fill="none" stroke-linecap="round"/>
-   ${[[150,42,1.5],[310,46,1.2],[1030,40,1.45]].map(([x,y,sc])=>`<g transform="translate(${x},${y+22}) scale(${sc})">${ornament('lantern')}</g>`).join('')}</g>`:'';
- const river=(name==='端午'||name==='清明')?`<g>
-   <path d="M0 232q75-14 150 0t150 0 150 0 150 0 150 0 150 0 150 0 150 0" stroke="var(--deco)" stroke-width="4" fill="none" opacity=".6" stroke-linecap="round"/>
-   <path d="M60 248q75-12 150 0t150 0 150 0 150 0 150 0 150 0" stroke="var(--deco2)" stroke-width="4" fill="none" opacity=".75" stroke-linecap="round"/></g>`:'';
- const moonScene=name==='七夕'?moonBig(762,104,86)+clouds('#f2b8c6',.34)+magpieFlock
-  :name==='中秋'?moonBig(330,92,68)+clouds('#ffffff',.3)
-  :`<circle cx="1064" cy="56" r="58" fill="url(#mg${uid})"/>
-    <path d="M1080 24a40 40 0 1 0 16 56 48 48 0 0 1-16-56z" fill="#f7e3ac"/>`;
- return `<svg viewBox="0 0 1200 260" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
- <defs>
-  <linearGradient id="sky${uid}" x1="0" y1="0" x2="0" y2="1">
-   <stop offset="0" stop-color="var(--bg)"/><stop offset=".48" stop-color="${spring?'#f7b267':'var(--accent-soft)'}" stop-opacity="${spring?.72:1}"/><stop offset=".78" stop-color="${spring?'#e8736a':'var(--accent-bg)'}" stop-opacity="${spring?.62:1}"/><stop offset="1" stop-color="var(--bg)"/></linearGradient>
-  <linearGradient id="dusk${uid}" x1="0" y1="0" x2="0" y2="1">
-   <stop offset="0" stop-color="var(--bg)"/><stop offset=".34" stop-color="#7c74b8" stop-opacity=".82"/>
-   <stop offset=".62" stop-color="#c98bb0" stop-opacity=".78"/><stop offset=".84" stop-color="#f2b880" stop-opacity=".8"/>
-   <stop offset="1" stop-color="var(--bg)"/></linearGradient>
-  <radialGradient id="mg${uid}"><stop offset="0" stop-color="#f7e3ac" stop-opacity=".85"/>
-   <stop offset="1" stop-color="#f7e3ac" stop-opacity="0"/></radialGradient>
-  <radialGradient id="moon${uid}" cx=".38" cy=".34" r=".85">
-   <stop offset="0" stop-color="#fff8e6"/><stop offset=".72" stop-color="#f7e3ac"/><stop offset="1" stop-color="#e8c98f"/></radialGradient>
-  <linearGradient id="hillFar${uid}" x1="0" y1="0" x2="0" y2="1">
-   <stop offset="0" stop-color="${spring?'#d64541':'var(--deco2)'}" stop-opacity="${spring?.72:1}"/><stop offset="1" stop-color="${spring?'#b93a32':'var(--accent-soft)'}" stop-opacity="${spring?.78:1}"/></linearGradient>
-  <linearGradient id="hillMid${uid}" x1="0" y1="0" x2="0" y2="1">
-   <stop offset="0" stop-color="${spring?'#e8736a':'var(--accent-soft)'}" stop-opacity="${spring?.8:1}"/><stop offset="1" stop-color="${spring?'#c93b32':'var(--accent-bg)'}" stop-opacity="${spring?.86:1}"/></linearGradient>
-  <linearGradient id="ground${uid}" x1="0" y1="0" x2="0" y2="1">
-   <stop offset="0" stop-color="${winter?'#ffffff':spring?'#c93b32':'var(--accent-soft)'}"/>
-   <stop offset="1" stop-color="${winter?'#dbeafe':spring?'#8f2721':'var(--accent-bg)'}"/></linearGradient>
- </defs>
- <rect width="1200" height="260" fill="url(#${dusk?'dusk':'sky'}${uid})"/>${stars}${moonScene}
- ${name==='圣诞'||name==='元旦'?baubles:''}${lanterns}
- ${name==='春节'?plum+firecrackers:''}${name==='中秋'?osmanthus:''}
- <path d="M0 158q170-72 350-40t350-18 310 8 190 8v144H0z" fill="url(#hillFar${uid})" opacity="${dusk?.5:.62}"/>
- <path d="M0 190q210-58 430-30t440-10 330 16v94H0z" fill="url(#hillMid${uid})" opacity="${dusk?.66:.86}"/>
- ${name==='七夕'?`<path d="M0 260l150-64 96 40 120-58 130 82zM760 260l130-52 92 34 104-46 114 64z" fill="#4a4270" opacity=".72"/>`:''}
- ${trees}${village}${bigTree}${name==='圣诞'?deer:''}
- <path d="M0 226q120-20 240-12t240-6 240 2 240-4 240 10v44H0z" fill="url(#ground${uid})" opacity="${winter?.97:.92}"/>
- <path d="M0 240q60 12 120 0t120 0 120 0 120 0 120 0 120 0 120 0 120 0 120 0 120 0" stroke="${winter?'#ffffff':spring?'#f2c14e':'var(--accent-soft)'}" stroke-width="7" fill="none" opacity=".55" stroke-linecap="round"/>
- ${name==='春节'?coins:''}${river}${gifts}
- ${name==='七夕'?couple:''}
- ${snow}</svg>`}
-function applyFestival(){
+function applyFestival(){ // small decorations only (garland + logo ornament); no festival prompt banner
  const f=festPref()?festivalOn(new Date()):null;
  document.body.classList.toggle('fest',!!f);
  if(!f)return;
  $('logodeco').className=f.kind==='hat'?'hat':'';$('logodeco').innerHTML=`<svg viewBox="-16 -18 32 38">${ornament(f.kind)}</svg>`;
- $('garland').innerHTML=garlandSVG(f.kind);
- $('festfoot').innerHTML=sceneSVG(f.kind,'f',f.name);
- const when=f.diff===0?'今天':f.diff<0?`还有 ${-f.diff} 天`:`${f.diff} 天前`;
- $('festbanner').innerHTML=`<div class="festtxt"><div class="festgreet">${f.greet}</div>
- <div class="festsub">${f.name} · ${f.month}月${f.day}日（${when}）· 节日装饰可在设置 → 系统关闭</div></div>
- <div class="festscene">${sceneSVG(f.kind,'b',f.name)}</div>`}
+ $('garland').innerHTML=garlandSVG(f.kind)}
 function applyTheme(){
  const t=THEMES.some(([k])=>k===themePref())?themePref():'orange';
  const m=MODES.some(([k])=>k===modePref())?modePref():'auto';
@@ -1752,7 +1604,7 @@ function scenesPage(){renderTabs('scenes');document.title='Scenes - TPS';$('filt
  <span style="flex:1"></span><span id="fetched"><small></small></span>
  <button class="ghost" onclick="load(page,false,true)">↻ 刷新</button></div>
  <div class="showing"><span id="showing">Showing …</span><span class="pagerwrap"><span id="pager1"></span>${sortHTML()}</span></div>
- <div class="err" id="err"></div><div class="grid" id="grid"></div>
+ <div class="err" id="err"></div><div class="grid" id="grid">${skeletonHTML(10)}</div>
  <div class="showing" style="margin-top:14px"><span id="showing2"></span><span id="pager2"></span></div>
  </div></div>`;
  bindSuggest();
@@ -1868,7 +1720,7 @@ function sceneCard(s,i,pick){const rc=s.resource_count||0;
  <span class="rescountbadge">${rc}条</span>`:'';
  return `<div class="card ${rc?'hasres':'nores'}"${rc?` title="已有资源 ${rc} 条"`:''} onclick="navTo('/scenes/${encodeURIComponent(s.slug||s.id)}')">
  <div class="thumb">${pick?`<input class="pick" type="checkbox" data-i="${i}" onclick="event.stopPropagation();selInfo()">`:''}
- <img class="poster" loading="lazy" src="${s.poster||placeholder}" onerror="imgErr(this)">${marks}
+ <img class="poster" loading="${i<10?'eager':'lazy'}"${i<10?' fetchpriority="high"':''} decoding="async" src="${s.poster||placeholder}" onerror="imgErr(this)">${marks}
  <div class="overlay"><span>${esc(fmtDate(s.date))}${s.duration?'&nbsp;&nbsp;'+fmtDur(s.duration):''}</span>
  <span class="site" title="按片商筛选" onclick="event.stopPropagation();navTo('/scenes?site_id=${s.site_id||0}&site=${encodeURIComponent(s.site||'')}')">${(s.site_favicon||s.site_logo)?`<img src="${s.site_favicon||s.site_logo}" alt="" onerror="this.remove()">`:''}${esc(s.site)}</span></div></div>
  <div class="body"><h3 title="${esc(s.title)}">${rc?'<span class="resdot"></span>':''}${esc(s.title)}${rc?` <span class="restitlecount">· ${rc}条</span>`:''}</h3>
@@ -1876,7 +1728,7 @@ function sceneCard(s,i,pick){const rc=s.resource_count||0;
 async function load(p,keepURL,force){if(p<1||(p>lastPage&&p>1))return;page=p;
  $('err').style.color='var(--muted)';$('err').textContent='加载中…';
  try{const params=filterParams();params.set('page',page);params.set('per_page',perPage);params.set('orderBy',sortVal);if(force)params.set('force','1');
-  const d=await api('/api/scenes?'+params.toString());
+  const d=await api('/api/scenes?'+params.toString(),{timeout:35000});
   if(d.errors&&d.errors.length&&!(d.items||[]).length)throw new Error(d.errors.join('；'));
   scenes=d.items||[];lastPage=d.last_page||1;
   $('err').style.color='var(--danger)';$('err').textContent=(d.errors||[]).join('；');
@@ -1927,7 +1779,7 @@ function browsePage(tab){curTab=tab;renderTabs(tab);document.title=tabTitles[tab
  <div class="content"><div class="bar"><span style="flex:1"></span><span id="bfetched"></span>
  <button class="ghost" onclick="loadBrowse(bpage)">↻ 刷新</button></div>
  <div class="showing"><span id="bshowing">Showing …</span><span id="bpager1"></span></div>
- <div class="err" id="berr"></div><div class="grid" id="bgrid"></div>
+ <div class="err" id="berr"></div><div class="grid" id="bgrid">${skeletonHTML(10)}</div>
  <div class="showing" style="margin-top:14px"><span id="bshowing2"></span><span id="bpager2"></span></div></div></div>`;
  $('b_q').addEventListener('keydown',e=>{if(e.key==='Enter'){bq=e.target.value.trim();loadBrowse(1)}});
  loadBrowse(Math.max(1,+q.get('page')||1),true)}
@@ -1935,7 +1787,7 @@ async function loadBrowse(p,keepURL){if(p<1||(p>blast&&p>1))return;bpage=p;
  $('berr').style.color='var(--muted)';$('berr').textContent='加载中…';
  try{const params=new URLSearchParams({type:curTab,page:bpage,per_page:perPage});
   if(bq)params.set('q',bq);if(bgender)params.set('gender',bgender);if(bletter)params.set('letter',bletter);if(bsort)params.set('sort',bsort);
-  const d=await api('/api/browse?'+params.toString());
+  const d=await api('/api/browse?'+params.toString(),{timeout:35000});
   blast=d.last_page||1;bitems=d.items||[];
   $('berr').style.color='var(--danger)';$('berr').textContent=d.warning||'';
   const from=bitems.length?(bpage-1)*perPage+1:0,to=(bpage-1)*perPage+bitems.length;
@@ -1969,8 +1821,9 @@ function browsePick(i){const it=bitems[i];if(!it)return;
 let perf=null,ppage=1,plast=1,psort='most_relevant';
 async function performerPage(slug){renderTabs('performers');$('filterbtn').style.display='none';
  $('app').innerHTML='<div class="detail">加载中…</div>';
- try{await loadDirs().catch(()=>{});
-  perf=await api('/api/performer?slug='+encodeURIComponent(slug));
+ try{const dirsP=loadDirs().catch(()=>{});
+  perf=await api('/api/performer?slug='+encodeURIComponent(slug),{timeout:35000});
+  await dirsP;
   document.title=perf.name+' - TPS';
   const q=new URLSearchParams(location.search);initPerPage(q);
   psort=SORTS.some(([v])=>v===q.get('orderBy'))?q.get('orderBy'):'most_relevant';
@@ -2018,7 +1871,7 @@ function renderPerformer(){const x=perf,ex=x.extras||{};
  <span style="flex:1"></span><span id="pfetched"></span>
  <button class="ghost" onclick="loadPerfScenes(ppage,false,true)">↻ 刷新</button></div>
  <div class="showing"><span id="pshowing">Showing …</span><span id="ppager1"></span></div>
- <div class="err" id="perr"></div><div class="grid" id="pgrid"></div>
+ <div class="err" id="perr"></div><div class="grid" id="pgrid">${skeletonHTML(10)}</div>
  <div class="showing" style="margin-top:14px"><span id="pshowing2"></span><span id="ppager2"></span></div>
  </div></div>`}
 async function loadPerfScenes(p,keepURL,force){if(p<1||(p>plast&&p>1))return;ppage=p;
@@ -2026,7 +1879,7 @@ async function loadPerfScenes(p,keepURL,force){if(p<1||(p>plast&&p>1))return;ppa
  try{const params=new URLSearchParams({page:ppage,per_page:perPage,orderBy:psort});if(force)params.set('force','1');
   if(perf.id)params.set(`performers[${perf.id}]`,perf.name);
   else params.set('q',perf.name);
-  const d=await api('/api/scenes?'+params.toString());
+  const d=await api('/api/scenes?'+params.toString(),{timeout:35000});
   if(d.errors&&d.errors.length&&!(d.items||[]).length)throw new Error(d.errors.join('；'));
   scenes=d.items||[];plast=d.last_page||1;
   $('perr').style.color='var(--danger)';$('perr').textContent=(d.errors||[]).join('；');
@@ -2052,9 +1905,10 @@ async function loadPerfScenes(p,keepURL,force){if(p<1||(p>plast&&p>1))return;ppa
 let cur=null,curRes=[],curCodes=[];
 async function detailPage(slug){renderTabs('scenes');$('filterbtn').style.display='none';
  $('app').innerHTML='<div class="detail">加载中…</div>';
- try{await loadDirs().catch(()=>{});
-  cur=await api('/api/scene?id='+encodeURIComponent(slug));
-  document.title=cur.title+' - TPS';renderDetail();loadRes(false);
+ try{const dirsP=loadDirs().catch(()=>{});
+  cur=await api('/api/scene?id='+encodeURIComponent(slug)+'&similar=0',{timeout:35000});
+  await dirsP;
+  document.title=cur.title+' - TPS';renderDetail();loadRes(false);loadSimilar();
  }catch(e){$('app').innerHTML=`<div class="detail"><button class="ghost" onclick="history.back()">‹ Back</button>
  <p class="err">详情加载失败：${esc(e.message)} <button class="ghost" onclick="detailPage('${esc(slug)}')">重试</button></p></div>`}}
 function stars(r){const n=Math.round(r||0);let h='';
@@ -2113,9 +1967,18 @@ function renderDetail(){const s=cur;
  <button class="ghost" onclick="loadRes(true)">重新搜索资源</button>
  <button onclick="openShare()">我来分享</button></div>
  <div id="res">搜索中…</div></div>
- ${(s.similar&&s.similar.length)?`<div class="similar"><h3>Similar Scenes</h3>
- <div class="simgrid">${s.similar.map((x,i)=>sceneCard(x,i,false)).join('')}</div></div>`:''}
+ <div class="similar" id="similarbox">${(s.similar&&s.similar.length)?`<h3>Similar Scenes</h3>
+ <div class="simgrid">${s.similar.map((x,i)=>sceneCard(x,i,false)).join('')}</div>`:''}</div>
  </div>`}
+async function loadSimilar(){const box=$('similarbox');if(!box||!cur)return;
+ const p0=(cur.performer_list||[])[0]||{};
+ const q=new URLSearchParams({performer_id:p0.id||0,performer:p0.name||'',site_id:cur.site_id||0,
+  exclude_id:cur.id||'',exclude_slug:cur.slug||''});
+ try{const d=await api('/api/similar?'+q.toString(),{timeout:35000});
+  cur.similar=d.items||[];
+  const b=$('similarbox');if(b&&cur.similar.length)b.innerHTML='<h3>Similar Scenes</h3><div class="simgrid">'+
+   cur.similar.map((x,i)=>sceneCard(x,i,false)).join('')+'</div>';
+ }catch(e){/* similar is decorative: stay silent */}}
 function dtab(k){for(const t of ['info','hashes','sugg']){
  $('tab-'+t).classList.toggle('on',t===k);
  $('d'+t).style.display=t===k?'':'none'}}
@@ -2239,7 +2102,7 @@ async function settingsPage(tab,sub){renderTabs('');$('filterbtn').style.display
  history.replaceState(null,'','/settings/'+setTab+'/'+setSub);
  $('app').innerHTML='<div class="settingswrap">加载中…</div>';
  let s,rules;
- try{s=await api('/api/settings');rules=await api('/api/rules');await loadDirs();window._plugins=tab==='plugins'?await api('/api/plugins'):[]}
+ try{[s,rules]=await Promise.all([api('/api/settings'),api('/api/rules'),loadDirs()]);window._plugins=tab==='plugins'?await api('/api/plugins'):[]}
  catch(e){$('app').innerHTML=`<div class="settingswrap"><div class="setcard">
  <p class="err">设置加载失败：${esc(e.message)}</p>
  <button class="ghost" onclick="settingsPage('${tab}','${setSub}')">重试</button></div></div>`;return}

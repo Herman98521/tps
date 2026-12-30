@@ -1,4 +1,17 @@
-# Release ledger — 2026.12.29-2356（手机版阴影去掉）
+# Release ledger — 2026.12.30-0813（节日提示去掉 + 加载速度优化）
+
+追加：「节日提示去掉。有时候还是一直加载中。优化一下。让他跟直接在tpdb 官网打开一样快。」（2026-12-30 00:16，附截图：元旦快乐大横幅+页脚雪景大图占屏、下面一直加载中；2356 已发，本批在其上叠加）
+
+- [x] UI 遮挡修复（2026-12-30 08:14 追加「UI遮挡修一下，一起发」）：#garland 高度 46→34px、z-index 1→0 收进顶边窄带，body.fest header padding-top 40→42px 内容整体避开灯串，header>*:not(#garland) z-index:1 内容在灯串之上；#logodeco 26×31→19×23px、偏移收小不再盖 TPS 字样
+- [x] 节日提示去掉：删 festbanner 大横幅（问候语+节日大图）和 festfoot 页脚大场景图，连带删 sceneSVG/pineTree/clayHouse/giftBox 等只给大图用的 SVG 代码（index 288KB→273KB）；顶栏 garland 灯串 + logodeco 小装饰保留，设置→系统→节日装饰开关照常
+- [x] 慢因一：SPA 壳 288KB 未压缩 + Cache-Control:no-store，每次打开全量重下。修复：frontend.go 启动预压缩 gzip（约 77KB）+ ETag，serveIndex 支持 If-None-Match 304（Cache-Control:no-cache 只校验不重下，新版 ETag 变不会卡旧壳）；gzipMiddleware 压缩 HTML/JSON/text 响应（>1KB，BestSpeed），图标/DB 导出 gz/插件 zip 等二进制原样透传
+- [x] 慢因二：TPDB 每请求唯一 _cb + no-cache 请求头，全部绕过 CDN 直连源站（官网走 CDN）。修复：_cb 改 30 秒分桶（cacheBustForce，数据最多旧约 30 秒；force 刷新按钮唯一 _cb 强制最新，tpdbScenesChunk 透传 force——以前 force 只记日志没真生效），tpdbHeaders 只留 Authorization
+- [x] 慢因三：详情等 Similar 第二请求、loadDirs 串行、设置页串行。修复：/api/scene?similar=0 先回详情，新增 /api/similar（前端传 performer/site/exclude，不重拉详情）异步补 Similar Scenes；detail/performer 页 loadDirs 与详情并行；设置页 settings/rules/dirs Promise.all
+- [x] 慢因四：50/100 条分页上游 chunk 串行。修复：stitchPages 首 chunk 落地知 total 后其余 chunk 并行预取（最后一页/越界不浪费请求），组装仍按序、去重补位/部分失败降级不变
+- [x] 一直加载中封顶：TPDB 单次超时 15s→8s（列表/详情/演员/browse/suggest），重试退避 0.4/1/2.5s→0.2/0.6/1.5s；前端 api() 支持 timeout（AbortController），列表/browse/详情/演员/Similar 35s 封顶报错+重试按钮，不再无限转
+- [x] 其他：getSetting 内存缓存（setSetting 同步更新，env 仍优先；settings 表唯一写入点就是 setSetting）、applyMarks 只查本页 keys（原全表扫描）、骨架占位卡片（场景/browse/演员场景网格）、首屏 10 张封面 eager+fetchpriority=high、preconnect TPDB API/图片 CDN
+- [x] 版本号改 2026.12.30-0813 三处（main.go const+登录页 / web/index.html / docker.yml）+ CHANGELOG 条目，代码无 0032/0016 残留（台账/CHANGELOG 历史与负断言除外）；2026-12-30 08:13 重新批准发版，按实际发布时间改版号 0813；新增 TestSpeedOptimizations（节日大图已删、gzip 壳往返/304、JSON gzip/二进制透传、_cb 分桶/force 唯一、无 no-cache 头、设置缓存），节日/stitch/旧版号断言同步
+- [x] 测试 gofmt 无输出、go vet/test/build + 前端 2 个 script 块 node --check 通过；不上传（等确认）；NAS 实机待拉新版看：节日横幅/页脚大图消失（灯串还在）、首次/重复打开速度、列表翻页与刷新按钮新鲜度（30 秒内可能旧、刷新强制最新）、详情先出 Similar 后补、50/100 条速度
 
 追加：「手机版会有一瞬间这样的阴影。怎么去掉？」（2026-12-29 23:55，附截图：Similar Scenes 卡片右半被蓝色选中层盖住、弹出复制/全选/大声朗读/网络搜索/共享菜单；2347 已发，本批在其上叠加）
 

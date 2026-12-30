@@ -525,10 +525,16 @@ func applyFilters(items []Scene, f Filters) []Scene {
 }
 
 func applyMarks(items []Scene) {
-	if len(items) == 0 {
+	if len(items) == 0 || pool == nil {
 		return
 	}
-	rows, err := pool.Query(context.Background(), `SELECT k,favourite,collected FROM marks`)
+	// Only this page's marks, not the whole table on every list load.
+	keys := make([]string, 0, len(items))
+	for _, it := range items {
+		keys = append(keys, markKey(it))
+	}
+	rows, err := pool.Query(context.Background(),
+		`SELECT k,favourite,collected FROM marks WHERE k = ANY($1)`, keys)
 	if err != nil {
 		return
 	}
@@ -823,8 +829,8 @@ func tpdbScenesChunk(f Filters, page, perPage int, force bool) (items []Scene, t
 		}
 		// Always cache-bust: TPDB CDN caches by exact URL (see cacheBust).
 		hdr, herr := tpdbJSON(func() string {
-			return "https://api.theporndb.net/scenes?" + cacheBust(params).Encode()
-		}, key, &d, 15*time.Second)
+			return "https://api.theporndb.net/scenes?" + cacheBustForce(params, force).Encode()
+		}, key, &d, 8*time.Second)
 		err = herr
 		if err == nil {
 			for _, s := range d.Data {
@@ -883,7 +889,7 @@ func sceneDetail(slug string) (Scene, error) {
 	}
 	_, err := tpdbJSON(func() string {
 		return "https://api.theporndb.net/scenes/" + url.PathEscape(slug) + "?" + cacheBust(url.Values{}).Encode()
-	}, key, &d, 15*time.Second)
+	}, key, &d, 8*time.Second)
 	if err != nil {
 		return Scene{}, fmt.Errorf("ThePornDB 详情请求失败: %w", err)
 	}

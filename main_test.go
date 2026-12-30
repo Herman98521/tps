@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/sha1"
 	"encoding/base32"
@@ -18,6 +19,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -1915,9 +1917,12 @@ func TestStitchPagesPerPage(t *testing.T) {
 		}
 	}
 	// fake upstream: total 123, ids 1..123 in order
+	var callsMu sync.Mutex
 	mkFetch := func(calls *[][2]int, failFrom int) func(int, int) ([]int, int, string, error) {
 		return func(up, upp int) ([]int, int, string, error) {
+			callsMu.Lock()
 			*calls = append(*calls, [2]int{up, upp})
+			callsMu.Unlock()
 			if failFrom > 0 && up >= failFrom {
 				return nil, 0, "", fmt.Errorf("upstream boom")
 			}
@@ -1945,7 +1950,9 @@ func TestStitchPagesPerPage(t *testing.T) {
 	}
 	calls = nil
 	items, _, _, _, _ = stitchPages(1, 50, key, mkFetch(&calls, 0))
-	if len(items) != 50 || len(calls) != 2 || calls[0][0] != 1 || calls[1][0] != 2 {
+	// chunks 2.. are prefetched in parallel: call order may vary
+	if len(items) != 50 || len(calls) != 2 ||
+		!((calls[0][0] == 1 && calls[1][0] == 2) || (calls[0][0] == 2 && calls[1][0] == 1)) {
 		t.Fatalf("50 stitch wrong: len=%d calls=%v", len(items), calls)
 	}
 	// 100: four chunks; page 2 short (23)
@@ -3258,10 +3265,10 @@ func TestThemesAndFestivalFrontend(t *testing.T) {
 		`html[data-navpos="side"][data-navcollapsed="1"] header{width:68px`,
 		"navicon", "navlabel", "NAVICONS", "scrollbar-width:thin", "::-webkit-scrollbar{width:8px",
 		// multi-place original decorations
-		`id="logodeco"`, `id="garland"`, `id="festbanner"`, `id="festfoot"`,
-		"garlandSVG", "sceneSVG", "ornament", "applyFestival",
-		"clamp(220px,34vh,280px)", "#festbanner .festscene{position:absolute;inset:0", "mask-composite:intersect", "translate(-46%,-72%) rotate(13deg)", "#logodeco.hat{left:50%",
-		"logo-s", "snowflake", "twinkle", "'hat'", "clayHouse", "giftBox", "dusk", "magpieFlock", "osmanthus", "firecrackers", "spring?", "#c93b32",
+		`id="logodeco"`, `id="garland"`,
+		"garlandSVG", "ornament", "applyFestival",
+		"translate(-46%,-72%) rotate(13deg)", "#logodeco.hat{left:50%",
+		"logo-s", "twinkle", "'hat'",
 		"春节", "元宵", "清明", "端午", "七夕", "中秋", "国庆", "圣诞",
 	} {
 		if !strings.Contains(s, want) {
@@ -4613,7 +4620,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`animation:cardFloat 7s ease-in-out infinite`,
 		`<form class="card" method="post" action="/login">`,
 		`name="password"`,
-		`2026.12.29-2356`,
+		`2026.12.30-0813`,
 		`@media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}`,
 	} {
 		if !strings.Contains(loginHTML, want) {
@@ -4676,7 +4683,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`linear-gradient(158deg,#241055,#170a3d 55%,#1a0c3a)`,
 		`html[data-navpos="side"] .tools button,html[data-navpos="side"] #filterbtn`,
 		`@media(prefers-reduced-motion:reduce){header,.settabs,header::before,header::after,.settabs::before{animation:none}}`,
-		`2026.12.29-2356`,
+		`2026.12.30-0813`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -4767,7 +4774,7 @@ func TestMobileScrollFix(t *testing.T) {
 		`if(_fc===null){document.body.classList.toggle('filter-collapsed',window.innerWidth<=900)}`,
 		`*{scrollbar-width:none;-ms-overflow-style:none}`,
 		`*::-webkit-scrollbar{display:none;width:0;height:0}`,
-		`2026.12.29-2356`,
+		`2026.12.30-0813`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -4864,13 +4871,13 @@ func TestPerformerGenderColors(t *testing.T) {
 		`class="pill ${k}"`,
 		`${genderSym(g)} ${g}`, // filter checkboxes colored too
 		`<div class="pname">${genderSym(p.gender)}${esc(p.name)}</div>`,
-		`2026.12.29-2356`,
+		`2026.12.30-0813`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing gender color %q", want)
 		}
 	}
-	for _, gone := range []string{".pill.f{", ".pill.m{", "color:#c2703d", "2026.12.29-2347"} {
+	for _, gone := range []string{".pill.f{", ".pill.m{", "color:#c2703d", "2026.12.30-0016"} {
 		if strings.Contains(h, gone) {
 			t.Errorf("web/index.html still has %q", gone)
 		}
@@ -4891,18 +4898,122 @@ func TestMobileTapShadow(t *testing.T) {
 		`img,a{-webkit-user-drag:none}`,
 		// inputs/log stay selectable and copyable
 		`input,textarea,[contenteditable="true"],pre,code,#logbody{-webkit-touch-callout:default;-webkit-user-select:text;user-select:text}`,
-		`2026.12.29-2356`,
+		`2026.12.30-0813`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
 		}
 	}
-	if strings.Contains(h, `2026.12.29-2347`) {
-		t.Error("web/index.html still has old version 2347")
+	if strings.Contains(h, `2026.12.30-0016`) {
+		t.Error("web/index.html still has old version 0016")
 	}
 	// login page gets the same treatment, password input selectable
 	if !strings.Contains(loginHTML, `-webkit-tap-highlight-color:transparent`) ||
 		!strings.Contains(loginHTML, `body input{-webkit-touch-callout:default`) {
 		t.Error("login page missing tap-shadow fix")
 	}
+}
+
+// TestSpeedOptimizations covers the 0016 loading-speed batch:
+// festival prompt banner/footer removed, SPA shell precompressed
+// with ETag/304, JSON gzip middleware, TPDB _cb 30s bucket (force
+// unique), no no-cache upstream headers, parallel stitch prefetch
+// markers, similar-scenes async, api timeout, skeleton grids.
+func TestSpeedOptimizations(t *testing.T) {
+	h := indexHTML
+	for _, gone := range []string{"festbanner", "festfoot", "sceneSVG", "clayHouse",
+		"节日装饰可在设置", "2026.12.30-0016"} {
+		if strings.Contains(h, gone) {
+			t.Errorf("index still contains %q", gone)
+		}
+	}
+	for _, want := range []string{
+		"2026.12.30-0813", `rel="preconnect" href="https://cdn.theporndb.net"`,
+		"skeletonHTML(10)", "class=\"skel\"", "{timeout:35000}",
+		"similar=0", "/api/similar?", "loadSimilar()", `id="similarbox"`,
+		"Promise.all([api('/api/settings')", "fetchpriority",
+		"garlandSVG", "applyFestival",
+		"#garland{position:absolute;top:0;left:0;right:0;height:34px", "body.fest header{padding-top:42px}", "header>*:not(#garland){position:relative;z-index:1}",
+	} {
+		if !strings.Contains(h, want) {
+			t.Errorf("index missing %q", want)
+		}
+	}
+	if version != "2026.12.30-0813" {
+		t.Errorf("version = %q", version)
+	}
+	// precompressed shell is much smaller and round-trips
+	if len(indexHTMLGzip) == 0 || len(indexHTMLGzip) > len(indexHTML)/2 {
+		t.Fatalf("indexHTMLGzip size %d vs %d", len(indexHTMLGzip), len(indexHTML))
+	}
+	zr, err := gzip.NewReader(bytes.NewReader(indexHTMLGzip))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := io.ReadAll(zr)
+	if string(raw) != indexHTML {
+		t.Fatal("gzip shell roundtrip mismatch")
+	}
+	// serveIndex: gzip + ETag, then 304 on revalidate
+	req := httptest.NewRequest("GET", "/", nil)
+	req.Header.Set("Accept-Encoding", "gzip")
+	rec := httptest.NewRecorder()
+	serveIndex(rec, req)
+	if rec.Header().Get("Content-Encoding") != "gzip" || rec.Header().Get("ETag") != indexETag {
+		t.Fatalf("serveIndex headers: %v", rec.Header())
+	}
+	req2 := httptest.NewRequest("GET", "/", nil)
+	req2.Header.Set("If-None-Match", indexETag)
+	rec2 := httptest.NewRecorder()
+	serveIndex(rec2, req2)
+	if rec2.Code != 304 || rec2.Body.Len() != 0 {
+		t.Fatalf("serveIndex revalidate = %d %d bytes", rec2.Code, rec2.Body.Len())
+	}
+	// gzip middleware compresses JSON, leaves binary alone
+	jsonH := gzipMiddleware(func(w http.ResponseWriter, r *http.Request) {
+		sendJSON(w, 200, map[string]any{"items": strings.Repeat("scene-", 400)})
+	})
+	req3 := httptest.NewRequest("GET", "/api/scenes", nil)
+	req3.Header.Set("Accept-Encoding", "gzip")
+	rec3 := httptest.NewRecorder()
+	jsonH(rec3, req3)
+	if rec3.Header().Get("Content-Encoding") != "gzip" {
+		t.Fatal("json not gzipped")
+	}
+	zr3, err := gzip.NewReader(bytes.NewReader(rec3.Body.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw3, _ := io.ReadAll(zr3)
+	if !strings.Contains(string(raw3), "scene-") {
+		t.Fatal("json gzip roundtrip mismatch")
+	}
+	binH := gzipMiddleware(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(make([]byte, 4096))
+	})
+	rec4 := httptest.NewRecorder()
+	binH(rec4, req3)
+	if rec4.Header().Get("Content-Encoding") != "" || rec4.Body.Len() != 4096 {
+		t.Fatal("binary must pass through uncompressed")
+	}
+	// _cb bucket: same bucket value on repeat calls, force unique,
+	// and no no-cache upstream headers forcing CDN misses
+	base := url.Values{"page": {"1"}}
+	if cacheBust(base).Get("_cb") != cacheBust(base).Get("_cb") {
+		t.Fatal("cacheBust must be bucketed, not unique per request")
+	}
+	if cacheBustForce(base, true).Get("_cb") == cacheBust(base).Get("_cb") {
+		t.Fatal("force cacheBust must differ from bucket")
+	}
+	hdr := tpdbHeaders("k")
+	if hdr["Authorization"] != "Bearer k" || hdr["Cache-Control"] != "" || hdr["Pragma"] != "" {
+		t.Fatalf("tpdbHeaders must not force no-cache: %v", hdr)
+	}
+	// settings cache: set then get without DB
+	setSetting("speed_test_key", "v1")
+	if getSetting("speed_test_key", "") != "v1" {
+		t.Fatal("setting cache miss")
+	}
+	settingCache.Delete("speed_test_key")
 }

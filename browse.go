@@ -165,7 +165,7 @@ func tpdbIndexSearch(kind, q string) ([]IndexItem, error) {
 	if q == "" {
 		return []IndexItem{}, nil
 	}
-	rows, _, _, err := tpdbGET(path, url.Values{"q": {q}, "per_page": {"20"}}, 15*time.Second)
+	rows, _, _, err := tpdbGET(path, url.Values{"q": {q}, "per_page": {"20"}}, 8*time.Second)
 	if err != nil {
 		return nil, err
 	}
@@ -274,7 +274,7 @@ func fetchBrowse(kind string, page, perPage int, q, gender, letter, sort string)
 					params.Set("letter", letter)
 				}
 			}
-			rows, _, tot, err := tpdbGET(path, params, 15*time.Second)
+			rows, _, tot, err := tpdbGET(path, params, 8*time.Second)
 			if err != nil {
 				return nil, 0, "", err
 			}
@@ -338,7 +338,7 @@ func performerDetail(slug string) (PerformerDetail, error) {
 	}
 	_, err := tpdbJSON(func() string {
 		return "https://api.theporndb.net/performers/" + url.PathEscape(slug) + "?" + cacheBust(url.Values{}).Encode()
-	}, key, &d, 15*time.Second)
+	}, key, &d, 8*time.Second)
 	if err != nil {
 		return PerformerDetail{}, fmt.Errorf("ThePornDB 演员请求失败: %w", err)
 	}
