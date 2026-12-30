@@ -1,3 +1,14 @@
+# Release ledger — 2026.12.30-2137（只解包匹配资源）
+
+追加：「只解包匹配的上的资源。」（2026-12-30 21:35）；2115 已发，本批在其上叠加，版号改 2026.12.30-2137，发版
+
+- [x] 口径：匹配 = 界面「匹配 N 条」口径，即 match_status != mismatch（ok/unknown/空/Imported/Uploaded 都算匹配，verifyResource 对上传/导入本就置 ok）；不匹配红色行不自动后台解包，手动点「预览」仍可解包、下载/复制磁链不变
+- [x] 排队过滤在唯一入口 prefetchPreviewResourcesPrio（preview.go）：mismatch 直接跳过，搜索新鲜/缓存命中、批量、自动获取、上传、外部导入、数据库缓存导入全覆盖；已排队解包计数（日志/汇总）随之只算匹配的
+- [x] enrichResourcesFromPreview：不匹配行不计 unpack_pending/unpack_failed、不挂 UnpackError（有旧失败记录也不显示，页面不再为它们轮询/挂徽标）；已解包过的不匹配仍显示真实体积并计 unpacked
+- [x] 旧队列清理：initDB 一次性（settings 标记 unpack_matched_only_purge）删除 preview_backlog 里只在 resource_cache 以 mismatch 出现的 hash（hash 字段或磁链 urn:btih 匹配）；同一 hash 在任一影片非 mismatch、或不在缓存里（如手动预览重试）保留；best-effort，删了几条记日志
+- [x] 同步 Wiki（资源与解包章+数据库章导入句）/README（顶部简介+缓存段）/详情页资源汇总文案/CHANGELOG 2137 条目；版本号改 2026.12.30-2137 三处（main.go const+登录页 / web/index.html / docker.yml），代码无 2115 残留（台账/CHANGELOG 历史除外）；新增 TestUnpackMatchedOnly（ok/unknown/imported 排队、mismatch 不排队、mismatch-only 零排队、enrich 不计数不挂错误、接线/文案断言）
+- [x] 测试 gofmt 无输出、go vet/test/build 通过（新增 TestUnpackMatchedOnly）、前端 2 个 script 块 node --check 通过；不上传；NAS 实机待验证：不匹配行无解包徽标/不进队列、匹配照常解包、升级后旧队列清理日志、手动预览不匹配仍可解包
+
 # Release ledger — 2026.12.30-2115（简化解包失败文案）
 
 追加：「简化解包失败，好了给我看。」（2026-12-30 21:13，附截图：多条 ThePirateBay 资源红色徽标铺满没找到 peer/DHT 无回应/HTTPS torrent 缓存失败/qB 等元数据超时整串原因）；2004 已发，本批在其上叠加，用户确认「就这样，发版」、版号改 2026.12.30-2115

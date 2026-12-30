@@ -1301,8 +1301,9 @@ var previewCacheGetMany = func(hexHashes []string) map[string]*previewResult {
 
 // ---------- unpack failure reasons (preview_failures) ----------
 //
-// Every resource pulled in is queued for background unpack; when
-// unpack cannot get the file list, the reason is stored per
+// Every matched resource pulled in is queued for background
+// unpack (mismatch rows never are); when unpack cannot get the
+// file list, the reason is stored per
 // infohash (DB + memory) and shown on the resource row, instead
 // of the row sitting at 后台解包中 forever with the cause only in
 // the log. Success clears the record. Restart keeps the DB copy.
@@ -1439,14 +1440,19 @@ func applyPreviewToResource(r *Resource, res *previewResult) {
 // file names), re-verifies match status from the unpacked names
 // (same rules as manual 预览; imported/uploaded identity is not
 // re-marked), re-sorts by priority then volume desc, and returns
-// (unpacked, pending, failed) counts. Pending = magnet resources
-// queued/awaiting background unpack; failed = unpack was tried
-// and could not get the file list, with the reason attached to
-// the row (UnpackError) so the UI states why instead of showing
-// 后台解包中 forever. A failure with automatic retries left counts
-// pending (quick retry, no 5-minute wait) and keeps its reason;
-// once the retries are exhausted it counts failed and is never
-// auto-queued again (manual 预览 starts a fresh sequence).
+// (unpacked, pending, failed) counts. Pending = matched magnet
+// resources queued/awaiting background unpack; failed = unpack
+// was tried and could not get the file list, with the reason
+// attached to the row (UnpackError) so the UI states why instead
+// of showing 后台解包中 forever. A failure with automatic retries
+// left counts pending (quick retry, no 5-minute wait) and keeps
+// its reason; once the retries are exhausted it counts failed
+// and is never auto-queued again (manual 预览 starts a fresh
+// sequence). Mismatch rows are never background-unpacked (user,
+// 2026-12-30: 只解包匹配的上的资源）, so they count neither
+// pending nor failed and carry no unpack error; one already
+// unpacked earlier (or matched on another scene) still shows
+// its real size.
 func enrichResourcesFromPreview(items []Resource, sc Scene, codes []string) (int, int, int) {
 	hexes := make([]string, len(items))
 	var lookup []string
@@ -1467,6 +1473,9 @@ func enrichResourcesFromPreview(items []Resource, sc Scene, codes []string) (int
 		}
 		res, ok := cached[hexes[i]]
 		if !ok {
+			if items[i].MatchStatus == "mismatch" {
+				continue // not matched: never queued, no unpack state
+			}
 			if f, has := failures[hexes[i]]; has && f.Reason != "" {
 				items[i].UnpackError = f.Reason
 				items[i].UnpackAttempts = f.Attempts
@@ -1606,8 +1615,10 @@ func startPreviewJob(pm *parsedMagnet, manual, high bool) (*previewJob, bool) {
 
 // ---------- background prefetch: unpack as soon as resources are found ----------
 //
-// When a search (detail page or auto-crawl) returns resources, their
-// magnets are queued here so the metadata is unpacked in the
+// When a search (detail page or auto-crawl) returns resources, the
+// magnets of the matched ones (match_status != mismatch; unknown /
+// imported / uploaded count as matched, same口径 as the UI's
+// 匹配 N 条） are queued here so the metadata is unpacked in the
 // background and stored in preview_cache before anyone clicks
 // 预览 — the click then reads the cache and opens instantly
 // instead of waiting seconds for DHT/BEP9. Prefetch is strictly
@@ -1656,11 +1667,12 @@ func schedulePreviewRetry(pm *parsedMagnet, delay time.Duration, high bool) {
 	previewBacklogRetry(pm, delay, high)
 }
 
-// prefetchPreviewResources queues found resources for background
-// unpacking and returns how many were queued. It never blocks:
-// duplicates, placeholder hashes, hashes whose quick retry is
-// already scheduled, and hashes that exhausted their 3 retries
-// are skipped. Already-cached hashes are filtered by the worker (a DB
+// prefetchPreviewResources queues found matched resources for
+// background unpacking and returns how many were queued. It never
+// blocks: mismatch rows (never background-unpacked; a manual
+// 预览 click still works), duplicates, placeholder hashes, hashes
+// whose quick retry is already scheduled, and hashes that
+// exhausted their 3 retries are skipped. Already-cached hashes are filtered by the worker (a DB
 // check per resource would slow the search).
 // prefetchPreviewResources queues at high priority (detail page /
 // upload): what the user is looking at unpacks first.
@@ -1678,7 +1690,8 @@ func startPreviewPrefetchWorkers() {
 
 // prefetchPreviewResourcesPrio: high=false is the auto-crawl /
 // bulk-import backlog, which must never block the scene on screen.
-// With Postgres available every resource lands in preview_backlog
+// With Postgres available every matched resource lands in
+// preview_backlog
 // (deduped by infohash, priority raised on re-queue) and workers
 // claim from there, so nothing is dropped when thousands queue up
 // and a restart resumes where it left off. The in-memory channels
@@ -1691,6 +1704,9 @@ func prefetchPreviewResourcesPrio(items []Resource, high bool, sceneLabel string
 	var pms []*parsedMagnet
 	seen := map[string]bool{}
 	for _, r := range items {
+		if r.MatchStatus == "mismatch" {
+			continue // 只解包匹配的上的资源：不匹配的不排队
+		}
 		magnet := strings.TrimSpace(r.Magnet)
 		if magnet == "" && r.Hash != "" {
 			magnet = "magnet:?xt=urn:btih:" + r.Hash
@@ -1771,8 +1787,8 @@ func prefetchPreviewResourcesPrio(items []Resource, high bool, sceneLabel string
 
 // ---------- persistent unpack backlog (preview_backlog) ----------
 //
-// Every pulled-in resource must eventually unpack or state why it
-// could not. An in-memory-only queue broke that under auto-crawl /
+// Every pulled-in matched resource must eventually unpack or
+// state why it could not. An in-memory-only queue broke that under auto-crawl /
 // bulk import (queue full = silently dropped, scene already marked
 // seen) and on restart. Rows are claimed oldest-first within
 // priority (detail page before crawl backlog), failures put

@@ -65,7 +65,7 @@ var favicon192PNG []byte
 //go:embed assets/favicon.svg
 var faviconSVG []byte
 
-const version = "2026.12.30-2115"
+const version = "2026.12.30-2137"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -160,6 +160,39 @@ CREATE TABLE IF NOT EXISTS plugins(id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL 
 	// if index creation ever fails the query still works.
 	_, _ = p.Exec(context.Background(),
 		`CREATE INDEX IF NOT EXISTS resource_cache_scene_seg_idx ON resource_cache ((substring(code from ':[^:]*$')))`)
+	// Only matched resources are background-unpacked (user,
+	// 2026-12-30). One-time cleanup: drop backlog rows queued by
+	// older versions whose hash only ever appears as a mismatch
+	// row in resource_cache; a hash matched on any other scene
+	// (or not in the cache at all, e.g. a manual 预览 retry)
+	// stays queued. Best-effort, runs once (settings marker).
+	var purged string
+	if err := p.QueryRow(context.Background(),
+		`SELECT v FROM settings WHERE k='unpack_matched_only_purge'`).Scan(&purged); err != nil {
+		tag, derr := p.Exec(context.Background(), `
+DELETE FROM preview_backlog b
+WHERE EXISTS (
+  SELECT 1 FROM resource_cache rc,
+    jsonb_array_elements(CASE WHEN jsonb_typeof(rc.data->'items') = 'array'
+                              THEN rc.data->'items' ELSE '[]'::jsonb END) AS elem
+  WHERE lower(COALESCE(NULLIF(elem->>'hash',''), '')) = b.infohash
+     OR lower(COALESCE(elem->>'magnet','')) LIKE '%urn:btih:' || b.infohash || '%')
+AND NOT EXISTS (
+  SELECT 1 FROM resource_cache rc,
+    jsonb_array_elements(CASE WHEN jsonb_typeof(rc.data->'items') = 'array'
+                              THEN rc.data->'items' ELSE '[]'::jsonb END) AS elem
+  WHERE (lower(COALESCE(NULLIF(elem->>'hash',''), '')) = b.infohash
+     OR lower(COALESCE(elem->>'magnet','')) LIKE '%urn:btih:' || b.infohash || '%')
+    AND elem->>'match_status' IS DISTINCT FROM 'mismatch')`)
+		if derr == nil {
+			_, _ = p.Exec(context.Background(),
+				`INSERT INTO settings(k,v) VALUES('unpack_matched_only_purge','1')
+				 ON CONFLICT(k) DO UPDATE SET v='1'`)
+			if tag.RowsAffected() > 0 {
+				logInfo("后台解包队列清理：只解包匹配的上的资源，已移除旧队列里只有不匹配记录的 %d 条（同一磁力在别的影片匹配的保留）", tag.RowsAffected())
+			}
+		}
+	}
 	return nil
 }
 
@@ -489,7 +522,7 @@ body{margin:0;background:radial-gradient(920px 560px at 85% -10%,rgba(124,58,237
 .card button:hover{filter:brightness(1.1)}
 @media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}
 </style></head><body>
-<form class="card" method="post" action="/login"><img src="/logo.png" alt="TPS"><h2>TPS</h2><div class="ver">2026.12.30-2115</div>
+<form class="card" method="post" action="/login"><img src="/logo.png" alt="TPS"><h2>TPS</h2><div class="ver">2026.12.30-2137</div>
 <input type="password" name="password" placeholder="访问密码" autocomplete="current-password">
 <button type="submit">登录</button></form></body></html>`
 
