@@ -1960,8 +1960,7 @@ function route(){const path=location.pathname;
 
 // ---- wiki page (built-in help, top nav) ----
 function wikiGo(id){const el=document.getElementById(id);if(el)el.scrollIntoView({behavior:'smooth',block:'start'})}
-function wikiPage(){renderTabs('wiki');document.title='Wiki · TPS';
- $('app').innerHTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
+const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <p>TPS 是 ThePornDB 的镜像浏览站：场景、表演者、网站、标签跟官网一样看，另外能搜资源、后台解包看真实体积、下载到 115。下面按功能说明，点目录可跳到对应章节。</p>
  <div class="toc">${[['wiki-browse','浏览与筛选'],['wiki-res','资源与解包'],['wiki-net','客户端网络'],['wiki-plugin','插件'],['wiki-115','115 下载'],['wiki-auto','自动获取'],['wiki-db','数据库'],['wiki-ui','界面与主题'],['wiki-faq','常见问题']].map(([id,t])=>`<button onclick="wikiGo('${id}')">${t}</button>`).join('')}</div>
  <div class="wikicard" id="wiki-browse"><h2>浏览与筛选</h2><ul>
@@ -2004,7 +2003,19 @@ function wikiPage(){renderTabs('wiki');document.title='Wiki · TPS';
  <li><b>解包失败、无人做种？</b>没人做种就拉不到文件清单，属正常；已重试 3 次的不会再自动重试，可点「预览」手动再试，或换一条资源。</li>
  <li><b>搜不到资源？</b>检查插件是否启用；跨域被拦的站会改 NAS 搜，搜索记录里写了原因。</li>
  <li><b>怎么更新？</b>拉 <code>latest</code> 镜像重建 tps 容器即可，compose 不用改，数据都在数据库和数据目录里不会丢。</li></ul></div>
- </div>`}
+ </div>`;
+// Wiki is cached permanently on the client (localStorage), keyed
+// by a hash of its content: repeat visits render the cached copy
+// instantly, and only when the Wiki content itself changes does
+// the hash differ and the cache refresh.
+function wikiHash(str){let h=5381;for(let i=0;i<str.length;i++)h=((h<<5)+h+str.charCodeAt(i))>>>0;return h.toString(36)}
+function wikiPage(){renderTabs('wiki');document.title='Wiki · TPS';
+ const h=wikiHash(WIKI_HTML);let html=null;
+ try{const c=JSON.parse(localStorage.getItem('tps_wiki_cache')||'null');
+  if(c&&c.h===h&&c.html)html=c.html}catch(e){}
+ if(!html){html=WIKI_HTML;
+  try{localStorage.setItem('tps_wiki_cache',JSON.stringify({h,html}))}catch(e){}}
+ $('app').innerHTML=html}
 // ---- scenes page ----
 let page=1,lastPage=1,scenes=[],sortVal='most_relevant',cardView=true;
 // Returning from a detail page must show the 已有资源 mark at once,

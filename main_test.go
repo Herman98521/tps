@@ -3099,6 +3099,11 @@ func TestWikiPage(t *testing.T) {
 		`class="setfoot"`, "https://github.com/Herman98521/tps\"",
 		"https://github.com/Herman98521/tps/issues", "项目地址 GitHub", "反馈问题 Issues",
 		"Wiki 使用说明</a>", "navTo('/wiki')",
+		// permanent client cache keyed by content hash
+		"const WIKI_HTML=", "function wikiHash(str)",
+		"localStorage.getItem('tps_wiki_cache')",
+		"localStorage.setItem('tps_wiki_cache',JSON.stringify({h,html}))",
+		"if(c&&c.h===h&&c.html)html=c.html",
 	} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("frontend missing wiki %q", want)

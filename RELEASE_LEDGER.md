@@ -12,6 +12,7 @@
 - [x] 追加（2026-12-30 14:45「程序内置wiki页面放顶部导航栏，一起发」）：TABS 加 wiki（书本图标、/wiki 路由、renderTabs 高亮，侧栏/折叠/手机横滚同其他导航），wikiPage 内置使用说明九章（浏览与筛选/资源与解包/客户端网络/插件/115下载/自动获取/数据库/界面与主题/常见问题）+ 目录跳转，内容按现行功能口径（重试三次、客户端网络、解包排序、长标题滚动）；服务端 SPA 路径加 /wiki 直达刷新不 404；CHANGELOG 加 Wiki 条目；TestWikiPage 断言导航/路由/章节/SPA 路径
 - [x] 追加（2026-12-30 14:46「设置页底部加直达项目地址和issues按钮」）：renderSettings 底部 .setfoot 两按钮（项目地址 https://github.com/Herman98521/tps 、反馈问题 https://github.com/Herman98521/tps/issues ，新窗口打开，GitHub/感叹号图标，手机换行居中），所有设置子页底部都有；TestWikiPage 断言两链接与 setfoot；CHANGELOG 加条目；同版 1444 补推（首推 7f65b04 后追加）
 - [x] 追加（2026-12-30 14:47「wiki按钮也放设置页底部，共三个按钮」）：.setfoot 第三按钮「Wiki 使用说明」（书本图标，navTo(/wiki) 站内跳转），与项目地址/Issues 并排共三个；TestWikiPage 断言 Wiki 按钮；CHANGELOG 同步；同版 1444 再补推
+- [x] 追加（2026-12-30 14:49「wiki客户端永久缓存，直到再次更改wiki」）：WIKI_HTML 内容哈希（djb2）作键存 localStorage tps_wiki_cache，wikiPage 命中缓存直接渲染、哈希不一致（Wiki 内容改了）才重渲染并更新缓存；TestWikiPage 断言哈希/缓存读写；CHANGELOG 同步；同版 1444 再补推
 - [x] 测试 gofmt 无输出、go vet/test/build + 前端 2 个 script 块 node --check + toggleMarquee JS harness（长名选中滚动/再点停/短名穿透）+ 重试竞态子集通过（临时下载 go1.23.4 到 /tmp 跑的）；不上传（等确认）；NAS 实机待拉新版看：截图那几条升级后立即重试、3 次失败后徽标变「已重试 3 次不再自动重试」、手动预览可再试、长标题/文件名点选滚动看全名
 
 
