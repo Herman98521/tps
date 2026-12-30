@@ -1,5 +1,5 @@
 <!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>TPS</title><link rel="preconnect" href="https://api.theporndb.net" crossorigin><link rel="preconnect" href="https://cdn.theporndb.net" crossorigin><link rel="dns-prefetch" href="https://cdn.theporndb.net"><link rel="shortcut icon" type="image/x-icon" href="/favicon.ico"><link rel="icon" type="image/x-icon" href="/favicon.ico" sizes="16x16 24x24 32x32 48x48 64x64"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png"><link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link rel="manifest" href="/site.webmanifest">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>TPS</title><link rel="preconnect" href="https://api.theporndb.net" crossorigin><link rel="preconnect" href="https://cdn.theporndb.net" crossorigin><link rel="dns-prefetch" href="https://cdn.theporndb.net"><link rel="shortcut icon" type="image/x-icon" href="/favicon.ico"><link rel="icon" type="image/x-icon" href="/favicon.ico" sizes="16x16 24x24 32x32 48x48 64x64"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png"><link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link rel="manifest" href="/site.webmanifest">
 <style>
 /* ---- themes: 18 themes x day/night, CSS variables ---- */
 :root{--bg:#f3f4f6;--card:#ffffff;--accent:#f97316;--accent-dark:#ea580c;--accent-soft:#ffedd5;--accent-border:#fed7aa;--accent-bg:#fff7ed;--text:#1f2937;--text2:#374151;--muted:#6b7280;--faint:#9ca3af;--heading:#111827;--border:#e5e7eb;--input-border:#d1d5db;--muted-bg:#f3f4f6;--bar:#1f2937;--bar-text:#ffffff;--bar-muted:#d1d5db;--bar-btn:#374151;--deco:#fdba74;--deco2:#ffedd5;--danger:#a93226;--ok:#27684f;--warn:#96682a;--focus:rgba(249,115,22,.35);--accent-shadow:rgba(249,115,22,.15);--menu-text:var(--bar-text);--menu-muted:var(--bar-muted);--menu-line:color-mix(in srgb,var(--bar-text) 18%,transparent);--menu-chip:var(--bar-btn);--menu-chip2:color-mix(in srgb,var(--accent) 22%,var(--bar-btn));--menu-glass:var(--bar);--on-accent:#fff}
@@ -1025,13 +1025,99 @@ header{transition:transform .28s ease}
 .setfoot a{display:inline-flex;align-items:center;gap:8px;padding:10px 20px;border-radius:999px;background:var(--card);border:1px solid var(--border);color:var(--text);text-decoration:none;font-size:15px;font-weight:600}
 .setfoot a:hover{border-color:var(--accent);color:var(--accent)}
 .setfoot svg{width:18px;height:18px}
+
+/* ---- UI adaptive to every device (2026-12-30) ----
+   One fluid layout instead of fixed desktop/phone shapes:
+   small phones, large phones, foldables, tablets (portrait and
+   landscape), laptops, desktop and ultrawide all size from the
+   actual viewport. Cards flow by minimum card width, page
+   padding and type scale with clamp(), safe-area insets keep
+   content clear of notches/home bars, dvh tracks mobile browser
+   chrome, and coarse pointers get larger touch targets. */
+:root{--page-pad:clamp(10px,2.2vw,24px);--card-min:220px;--gap:clamp(10px,1.4vw,16px)}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{min-height:100dvh}
+img,video,canvas,svg{max-width:100%}
+main{width:100%;max-width:1720px;padding:var(--page-pad) max(var(--page-pad),env(safe-area-inset-right)) calc(var(--page-pad) + env(safe-area-inset-bottom)) max(var(--page-pad),env(safe-area-inset-left))}
+.layout{gap:var(--gap)}
+.grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--card-min)),1fr));gap:var(--gap)}
+body.filter-collapsed .grid{--card-min:200px;grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--card-min)),1fr))}
+body.listview .grid{grid-template-columns:minmax(0,1fr)}
+.simgrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:var(--gap)}
+.fpanel{width:clamp(260px,22vw,320px)}
+.detail{width:100%}
+.settingswrap,.wiki{width:100%}
+.sheet{width:min(900px,calc(100vw - 24px));max-height:calc(100dvh - 40px);overflow-y:auto}
+.dirpick .box{width:min(560px,calc(100vw - 20px));max-height:calc(100dvh - 32px)}
+#themepanel{max-height:calc(100dvh - 84px);overflow-y:auto}
+.modal{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.bar,.pager,.pagerwrap,.showing{min-width:0;flex-wrap:wrap}
+.pager{row-gap:6px}
+input,select,textarea,button{max-width:100%}
+@media(min-width:1800px){main{max-width:1880px}.grid{--card-min:240px}body.filter-collapsed .grid{--card-min:220px}}
+@media(max-width:1200px){.fpanel{width:270px}.grid{--card-min:205px}body.filter-collapsed .grid{--card-min:190px}}
+/* tablets / foldables unfolded / small laptops: keep two-column
+   browsing usable, filter becomes a full-width block on top */
+@media(max-width:900px){
+ main{padding-top:12px}
+ .grid{--card-min:190px}body.filter-collapsed .grid{--card-min:180px}
+ .simgrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr))}
+ .detail{max-width:100%}
+ .settabs .row1{grid-template-columns:repeat(auto-fit,minmax(96px,1fr))}
+ .settabs .row2{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))!important}
+ .setrow{flex-wrap:wrap}
+}
+/* large phones portrait */
+@media(max-width:640px){
+ :root{--page-pad:10px;--gap:10px}
+ .grid,body.filter-collapsed .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .simgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .sheet{width:calc(100vw - 16px);margin:8px auto;max-height:calc(100dvh - 16px)}
+ input,select,textarea{font-size:16px} /* stop iOS focus zoom */
+}
+/* small phones (<=380px, incl. foldable cover screens) */
+@media(max-width:380px){
+ .brand .version{display:none}
+ .logo{font-size:17px}
+ header .logowrap img{width:32px!important;height:32px!important}
+ .card .body{padding:8px}.card h3{font-size:13.5px}
+ .pager .pgnum{min-width:24px;height:24px;font-size:12.5px}
+ .settabs .row1{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .cronfields{gap:4px}
+}
+/* very narrow (<=320px): one readable column beats two cramped */
+@media(max-width:320px){
+ .grid,body.filter-collapsed .grid,.simgrid{grid-template-columns:minmax(0,1fr)}
+ .res .resbtns{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+/* phones landscape / short screens: compact bar, more cards across */
+@media(max-height:500px) and (orientation:landscape){
+ header{margin-top:4px}
+ body.nav-open header{padding-top:12px}
+ body.nav-open header nav.tabs a{padding:8px 14px;font-size:18px}
+ body.nav-open header nav.tabs a .navlabel{font-size:18px}
+ .grid{--card-min:170px}body.filter-collapsed .grid{--card-min:160px}
+ .sheet{max-height:calc(100dvh - 12px);margin:6px auto}
+}
+@media(min-width:641px) and (max-width:900px) and (orientation:landscape){
+ .grid{--card-min:175px}body.filter-collapsed .grid{--card-min:165px}
+}
+/* touch devices: comfortable targets, no hover-only affordances */
+@media(pointer:coarse){
+ button,.pager button,.pager .pgnum{min-height:40px}
+ nav.tabs a{min-height:42px}
+ .card:hover img.poster{transform:none}
+ .res:hover{transform:none}
+}
+@media(hover:none){.card:hover{transform:none}}
 </style><script>try{var _t=localStorage.getItem('tps_theme')||'orange',_m=localStorage.getItem('tps_mode')||'auto';
 var _h=new Date().getHours();document.documentElement.dataset.theme=_t;
 document.documentElement.dataset.navpos=localStorage.getItem('tps_navpos')==='side'?'side':'top';
 document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_collapsed')==='1'?'1':'0';
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
-<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.30-2305</div></div></div>
+<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.30-2312</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -2381,7 +2467,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <p>TPS 是 ThePornDB 的镜像浏览站：场景、表演者、网站、标签跟官网一样看，另外能搜资源、后台解包看真实体积、下载到 115。下面按功能说明，点目录可跳到对应章节。</p>
  <div class="toc">${[['wiki-browse','浏览与筛选'],['wiki-res','资源与解包'],['wiki-net','客户端网络'],['wiki-plugin','插件'],['wiki-115','115 下载'],['wiki-auto','自动获取'],['wiki-db','数据库'],['wiki-ui','界面与主题'],['wiki-faq','常见问题']].map(([id,t])=>`<button onclick="wikiGo('${id}')">${t}</button>`).join('')}</div>
  <div class="wikicard" id="wiki-browse"><h2>浏览与筛选</h2><ul>
- <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / Wiki，点卡片进详情。手机上顶栏只留 TPS 和右上角菜单按钮，点开是全屏菜单（场景/表演者/表演者网站/网站/标签/Wiki 竖排，筛选在下面，头像/遮罩/语言/主题/日志/设置在最底下一排），点右上角 × 关闭。导航栏高度和 TPDB 一样（64px）；在任何页面往下滚动导航栏会自动隐藏，往上滚动马上显示，不用滑回最上面（电脑版侧边导航的侧栏不隐藏）。从详情返回列表（包括返回第 2 页以后）会直接显示，不用再点「应用」筛选。</li>
+ <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / Wiki，点卡片进详情。手机上顶栏只留 TPS 和右上角菜单按钮，点开是全屏菜单（场景/表演者/表演者网站/网站/标签/Wiki 竖排，筛选在下面，头像/遮罩/语言/主题/日志/设置在最底下一排），点右上角 × 关闭。导航栏高度和 TPDB 一样（64px）；在任何页面往下滚动导航栏会自动隐藏，往上滚动马上显示，不用滑回最上面（电脑版侧边导航的侧栏不隐藏）。从详情返回列表（包括返回第 2 页以后）会直接显示，不用再点「应用」筛选。界面会按设备宽度自适应：小屏手机、折叠屏、平板、电脑和超宽屏的卡片列数、边距和字号都会自动调整，横屏和刘海屏也不会被遮挡。</li>
  <li>左侧筛选可按关键词、标签、表演者、性别、日期、网站、导演、时长筛，选好点「应用」；演员性别颜色：女粉、男蓝、跨性别紫、非二元黄、间性青、未知灰。</li>
  <li>卡片/表格两种视图可切换；每页 25/50/100 条；排序跟 TPDB 一样。</li>
  <li>场景数据永久缓存到 NAS：看过的场景列表页和影片详情都存在 NAS 数据库里不过期，打开、翻页、筛选先读 NAS 秒显，不用现等 TPDB；NAS 每 5 分钟后台定时拉最新场景页（25/50/100 每页都备好），旧筛选页也会轮换刷新；打开旧场景先秒显缓存、后台拉 TPDB 最新详情换上，下次打开就是新的。手机网络加载到的场景也会存回 NAS。升级时旧数据库的场景缓存表会自动补齐新列，不用清库。看过的列表页另外还存在这台手机/浏览器的本地缓存里（最多留一天），重新打开 TPS、来回翻页、重复同一筛选都先秒显备好的页面，再在后台悄悄拉最新数据换上，不用干等（已有资源标记仍实时刷新）；打开 TPS 后空闲时还会用手机网络提前备好场景前两页和表演者/表演者网站/网站/标签的第一页，切换标签不用现等；一页加载完会提前备好后面 3 页和上一页（连封面一起），手指碰到页码按钮也会先备那一页，点「下一页」通常已经准备好。提前备数据只走手机网络，手机没开代理直连不了时不备、不占 NAS 上传流量；代价是会多用一点手机流量（备了没看的页）。每页 50/100 条时几个分块同时拉；卡片先显示、已有资源标记随后补上。点「刷新」仍是强制拉最新。</li>
