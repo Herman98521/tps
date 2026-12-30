@@ -1,3 +1,15 @@
+# Release ledger — 2026.12.30-1840（日志减重复）
+
+追加（日志减重复）：1732 全部日志详细，但环形缓冲只有 1000 条，批量 191 部时每部资源汇总+批量完成+解包排队至少 3 条、解包每条至少 2 条，合计超 1000，早期任务/限流/失败日志被挤掉、导出也只有最后 1000 条。李总 18:40 批准发版，版号改 1840（本地准备版号 1835）；1833 已发，本批在其上叠加。详细口径不改：片商日期片名、共/匹配/不匹配、哪个站匹配几条、失败原因保留
+
+- [x] 批量/自动获取每部一行：fetchResourcesModeOpts quiet=opts.batch||crawl 时不写资源搜索汇总行、lookupCachedResources quiet 时不写缓存命中/迁移行；批量完成行 batchItemLogLine 独占、自动获取 crawlOneScene 新增同格式一行 sceneResultLogLine（前缀自动获取），一行含片商日期片名+共/匹配（各站匹配）/不匹配+已排队解包 N 条+全部 errors/notes（found 带单源失败也写），缓存行另含缓存于/已解包/解包中/解包失败；限流延后行保留。单部详情搜索汇总保留，排队数并入行尾
+- [x] 解包排队不再单独一行：prefetchPreviewResourcesPrio 删排队成功日志（队列已满/存数据库失败仍记原因），返回数由各调用方并入汇总行尾「已排队解包 N 条」（资源搜索/缓存/批量/自动获取/上传/外部导入/数据库缓存导入）。解包通道行合并：删中继找到做种者/通道不通/找到 N 个做种者/HTTPS 缓存源拿到/qB 拿到五类进度行，previewResult.Channel 记录渠道（代理中继+NAS 直连并行找种/代理 UDP 中继找种/NAS 直连找种/HTTPS 缓存源/qBittorrent，找种带做种者数），成功只记 previewSuccessLogLine 一条；失败仍逐条记原因+重试（通道不通原因在 discoveryFailDetail 里随失败行出，qB 优先失败行保留）
+- [x] 筛选联想成功不记日志：tpdbGETMode(logSuccess=false, label=筛选联想)，失败仍记且标明筛选联想·网站/表演者/标签/导演；列表/浏览/详情/表演者直连与 NAS 日志保留
+- [x] sanitizeLog 秘密值内存缓存 logSecrets：设置保存 setSetting 失效、最多 60 秒刷新一次、DB 未就绪不缓存；不再每条日志同步查 proxy_pass/qb_pass 两次 DB
+- [x] logCap 1000→5000（每条几百字节、内存几 MB；trim 留 512 条 slack 分摊拷贝，recentLogs 上限 5000），日志弹窗 /api/logs 只回最近 1000 条防手机每 5 秒重建 5000 行 DOM，导出含 5000 条，弹窗文案写明。重启丢日志评估：落盘需每条日志写 DB+新表迁移+失败处理，风险/负载不值，这版不做，Wiki/README/CHANGELOG 写明内存日志重启清空
+- [x] 同步 Wiki（客户端网络章日志段）/README（功能段+日志段）/CHANGELOG 1840 条目；版本号改 2026.12.30-1840 三处（main.go const+登录页 / web/index.html / docker.yml）；新增 TestLogDedupe（批量/自动获取一行格式含各站匹配与失败原因、解包成功渠道行、logCap 5000/弹窗 1000/trim、秘密缓存失效、旧重复行文案已删断言）
+- [x] 测试 gofmt 无输出、go vet/test/build 通过（新增 TestLogDedupe）、前端 2 个 script 块 node --check 通过；预览图 ~/workspace/proactivity/tps-log-dedupe-20261230/preview.png；已发版 1840；NAS 待拉新版看：批量 191 部日志每部一行、解包成功一条带渠道、筛选联想不刷屏、导出含 5000 条
+
 # Release ledger — 2026.12.30-1833（多选点影片只选择 + 全选下拉）
 
 追加：「多选的时候点击影片不要进影片详情页，而是选择。多选的时候可以有下拉按钮让我选择全选，全选本页无资源，全选本页有资源的选项。」（2026-12-30 18:31）；1732 已发，本批在其上叠加，本地 1831 改版号 1833 发版
