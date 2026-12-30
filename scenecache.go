@@ -165,8 +165,15 @@ func storeSceneList(f Filters, page, perPage int, items []Scene, lastPage, total
 	storeSceneListMode(f, page, perPage, items, lastPage, total, true)
 }
 
+// sceneListPoisoned: a page claiming results exist (total>0) but
+// carrying no items is a poisoned empty copy, never a real page.
+// Storing/serving it strands the returned filter page empty.
+func sceneListPoisoned(items []Scene, total int) bool {
+	return len(items) == 0 && total > 0
+}
+
 func storeSceneListMode(f Filters, page, perPage int, items []Scene, lastPage, total int, storeScenes bool) {
-	if pool == nil {
+	if pool == nil || sceneListPoisoned(items, total) {
 		return
 	}
 	perPage = normalizePerPage(perPage)
@@ -208,7 +215,7 @@ func loadSceneList(f Filters, page, perPage int) (cachedSceneList, bool) {
 		return cachedSceneList{}, false
 	}
 	var entry cachedSceneList
-	if json.Unmarshal(b, &entry) != nil {
+	if json.Unmarshal(b, &entry) != nil || sceneListPoisoned(entry.Items, entry.Total) {
 		return cachedSceneList{}, false
 	}
 	if entry.Items == nil {

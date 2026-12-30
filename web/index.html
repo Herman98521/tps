@@ -1420,6 +1420,42 @@ html[data-theme][data-mode="night"] .res.mismatch:hover,html[data-theme][data-mo
 html[data-theme][data-mode="night"] .res.mismatch.mq-selected{border-color:var(--accent-border);box-shadow:0 0 0 1px var(--accent-border)}
 html[data-theme][data-mode="night"] .res.mismatch .resname,html[data-theme][data-mode="night"] .res.mismatch:hover .resname,html[data-theme][data-mode="night"] .res.mismatch:focus-within .resname{color:var(--muted);font-weight:400}
 html[data-theme][data-mode="night"] .res.mismatch .preview{border-color:var(--border);background:var(--muted-bg)}
+
+/* ---- menu icon displacement + bottom icon deformation
+   (2026-12-31): the open-menu X sat 0.5px below the closed
+   hamburger (64px bar incl. 1px bottom border centres the
+   44px button at top:9.5px); the Filters row was centred by
+   the global button-centering rule while menu labels are
+   left-aligned; and the bottom tool row's 46px min-height
+   stretched the 40x38 avatar button into a 40x46 oval and
+   made icon-only buttons tall ovals, wrapping Settings onto
+   a second row on narrow phones. Pin the X to the closed
+   position, align Filters with the menu labels, and keep
+   every bottom icon square/undistorted on one row. ---- */
+@media(max-width:900px){
+ body.nav-open #hambtn,body.nav-open.fest #hambtn{top:9.5px}
+ #hambtn svg{flex:none}
+ body.nav-open header nav.tabs a .navicon{width:20px;height:20px;align-items:center;justify-content:center}
+ body.nav-open header nav.tabs a .navicon svg{flex:none}
+ body.nav-open header #filterbtn{justify-content:flex-start;padding-left:44px;text-align:left}
+ body.nav-open header .tools{flex-wrap:nowrap;gap:6px}
+ body.nav-open header .tools>*{flex:none}
+ body.nav-open header .tools button{height:44px;min-height:44px;flex:none}
+ body.nav-open header .tools button.ghost{padding:8px 10px}
+ body.nav-open header .tools #avatarbtn{width:44px;height:44px}
+ body.nav-open header .tools #maskbtn,body.nav-open header .tools #themebtn{width:44px;padding:0}
+ body.nav-open header .tools #langbtn{width:44px;padding:0}
+ body.nav-open header .tools .toolicon{flex:none;margin-right:6px}
+ body.nav-open header .tools svg,body.nav-open header .tools img{flex:none}
+}
+@media(max-width:380px){
+ body.nav-open header .tools{gap:4px}
+ body.nav-open header .tools button{height:40px;min-height:40px}
+ body.nav-open header .tools #avatarbtn,body.nav-open header .tools #maskbtn,body.nav-open header .tools #themebtn,body.nav-open header .tools #langbtn{width:40px;height:40px}
+ body.nav-open header .tools button.ghost{padding:0;width:40px}
+ body.nav-open header .tools .toolabel{display:none}
+ body.nav-open header .tools .toolicon{margin-right:0}
+}
 </style><script>try{var _t=localStorage.getItem('tps_theme')||'orange',_m=localStorage.getItem('tps_mode')||'auto';
 var _h=new Date().getHours();document.documentElement.dataset.theme=_t;
 document.documentElement.dataset.navpos=localStorage.getItem('tps_navpos')==='side'?'side':'top';
@@ -1427,7 +1463,7 @@ document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_coll
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
 <div id="topprogress" aria-hidden="true"></div>
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2026.12.31-0048</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2026.12.31-0055</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -1987,6 +2023,13 @@ const listPageCache=new Map(),LIST_CACHE_TTL=120000,
 function listCacheKey(kind,params){const es=[...params.entries()]
  .filter(([k])=>k!=='force').sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);
  return kind+':'+new URLSearchParams(es).toString()}
+// A page that claims results exist (total>0) but carries no items
+// is a poisoned empty copy, never a real page: serving it is the
+// "back to the filter page and it is empty" bug. Local-only
+// favourite/collected filtering can legitimately empty a page.
+function listDataPoisoned(data,key){
+ return !!(data&&Array.isArray(data.items)&&!data.items.length&&
+  (data.total||0)>0&&!/favourite=|collected=/.test(key||''))}
 function persistListCache(){try{
  const entries=[...listPageCache.entries()]
   .filter(([,v])=>v.data).sort((a,b)=>b[1].at-a[1].at).slice(0,12);
@@ -2010,6 +2053,7 @@ function startListFetch(key,fetcher,keepStale,forceNew){
   data:keepStale&&prev?prev.data:undefined});
  promise.then(data=>{const cur=listPageCache.get(key);
    if(cur&&cur.promise===promise){
+    if(listDataPoisoned(data,key)){listPageCache.delete(key);return}
     listPageCache.set(key,{data,at:Date.now()});
     if(listPageCache.size>40)for(const k of listPageCache.keys())
      if(k!==key){listPageCache.delete(k);break}
@@ -2020,7 +2064,9 @@ function startListFetch(key,fetcher,keepStale,forceNew){
     else listPageCache.delete(key)}});
  return promise}
 async function cachedList(key,force,fetcher){
- if(!force){const hit=listPageCache.get(key);
+ if(!force){let hit=listPageCache.get(key);
+  if(hit&&hit.data&&listDataPoisoned(hit.data,key)){
+   listPageCache.delete(key);hit=null}
   if(hit&&hit.data&&Date.now()-hit.at<LIST_CACHE_TTL)
    return{data:hit.data,fromCache:true};
   if(hit&&hit.promise)
@@ -2855,7 +2901,9 @@ const NAVICONS={
  tags:'<path d="M3.5 3.5H12l8.5 8.5-8.5 8.5L3.5 12z"/><circle cx="8" cy="8" r="1.6"/>'};
 const TABS=[['scenes','Scenes','/scenes'],['performers','Performers','/performers'],
  ['performer-sites','Performer-Sites','/performer-sites'],['sites','Sites','/sites'],['tags','Tags','/tags'],['wiki','Wiki','/wiki']];
-function navTo(path){closeNavMenu();history.pushState(null,'',path);route()}
+function navTo(path){closeNavMenu();
+ if(path.startsWith('/scenes/'))snapshotScenesReturn();
+ history.pushState(null,'',path);route()}
 function renderTabs(active){const nav=$('tabs');
  nav.innerHTML=TABS.map(([k,label,path])=>
  `<a href="${path}" title="${label}" class="${k===active?'on':''}" onpointerenter="prewarmTab('${k}')" ontouchstart="prewarmTab('${k}')" onclick="event.preventDefault();navTo('${path}')"><span class="navicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${NAVICONS[k]||''}</svg></span><span class="navlabel">${label}</span></a>`).join('')}
@@ -2880,7 +2928,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <p>TPS 是 ThePornDB 的镜像浏览站：场景、表演者、网站、标签跟官网一样看，另外能搜资源、后台解包看真实体积、下载到 115。下面按功能说明，点目录可跳到对应章节。</p>
  <div class="toc">${[['wiki-browse','浏览与筛选'],['wiki-res','资源与解包'],['wiki-net','客户端网络'],['wiki-plugin','插件'],['wiki-115','115 下载'],['wiki-auto','自动获取'],['wiki-db','数据库'],['wiki-ui','界面与主题'],['wiki-faq','常见问题']].map(([id,t])=>`<button onclick="wikiGo('${id}')">${t}</button>`).join('')}</div>
  <div class="wikicard" id="wiki-browse"><h2>浏览与筛选</h2><ul>
- <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / Wiki，点卡片进详情。左上角品牌是粉色 THEPornS 字标（透明底，登录页也是这个字标）。手机上顶栏只留字标和右上角菜单按钮，点开立刻全屏铺满显示（跟 TPDB 一样不淡入、不滑动，底下页面不会透出来）、无圆角的菜单（场景/表演者/表演者网站/网站/标签/Wiki 竖排、字号和间距跟 TPDB 一样，筛选在下面，头像/遮罩/语言/主题/日志/设置在最底下一排），点右上角 × 立刻关闭；头部跟 TPDB 一样是贴顶全宽的深蓝实色栏（无圆角、无悬浮边距）；页面加载时屏幕最顶部有一条粉色进度条（切页、翻页、筛选、进详情、搜资源时走动，加载完走满消失，后台轮询和提前备数据不触发，缓存秒显时不闪），详情/演员/设置页加载中还有转圈动画；菜单是原地展开的，打开时左上角字标和右上角按钮的位置都不动，只有按钮图标变成 ×。点左上角字标回首页（场景页），菜单打开时点字标也会先关菜单再回首页。导航栏高度和 TPDB 一样（64px）；在任何页面往下滚动导航栏会自动隐藏，往上滚动马上显示，不用滑回最上面（电脑版侧边导航的侧栏不隐藏）。从详情返回列表（包括返回第 2 页以后）会直接显示，不用再点「应用」筛选。界面会按设备宽度自适应：小屏手机、折叠屏、平板、电脑和超宽屏的卡片列数、边距和字号都会自动调整，横屏和刘海屏也不会被遮挡；平板上筛选框收窄成左侧一列、不挤压卡片，顶栏保持一行不换行；导航栏出现时在筛选框上方、不挡筛选框，隐藏时筛选框滑到顶部、不留空白；筛选框里的「应用」按钮和左边的下拉框一样高，列表工具栏的按钮调矮了、占的空间更少；多选栏的「目录：默认」下拉框和旁边的按钮一样高、文字完整显示不被遮挡，所有按钮的文字都上下左右居中；有资源的卡片有明显细边框区分、发光更明显。</li>
+ <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / Wiki，点卡片进详情。左上角品牌是粉色 THEPornS 字标（透明底，登录页也是这个字标）。手机上顶栏只留字标和右上角菜单按钮，点开立刻全屏铺满显示（跟 TPDB 一样不淡入、不滑动，底下页面不会透出来）、无圆角的菜单（场景/表演者/表演者网站/网站/标签/Wiki 竖排、字号和间距跟 TPDB 一样，筛选在下面，头像/遮罩/语言/主题/日志/设置在最底下一排），点右上角 × 立刻关闭；头部跟 TPDB 一样是贴顶全宽的深蓝实色栏（无圆角、无悬浮边距）；页面加载时屏幕最顶部有一条粉色进度条（切页、翻页、筛选、进详情、搜资源时走动，加载完走满消失，后台轮询和提前备数据不触发，缓存秒显时不闪），详情/演员/设置页加载中还有转圈动画；菜单是原地展开的，打开时左上角字标和右上角按钮的位置都不动，只有按钮图标变成 ×，菜单图标和「筛选」文字左对齐，底部一排图标按钮都是正圆/正方形不变形、不换行。点左上角字标回首页（场景页），菜单打开时点字标也会先关菜单再回首页。导航栏高度和 TPDB 一样（64px）；在任何页面往下滚动导航栏会自动隐藏，往上滚动马上显示，不用滑回最上面（电脑版侧边导航的侧栏不隐藏）。从详情从筛选页点进场景再返回，列表会按离开时的样子直接显示（包括返回第 2 页以后），不用再点「应用」筛选；后台刷新失败或返回空页时也不会把列表清空，会自动重试。界面会按设备宽度自适应：小屏手机、折叠屏、平板、电脑和超宽屏的卡片列数、边距和字号都会自动调整，横屏和刘海屏也不会被遮挡；平板上筛选框收窄成左侧一列、不挤压卡片，顶栏保持一行不换行；导航栏出现时在筛选框上方、不挡筛选框，隐藏时筛选框滑到顶部、不留空白；筛选框里的「应用」按钮和左边的下拉框一样高，列表工具栏的按钮调矮了、占的空间更少；多选栏的「目录：默认」下拉框和旁边的按钮一样高、文字完整显示不被遮挡，所有按钮的文字都上下左右居中；有资源的卡片有明显细边框区分、发光更明显。</li>
  <li>左侧筛选可按关键词、标签、表演者、性别、日期、网站、导演、时长筛，选好点「应用」；演员性别颜色：女粉、男蓝、跨性别紫、非二元黄、间性青、未知灰。</li>
  <li>列表上方是紧凑的两行工具栏：第一行多选、条数和拉取时间、卡片/表格切换、排序和圆形刷新按钮，第二行整行分页（页码、每页条数、跳页都在一行，手机上页码自动收少保证不换行）；所有下拉箭头是同一种小箭头，每页条数的「页」字不会被箭头挡住。卡片/表格两种视图可切换；每页 25/50/100 条；排序跟 TPDB 一样，排序菜单打开时完整显示在卡片上方、不会被卡片遮挡。登录密码输错会回到登录页并提示密码错误，可直接重新输入。</li>
  <li>场景数据永久缓存到 NAS：看过的场景列表页和影片详情都存在 NAS 数据库里不过期，打开、翻页、筛选先读 NAS 秒显，不用现等 TPDB；NAS 每 5 分钟后台定时拉最新场景页（25/50/100 每页都备好），旧筛选页也会轮换刷新；打开旧场景先秒显缓存、后台拉 TPDB 最新详情换上，下次打开就是新的。手机网络加载到的场景也会存回 NAS。升级时旧数据库的场景缓存表会自动补齐新列，不用清库。看过的列表页另外还存在这台手机/浏览器的本地缓存里（最多留一天），重新打开 TPS、来回翻页、重复同一筛选都先秒显备好的页面，再在后台悄悄拉最新数据换上，不用干等（已有资源标记仍实时刷新）；打开 TPS 后空闲时还会用手机网络提前备好场景前两页和表演者/表演者网站/网站/标签的第一页，切换标签不用现等；一页加载完会提前备好后面 3 页和上一页（连封面一起），手指碰到页码按钮也会先备那一页，点「下一页」通常已经准备好。提前备数据只走手机网络，手机没开代理直连不了时不备、不占 NAS 上传流量；代价是会多用一点手机流量（备了没看的页）。每页 50/100 条时几个分块同时拉；卡片先显示、已有资源标记随后补上。点「刷新」仍是强制拉最新。</li>
@@ -2944,6 +2992,18 @@ let page=1,lastPage=1,scenes=[],sortVal='most_relevant',cardView=true;
 // appear/update in real time as resources are found, matched or
 // re-matched after unpacking — no manual refresh, no full reload.
 let listCache=null,perfListCache=null,markPollBusy=false;
+// Exact snapshot of the scenes list being left (URL + items +
+// scroll), taken when a scene is opened. Returning restores it
+// instantly by exact URL, so filter reconstruction differences
+// can never strand the user on an empty skeleton page.
+let scenesReturnSnapshot=null;
+function snapshotScenesReturn(){
+ if((location.pathname==='/'||location.pathname==='/scenes')&&
+  scenes.length&&$('grid'))
+  scenesReturnSnapshot={url:location.pathname+location.search,
+   scenes:scenes.slice(),page:page,lastPage:lastPage,
+   total:listCache&&listCache.total,fetched_at:listCache&&listCache.fetched_at,
+   first_created:listCache&&listCache.first_created,scrollY:window.scrollY}}
 function sceneKeyOf(s){return (s&&(s.slug||s.id))||''}
 // Cross-page selection basket: picks are kept by scene key (with the
 // full scene object) so ticking scenes, paging to the next page and
@@ -3063,6 +3123,9 @@ pollBatchSearch();
 window.addEventListener('pageshow',e=>{if(!e.persisted)return;
  // bfcache restore (Android back gesture): the frozen page may
  // carry stale marks / a stopped resource poll — refresh both now.
+ // A frozen empty/skeleton scenes page rebuilds from its URL.
+ if((location.pathname==='/'||location.pathname==='/scenes')&&
+  (!$('grid')||!$('grid').querySelector('.card,tr'))){scenesPage();return}
  refreshResourceMarks();pollBatchSearch();
  if($('res')&&cur)loadRes(false,true)});
 document.addEventListener('visibilitychange',()=>{
@@ -3318,19 +3381,30 @@ function scenesPage(){renderTabs('scenes');document.title='Scenes - TPS';$('filt
   dirs.map(d=>`<option value="${d.id}">${esc(d.name)}${d.is_default?'（默认）':''}</option>`).join('')}).catch(()=>{});
  const initPage=Math.max(1,+q.get('page')||1);
  lastPage=Math.max(lastPage,initPage);
- if(listCache&&listCache.key===listKeyFor(initPage)&&listCache.scenes.length){
-  // Back from detail: show the list with up-to-date marks instantly,
-  // refresh from TPDB in the background without blanking the grid.
-  scenes=listCache.scenes.slice();page=initPage;lastPage=Math.max(listCache.lastPage,initPage);
+ const snap=(scenesReturnSnapshot&&
+   scenesReturnSnapshot.url===location.pathname+location.search&&
+   scenesReturnSnapshot.scenes.length)?scenesReturnSnapshot:
+  (listCache&&listCache.key===listKeyFor(initPage)&&listCache.scenes.length?
+   listCache:null);
+ if(snap){
+  // Back from detail: show the exact list left behind instantly
+  // (snapshot by URL first, reconstructed-key cache second),
+  // refresh in the background without blanking the grid. Any
+  // failure rendering the snapshot falls through to a real load
+  // instead of leaving an empty page behind.
+  try{
+  scenes=snap.scenes.slice();page=initPage;lastPage=Math.max(snap.lastPage||1,initPage);
   const from=(page-1)*perPage+1,to=(page-1)*perPage+scenes.length;
-  const txt=`${fmtNum(from)}–${fmtNum(to)} · ${fmtNum(listCache.total||to)} results`;
+  const txt=`${fmtNum(from)}–${fmtNum(to)} · ${fmtNum(snap.total||to)} results`;
   $('showing').textContent=txt;$('showing2').textContent=txt;
   $('pager1').innerHTML=pagerHTML('load',page,lastPage,'1');
   $('pager2').innerHTML=pagerHTML('load',page,lastPage,'2');
-  if($('fetched')){$('fetched').innerHTML='<small>拉取于 '+(listCache.fetched_at||'')+'</small>';$('fetched').title=listCache.first_created?'首条创建于 '+listCache.first_created:''}
+  if($('fetched')){$('fetched').innerHTML='<small>拉取于 '+(snap.fetched_at||'')+'</small>';$('fetched').title=snap.first_created?'首条创建于 '+snap.first_created:''}
   document.body.classList.toggle('listview',!cardView);renderSceneGrid();
+  if(snap.scrollY)window.scrollTo(0,snap.scrollY);
   refreshResourceMarks();
   load(initPage,true,false,true);
+  }catch(e){load(initPage,true)}
  }else load(initPage,true)}
 function filterParams(){const p=new URLSearchParams();
  // TPDB URL format, copied from theporndb.net filter URLs:
@@ -3404,7 +3478,10 @@ function sceneCard(s,i,pick){const rc=s.resource_count||0;
  <div class="body"><h3 class="mq" title="${esc(s.title)}（太长时点标题滚动看全名）" onclick="sceneTitleClick(this,event,${i},${pick?'true':'false'})"><span class="mq-in">${rc?'<span class="resdot"></span>':''}${esc(s.title)}${rc?` <span class="restitlecount">· ${rc}条</span>`:''}</span></h3>
  <div class="divider"></div><div class="pills">${performerPills(s,pick)}</div></div></div>`}
 let loadSeq=0;
-async function load(p,keepURL,force,silent){if(p<1||(p>lastPage&&p>1))return;
+async function load(p,keepURL,force,silent,retry){
+ // Never swallow the load for p>lastPage: that left the returned
+ // filter page on an empty skeleton until Apply was tapped.
+ if(p<1)p=1;if(p>lastPage)lastPage=p;retry=retry||0;
  const seq=++loadSeq,prevPage=page;page=p;
  if(!silent){$('err').style.color='var(--muted)';$('err').textContent='加载中…';
   const g=$('grid');if(g)g.classList.add('loading')}
@@ -3413,6 +3490,13 @@ async function load(p,keepURL,force,silent){if(p<1||(p>lastPage&&p>1))return;
   const {data:d,fromCache,stale,revalidate}=await cachedList(key,force,
    ()=>sceneListFetch(params,force));
   if(seq!==loadSeq)return; // a newer page/filter already won
+  if(listDataPoisoned(d,key)&&!(d.errors||[]).length){
+   // Empty page claiming results exist: evict and refetch forced
+   // (bypasses browser + NAS cache) instead of rendering empty.
+   listPageCache.delete(key);
+   if(retry<2){await new Promise(r=>setTimeout(r,600*(retry+1)));
+    if(seq===loadSeq)return load(page,true,true,silent,retry+1)}
+   throw new Error('列表返回为空，正在重试')}
   if(d.errors&&d.errors.length&&!(d.items||[]).length)throw new Error(d.errors.join('；'));
   scenes=d.items||[];lastPage=d.last_page||1;
   if(d._countsApplied)rememberSceneMarks(scenes);
@@ -3428,6 +3512,11 @@ async function load(p,keepURL,force,silent){if(p<1||(p>lastPage&&p>1))return;
   listCache={key:listKeyFor(page),scenes:scenes.slice(),page:page,
    lastPage:lastPage,total:d.total||to,fetched_at:d.fetched_at||'',
    first_created:d.first_created||''};
+  if(scenes.length)scenesReturnSnapshot={
+   url:location.pathname+location.search,scenes:scenes.slice(),
+   page:page,lastPage:lastPage,total:d.total||to,
+   fetched_at:d.fetched_at||'',first_created:d.first_created||'',
+   scrollY:window.scrollY};
   document.body.classList.toggle('listview',!cardView);renderSceneGrid();
   if(p!==prevPage&&!silent)window.scrollTo(0,0);
   if(fromCache||!d._countsApplied)refreshResourceMarks();
@@ -3438,10 +3527,22 @@ async function load(p,keepURL,force,silent){if(p<1||(p>lastPage&&p>1))return;
     preloadPosters(nd.items,off===1?16:8);return nd});
   prewarmLists()
  }catch(e){if(seq!==loadSeq)return;
-  if(silent&&scenes.length)return; // keep instant cached list
+  const snapOK=scenesReturnSnapshot&&scenesReturnSnapshot.scenes.length&&
+   scenesReturnSnapshot.url===location.pathname+location.search;
+  if((silent||snapOK)&&scenes.length&&$('grid')&&
+   $('grid').querySelector('.card,tr')){
+   // Keep the list the user came back to; retry forced in the
+   // background once instead of blanking it on a transient error.
+   if(retry<1)setTimeout(()=>{if(seq===loadSeq)
+    load(page,true,true,true,retry+1)},900);
+   return}
+  if(retry<1&&snapOK){scenes=scenesReturnSnapshot.scenes.slice();
+   renderSceneGrid();
+   setTimeout(()=>{if(seq===loadSeq)
+    load(page,true,true,true,retry+1)},900);return}
   $('err').style.color='var(--danger)';
   $('err').innerHTML='加载失败：'+esc(e.message)+' <button class="ghost" onclick="load(page,false,true)">重试</button>';
-  $('grid').innerHTML=''}
+  if(!scenes.length)$('grid').innerHTML=''}
  finally{if(seq===loadSeq){const g=$('grid');if(g)g.classList.remove('loading')}}}
 function toggleMulti(){const on=document.body.classList.toggle('multi');
  $('multibtn').classList.toggle('on',on);$('multibtn').textContent=on?'取消多选':'多选';
@@ -3730,11 +3831,15 @@ async function loadPerfScenes(p,keepURL,force,silent){if(p<1||(p>plast&&p>1))ret
 let cur=null,curRes=[],curCodes=[];
 async function detailPage(slug,forceDetail){renderTabs('scenes');$('filterbtn').style.display='none';
  $('app').innerHTML='<div class="detail">'+loadingHTML()+'</div>';
+ const stillDetail=()=>location.pathname.startsWith('/scenes/')&&
+  decodeURIComponent(location.pathname.slice('/scenes/'.length))===slug;
  try{const dirsP=loadDirs().catch(()=>{});
   cur=await nasScene(slug,forceDetail).catch(()=>directScene(slug));
   await dirsP;
+  if(!stillDetail())return; // backed out while loading: keep list
   document.title=cur.title+' - TPS';renderDetail();loadRes(false);loadSimilar();
- }catch(e){$('app').innerHTML=`<div class="detail"><button class="ghost" onclick="history.back()">‹ Back</button>
+ }catch(e){if(!stillDetail())return;
+  $('app').innerHTML=`<div class="detail"><button class="ghost" onclick="history.back()">‹ Back</button>
  <p class="err">详情加载失败：${esc(e.message)} <button class="ghost" onclick="detailPage('${esc(slug)}',true)">重试</button></p></div>`}}
 function stars(r){const n=Math.round(r||0);let h='';
  for(let i=1;i<=5;i++)h+=`<span class="${i<=n?'gold':''}">★</span>`;return h}
