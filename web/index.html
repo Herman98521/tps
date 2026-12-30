@@ -1463,7 +1463,7 @@ document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_coll
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
 <div id="topprogress" aria-hidden="true"></div>
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2026.12.31-0055</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2026.12.31-0101</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -2939,7 +2939,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <li>只解包匹配的上的资源：拉到匹配资源就自动后台解包，匹配真实体积和文件名；暗淡弱化的不匹配资源不自动解包（想看可点「预览」手动解包）；已解包且内容匹配的排前面，无法解包的排后面，组内按 4K中字＞4K＞1080p中字＞1080p＞720p、同级体积大的在前，解包完成实时重新排序。</li>
  <li>解包失败时资源行只显示一句短提示（如「解包失败 · 无人做种 · 正在重试」），不再把找种、缓存源、qB 的整串失败过程铺满页面；完整原因保留在日志里。失败后几秒自动重试，最多重试 3 次，还不行就停下不再自动重试，想再试点「预览」手动重试。</li>
  <li>不匹配的资源整行暗淡弱化（降饱和、细边框、灰色警告标），列在下方并说明原因；悬停或选中时恢复清晰，方便查看和下载，不计入「已有资源」。</li>
- <li>每条资源可预览文件清单、打开原站、复制磁链、下载到 115；也可以点「我来分享」上传磁力。</li></ul></div>
+ <li>每条资源可预览文件清单、打开原站、复制磁链、下载到 115；也可以点「我来分享」上传磁力。资源下方「搜索记录」点开后不会因后台解包刷新自动折叠，自己点一下才收起。</li></ul></div>
  <div class="wikicard" id="wiki-net"><h2>客户端网络</h2><ul>
  <li>场景列表和详情先读 NAS 永久缓存秒显，NAS 后台定时拉新、打开旧场景后台更新；NAS 没缓存或拉取失败时改用手机/浏览器自己的网络直连 TPDB 加载，加载到的场景存回 NAS。表演者/网站/标签等浏览页仍优先手机直连，省 NAS 上传流量；没开代理访问不了时自动改 NAS 加载，不会一直转圈。</li>
  <li>搜索资源也优先用手机网络抓页面，搜到后永久缓存到 NAS 数据库；资源站不允许浏览器跨域读取的，会自动改 NAS 搜索并写明原因。</li>
@@ -3921,14 +3921,23 @@ async function toggleMark(field){cur[field]=!cur[field];
  }catch(e){toast(e.message)}}
 const SRC_LABEL={avgood:'AvGood',javdb:'JavDB',skrbt:'SkrBT'};
 const VIA_LABEL={direct:'直连',client:'手机网络',proxy:'经代理',trawl:'经 trawl',flaresolverr:'经 FlareSolverr'};
-function attemptsHTML(d){
+// The resource list re-renders while background unpacking is
+// polled. Remember the user's search-record fold state per scene
+// so an opened record is not folded again by the next re-render
+// (and a manually folded one is not reopened either).
+let attemptsOpenState={slug:null,open:null};
+function rememberAttemptsOpen(el){attemptsOpenState={slug:el.dataset.slug||(cur?String(cur.slug||cur.id):null),open:!!el.open}}
+function rememberAttemptsClick(summary){const d=summary.parentElement;
+ attemptsOpenState={slug:(d&&d.dataset.slug)||(cur?String(cur.slug||cur.id):null),open:!(d&&d.open)}}
+function attemptsHTML(d,slug){
  const at=d.attempts||[];
  if(!at.length)return (d.cached&&!(d.notes||[]).length)?'<div class="attempts"><small>旧缓存无搜索记录，点「重新搜索资源」查看每站搜索情况。</small></div>':'';
  const rows=at.map(a=>`<tr><td style="white-space:nowrap">${esc(a.source)}</td>
  <td>${esc(a.keyword)}</td>
  <td class="st-${esc(a.status)}">${esc(a.reason)}${a.via&&a.via!=='direct'?` <span class="via">（${esc(VIA_LABEL[a.via]||a.via)}${a.elapsed_ms?`，耗时 ${a.elapsed_ms>=1000?(a.elapsed_ms/1000).toFixed(1)+'s':a.elapsed_ms+'ms'}`:''}）</span>`:''}</td></tr>`).join('');
- const open=(d.items&&d.items.some(r=>r.match_status!=='mismatch'))?'':' open';
- return `<details class="attempts"${open}><summary>搜索记录（${at.length} 次）</summary>
+ const defaultOpen=!(d.items&&d.items.some(r=>r.match_status!=='mismatch'));
+ const isOpen=(attemptsOpenState.slug===String(slug)&&attemptsOpenState.open!==null)?attemptsOpenState.open:defaultOpen;
+ return `<details class="attempts" data-slug="${esc(slug||'')}"${isOpen?' open':''} ontoggle="rememberAttemptsOpen(this)"><summary onclick="rememberAttemptsClick(this)">搜索记录（${at.length} 次）</summary>
  <table><thead><tr><th>资源站</th><th>关键词</th><th>结果 / 失败原因</th></tr></thead>
  <tbody>${rows}</tbody></table></details>`}
 function fmtSize(b){if(!b)return '大小未知';if(b>=1073741824)return (b/1073741824).toFixed(2)+' GB';if(b>=1048576)return (b/1048576).toFixed(1)+' MB';return Math.max(1,Math.round(b/1024))+' KB'}
@@ -4003,7 +4012,7 @@ async function loadRes(force,silent){const box=$('res');if(!box||!cur)return;
   <button class="ghost" onclick="navigator.clipboard.writeText(curRes[${i}].magnet);toast('链接已复制')">${isMag?'复制磁链':'复制链接'}</button>
   ${isMag?`<button onclick="downloadOne(${i})">下载到 115</button>`:(r.link_type==='http'?`<a href="${esc(r.magnet)}" target="_blank" rel="noopener"><button>打开链接</button></a>`:'')}
   ${r.uploaded?`<button class="ghost" onclick="delUpload(${i})">删除</button>`:''}</div></div><div class="preview" id="pv${i}" hidden></div></div>`}).join('')||((d.attempts&&d.attempts.length)?'<p>没找到资源，失败原因见下方搜索记录，可稍后重新搜索，或点「我来分享」上传。</p>':''))+
- attemptsHTML(d);
+ attemptsHTML(d,slug);
  curRes.forEach((r,i)=>{if(!openPreviews.has(r.magnet))return;
   if(pvCache[r.magnet])togglePreview(i,true);
   else{const b=$('pv'+i),btn=$('pvbtn'+i);
