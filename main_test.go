@@ -2105,7 +2105,7 @@ func TestUI2000LogoCollapseTitleSort(t *testing.T) {
 		`<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">`,
 		`<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">`,
 		`<link rel="manifest" href="/site.webmanifest">`,
-		`id="filterbtn" onclick="toggleFilter()"`,
+		`id="filterbtn" onclick="toggleFilter();closeNavMenu()"`,
 		"function toggleFilter()",
 		"tps_filter_collapsed",
 		`<span class="pagerwrap"><span id="pager1"></span>${sortHTML()}</span>`,
@@ -3138,7 +3138,7 @@ func TestWikiPage(t *testing.T) {
 	if !isSPAPath("/wiki") {
 		t.Fatal("/wiki must be an SPA path")
 	}
-	if version != "2026.12.30-2240" {
+	if version != "2026.12.30-2305" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -4036,13 +4036,164 @@ func TestMobileResponsiveFrontend(t *testing.T) {
 		".res .resname{white-space:normal;overflow:visible;text-overflow:clip;word-break:break-word;line-height:1.45}",
 		".badge{white-space:normal;word-break:break-word;line-height:1.45;border-radius:8px;padding:2px 8px}",
 		".res .resbtns{width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}",
-		"nav.tabs{order:3;width:100%;flex-wrap:nowrap;overflow-x:auto",
+		"#hambtn{display:none}",
 		".setrow{flex-direction:column;align-items:stretch;gap:10px}",
 		"@media(max-width:380px)",
 	} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("frontend missing mobile style %q", want)
 		}
+	}
+}
+
+func TestMobileHamburgerNav(t *testing.T) {
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := string(html)
+	for _, want := range []string{
+		// hamburger button in the header, hidden on desktop
+		`id="hambtn"`,
+		`onclick="toggleNavMenu()"`,
+		`#hambtn{display:none}`,
+		// <=900px: top bar is brand + hamburger only, tabs/tools/
+		// filter/avatar row tucked into the menu (both nav modes)
+		`header .profilechip,header .navgroup,header nav.tabs,header #filterbtn,header #navcollapse,header .headspacer,header .tools{display:none}`,
+		`#hambtn{display:inline-flex;align-items:center;justify-content:center;margin-left:auto;width:46px;height:46px;`,
+		// open: full-screen menu, vertical large tabs, tools pinned
+		// at the bottom, body scroll locked
+		`body.nav-open{overflow:hidden}`,
+		`body.nav-open header,html[data-navpos="side"] body.nav-open header,html[data-navpos="side"][data-navcollapsed="1"] body.nav-open header{position:fixed;inset:0;`,
+		`body.nav-open header nav.tabs{display:flex;order:2;flex-direction:column;`,
+		`body.nav-open header nav.tabs a{display:flex;flex-direction:row;align-items:center;gap:15px;`,
+		`body.nav-open header #filterbtn{display:flex;order:3;`,
+		`body.nav-open header .tools{display:flex;order:5;`,
+		`body.nav-open #hambtn .hamlines{display:none}`,
+		`body.nav-open #hambtn .hamx{display:block}`,
+		// toggle/close wiring: tab navigation, filter and logs
+		// close the menu; Esc and widening to desktop close it too
+		`function toggleNavMenu(){setNavMenu(!document.body.classList.contains('nav-open'))}`,
+		`function closeNavMenu(){if(document.body.classList.contains('nav-open'))setNavMenu(false)}`,
+		`function navTo(path){closeNavMenu();history.pushState(null,'',path);route()}`,
+		`onclick="toggleFilter();closeNavMenu()"`,
+		`onclick="closeNavMenu();openLogs()"`,
+		`if(e.key==='Escape')closeNavMenu()`,
+		`if(window.innerWidth>900)closeNavMenu()`,
+		// language menu flips up from the bottom tool row
+		`top=r.bottom+8+mh>innerHeight?r.top-mh-8:r.bottom+8`,
+		`2026.12.30-2305`,
+	} {
+		if !strings.Contains(h, want) {
+			t.Errorf("web/index.html missing %q", want)
+		}
+	}
+	if strings.Contains(h, "2026.12.30-2240") {
+		t.Error("web/index.html still has old version 2240")
+	}
+	// hamburger override block must come after the mobile scroll
+	// fix / clipping rules it overrides, or the old wrapped header
+	// wins the cascade on phones
+	if strings.Index(h, "mobile hamburger menu") < strings.Index(h, "top-bar decoration/nav clipping fix") {
+		t.Error("mobile hamburger block must override earlier mobile header rules")
+	}
+}
+
+func TestNavBarHeightScrollHide(t *testing.T) {
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := string(html)
+	for _, want := range []string{
+		// bar pinned to TPDB's 64px: desktop top nav and mobile
+		// (both nav modes); garland is a slim overlay, no row
+		`html[data-navpos="top"] header{min-height:64px;padding-top:8px;padding-bottom:8px}`,
+		`html[data-navpos="top"] body.fest header{padding-top:8px}`,
+		`header,html[data-navpos="side"] header,html[data-navpos="side"][data-navcollapsed="1"] header{position:sticky;top:8px;height:64px;min-height:64px;`,
+		`body.fest header,html[data-navpos="side"] body.fest header,html[data-navpos="side"][data-navcollapsed="1"] body.fest header{padding-top:8px}`,
+		`#hambtn{width:44px;height:44px}`,
+		// open full-screen menu is not squeezed to 64px
+		`body.nav-open header,html[data-navpos="side"] body.nav-open header,html[data-navpos="side"][data-navcollapsed="1"] body.nav-open header{height:auto;`,
+		// hide on scroll down / show on scroll up, top bar only
+		`html[data-navpos="top"] body.nav-hidden header{transform:translateY(calc(-100% - 24px))}`,
+		`body.nav-hidden:not(.nav-open) header{transform:translateY(calc(-100% - 24px))}`,
+		`header{transition:transform .28s ease}`,
+		`function navBarIsTop(){return window.innerWidth<=900||document.documentElement.dataset.navpos!=='side'}`,
+		`if(!navBarIsTop()||document.body.classList.contains('nav-open')||y<80){`,
+		`navScrollAnchor=Math.max(navScrollAnchor,y);`,
+		`if(navScrollAnchor-y>8){document.body.classList.remove('nav-hidden');navScrollAnchor=y}`,
+		`navScrollAnchor=Math.min(navScrollAnchor,y);`,
+		`if(y-navScrollAnchor>8){document.body.classList.add('nav-hidden');navScrollAnchor=y;`,
+		`requestAnimationFrame(updateNavOnScroll)}},{passive:true});`,
+		// route change / nav-mode switch / focus in bar shows it
+		"function route(){const path=location.pathname;\n showNavBar();",
+		`if(document.body)document.body.classList.remove('nav-hidden')}`,
+		// wiki explains it
+		`导航栏高度和 TPDB 一样（64px）；在任何页面往下滚动导航栏会自动隐藏，往上滚动马上显示，不用滑回最上面`,
+		`2026.12.30-2305`,
+	} {
+		if !strings.Contains(h, want) {
+			t.Errorf("web/index.html missing %q", want)
+		}
+	}
+	if strings.Contains(h, "2026.12.30-2301") {
+		t.Error("web/index.html still has old version 2301")
+	}
+	// the height/hide block must override the hamburger block
+	if strings.Index(h, "nav bar height + hide on scroll") < strings.Index(h, "mobile hamburger menu") {
+		t.Error("nav height/hide block must come after the hamburger block")
+	}
+	readme, err := os.ReadFile("README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(readme), "导航栏高度同 TPDB 64px，任何页面下滚隐藏、上滚显示") {
+		t.Error("README.md missing nav height/scroll-hide note")
+	}
+	changelog, err := os.ReadFile("CHANGELOG.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(changelog), "## 2026.12.30-2305") ||
+		!strings.Contains(string(changelog), "导航栏高度改成和 TPDB 一致（64px），并加滚动隐藏") {
+		t.Error("CHANGELOG.md missing 2303 nav entry")
+	}
+}
+
+func TestReturnToListPage(t *testing.T) {
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := string(html)
+	// Returning to page 2+ of a list used to render empty until
+	// Apply Filters was tapped: lastPage/blast/plast start at 1
+	// and load()/loadBrowse()/loadPerfScenes() return early for
+	// p>lastPage, swallowing the initial load; apply-filters
+	// loads page 1, which the guard never blocks. Entering a
+	// list page must first raise the last-page marker to the
+	// page being returned to (cache branches included).
+	for _, want := range []string{
+		"lastPage=Math.max(lastPage,initPage);",
+		"lastPage=Math.max(listCache.lastPage,initPage);",
+		"const bInitPage=Math.max(1,+q.get('page')||1);blast=Math.max(blast,bInitPage);",
+		"loadBrowse(bInitPage,true)",
+		"plast=Math.max(plast,initPage);",
+		"plast=Math.max(perfListCache.lastPage,initPage);",
+		// pager overrun guards stay in place
+		"async function load(p,keepURL,force,silent){if(p<1||(p>lastPage&&p>1))return;",
+		"async function loadBrowse(p,keepURL,forceBrowse,silent){if(p<1||(p>blast&&p>1))return;",
+		"async function loadPerfScenes(p,keepURL,force,silent){if(p<1||(p>plast&&p>1))return;",
+	} {
+		if !strings.Contains(h, want) {
+			t.Errorf("web/index.html missing %q", want)
+		}
+	}
+	// the raise must happen before the initial load call
+	if strings.Index(h, "lastPage=Math.max(lastPage,initPage);") >
+		strings.Index(h, "}else load(initPage,true)}") {
+		t.Error("lastPage raise must precede initial scenes load")
 	}
 }
 
@@ -4881,7 +5032,7 @@ func TestSettingsReorg(t *testing.T) {
 		"grid-template-columns:repeat(5,1fr);gap:4px",
 		"grid-template-columns:repeat(${subs.length},1fr)",
 		// top-right log button stays
-		`title="日志" onclick="openLogs()"`,
+		`title="日志" onclick="closeNavMenu();openLogs()"`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5069,7 +5220,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`animation:cardFloat 7s ease-in-out infinite`,
 		`<form class="card" method="post" action="/login">`,
 		`name="password"`,
-		`2026.12.30-2240`,
+		`2026.12.30-2305`,
 		`@media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}`,
 	} {
 		if !strings.Contains(loginHTML, want) {
@@ -5132,7 +5283,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`linear-gradient(158deg,#241055,#170a3d 55%,#1a0c3a)`,
 		`html[data-navpos="side"] .tools button,html[data-navpos="side"] #filterbtn`,
 		`@media(prefers-reduced-motion:reduce){header,.settabs,header::before,.settabs::before{animation:none}}`,
-		`2026.12.30-2240`,
+		`2026.12.30-2305`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5227,7 +5378,7 @@ func TestMobileScrollFix(t *testing.T) {
 		`if(_fc===null){document.body.classList.toggle('filter-collapsed',window.innerWidth<=900)}`,
 		`*{scrollbar-width:none;-ms-overflow-style:none}`,
 		`*::-webkit-scrollbar{display:none;width:0;height:0}`,
-		`2026.12.30-2240`,
+		`2026.12.30-2305`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5332,7 +5483,7 @@ func TestPerformerGenderColors(t *testing.T) {
 		`class="pill ${k}"`,
 		`${genderSym(g)} ${g}`, // filter checkboxes colored too
 		`<div class="pname">${genderSym(p.gender)}${esc(p.name)}</div>`,
-		`2026.12.30-2240`,
+		`2026.12.30-2305`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing gender color %q", want)
@@ -5359,7 +5510,7 @@ func TestMobileTapShadow(t *testing.T) {
 		`img,a{-webkit-user-drag:none}`,
 		// inputs/log stay selectable and copyable
 		`input,textarea,[contenteditable="true"],pre,code,#logbody{-webkit-touch-callout:default;-webkit-user-select:text;user-select:text}`,
-		`2026.12.30-2240`,
+		`2026.12.30-2305`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5389,7 +5540,7 @@ func TestSpeedOptimizations(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"2026.12.30-2240", `rel="preconnect" href="https://cdn.theporndb.net"`,
+		"2026.12.30-2305", `rel="preconnect" href="https://cdn.theporndb.net"`,
 		"skeletonHTML(10)", "class=\"skel\"", "{timeout:35000}",
 		"similar=0", "/api/similar?", "loadSimilar()", `id="similarbox"`,
 		"Promise.all([api('/api/settings')", "fetchpriority",
@@ -5403,7 +5554,7 @@ func TestSpeedOptimizations(t *testing.T) {
 			t.Errorf("index missing %q", want)
 		}
 	}
-	if version != "2026.12.30-2240" {
+	if version != "2026.12.30-2305" {
 		t.Errorf("version = %q", version)
 	}
 	// precompressed shell is much smaller and round-trips
@@ -5490,7 +5641,7 @@ func TestSpeedOptimizations(t *testing.T) {
 func TestClientDirectLoading(t *testing.T) {
 	h := indexHTML
 	for _, want := range []string{
-		"2026.12.30-2240", "/api/client-config", "clientOrNas",
+		"2026.12.30-2305", "/api/client-config", "clientOrNas",
 		"directScenes", "directBrowse", "directScene", "directPerformer",
 		"directSimilar", "directSuggest", "tpdbDirectDown",
 		"fetchResourcesClientFirst", "/api/resources/client-pages",
@@ -5503,7 +5654,7 @@ func TestClientDirectLoading(t *testing.T) {
 			t.Errorf("index missing %q", want)
 		}
 	}
-	if version != "2026.12.30-2240" {
+	if version != "2026.12.30-2305" {
 		t.Errorf("version = %q", version)
 	}
 	// client scene cache round-trip (resource polls need no TPDB)
@@ -5599,7 +5750,7 @@ func TestBatchSearchSelected(t *testing.T) {
 		"let batchSearchBusy=false",
 		// wiki documents it
 		"提交到 NAS 后台逐部搜索",
-		"2026.12.30-2240",
+		"2026.12.30-2305",
 	} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("frontend missing batch search %q", want)
@@ -5608,7 +5759,7 @@ func TestBatchSearchSelected(t *testing.T) {
 	if n := strings.Count(s, `id="batchsearchbtn"`); n != 2 {
 		t.Fatalf("batchsearchbtn count=%d want 2 (scenes + performer scenes)", n)
 	}
-	if version != "2026.12.30-2240" {
+	if version != "2026.12.30-2305" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5645,7 +5796,7 @@ func TestCrossPageSelection(t *testing.T) {
 		"先勾选影片（可跨页勾选）",
 		// wiki documents it
 		"可跨页勾选（翻页后已选不丢",
-		"2026.12.30-2240",
+		"2026.12.30-2305",
 	} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("frontend missing cross-page selection %q", want)
@@ -5657,7 +5808,7 @@ func TestCrossPageSelection(t *testing.T) {
 	if strings.Contains(s, "document.querySelectorAll('.pick:checked')") {
 		t.Fatal("selection must come from pickedScenes basket, not current-page DOM")
 	}
-	if version != "2026.12.30-2240" {
+	if version != "2026.12.30-2305" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5736,7 +5887,7 @@ func TestBackgroundBatchSearch(t *testing.T) {
 			"要停止后台搜索任务吗？",
 			"bindSuggest();restoreMulti();pollBatchSearch();",
 			"renderPerformer();restoreMulti();pollBatchSearch();",
-			"2026.12.30-2240",
+			"2026.12.30-2305",
 		},
 	} {
 		b, err := os.ReadFile(file)
@@ -5757,7 +5908,7 @@ func TestBackgroundBatchSearch(t *testing.T) {
 	if strings.Contains(string(html), "fetchResourcesClientFirst(false,sc)") {
 		t.Fatal("batch search must not run in the phone browser loop anymore")
 	}
-	if version != "2026.12.30-2240" {
+	if version != "2026.12.30-2305" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5800,7 +5951,7 @@ func TestPlainLogsAndBatchProgress(t *testing.T) {
 			"reportClientLog", "/api/logs/client", "客户端流量，没走 NAS 上传",
 			"请检查手机代理是否开着", ".logbadge.src-nas", "LOG_LEVEL",
 			`id="batchprogress"`, `id="bpfill"`, `id="bpstop"`, "停止任务",
-			"stopBatchSearch()", "后台搜索进度", "2026.12.30-2240",
+			"stopBatchSearch()", "后台搜索进度", "2026.12.30-2305",
 		},
 	} {
 		b, err := os.ReadFile(file)
@@ -5820,7 +5971,7 @@ func TestPlainLogsAndBatchProgress(t *testing.T) {
 	if n := strings.Count(string(html), `id="batchprogress"`); n != 2 {
 		t.Fatalf("batch progress bars=%d, want scenes+performer", n)
 	}
-	if version != "2026.12.30-2240" {
+	if version != "2026.12.30-2305" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5839,7 +5990,7 @@ func TestAllLogsDetailed(t *testing.T) {
 		t.Fatalf("settingNamesLog=%q", got)
 	}
 	for _, tc := range []struct{ msg, want string }{
-		{"系统启动完成：TPS 2026.12.30-2240", "NAS本机"},
+		{"系统启动完成：TPS 2026.12.30-2305", "NAS本机"},
 		{"设置已保存：本次更新 NAS 代理地址", "NAS本机"},
 		{"插件已导出：AvGood v1", "NAS本机"},
 		{"数据库缓存导入完成", "NAS本机"},
@@ -5872,7 +6023,7 @@ func TestAllLogsDetailed(t *testing.T) {
 		"extimport.go":   {"外部资源导入完成"},
 		"uploads.go":     {"用户上传资源完成", "上传资源已删除"},
 		"dbpreview.go":   {"数据库预览已打开", "数据库预览读取完成"},
-		"web/index.html": {"手机网络抓搜索页完成", "手机网络抓详情页完成", "耗时", "2026.12.30-2240"},
+		"web/index.html": {"手机网络抓搜索页完成", "手机网络抓详情页完成", "耗时", "2026.12.30-2305"},
 	} {
 		b, err := os.ReadFile(file)
 		if err != nil {
@@ -5884,7 +6035,7 @@ func TestAllLogsDetailed(t *testing.T) {
 			}
 		}
 	}
-	if version != "2026.12.30-2240" {
+	if version != "2026.12.30-2305" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -6020,7 +6171,7 @@ func TestBatchRateLimit(t *testing.T) {
 		},
 		"web/index.html": {
 			"源站限流暂停中", "间隔已延长到", "单线程、低频率请求",
-			"2026.12.30-2240",
+			"2026.12.30-2305",
 		},
 	} {
 		b, err := os.ReadFile(file)
@@ -6033,7 +6184,7 @@ func TestBatchRateLimit(t *testing.T) {
 			}
 		}
 	}
-	if version != "2026.12.30-2240" {
+	if version != "2026.12.30-2305" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -6143,7 +6294,7 @@ func TestSourceConnClosedRetryAndLogs(t *testing.T) {
 	for file, wants := range map[string][]string{
 		"resources.go":   {"func isConnClosedError", "换新连接重试", "匹配 %d 条", "fetchPageOnce"},
 		"batchsearch.go": {"隔随机 1–5 秒低频间隔换新连接重试", "func batchItemLogLine"},
-		"web/index.html": {"连接被中途关掉", "2026.12.30-2240"},
+		"web/index.html": {"连接被中途关掉", "2026.12.30-2305"},
 	} {
 		b, err := os.ReadFile(file)
 		if err != nil {
@@ -6155,7 +6306,7 @@ func TestSourceConnClosedRetryAndLogs(t *testing.T) {
 			}
 		}
 	}
-	if version != "2026.12.30-2240" {
+	if version != "2026.12.30-2305" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -6202,7 +6353,7 @@ func TestLogSceneLabelAndMatchedBySource(t *testing.T) {
 		"main.go":        {"ADD COLUMN IF NOT EXISTS scene_label"},
 		"resources.go":   {"matchedBySourceLine(items)", "sceneLogLabel(sc)"},
 		"batchsearch.go": {"matchedBySourceLine(res.Items)"},
-		"web/index.html": {"sceneLogLabelJS", "影片数据 '+label+", "2026.12.30-2240"},
+		"web/index.html": {"sceneLogLabelJS", "影片数据 '+label+", "2026.12.30-2305"},
 	} {
 		b, err := os.ReadFile(file)
 		if err != nil {
@@ -6266,7 +6417,7 @@ func TestMultiSelectClickAndPickMenu(t *testing.T) {
 		// wiki documents it
 		"直接点影片卡片就是选中/取消选中，不会进详情页",
 		"可选全选本页、全选本页无资源、全选本页有资源",
-		"2026.12.30-2240",
+		"2026.12.30-2305",
 	} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("frontend missing multi-select click/menu %q", want)
@@ -6278,7 +6429,7 @@ func TestMultiSelectClickAndPickMenu(t *testing.T) {
 	if strings.Contains(s, "function toggleAll(c)") || strings.Contains(s, `id="all"`) {
 		t.Fatal("old 全选本页 checkbox must be replaced by the dropdown")
 	}
-	if version != "2026.12.30-2240" {
+	if version != "2026.12.30-2305" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -6418,7 +6569,7 @@ func TestLogDedupe(t *testing.T) {
 			t.Fatalf("preview.go still logs duplicate line %q", gone)
 		}
 	}
-	if version != "2026.12.30-2240" {
+	if version != "2026.12.30-2305" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -6431,7 +6582,7 @@ func TestLogDedupe(t *testing.T) {
 // explicit batch submit re-searches empty/mismatch-only scenes
 // while scenes with usable cached resources still return cache.
 func TestBatchResearchAfterFailure(t *testing.T) {
-	if version != "2026.12.30-2240" {
+	if version != "2026.12.30-2305" {
 		t.Fatalf("version = %s", version)
 	}
 	// Poisoned row: exact current key, 0 items, errors -> re-search.
@@ -6482,12 +6633,12 @@ func TestBatchResearchAfterFailure(t *testing.T) {
 // suggest cache/debounce/stale guard, and the indexed
 // resource_cache scene-segment lookup for card marks.
 func TestListPagingSpeed(t *testing.T) {
-	if version != "2026.12.30-2240" {
+	if version != "2026.12.30-2305" {
 		t.Errorf("version = %q", version)
 	}
 	h := indexHTML
 	for _, want := range []string{
-		"2026.12.30-2240", "listPageCache", "cachedList", "prefetchList",
+		"2026.12.30-2305", "listPageCache", "cachedList", "prefetchList",
 		"LIST_CACHE_TTL=120000", "knownSceneMarks", "applyKnownSceneMarks",
 		"_countsApplied", "suggestCache", "suggestCached", "},150)})",
 		"my!==seq", "seq!==loadSeq", "seq!==browseSeq", "seq!==perfSeq",
@@ -6561,12 +6712,12 @@ func TestListPagingSpeed(t *testing.T) {
 // Unpack failure rows stay one short phrase; the long DHT/cache/qB
 // chain remains available in logs and the badge title.
 func TestUnpackErrorShortWording(t *testing.T) {
-	if version != "2026.12.30-2240" {
+	if version != "2026.12.30-2305" {
 		t.Errorf("version = %q", version)
 	}
 	h := indexHTML
 	for _, want := range []string{
-		"2026.12.30-2240", "function unpackErrorShort(e)",
+		"2026.12.30-2305", "function unpackErrorShort(e)",
 		"return '无人做种'", "return '连接中断'", "return '获取超时'",
 		"解包失败 · 无人做种 · 正在重试",
 		"解包失败 · 无人做种 · 点预览重试",
@@ -6594,7 +6745,7 @@ func TestUnpackErrorShortWording(t *testing.T) {
 // unknown / imported / uploaded (the UI's 匹配 N 条口径） queue
 // as before, and a manual 预览 click still works on a mismatch.
 func TestUnpackMatchedOnly(t *testing.T) {
-	if version != "2026.12.30-2240" {
+	if version != "2026.12.30-2305" {
 		t.Errorf("version = %q", version)
 	}
 	oldPut, oldFail := previewBacklogPut, previewFailureGetMany
@@ -6668,7 +6819,7 @@ func TestUnpackMatchedOnly(t *testing.T) {
 	for file, wants := range map[string][]string{
 		"preview.go": {`if r.MatchStatus == "mismatch"`, "只解包匹配的上的资源"},
 		"main.go":    {"unpack_matched_only_purge", "match_status' IS DISTINCT FROM 'mismatch'"},
-		"web/index.html": {"2026.12.30-2240", "只解包匹配的上的资源",
+		"web/index.html": {"2026.12.30-2305", "只解包匹配的上的资源",
 			"不匹配的红色资源不自动解包", "不匹配的不解包"},
 		"README.md": {"只解包匹配的上的资源", "不匹配的不自动解包"},
 	} {
@@ -6694,12 +6845,12 @@ func TestUnpackMatchedOnly(t *testing.T) {
 // pager/nav hover or touch prefetches the target — all
 // phone-direct only, never NAS upload.
 func TestPrewarmAndStaleListCache(t *testing.T) {
-	if version != "2026.12.30-2240" {
+	if version != "2026.12.30-2305" {
 		t.Errorf("version = %q", version)
 	}
 	h := indexHTML
 	for _, want := range []string{
-		"2026.12.30-2240", "LIST_STALE_MAX=86400000",
+		"2026.12.30-2305", "LIST_STALE_MAX=86400000",
 		"tps_list_cache_v1", "persistListCache", "hydrateListCache",
 		"stale:true", "revalidate:startListFetch",
 		"prefetchAround", "for(const off of [1,2,3,-1])",
@@ -6747,7 +6898,7 @@ func TestPrewarmAndStaleListCache(t *testing.T) {
 // and rotates stale filter pages, and opening a stale list or
 // old scene serves the cache at once with a background refresh.
 func TestNasScenePermanentCache(t *testing.T) {
-	if version != "2026.12.30-2240" {
+	if version != "2026.12.30-2305" {
 		t.Errorf("version = %q", version)
 	}
 	// cache keys: local-only marks don't split entries, slice
@@ -6778,13 +6929,13 @@ func TestNasScenePermanentCache(t *testing.T) {
 		"main.go": {"sceneCacheDDL", "go sceneCacheScheduler()",
 			`"/api/scenes/cache"`, "sceneDetailMode"},
 		"dbpreview.go": {`"scene_cache"`, `"scene_list_cache"`},
-		"web/index.html": {"2026.12.30-2240", "场景数据永久缓存到 NAS",
+		"web/index.html": {"2026.12.30-2305", "场景数据永久缓存到 NAS",
 			"storeClientScenes", "sceneListFetch", "nasScenes",
 			"每 5 分钟后台定时拉最新场景页",
 			"打开旧场景先秒显缓存、后台拉 TPDB 最新详情换上"},
 		"README.md": {"场景列表和详情永久缓存到 NAS",
 			"每 5 分钟后台定时拉最新场景页", "scene_list_cache"},
-		"CHANGELOG.md": {"## 2026.12.30-2240", "场景数据永久缓存到 NAS，后台定时拉新"},
+		"CHANGELOG.md": {"## 2026.12.30-2305", "场景数据永久缓存到 NAS，后台定时拉新"},
 	} {
 		src, err := os.ReadFile(file)
 		if err != nil {
@@ -6808,7 +6959,7 @@ func TestNasScenePermanentCache(t *testing.T) {
 // and a schema failure must not be logged as "database not
 // ready" (ping had already succeeded).
 func TestSceneCacheLegacyTableMigration(t *testing.T) {
-	if version != "2026.12.30-2240" {
+	if version != "2026.12.30-2305" {
 		t.Errorf("version = %q", version)
 	}
 	for _, want := range []string{
@@ -6845,9 +6996,9 @@ func TestSceneCacheLegacyTableMigration(t *testing.T) {
 		}
 	}
 	for file, wants := range map[string][]string{
-		"web/index.html": {"2026.12.30-2240", "旧数据库的场景缓存表会自动补齐新列，不用清库"},
+		"web/index.html": {"2026.12.30-2305", "旧数据库的场景缓存表会自动补齐新列，不用清库"},
 		"README.md":      {"旧数据库的场景缓存表会自动补齐新列，不用清库"},
-		"CHANGELOG.md":   {"## 2026.12.30-2240", "column \"scene_id\" does not exist"},
+		"CHANGELOG.md":   {"## 2026.12.30-2305", "column \"scene_id\" does not exist"},
 	} {
 		b, err := os.ReadFile(file)
 		if err != nil {

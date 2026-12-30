@@ -1,3 +1,17 @@
+# Release ledger — 2026.12.30-2305（手机汉堡菜单+导航高度同 TPDB+滚动隐藏）
+
+追加：「导航栏能不能改成这样的。」（2026-12-30 22:44，附 TPDB 手机截图：顶栏只留 Logo + 右上角汉堡按钮，点开全屏竖排菜单、右上角 × 关闭、底部一排图标）；2240 已发，本批在其上叠加，版号改 2026.12.30-2301，预览确认后发版 2301
+
+- [x] 手机汉堡菜单（web/index.html 样式末尾 @media(max-width:900px) 覆盖块，两种导航模式都生效）：顶栏只留品牌行 + 右上角汉堡按钮（46px 圆角方钮），菜单/工具/筛选/头像行全部收起，顶栏从两三排变一排（节日花环留白保留）；点汉堡打开全屏菜单（header position:fixed inset:0、z-index 45 在日志弹窗/主题面板/语言菜单之下）：品牌+× 在顶部，场景/表演者/表演者网站/网站/标签/Wiki 竖排大字（21px、图标+文字、当前页主题渐变胶囊高亮），Filters 筛选一行在菜单下（详情页等无筛选的页面仍不显示），头像/遮罩/语言国旗/主题/日志/设置一排钉在底部（带分隔线，日志/设置带文字）；打开时 body 锁滚动，点菜单项/筛选/日志自动关菜单，点 ×/Esc/窗口拉宽到桌面也关；语言菜单从底部工具行打开时改为向上弹出不溢出屏幕；桌面顶部/侧边导航不变
+- [x] 同步 Wiki（浏览与筛选章首条加手机汉堡菜单说明）/README（顶部简介）/CHANGELOG 2301 条目；版本号改 2026.12.30-2301 三处（main.go const+登录页 / web/index.html / docker.yml），代码无 2240 残留（台账/CHANGELOG 历史除外）；新增 TestMobileHamburgerNav，TestMobileResponsiveFrontend 旧横滚导航断言同步
+- [x] 追加「返回列表空，要点应用筛选才显示，修。」：根因是 lastPage/blast/plast 初始值 1，load/loadBrowse/loadPerfScenes 开头 `p>lastPage&&p>1` 直接 return——新打开/浏览器恢复详情后返回第 2 页以后（或缓存 key 对不上走普通加载时）初始加载被吞，网格一直空/骨架；应用筛选固定 load(1) 不受守卫拦，所以点它才显示。修复：scenesPage/browsePage/performerPage 进页先把 lastPage/blast/plast 抬到目标页（缓存分支同样取 max），翻页越界守卫保留；Wiki 浏览章+CHANGELOG 2244 同步，新增 TestReturnToListPage 断言
+- [x] 追加「导航胶囊裁切阴影修」「场景按钮阴影去掉」：导航选中胶囊（场景等当前页按钮）的外发光阴影在顶栏/侧栏/手机菜单五处样式里全部去掉（只留内侧高光线），阴影不再被导航容器上下裁切；设置页胶囊阴影未动
+- [x] 追加「详情黑条跟TPDB一样窄、圆角」：详情封面下黑条（.dblack）内边距 10/14→6/10、按钮 8/14→5/10 字号 13、片商日期字号 13，整条变窄；封面图上两角、黑条下两角圆角连成一张卡（后统一 8px），下面的标题卡改全圆角并留间距
+- [x] 追加「详情左右边距改窄同TPDB」「圆角同TPDB」：手机详情页 main 左右边距收窄到 4px（main:has(.detail)，只影响详情页、列表页不变），封面/黑条/标题卡圆角统一 8px（TPDB 同款小圆角）
+- [x] 追加「导航栏的高度也和tpdb的一致。然后不管在哪个页面往下滚动的时候就隐藏导航栏，要显示导航栏的时候就往上滚动就能显示，不用滑到最上面。」（2026-12-30 23:03，附 TPDB 详情页截图红圈顶栏高度）：顶栏固定 64px（TPDB 同高）——手机（两种导航模式）header position:sticky top:8px height/min-height:64px padding 8/14、汉堡钮 46→44、logo 38→36；电脑顶部导航 min-height:64px padding 上下 8；节日花环不再预留 42px 一排，改 22px 细条贴顶栏上沿叠在品牌后面（fest padding-top 覆盖回 8px，筛选栏 fest top 同步 108→88）；手机全屏菜单打开时 height:auto 不受 64px 挤压。电脑侧边导航侧栏高度/版式不变
+- [x] 滚动隐藏/显示（web/index.html JS）：任何页面下滚 >8px 顶栏 translateY 滑出隐藏（.28s 过渡），上滚 >8px 马上滑回，不用回顶部；锚点记当前方向最远点，长滚后小幅反向滚动也能切换；顶部 80px 内、手机菜单打开、电脑侧栏模式不隐藏；隐藏时顺手关语言/主题弹窗防悬空；切页面（route）、切换导航位置、焦点进顶栏都恢复显示；prefers-reduced-motion 关过渡。同步 Wiki 浏览章首条/README 顶部简介/CHANGELOG（2301 条目改名 2303 并加导航条）；版本号改 2026.12.30-2305 三处（main.go const+登录页 / web/index.html / docker.yml），代码无 2301 残留（台账历史除外）；新增 TestNavBarHeightScrollHide
+- [x] 测试 gofmt 无输出、go vet/test/build 通过、前端 2 个 script 块 node --check 通过；预览图 ~/workspace/tps-nav-preview.png（关闭/打开两格，真实前端 390×844 渲染）目检通过：关闭只留品牌+汉堡、打开全屏竖排菜单+筛选+底部工具行、头像正常、场景胶囊无外阴影；不上传（等确认）；NAS/手机实机待验证：汉堡开合、菜单项跳转、筛选/日志/设置、语言菜单向上弹、节日花环下不压品牌、桌面版不变、返回第 2 页以后直接显示、详情黑条窄+圆角+左右边距
+
 # Release ledger — 2026.12.30-2240（启动 bug 修复：column scene_id does not exist）
 
 追加：用户 2026-12-30 22:38 截图，拉 2232 重建后 tps 容器日志一直刷 `ERROR: column "scene_id" does not exist (SQLSTATE 42703)`、启动重试循环、页面打不开；2232 已发，本批在其上叠加，版号改 2026.12.30-2240，不上传
