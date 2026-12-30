@@ -712,12 +712,12 @@ func attemptReason(status string, kept, raw int, missReason string, err error, v
 	switch status {
 	case "hit":
 		if raw > kept {
-			return fmt.Sprintf("命中 %d 条，另有 %d 条与本片不匹配，已列在下方红色标记", kept, raw-kept)
+			return fmt.Sprintf("命中 %d 条，另有 %d 条与本片不匹配，已列在下方暗淡弱化", kept, raw-kept)
 		}
 		return fmt.Sprintf("命中 %d 条", kept)
 	case "miss":
 		if raw > 0 {
-			return fmt.Sprintf("找到 %d 条但与本片不匹配，已列在下方红色标记", raw)
+			return fmt.Sprintf("找到 %d 条但与本片不匹配，已列在下方暗淡弱化", raw)
 		}
 		return missReason
 	case "blocked":

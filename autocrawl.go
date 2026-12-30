@@ -790,7 +790,7 @@ func crawlOneScene(ctx context.Context, runID int64, sc Scene, limiter *sourceLi
 	case len(res.Items) > 0:
 		// Only mismatch rows listed: not found, keep re-searching
 		// on later runs like an empty result.
-		msg = "只找到与本片不匹配的资源，已红色标记列出"
+		msg = "只找到与本片不匹配的资源，已暗淡弱化列出"
 	case len(res.Errors) > 0:
 		st = "error"
 	}

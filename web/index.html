@@ -1403,6 +1403,23 @@ button{display:inline-flex;align-items:center;justify-content:center;text-align:
  .toolbar .pager button,.toolbar-bottom .pager button{min-height:27px}
  .toolbar .pager .perpage,.toolbar-bottom .pager .perpage,.toolbar .pager .jumpwrap input,.toolbar-bottom .pager .jumpwrap input{min-height:27px}
 }
+
+/* ---- mismatch resources dimmed (2026-12-31): mismatches
+   sink to the bottom and should not compete with matched
+   rows, so the whole row is faded and desaturated with a
+   plain thin border and muted badge. Hover/focus/selection
+   restores most clarity so it stays readable and usable. ---- */
+.res.mismatch{border:1px solid var(--border);background:var(--card);padding-left:10px;box-shadow:none;opacity:.52;filter:saturate(.35);transition:opacity .15s,filter .15s,border-color .15s,transform .18s}
+.res.mismatch:hover,.res.mismatch:focus-within{border-color:var(--accent-border);box-shadow:none;opacity:.84;filter:saturate(.65)}
+.res.mismatch.mq-selected{border-color:var(--accent-border);box-shadow:0 0 0 1px var(--accent-border);opacity:.92;filter:saturate(.8)}
+.res.mismatch .resname,.res.mismatch:hover .resname,.res.mismatch:focus-within .resname{color:var(--muted);font-weight:400}
+.res.mismatch .magicon{color:var(--muted)}
+.badge.mismatch{background:var(--muted-bg);border-color:var(--border);color:var(--muted);font-size:11px;font-weight:400;padding:1px 7px}
+html[data-theme][data-mode="night"] .res.mismatch{border-color:var(--border);background:var(--card);box-shadow:none}
+html[data-theme][data-mode="night"] .res.mismatch:hover,html[data-theme][data-mode="night"] .res.mismatch:focus-within{border-color:var(--accent-border);box-shadow:none}
+html[data-theme][data-mode="night"] .res.mismatch.mq-selected{border-color:var(--accent-border);box-shadow:0 0 0 1px var(--accent-border)}
+html[data-theme][data-mode="night"] .res.mismatch .resname,html[data-theme][data-mode="night"] .res.mismatch:hover .resname,html[data-theme][data-mode="night"] .res.mismatch:focus-within .resname{color:var(--muted);font-weight:400}
+html[data-theme][data-mode="night"] .res.mismatch .preview{border-color:var(--border);background:var(--muted-bg)}
 </style><script>try{var _t=localStorage.getItem('tps_theme')||'orange',_m=localStorage.getItem('tps_mode')||'auto';
 var _h=new Date().getHours();document.documentElement.dataset.theme=_t;
 document.documentElement.dataset.navpos=localStorage.getItem('tps_navpos')==='side'?'side':'top';
@@ -1410,7 +1427,7 @@ document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_coll
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
 <div id="topprogress" aria-hidden="true"></div>
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2026.12.31-0044</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2026.12.31-0048</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -2871,9 +2888,9 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <li>资源名和解包文件清单里的文件名太长显示不全时，只有选中的资源才左右滚动显示完整名字（iPhone 上也能滚）：点一条资源选中它（展开预览也算选中），它的资源名和解包文件名开始滚动，没选中的资源不滚动；点选中的资源名再点一下取消选中、停止滚动，选中另一条时上一条自动停。后台解包刷新列表后选中状态保留、继续滚动。场景卡片的长标题点一下滚动、再点一下停。</li></ul></div>
  <div class="wikicard" id="wiki-res"><h2>资源与解包</h2><ul>
  <li>详情页资源只靠你上传启用的插件搜索，加上用户上传的资源一起显示；搜到的结果永久缓存进数据库，已有资源不重复搜索，点「重新搜索资源」才重搜。</li>
- <li>只解包匹配的上的资源：拉到匹配资源就自动后台解包，匹配真实体积和文件名；不匹配的红色资源不自动解包（想看可点「预览」手动解包）；已解包且内容匹配的排前面，无法解包的排后面，组内按 4K中字＞4K＞1080p中字＞1080p＞720p、同级体积大的在前，解包完成实时重新排序。</li>
+ <li>只解包匹配的上的资源：拉到匹配资源就自动后台解包，匹配真实体积和文件名；暗淡弱化的不匹配资源不自动解包（想看可点「预览」手动解包）；已解包且内容匹配的排前面，无法解包的排后面，组内按 4K中字＞4K＞1080p中字＞1080p＞720p、同级体积大的在前，解包完成实时重新排序。</li>
  <li>解包失败时资源行只显示一句短提示（如「解包失败 · 无人做种 · 正在重试」），不再把找种、缓存源、qB 的整串失败过程铺满页面；完整原因保留在日志里。失败后几秒自动重试，最多重试 3 次，还不行就停下不再自动重试，想再试点「预览」手动重试。</li>
- <li>不匹配的资源红色标记列在下方并说明原因，不计入「已有资源」。</li>
+ <li>不匹配的资源整行暗淡弱化（降饱和、细边框、灰色警告标），列在下方并说明原因；悬停或选中时恢复清晰，方便查看和下载，不计入「已有资源」。</li>
  <li>每条资源可预览文件清单、打开原站、复制磁链、下载到 115；也可以点「我来分享」上传磁力。</li></ul></div>
  <div class="wikicard" id="wiki-net"><h2>客户端网络</h2><ul>
  <li>场景列表和详情先读 NAS 永久缓存秒显，NAS 后台定时拉新、打开旧场景后台更新；NAS 没缓存或拉取失败时改用手机/浏览器自己的网络直连 TPDB 加载，加载到的场景存回 NAS。表演者/网站/标签等浏览页仍优先手机直连，省 NAS 上传流量；没开代理访问不了时自动改 NAS 加载，不会一直转圈。</li>
@@ -3860,7 +3877,7 @@ async function loadRes(force,silent){const box=$('res');if(!box||!cur)return;
  const cacheNote=d.cached?`（来自缓存${d.cached_at?'，缓存于 '+new Date(d.cached_at*1000).toLocaleString():'，'}点「重新搜索资源」刷新）`:'';
  box.innerHTML=`<small>搜索番号：${esc((d.codes||[]).join(' / '))}${cacheNote}</small>`+
  (d.notice?`<div style="color:var(--warn)"><small>${esc(d.notice)}</small></div>`:'')+
- (curRes.length?(()=>{const mm=curRes.filter(r=>r.match_status==='mismatch').length;return `<div><small>共 ${curRes.length} 条资源${mm?`（匹配 ${curRes.length-mm} 条，不匹配 ${mm} 条已红色标记列在下方并说明原因）`:''}，匹配的抓到后自动后台解包并匹配真实体积，不匹配的不解包，已解包且内容匹配的优先排前、无法解包的排后，组内按优先级 4K中字＞4K＞1080p中字＞1080p＞720p、同级体积大的在前面，不匹配的沉底${(d.unpack_pending||d.unpack_failed)?`；已解包 ${d.unpacked||0} 条${d.unpack_pending?`，还有 ${d.unpack_pending} 条后台解包中，实时匹配、实时重新排序`:''}${d.unpack_failed?`，${d.unpack_failed} 条解包失败`:''}`:''}</small></div>`})():'')+
+ (curRes.length?(()=>{const mm=curRes.filter(r=>r.match_status==='mismatch').length;return `<div><small>共 ${curRes.length} 条资源${mm?`（匹配 ${curRes.length-mm} 条，不匹配 ${mm} 条已暗淡弱化列在下方并说明原因）`:''}，匹配的抓到后自动后台解包并匹配真实体积，不匹配的不解包，已解包且内容匹配的优先排前、无法解包的排后，组内按优先级 4K中字＞4K＞1080p中字＞1080p＞720p、同级体积大的在前面，不匹配的沉底${(d.unpack_pending||d.unpack_failed)?`；已解包 ${d.unpacked||0} 条${d.unpack_pending?`，还有 ${d.unpack_pending} 条后台解包中，实时匹配、实时重新排序`:''}${d.unpack_failed?`，${d.unpack_failed} 条解包失败`:''}`:''}</small></div>`})():'')+
  ((!d.attempts||!d.attempts.length)&&(d.notes||[]).length?`<p>${esc(d.notes.join('；'))}</p>`:'')+
  (curRes.map((r,i)=>{const isMag=!r.link_type||r.link_type==='magnet';
   return `<div class="res${r.match_status==='mismatch'?' mismatch':''}" id="resrow${i}" onclick="selectResourceRow(this,event)"><div class="resrow">${r.uploaded?`<span class="uavatar" title="${esc(r.uploader||'随机用户')} 上传"><img src="${avatarSVG(r.uploader||'随机用户')}" alt=""></span>`:`<span class="magicon" title="磁力链接">🧲</span>`}
@@ -3990,7 +4007,7 @@ function renderSettings(){const s=window._set,rules=window._rules;
   · 番号精确命中；TPDB 场景 hash、sku、external_id、原站 slug 出现在资源名/预览文件里</small></p>
   <p><small><b>辅助信号（只加分确认，不单独判不一致）</b><br>
   · 导演名对上；文件名时长与场景时长接近（±15%）；预览里是单个主视频结构</small></p>
-  <p><small><b>不一致判定（红框红字+备注原因，排序沉底，仍可下载）</b><br>
+  <p><small><b>不一致判定（整行暗淡弱化+备注原因，排序沉底，仍可下载）</b><br>
   · 片名覆盖低于 50%（去虚词拆关键词）且无强组合命中 → 片名不一致<br>
   · 日期对不上或置换日期（如 16.05.20 不是 2020-05-16）→ 日期不一致<br>
   · 番号是别的番号 → 番号不一致；合集/多视频 → 合集/打包；图片包/纯图片 → 图片包<br>

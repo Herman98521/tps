@@ -120,7 +120,7 @@ func classifyBatchResult(res resourceResult) (status string, usable int, cached 
 	case usable > 0:
 		return "found", usable, false, ""
 	case len(res.Items) > 0:
-		return "empty", 0, cached, "只找到与本片不匹配的资源，已红色标记列出"
+		return "empty", 0, cached, "只找到与本片不匹配的资源，已暗淡弱化列出"
 	case len(res.Errors) > 0:
 		return "error", 0, cached, strings.Join(firstN(res.Errors, 2), "；")
 	default:
