@@ -1237,10 +1237,30 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		dbShareHandler(w, r)
 	case path == "/api/logs":
 		sendJSON(w, 200, map[string]any{"logs": recentLogs()})
+	case path == "/api/logs/client" && r.Method == "POST":
+		// Phone/browser-side events (client-network load/search) so the
+		// log distinguishes 客户端流量 from NAS流量. Short + sanitized.
+		var d struct {
+			Level string `json:"level"`
+			Msg   string `json:"msg"`
+		}
+		_ = bodyJSON(r, &d)
+		msg := strings.TrimSpace(d.Msg)
+		if r := []rune(msg); len(r) > 300 {
+			msg = string(r[:300])
+		}
+		level := "INFO"
+		if d.Level == "WARN" || d.Level == "ERROR" {
+			level = d.Level
+		}
+		if msg != "" {
+			logClient(level, msg)
+		}
+		sendJSON(w, 200, map[string]any{"ok": true})
 	case path == "/api/logs/export":
 		var b strings.Builder
 		for _, e := range recentLogs() {
-			fmt.Fprintf(&b, "%s [%s] %s\n", e.Time, e.Level, e.Msg)
+			fmt.Fprintf(&b, "%s [%s][%s] %s\n", e.Time, e.Level, e.Source, e.Msg)
 		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Header().Set("Content-Disposition",

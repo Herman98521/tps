@@ -1201,7 +1201,7 @@ func TestPluginTestAsyncJob(t *testing.T) {
 	}
 	for _, want := range []string{
 		"/api/plugins/test?job_id=", "测试中… 已等 ", "轮询暂时失败，自动重试中",
-		"请求超时（反代等待过久）",
+		"请求超时（NAS 反代等太久）。请检查 NAS 代理",
 	} {
 		if !strings.Contains(string(html), want) {
 			t.Fatalf("frontend missing %q", want)
@@ -5694,7 +5694,7 @@ func TestBackgroundBatchSearch(t *testing.T) {
 			"pollBatchSearch();",
 			"tps_batch_notified",
 			"/api/resources/batch-search/stop",
-			"后台搜索正在进行（切换页面/锁屏都不会停）",
+			"要停止后台搜索任务吗？",
 			"bindSuggest();restoreMulti();pollBatchSearch();",
 			"renderPerformer();restoreMulti();pollBatchSearch();",
 			"2026.12.30-1632",
@@ -5717,6 +5717,69 @@ func TestBackgroundBatchSearch(t *testing.T) {
 	}
 	if strings.Contains(string(html), "fetchResourcesClientFirst(false,sc)") {
 		t.Fatal("batch search must not run in the phone browser loop anymore")
+	}
+	if version != "2026.12.30-1632" {
+		t.Fatalf("version=%q", version)
+	}
+}
+
+// Plain logs + traffic source + batch progress/stop (2026-12-30
+// additions to 1632): every log line says NAS流量 / 客户端流量 /
+// NAS本机, network failures say which proxy to check, log text is
+// plain Chinese, the log dialog renders badges, and batch search
+// shows a progress bar with a 停止任务 button.
+func TestPlainLogsAndBatchProgress(t *testing.T) {
+	if got := logSourceOf("TPDB 列表成功 共 25 条"); got != "NAS流量" {
+		t.Fatalf("TPDB log source=%q", got)
+	}
+	if got := logSourceOf("影片数据由手机/浏览器网络直连 TPDB 加载"); got != "客户端流量" {
+		t.Fatalf("client log source=%q", got)
+	}
+	if got := logSourceOf("TPS 启动，监听 :8080"); got != "NAS本机" {
+		t.Fatalf("local log source=%q", got)
+	}
+	if got := plainLog("磁力资源命中缓存 code=abc 条数=5，peer EOF"); !strings.Contains(got, "共 5 条") ||
+		!strings.Contains(got, "做种者") || !strings.Contains(got, "连接被中途关掉") ||
+		strings.Contains(got, "条数=") {
+		t.Fatalf("plainLog=%q", got)
+	}
+	if got := networkHint("ERROR", "NAS流量", "TPDB 请求失败"); !strings.Contains(got, "检查 NAS 代理") ||
+		!strings.Contains(got, "手机代理") {
+		t.Fatalf("NAS hint=%q", got)
+	}
+	if got := networkHint("WARN", "客户端流量", "手机直连 TPDB 失败"); !strings.Contains(got, "检查手机代理") ||
+		!strings.Contains(got, "NAS 代理") {
+		t.Fatalf("client hint=%q", got)
+	}
+	if got := networkHint("INFO", "NAS流量", "TPDB 列表成功"); strings.Contains(got, "请检查") {
+		t.Fatalf("INFO must not get a hint: %q", got)
+	}
+	for file, wants := range map[string][]string{
+		"logbuf.go": {"NAS流量", "客户端流量", "NAS本机", "func plainLog", "func networkHint", "func logClient"},
+		"main.go":   {`"/api/logs/client"`, "logClient(level, msg)", "[%s][%s]"},
+		"web/index.html": {
+			"reportClientLog", "/api/logs/client", "客户端流量，没走 NAS 上传",
+			"请检查手机代理是否开着", ".logbadge.src-nas", "LOG_LEVEL",
+			`id="batchprogress"`, `id="bpfill"`, `id="bpstop"`, "停止任务",
+			"stopBatchSearch()", "后台搜索进度", "2026.12.30-1632",
+		},
+	} {
+		b, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range wants {
+			if !strings.Contains(string(b), want) {
+				t.Fatalf("%s missing %q", file, want)
+			}
+		}
+	}
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(html), `id="batchprogress"`); n != 2 {
+		t.Fatalf("batch progress bars=%d, want scenes+performer", n)
 	}
 	if version != "2026.12.30-1632" {
 		t.Fatalf("version=%q", version)

@@ -11,9 +11,10 @@ import (
 )
 
 type logEntry struct {
-	Time  string `json:"time"`
-	Level string `json:"level"`
-	Msg   string `json:"msg"`
+	Time   string `json:"time"`
+	Level  string `json:"level"`
+	Source string `json:"source"` // NAS流量 / 客户端流量 / NAS本机
+	Msg    string `json:"msg"`
 }
 
 var (
@@ -47,21 +48,112 @@ func sanitizeLog(s string) string {
 	return s
 }
 
-func appLog(level, format string, args ...any) {
-	msg := sanitizeLog(fmt.Sprintf(format, args...))
-	e := logEntry{Time: time.Now().Format("2006-01-02 15:04:05"), Level: level, Msg: msg}
+// plainLog turns developer shorthand into plain words a non-technical
+// user can read at a glance (条数=5 -> 共 5 条, EOF -> 连接被中途关掉).
+var plainLogRes = []struct {
+	re   *regexp.Regexp
+	with string
+}{
+	{regexp.MustCompile(`条数=(\d+)`), "共 $1 条"},
+	{regexp.MustCompile(`\bpage=(\d+)`), "第 $1 页"},
+	{regexp.MustCompile(`\brun=(\d+)`), "任务 $1"},
+	{regexp.MustCompile(`\bcode=`), "编号 "},
+	{regexp.MustCompile(`\bstatus=`), "状态 "},
+	{regexp.MustCompile(`\bprocessed=(\d+)`), "已处理 $1 部"},
+	{regexp.MustCompile(`\bfound=(\d+)`), "找到 $1 部"},
+	{regexp.MustCompile(`\bempty=(\d+)`), "没找到 $1 部"},
+	{regexp.MustCompile(`\bskipped=(\d+)`), "跳过 $1 部"},
+	{regexp.MustCompile(`\berrors=(\d+)`), "失败 $1 部"},
+	{regexp.MustCompile(`\bsources=(\d+)`), "共 $1 个来源"},
+	{regexp.MustCompile(`\bstart_date=`), "从 "},
+	{regexp.MustCompile(`\benabled=true`), "已开启"},
+	{regexp.MustCompile(`\benabled=false`), "已关闭"},
+	{regexp.MustCompile(`\bforce=true`), "强制刷新"},
+	{regexp.MustCompile(`\bforce=false`), "普通加载"},
+	{regexp.MustCompile(`\badded=true`), "新增"},
+	{regexp.MustCompile(`\badded=false`), "已存在、合并"},
+	{regexp.MustCompile(`\bapp=`), "方式 "},
+	{regexp.MustCompile(`\bkind=`), "类型 "},
+	{regexp.MustCompile(`\bname=`), "名字 "},
+}
+
+func plainLog(msg string) string {
+	for _, r := range plainLogRes {
+		msg = r.re.ReplaceAllString(msg, r.with)
+	}
+	for old, plain := range map[string]string{
+		"EOF": "连接被中途关掉", "peer": "做种者", "Peer": "做种者",
+		"DHT": "找种网络", "panic": "程序出错", "resource_cache": "资源缓存",
+	} {
+		msg = strings.ReplaceAll(msg, old, plain)
+	}
+	return msg
+}
+
+// logSourceOf says whose traffic a log line is about, so the user can
+// tell at a glance whether the NAS or their phone/browser did the work.
+func logSourceOf(msg string) string {
+	for _, k := range []string{"手机网络", "手机直连", "客户端", "浏览器直连", "浏览器网络"} {
+		if strings.Contains(msg, k) {
+			return "客户端流量"
+		}
+	}
+	for _, k := range []string{"TPDB", "ThePornDB", "资源搜索", "批量搜索", "自动获取", "磁力预览", "磁力资源", "插件", "代理", "trawl", "FlareSolverr", "Cloudflare", "115", "GitHub", "Similar Scenes", "筛选名字解析", "离线"} {
+		if strings.Contains(msg, k) {
+			return "NAS流量"
+		}
+	}
+	return "NAS本机"
+}
+
+// networkHint appends what to check when a network operation fails:
+// NAS-side failures point at the NAS proxy, client-side at the phone
+// proxy; both mention the other side so nothing is missed.
+func networkHint(level, source, msg string) string {
+	if level == "INFO" || strings.Contains(msg, "请检查") {
+		return msg
+	}
+	netFail := false
+	for _, k := range []string{"失败", "超时", "不通", "拦截", "被拒", "连不上", "连接被", "DNS", "TLS", "HTTP 5", "错误"} {
+		if strings.Contains(msg, k) {
+			netFail = true
+			break
+		}
+	}
+	if !netFail || source == "NAS本机" {
+		return msg
+	}
+	if source == "客户端流量" {
+		return msg + "。请检查手机代理是否开着、节点通不通；NAS 代理也确认一下（设置→网络→代理）"
+	}
+	return msg + "。请检查 NAS 代理是否开着、地址对不对（设置→网络→代理）；手机代理也确认一下"
+}
+
+func appLogSource(level, source, format string, args ...any) {
+	msg := plainLog(sanitizeLog(fmt.Sprintf(format, args...)))
+	if source == "" {
+		source = logSourceOf(msg)
+	}
+	msg = networkHint(level, source, msg)
+	e := logEntry{Time: time.Now().Format("2006-01-02 15:04:05"), Level: level, Source: source, Msg: msg}
 	logMu.Lock()
 	logBuf = append(logBuf, e)
 	if len(logBuf) > logCap {
 		logBuf = logBuf[len(logBuf)-logCap:]
 	}
 	logMu.Unlock()
-	log.Printf("[%s] %s", level, msg)
+	log.Printf("[%s][%s] %s", level, source, msg)
 }
+
+func appLog(level, format string, args ...any) { appLogSource(level, "", format, args...) }
 
 func logInfo(format string, args ...any)  { appLog("INFO", format, args...) }
 func logWarn(format string, args ...any)  { appLog("WARN", format, args...) }
 func logError(format string, args ...any) { appLog("ERROR", format, args...) }
+
+// logClient records a phone/browser-side event (client-network load or
+// search) so the log shows client traffic too, not only NAS traffic.
+func logClient(level, msg string) { appLogSource(level, "客户端流量", "%s", msg) }
 
 func recentLogs() []logEntry {
 	logMu.Lock()

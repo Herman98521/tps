@@ -1,5 +1,13 @@
 # Release ledger — 2026.12.30-1632（批量搜索后台搜）
 
+追加：「日志写明NAS还是客户端流量，网络错误提示检查NAS或手机代理，日志美观白话化，一起发。」（2026-12-30 16:35）+「批量搜索要进度条和停止任务按钮。」（16:36）；1632 首推后同版补推
+
+- [x] 日志来源：logEntry 加 source（NAS流量/客户端流量/NAS本机），logSourceOf 按关键词分类（手机网络/客户端→客户端流量，TPDB/资源搜索/批量搜索/磁力预览/代理/trawl/115/GitHub→NAS流量，其余 NAS本机）；新增 POST /api/logs/client（登录后、300 字上限、级别白名单、sanitizeLog 打码），前端 reportClientLog 同类 5 分钟去重上报：clientOrNas 直连成功/失败回退、资源搜索手机不通/失败改 NAS 都记日志，客户端流量不再无记录
+- [x] 白话化：plainLog 转换 条数=/page=/run=/code=/status=/processed=/found=/empty=/skipped=/errors=/enabled=/force= 等简写与 EOF/peer/DHT/panic；networkHint 给 WARN/ERROR 网络失败自动附检查提示（NAS流量→查 NAS 代理+确认手机代理，客户端流量→查手机代理+确认 NAS 代理）；前端 api()/tpdbFetch 网络错误文案同步写明检查手机/NAS 代理
+- [x] 日志美观：弹窗改卡片式 .logrow（时间+级别徽标 正常/提醒/错误+来源徽标 蓝 NAS流量/绿 客户端流量/灰 NAS本机+内容，主题变量、手机换行），导出 txt 带 [级别][来源]；Wiki 客户端网络章加日志标签说明
+- [x] 批量进度条+停止：场景页/演员页多选栏下 #batchprogress（进度条 bpfill 百分比、bptext 几/几·还剩·已找到·正在搜，红色「停止任务」bpstop→stopBatchSearch 确认后 POST stop、已缓存不丢）；运行中搜索按钮禁用，搜完 2 分钟内显示汇总；applyBatchSearchState 统一更新，poll 回页面自动恢复；i18n 停止任务/进度行三语，Wiki 同步
+- [x] 新增 TestPlainLogsAndBatchProgress（来源分类/白话/提示/客户端日志端点/前端徽标与上报/进度条与停止按钮接线/版号 1632）
+
 追加：「批量搜索的时候让他在后台搜，不管我页面怎么操作都不会停止。不管是切换页面或者锁屏都不会停止。」（2026-12-30 16:27，附截图：1454 已选 191 部、搜索中 28/191；1454 已发，本批在其上叠加）
 
 - [x] 根因：1454 批量搜索跑在手机浏览器 JS 循环里（fetchResourcesClientFirst 逐部），切页丢进度 UI、锁屏被系统挂起/杀掉就停。改 NAS 后台：新增 batchsearch.go，队列落库 batch_search_runs/batch_search_items（initDB DDL，dbpreview 白名单同步），单 worker 逐部 fetchResources（启用插件、NAS 代理/过CF 设置、永久缓存、后台解包，已有缓存直接回不重搜）；启动 startBatchSearchWorker 把 running 残留重置 pending 续跑，容器重启不丢
