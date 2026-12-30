@@ -894,7 +894,7 @@ document.documentElement.dataset.navpos=localStorage.getItem('tps_navpos')==='si
 document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_collapsed')==='1'?'1':'0';
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
-<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.30-1402</div></div></div>
+<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.30-1419</div></div></div>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
 <nav class="tabs" id="tabs"></nav>
@@ -1423,6 +1423,59 @@ function route(){const path=location.pathname;
  $('app').innerHTML='<h1 class="pagetitle">Not Found</h1>';renderTabs('')}
 // ---- scenes page ----
 let page=1,lastPage=1,scenes=[],sortVal='most_relevant',cardView=true;
+// Returning from a detail page must show the 已有资源 mark at once,
+// not after the list reloads from TPDB: keep the last list (and
+// performer-scene list) in memory, render it instantly on return,
+// then refresh in the background. While a list (or Similar Scenes)
+// is on screen, poll the lightweight counts endpoint so marks
+// appear/update in real time as resources are found, matched or
+// re-matched after unpacking — no manual refresh, no full reload.
+let listCache=null,perfListCache=null,markPollBusy=false;
+function sceneKeyOf(s){return (s&&(s.slug||s.id))||''}
+function updateSceneResourceCount(slug,count){
+ for(const list of [scenes,listCache&&listCache.scenes,
+  perfListCache&&perfListCache.scenes,cur&&cur.similar])
+  for(const sc of (list||[]))if(sceneKeyOf(sc)===slug)sc.resource_count=count}
+function listKeyFor(pg){const p=filterParams();
+ if(pg>1)p.set('page',pg);if(perPage!==25)p.set('per_page',perPage);
+ return '/scenes'+(p.toString()?'?'+tpdbQuery(p):'')}
+function renderGridPreservePicks(gridId,html){
+ const grid=$(gridId);if(!grid)return;
+ const picked=new Set([...grid.querySelectorAll('.pick:checked')].map(x=>x.dataset.i));
+ grid.innerHTML=html;
+ grid.querySelectorAll('.pick').forEach(x=>x.checked=picked.has(x.dataset.i));selInfo()}
+async function refreshResourceMarks(){
+ if(markPollBusy||document.hidden)return;
+ const onList=($('grid')||$('pgrid'))&&scenes.length;
+ const simBox=$('similarbox');
+ const targets=onList?scenes:
+  (simBox&&cur&&cur.similar&&cur.similar.length?cur.similar:null);
+ if(!targets)return;
+ markPollBusy=true;
+ try{const d=await api('/api/resource-counts',{method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({items:targets})});
+  let changed=false;
+  (d.counts||[]).forEach((c,i)=>{if(targets[i]&&(targets[i].resource_count||0)!==c){
+   targets[i].resource_count=c;changed=true}});
+  if(changed){
+   if($('grid'))renderGridPreservePicks('grid',
+    cardView?scenes.map((sc,i)=>sceneCard(sc,i,true)).join(''):sceneTableHTML(scenes));
+   else if($('pgrid'))renderGridPreservePicks('pgrid',
+    scenes.map((sc,i)=>sceneCard(sc,i,true)).join('')||'No scenes');
+   else if(simBox)simBox.innerHTML='<h3>Similar Scenes</h3><div class="simgrid">'+
+    cur.similar.map((x,i)=>sceneCard(x,i,false)).join('')+'</div>'}
+ }catch(e){/* marks are decorative: next tick retries */}
+ finally{markPollBusy=false}}
+setInterval(refreshResourceMarks,3000);
+window.addEventListener('pageshow',e=>{if(!e.persisted)return;
+ // bfcache restore (Android back gesture): the frozen page may
+ // carry stale marks / a stopped resource poll — refresh both now.
+ refreshResourceMarks();
+ if($('res')&&cur)loadRes(false,true)});
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden){refreshResourceMarks();
+  if($('res')&&cur)loadRes(false,true)}});
 try{cardView=localStorage.getItem('tps_view')!=='table'}catch(e){}
 const SORTS=[['most_relevant','Most Relevant'],['recently_created','Recently Added'],
  ['former_created','Oldest Added'],['recently_updated','Recently updated'],
@@ -1666,7 +1719,21 @@ function scenesPage(){renderTabs('scenes');document.title='Scenes - TPS';$('filt
   $(id).addEventListener('keydown',e=>{if(e.key==='Enter')applyFilters()});
  loadDirs().then(()=>{const bd=$('batchdir');if(bd)bd.innerHTML='<option value="">目录：默认</option>'+
   dirs.map(d=>`<option value="${d.id}">${esc(d.name)}${d.is_default?'（默认）':''}</option>`).join('')}).catch(()=>{});
- load(Math.max(1,+q.get('page')||1),true)}
+ const initPage=Math.max(1,+q.get('page')||1);
+ if(listCache&&listCache.key===listKeyFor(initPage)&&listCache.scenes.length){
+  // Back from detail: show the list with up-to-date marks instantly,
+  // refresh from TPDB in the background without blanking the grid.
+  scenes=listCache.scenes.slice();page=initPage;lastPage=listCache.lastPage;
+  const from=(page-1)*perPage+1,to=(page-1)*perPage+scenes.length;
+  const txt=`Showing ${fmtNum(from)} to ${fmtNum(to)} of ${fmtNum(listCache.total||to)} results`;
+  $('showing').textContent=txt;$('showing2').textContent=txt;
+  $('pager1').innerHTML=pagerHTML('load',page,lastPage,'1');
+  $('pager2').innerHTML=pagerHTML('load',page,lastPage,'2');
+  if($('fetched'))$('fetched').innerHTML='<small>拉取于 '+(listCache.fetched_at||'')+(listCache.first_created?' · 首条创建于 '+esc(listCache.first_created):'')+'</small>';
+  document.body.classList.toggle('listview',!cardView);renderSceneGrid();
+  refreshResourceMarks();
+  load(initPage,true,false,true);
+ }else load(initPage,true)}
 function filterParams(){const p=new URLSearchParams();
  // TPDB URL format, copied from theporndb.net filter URLs:
  // tags[222]=Rimming&performers[84060]=Name&directors[]=Bob
@@ -1732,8 +1799,8 @@ function sceneCard(s,i,pick){const rc=s.resource_count||0;
  <span class="site" title="按片商筛选" onclick="event.stopPropagation();navTo('/scenes?site_id=${s.site_id||0}&site=${encodeURIComponent(s.site||'')}')">${(s.site_favicon||s.site_logo)?`<img src="${s.site_favicon||s.site_logo}" alt="" onerror="this.remove()">`:''}${esc(s.site)}</span></div></div>
  <div class="body"><h3 title="${esc(s.title)}">${rc?'<span class="resdot"></span>':''}${esc(s.title)}${rc?` <span class="restitlecount">· ${rc}条</span>`:''}</h3>
  <div class="divider"></div><div class="pills">${performerPills(s)}</div></div></div>`}
-async function load(p,keepURL,force){if(p<1||(p>lastPage&&p>1))return;page=p;
- $('err').style.color='var(--muted)';$('err').textContent='加载中…';
+async function load(p,keepURL,force,silent){if(p<1||(p>lastPage&&p>1))return;page=p;
+ if(!silent){$('err').style.color='var(--muted)';$('err').textContent='加载中…'}
  try{const params=filterParams();params.set('page',page);params.set('per_page',perPage);params.set('orderBy',sortVal);if(force)params.set('force','1');
   const d=await api('/api/scenes?'+params.toString(),{timeout:35000});
   if(d.errors&&d.errors.length&&!(d.items||[]).length)throw new Error(d.errors.join('；'));
@@ -1747,8 +1814,13 @@ async function load(p,keepURL,force){if(p<1||(p>lastPage&&p>1))return;page=p;
   if($('fetched'))$('fetched').innerHTML='<small>拉取于 '+(d.fetched_at||'')+(d.first_created?' · 首条创建于 '+esc(d.first_created):'')+'</small>';
   document.querySelectorAll('.sortmenu div').forEach((el,i)=>el.classList.toggle('on',SORTS[i][0]===(d.sort||sortVal)));
   if(!keepURL)syncScenesURL();
+  listCache={key:listKeyFor(page),scenes:scenes.slice(),page:page,
+   lastPage:lastPage,total:d.total||to,fetched_at:d.fetched_at||'',
+   first_created:d.first_created||''};
   document.body.classList.toggle('listview',!cardView);renderSceneGrid();
- }catch(e){$('err').style.color='var(--danger)';
+  refreshResourceMarks();
+ }catch(e){if(silent&&scenes.length)return; // keep instant cached list
+  $('err').style.color='var(--danger)';
   $('err').innerHTML='加载失败：'+esc(e.message)+' <button class="ghost" onclick="load(page)">重试</button>';
   $('grid').innerHTML=''}}
 function toggleMulti(){const on=document.body.classList.toggle('multi');
@@ -1825,8 +1897,8 @@ function browsePick(i){const it=bitems[i];if(!it)return;
  if(curTab==='tags')return navTo(`/scenes?tags[${it.id}]=${encodeURIComponent(it.name)}`)}
 
 // ---- performer detail page (/performers/<slug>, TPDB layout) ----
-let perf=null,ppage=1,plast=1,psort='most_relevant';
-async function performerPage(slug){renderTabs('performers');$('filterbtn').style.display='none';
+let perf=null,perfKey='',ppage=1,plast=1,psort='most_relevant';
+async function performerPage(slug){perfKey=slug;renderTabs('performers');$('filterbtn').style.display='none';
  $('app').innerHTML='<div class="detail">加载中…</div>';
  try{const dirsP=loadDirs().catch(()=>{});
   perf=await api('/api/performer?slug='+encodeURIComponent(slug),{timeout:35000});
@@ -1834,7 +1906,20 @@ async function performerPage(slug){renderTabs('performers');$('filterbtn').style
   document.title=perf.name+' - TPS';
   const q=new URLSearchParams(location.search);initPerPage(q);
   psort=SORTS.some(([v])=>v===q.get('orderBy'))?q.get('orderBy'):'most_relevant';
-  renderPerformer();loadPerfScenes(Math.max(1,+q.get('page')||1),true);
+  renderPerformer();
+  const initPage=Math.max(1,+q.get('page')||1);
+  const cacheKey=slug+'|'+initPage+'|'+psort+'|'+perPage;
+  if(perfListCache&&perfListCache.key===cacheKey&&perfListCache.scenes.length){
+   scenes=perfListCache.scenes.slice();ppage=initPage;plast=perfListCache.lastPage;
+   const from=(ppage-1)*perPage+1,to=(ppage-1)*perPage+scenes.length;
+   const txt=`Showing ${fmtNum(from)} to ${fmtNum(to)} of ${fmtNum(perfListCache.total||to)} results`;
+   $('pshowing').textContent=txt;$('pshowing2').textContent=txt;
+   $('ppager1').innerHTML=pagerHTML('loadPerfScenes',ppage,plast,'1');
+   $('ppager2').innerHTML=pagerHTML('loadPerfScenes',ppage,plast,'2');
+   renderGridPreservePicks('pgrid',scenes.map((sc,i)=>sceneCard(sc,i,true)).join('')||'No scenes');
+   refreshResourceMarks();
+   loadPerfScenes(initPage,true,false,true);
+  }else loadPerfScenes(initPage,true);
  }catch(e){$('app').innerHTML=`<div class="detail"><button class="ghost" onclick="history.back()">‹ Back</button>
  <p class="err">演员加载失败：${esc(e.message)} <button class="ghost" onclick="performerPage('${esc(slug)}')">重试</button></p></div>`}}
 function extraVal(k){const v=(perf.extras||{})[k];
@@ -1881,8 +1966,8 @@ function renderPerformer(){const x=perf,ex=x.extras||{};
  <div class="err" id="perr"></div><div class="grid" id="pgrid">${skeletonHTML(10)}</div>
  <div class="showing" style="margin-top:14px"><span id="pshowing2"></span><span id="ppager2"></span></div>
  </div></div>`}
-async function loadPerfScenes(p,keepURL,force){if(p<1||(p>plast&&p>1))return;ppage=p;
- $('perr').style.color='var(--muted)';$('perr').textContent='加载中…';
+async function loadPerfScenes(p,keepURL,force,silent){if(p<1||(p>plast&&p>1))return;ppage=p;
+ if(!silent){$('perr').style.color='var(--muted)';$('perr').textContent='加载中…'}
  try{const params=new URLSearchParams({page:ppage,per_page:perPage,orderBy:psort});if(force)params.set('force','1');
   if(perf.id)params.set(`performers[${perf.id}]`,perf.name);
   else params.set('q',perf.name);
@@ -1902,9 +1987,12 @@ async function loadPerfScenes(p,keepURL,force){if(p<1||(p>plast&&p>1))return;ppa
    if(psort!=='most_relevant')u.set('orderBy',psort);
    if(ppage>1)u.set('page',ppage);if(perPage!==25)u.set('per_page',perPage);
    history.replaceState(null,'',location.pathname+(u.toString()?'?'+u.toString():''))}
+  perfListCache={key:perfKey+'|'+ppage+'|'+psort+'|'+perPage,
+   scenes:scenes.slice(),lastPage:plast,total:d.total||to};
   $('pgrid').innerHTML=scenes.map((sc,i)=>sceneCard(sc,i,true)).join('')||'No scenes';
-  selInfo();
- }catch(e){$('perr').style.color='var(--danger)';
+  selInfo();refreshResourceMarks();
+ }catch(e){if(silent&&scenes.length)return;
+  $('perr').style.color='var(--danger)';
   $('perr').innerHTML='加载失败：'+esc(e.message)+' <button class="ghost" onclick="loadPerfScenes(ppage)">重试</button>';
   $('pgrid').innerHTML=''}}
 
@@ -2008,21 +2096,42 @@ function attemptsHTML(d){
  <table><thead><tr><th>资源站</th><th>关键词</th><th>结果 / 失败原因</th></tr></thead>
  <tbody>${rows}</tbody></table></details>`}
 function fmtSize(b){if(!b)return '大小未知';if(b>=1073741824)return (b/1073741824).toFixed(2)+' GB';if(b>=1048576)return (b/1048576).toFixed(1)+' MB';return Math.max(1,Math.round(b/1024))+' KB'}
-let resPollTimer=null,resPollCount=0,resLastUnpacked=-1;
-async function loadRes(force,silent){const box=$('res');if(!box)return;
- if(resPollTimer){clearTimeout(resPollTimer);resPollTimer=null}
- if(!silent){box.textContent='搜索中…';resPollCount=0;resLastUnpacked=-1}
+let resPollTimer=null,resPollCount=0,resLastUnpacked=-1,resLastState='',resSeq=0,resLoading=false;
+// Real-time match + sort: while anything is still unpacking (or
+// failed and waiting for its automatic retry), re-fetch every
+// 1.5s — the server re-matches against landed unpacks and
+// re-sorts on every response, so each finished unpack moves its
+// row immediately instead of in 6s batches. Long no-progress
+// stretches back off to 5s (15s when only failures remain) but
+// never stop while the detail page is open, so a late unpack or
+// a cooldown retry still lands on screen by itself.
+function scheduleResPoll(slug,pending,failed){
+ if(resPollTimer)clearTimeout(resPollTimer);
+ if(!pending&&!failed)return;
+ const delay=pending?(resPollCount<80?1500:5000):15000;
+ resPollTimer=setTimeout(()=>{
+  if(!cur||(cur.slug||cur.id)!==slug||!$('res'))return;
+  if(document.hidden){scheduleResPoll(slug,pending,failed);return}
+  resPollCount++;loadRes(false,true)},delay)}
+async function loadRes(force,silent){const box=$('res');if(!box||!cur)return;
  const slug=cur.slug||cur.id;
- // A preview still loading pins its row index: defer silent re-sort.
- if(silent&&(curRes||[]).some((r,i)=>{const b=$('pv'+i);return b&&!b.hidden&&!pvCache[r.magnet]})){
-  if(resPollCount<30)resPollTimer=setTimeout(()=>{if((cur.slug||cur.id)===slug&&$('res')){resPollCount++;loadRes(false,true)}},6000);return}
- const openMagnets=new Set((curRes||[]).filter((r,i)=>{const b=$('pv'+i);return b&&!b.hidden&&pvCache[r.magnet]}).map(r=>r.magnet));
- try{const d=await api(`/api/resources?id=${encodeURIComponent(cur.slug||cur.id)}&force=${force?1:0}`);
+ if(silent&&resLoading){scheduleResPoll(slug,1,0);return}
+ if(resPollTimer){clearTimeout(resPollTimer);resPollTimer=null}
+ if(!silent){box.textContent='搜索中…';resPollCount=0;resLastUnpacked=-1;resLastState=''}
+ const seq=++resSeq;resLoading=true;
+ // Preserve every open preview (loaded or still loading) by
+ // magnet across the re-sort; rows are re-located by magnet, so
+ // an open preview never pins the old order or lands on the
+ // wrong resource after rows move.
+ const openPreviews=new Map((curRes||[]).map((r,i)=>[r.magnet,$('pv'+i)])
+  .filter(([,b])=>b&&!b.hidden).map(([m,b])=>[m,b.innerHTML]));
+ try{const d=await api(`/api/resources?id=${encodeURIComponent(slug)}&force=${force?1:0}`);
+ if(seq!==resSeq||!cur||(cur.slug||cur.id)!==slug||!$('res'))return;
  curRes=d.items||[];curCodes=d.codes||[];
  const cacheNote=d.cached?`（来自缓存${d.cached_at?'，缓存于 '+new Date(d.cached_at*1000).toLocaleString():'，'}点「重新搜索资源」刷新）`:'';
  box.innerHTML=`<small>搜索番号：${esc((d.codes||[]).join(' / '))}${cacheNote}</small>`+
  (d.notice?`<div style="color:var(--warn)"><small>${esc(d.notice)}</small></div>`:'')+
- (curRes.length?(()=>{const mm=curRes.filter(r=>r.match_status==='mismatch').length;return `<div><small>共 ${curRes.length} 条资源${mm?`（匹配 ${curRes.length-mm} 条，不匹配 ${mm} 条已红色标记列在下方并说明原因）`:''}，抓到后自动后台解包并匹配真实体积，按优先级 4K中字＞4K＞1080p中字＞1080p＞720p、同级体积大的在前面，不匹配的沉底${(d.unpack_pending||d.unpack_failed)?`；已解包 ${d.unpacked||0} 条${d.unpack_pending?`，还有 ${d.unpack_pending} 条后台解包中，解完自动重新排序`:''}${d.unpack_failed?`，${d.unpack_failed} 条解包失败，原因写在每条资源下面`:''}`:''}</small></div>`})():'')+
+ (curRes.length?(()=>{const mm=curRes.filter(r=>r.match_status==='mismatch').length;return `<div><small>共 ${curRes.length} 条资源${mm?`（匹配 ${curRes.length-mm} 条，不匹配 ${mm} 条已红色标记列在下方并说明原因）`:''}，抓到后自动后台解包并匹配真实体积，按优先级 4K中字＞4K＞1080p中字＞1080p＞720p、同级体积大的在前面，不匹配的沉底${(d.unpack_pending||d.unpack_failed)?`；已解包 ${d.unpacked||0} 条${d.unpack_pending?`，还有 ${d.unpack_pending} 条后台解包中，实时匹配、实时重新排序`:''}${d.unpack_failed?`，${d.unpack_failed} 条解包失败，原因写在每条资源下面`:''}`:''}</small></div>`})():'')+
  ((!d.attempts||!d.attempts.length)&&(d.notes||[]).length?`<p>${esc(d.notes.join('；'))}</p>`:'')+
  (curRes.map((r,i)=>{const isMag=!r.link_type||r.link_type==='magnet';
   return `<div class="res${r.match_status==='mismatch'?' mismatch':''}" id="resrow${i}"><div class="resrow">${r.uploaded?`<span class="uavatar" title="${esc(r.uploader||'随机用户')} 上传"><img src="${avatarSVG(r.uploader||'随机用户')}" alt=""></span>`:`<span class="magicon" title="磁力链接">🧲</span>`}
@@ -2044,16 +2153,26 @@ async function loadRes(force,silent){const box=$('res');if(!box)return;
   ${isMag?`<button onclick="downloadOne(${i})">下载到 115</button>`:(r.link_type==='http'?`<a href="${esc(r.magnet)}" target="_blank" rel="noopener"><button>打开链接</button></a>`:'')}
   ${r.uploaded?`<button class="ghost" onclick="delUpload(${i})">删除</button>`:''}</div></div><div class="preview" id="pv${i}" hidden></div></div>`}).join('')||((d.attempts&&d.attempts.length)?'<p>没找到资源，失败原因见下方搜索记录，可稍后重新搜索，或点「我来分享」上传。</p>':''))+
  attemptsHTML(d);
- curRes.forEach((r,i)=>{if(openMagnets.has(r.magnet))togglePreview(i)});
- // Keep auto-refreshing while unpacks are actually landing: the
- // 30-poll cap counts polls with no new unpack, not total polls,
- // so a scene with many resources (up to 200 queued, 2 workers)
- // does not stop re-sorting after ~3 minutes mid-unpack. It still
- // stops after ~3 minutes without progress (e.g. all remaining
- // magnets failed and are in cooldown).
+ curRes.forEach((r,i)=>{if(!openPreviews.has(r.magnet))return;
+  if(pvCache[r.magnet])togglePreview(i);
+  else{const b=$('pv'+i),btn=$('pvbtn'+i);
+   if(b){b.hidden=false;b.innerHTML=openPreviews.get(r.magnet)}
+   if(btn)btn.textContent='收起'}});
+ // The list page mark must already be right when the user goes
+ // back: write the matched count into every in-memory list now.
+ const matched=curRes.filter(r=>r.match_status!=='mismatch').length;
+ cur.resource_count=matched;updateSceneResourceCount(slug,matched);
+ // Any state change (unpacked/pending/failed) resets the
+ // no-progress counter, so the fast 1.5s cadence lasts while
+ // unpacks are actually landing.
+ const state=(d.unpacked||0)+'/'+(d.unpack_pending||0)+'/'+(d.unpack_failed||0);
+ if(state!==resLastState){resLastState=state;resPollCount=0}
  if((d.unpacked||0)>resLastUnpacked){resLastUnpacked=d.unpacked||0;resPollCount=0}
- if(d.unpack_pending>0&&resPollCount<30)resPollTimer=setTimeout(()=>{if((cur.slug||cur.id)===slug&&$('res')){resPollCount++;loadRes(false,true)}},6000);
- }catch(e){if(silent)return;box.innerHTML='<span style="color:var(--danger)">'+esc(e.message)+'</span> <button class="ghost" onclick="loadRes(true)">重试</button>'}}
+ scheduleResPoll(slug,d.unpack_pending||0,d.unpack_failed||0);
+ }catch(e){if(seq!==resSeq)return;
+  if(silent){scheduleResPoll(slug,1,0);return}
+  box.innerHTML='<span style="color:var(--danger)">'+esc(e.message)+'</span> <button class="ghost" onclick="loadRes(true)">重试</button>'}
+ finally{if(seq===resSeq)resLoading=false}}
 const pvCache={};
 function pvRender(i,d){const box=$('pv'+i);if(!box)return;const r=d.result||d;
  box.innerHTML=`<div class="pvhead">共 ${r.file_count} 个文件 · 总大小 ${fmtSize(r.total_size)}${r.cached?'（来自缓存）':''}${r.truncated?' · 文件太多，只显示前 '+r.files.length+' 个':''}</div>`+
@@ -2075,15 +2194,22 @@ async function togglePreview(i){const box=$('pv'+i),btn=$('pvbtn'+i);if(!box)ret
  if(pvCache[magnet]){pvRender(i,pvCache[magnet]);applyMatchMark(i,pvCache[magnet]);return}
  const t0=Date.now();
  box.innerHTML='<div class="pvhead">正在找 peer 拉文件清单… 已等 0s（最长约 90 秒）</div>';
- const timer=setInterval(()=>{if(!box.hidden&&!pvCache[magnet])box.innerHTML=`<div class="pvhead">正在找 peer 拉文件清单… 已等 ${Math.round((Date.now()-t0)/1000)}s（最长约 90 秒）</div>`},1000);
+ const timer=setInterval(()=>{const j=curRes.findIndex(r=>r.magnet===magnet);
+  const b=j>=0?$('pv'+j):null;
+  if(b&&!b.hidden&&!pvCache[magnet])b.innerHTML=`<div class="pvhead">正在找 peer 拉文件清单… 已等 ${Math.round((Date.now()-t0)/1000)}s（最长约 90 秒）</div>`},1000);
  try{let d=await api('/api/preview?magnet='+encodeURIComponent(magnet)+vq);
   while(d.status==='running'){await new Promise(r=>setTimeout(r,1500));
    d=await api('/api/preview?job_id='+encodeURIComponent(d.job_id)+vq)}
   clearInterval(timer);
   if(d.status==='error')throw new Error(d.error||'预览失败');
-  pvCache[magnet]=d;pvRender(i,d);applyMatchMark(i,d);
+  pvCache[magnet]=d;
+  const j=curRes.findIndex(r=>r.magnet===magnet);
+  if(j>=0){pvRender(j,d);applyMatchMark(j,d)}
+  loadRes(false,true); // unpack landed: re-match + re-sort now
  }catch(e){clearInterval(timer);
-  box.innerHTML=`<div class="pverr">预览失败：${esc(e.message)}</div> <button class="ghost" onclick="togglePreview(${i});togglePreview(${i})">重试</button>`}}
+  const j=curRes.findIndex(r=>r.magnet===magnet);
+  const b=j>=0?$('pv'+j):box;
+  if(b)b.innerHTML=`<div class="pverr">预览失败：${esc(e.message)}</div> <button class="ghost" onclick="togglePreview(${j>=0?j:i});togglePreview(${j>=0?j:i})">重试</button>`}}
 async function downloadOne(i){toast('正在添加 115 离线任务…');
  try{const d=await api('/api/download',{method:'POST',headers:{'Content-Type':'application/json'},
  body:JSON.stringify({scene:cur,magnet:curRes[i].magnet,resource:curRes[i],dir_id:$('dldir').value?+$('dldir').value:null})});

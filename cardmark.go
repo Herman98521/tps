@@ -142,3 +142,20 @@ ORDER BY created DESC`, patterns, aliasList)
 		items[i].ResourceCount = cachedResourceCount(mine, keys[i].currentKey)
 	}
 }
+
+// resourceCounts is the lightweight real-time mark refresh:
+// the list page posts the scenes currently on screen and gets
+// back just the counts (same applyResourceCounts rules as the
+// full list load), so 已有资源 marks appear/update without
+// re-fetching the page from TPDB. Capped at one page (100).
+func resourceCounts(items []Scene) []int {
+	if len(items) > 100 {
+		items = items[:100]
+	}
+	applyResourceCounts(items)
+	counts := make([]int, len(items))
+	for i := range items {
+		counts[i] = items[i].ResourceCount
+	}
+	return counts
+}

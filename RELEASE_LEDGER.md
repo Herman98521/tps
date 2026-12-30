@@ -1,4 +1,15 @@
-# Release ledger — 2026.12.30-1402（筛选面板遮挡修复）
+# Release ledger — 2026.12.30-1419（实时匹配排序 + 返回列表标记）
+
+追加：「要实时匹配实时排序。在页面上点击返回后，页面上也要实时显示已有资源的标记。」（2026-12-30 14:16，附截图：7 条资源已解包 0 条、7 条后台解包中；1402 已发，本批在其上叠加）
+
+- [x] 慢因：详情页解包期间 6 秒一轮静默刷新（批量感）、打开预览加载中时整轮推迟不重排、无进展 30 轮后停刷（晚到的解包/失败冷却重试不再上屏）；返回列表要等整页 TPDB 重拉完才有标记（骨架屏期间无标记），停留在列表时标记永不更新
+- [x] 详情实时：scheduleResPoll 1.5 秒一轮（无进展 80 轮后 5 秒、仅剩失败等重试 15 秒，但详情开着就不停，隐藏时暂停）；服务端每轮 enrichResourcesFromPreview 用新落地解包重匹配（verifyMatch）+ sortResources 重排，哪条先解完哪条先动；状态（unpacked/pending/failed）变化重置无进展计数；resSeq 防旧响应覆盖、resLoading 防轮询重叠
+- [x] 打开的预览不再挡排序：openPreviews 按 magnet 保存已打开预览（已加载走 pvCache 重渲染、加载中恢复等待文案），重排后按 magnet 找回行；togglePreview 计时/完成/失败都按 magnet 定位当前行；手动预览成功后立即 loadRes(false,true) 重匹配重排
+- [x] 返回标记秒显：loadRes 每轮把匹配条数（不含 mismatch，与卡片标记口径一致）updateSceneResourceCount 写回 scenes/listCache/perfListCache/cur.similar；场景列表与演员场景列表各存内存缓存（listCache/perfListCache，key=筛选+页码/演员+页码+排序+每页），返回时先瞬间渲染缓存列表（标记已更新）再 silent 后台刷新（不清空、不骨架，失败保留缓存）
+- [x] 列表标记持续实时：新增 POST /api/resource-counts（cardmark.go resourceCounts，上限 100 条，只查库不打 TPDB，口径同 applyResourceCounts）；前端每 3 秒 refreshResourceMarks 查当前可见列表/Similar 条数，有变化才重渲染（保留多选勾选）；pageshow persisted（bfcache/安卓手势返回）与 visibilitychange 回前台立即刷新标记+详情资源
+- [x] 防轮询打爆 TPDB：sceneDetail 加 60 秒内存缓存（scenes.go，上限 512 条清表），1.5 秒轮询只打本地库
+- [x] 版本号改 2026.12.30-1419 三处（main.go const+登录页 / web/index.html / docker.yml）+ CHANGELOG 条目，代码无 1402 残留（台账/CHANGELOG 历史除外）；新增 TestRealtimeMatchSortMarks（counts 上限/空、sceneDetail 缓存命中、前端实时接线、旧 6 秒/30 轮行为已删），TestUnpackMatchSort 文案断言同步
+- [x] 测试 gofmt 无输出、go vet/test/build + 前端 2 个 script 块 node --check 通过（临时下载 go1.23.4 到 /tmp 跑的）；不上传（等确认）；NAS 实机待拉新版看：解包逐条实时重排、打开预览时也重排、返回列表标记秒显、列表停留标记自更新
 
 追加：「UI有问题」（2026-12-30 13:02，附截图：手机上筛选面板展开「网站」后，面板边框在应用按钮下结束，「导演」「持续时间」行溢出边框，与下方「多选」「刷新」按钮及拉取时间文字重叠；1135 已发，本批在其上叠加）
 

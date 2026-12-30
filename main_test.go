@@ -2791,7 +2791,7 @@ func TestUnpackMatchSort(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"unpack_pending", "loadRes(false,true)",
-		"已解包", "体积大的在前面", "后台解包中，解完自动重新排序", "解包失败", "unpack_error", "unpack_failed", "原因写在每条资源下面",
+		"已解包", "体积大的在前面", "后台解包中，实时匹配、实时重新排序", "解包失败", "unpack_error", "unpack_failed", "原因写在每条资源下面",
 		// auto-refresh cap counts no-progress polls, not total:
 		// new unpacks reset the counter so many-resource scenes
 		// keep re-sorting past ~3 minutes
@@ -4291,6 +4291,74 @@ func TestExternalImport(t *testing.T) {
 	}
 }
 
+// Real-time match/sort + list marks: detail polls fast while
+// unpacks land (open previews preserved by magnet, never pinning
+// the order), matched count is written back into the in-memory
+// lists so going back shows the mark instantly, the cached list
+// renders at once on return with a silent background refresh,
+// and visible cards poll the counts-only endpoint.
+func TestRealtimeMatchSortMarks(t *testing.T) {
+	// counts endpoint helper: capped at one page, zeros without DB
+	many := make([]Scene, 150)
+	if got := resourceCounts(many); len(got) != 100 {
+		t.Fatalf("resourceCounts cap = %d, want 100", len(got))
+	}
+	if got := resourceCounts(nil); len(got) != 0 {
+		t.Fatalf("resourceCounts(nil) = %v, want empty", got)
+	}
+	// scene detail cache: a fresh hit never reaches TPDB
+	sceneDetailMu.Lock()
+	sceneDetailCache["realtime-test"] = struct {
+		sc Scene
+		at time.Time
+	}{Scene{Slug: "realtime-test", Title: "Cached"}, time.Now()}
+	sceneDetailMu.Unlock()
+	defer func() {
+		sceneDetailMu.Lock()
+		delete(sceneDetailCache, "realtime-test")
+		sceneDetailMu.Unlock()
+	}()
+	if sc, err := sceneDetail("realtime-test"); err != nil || sc.Title != "Cached" {
+		t.Fatalf("sceneDetail cache hit = %+v, %v", sc, err)
+	}
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		// fast real-time poll, backoff but never stops while open
+		"scheduleResPoll", "resPollCount<80?1500:5000", ":15000",
+		"实时匹配、实时重新排序",
+		// open previews preserved by magnet across re-sort
+		"openPreviews", "curRes.findIndex(r=>r.magnet===magnet)",
+		// matched count written back for instant back-navigation mark
+		"updateSceneResourceCount(slug,matched)",
+		// instant cached list on return + silent background refresh
+		"listCache", "perfListCache", "load(initPage,true,false,true)",
+		"loadPerfScenes(initPage,true,false,true)",
+		// visible cards poll counts only; bfcache/visibility refresh
+		"/api/resource-counts", "setInterval(refreshResourceMarks,3000)",
+		"pageshow", "visibilitychange",
+	} {
+		if !strings.Contains(string(html), want) {
+			t.Errorf("web/index.html missing realtime %q", want)
+		}
+	}
+	// the old 6s batch poll and preview-pins-order defer are gone
+	for _, gone := range []string{"resPollCount<30", "defer silent re-sort"} {
+		if strings.Contains(string(html), gone) {
+			t.Errorf("web/index.html still has old poll behaviour %q", gone)
+		}
+	}
+	main, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(main), `path == "/api/resource-counts"`) {
+		t.Error("main.go missing /api/resource-counts endpoint")
+	}
+}
+
 // Card resource marks A-F: count mirrors what the detail page
 // would serve from cache; all six templates selectable in
 // settings, shared sceneCard renders the mark pieces.
@@ -4766,7 +4834,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`animation:cardFloat 7s ease-in-out infinite`,
 		`<form class="card" method="post" action="/login">`,
 		`name="password"`,
-		`2026.12.30-1402`,
+		`2026.12.30-1419`,
 		`@media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}`,
 	} {
 		if !strings.Contains(loginHTML, want) {
@@ -4829,7 +4897,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`linear-gradient(158deg,#241055,#170a3d 55%,#1a0c3a)`,
 		`html[data-navpos="side"] .tools button,html[data-navpos="side"] #filterbtn`,
 		`@media(prefers-reduced-motion:reduce){header,.settabs,header::before,header::after,.settabs::before{animation:none}}`,
-		`2026.12.30-1402`,
+		`2026.12.30-1419`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -4924,7 +4992,7 @@ func TestMobileScrollFix(t *testing.T) {
 		`if(_fc===null){document.body.classList.toggle('filter-collapsed',window.innerWidth<=900)}`,
 		`*{scrollbar-width:none;-ms-overflow-style:none}`,
 		`*::-webkit-scrollbar{display:none;width:0;height:0}`,
-		`2026.12.30-1402`,
+		`2026.12.30-1419`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5029,7 +5097,7 @@ func TestPerformerGenderColors(t *testing.T) {
 		`class="pill ${k}"`,
 		`${genderSym(g)} ${g}`, // filter checkboxes colored too
 		`<div class="pname">${genderSym(p.gender)}${esc(p.name)}</div>`,
-		`2026.12.30-1402`,
+		`2026.12.30-1419`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing gender color %q", want)
@@ -5056,7 +5124,7 @@ func TestMobileTapShadow(t *testing.T) {
 		`img,a{-webkit-user-drag:none}`,
 		// inputs/log stay selectable and copyable
 		`input,textarea,[contenteditable="true"],pre,code,#logbody{-webkit-touch-callout:default;-webkit-user-select:text;user-select:text}`,
-		`2026.12.30-1402`,
+		`2026.12.30-1419`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5086,7 +5154,7 @@ func TestSpeedOptimizations(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"2026.12.30-1402", `rel="preconnect" href="https://cdn.theporndb.net"`,
+		"2026.12.30-1419", `rel="preconnect" href="https://cdn.theporndb.net"`,
 		"skeletonHTML(10)", "class=\"skel\"", "{timeout:35000}",
 		"similar=0", "/api/similar?", "loadSimilar()", `id="similarbox"`,
 		"Promise.all([api('/api/settings')", "fetchpriority",
@@ -5097,7 +5165,7 @@ func TestSpeedOptimizations(t *testing.T) {
 			t.Errorf("index missing %q", want)
 		}
 	}
-	if version != "2026.12.30-1402" {
+	if version != "2026.12.30-1419" {
 		t.Errorf("version = %q", version)
 	}
 	// precompressed shell is much smaller and round-trips

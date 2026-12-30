@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -877,9 +878,27 @@ func tpdbScenes(f Filters, page, perPage int, force bool) ([]Scene, int, int, st
 	})
 }
 
-// sceneDetail pulls one scene straight from TPDB (no cache):
-// GET /scenes/<slug>. Similar scenes are attached by the handler.
+// sceneDetailCache: the detail page polls /api/resources every
+// 1.5s while unpacks land (real-time match/sort); without this
+// every poll would re-fetch the scene from TPDB. 60s is well
+// within the 30s CDN bucket the upstream response already has.
+var (
+	sceneDetailMu    sync.Mutex
+	sceneDetailCache = map[string]struct {
+		sc Scene
+		at time.Time
+	}{}
+)
+
+// sceneDetail pulls one scene from TPDB: GET /scenes/<slug>.
+// Similar scenes are attached by the handler.
 func sceneDetail(slug string) (Scene, error) {
+	sceneDetailMu.Lock()
+	if hit, ok := sceneDetailCache[slug]; ok && time.Since(hit.at) < time.Minute {
+		sceneDetailMu.Unlock()
+		return hit.sc, nil
+	}
+	sceneDetailMu.Unlock()
 	key := getSetting("tpdb_key", "TPDB_API_KEY")
 	if key == "" {
 		return Scene{}, fmt.Errorf("未设置 ThePornDB API Key（设置页或 TPDB_API_KEY）")
@@ -896,7 +915,20 @@ func sceneDetail(slug string) (Scene, error) {
 	if d.Data == nil {
 		return Scene{}, fmt.Errorf("找不到该影片")
 	}
-	return normTPDB(d.Data), nil
+	sc := normTPDB(d.Data)
+	sceneDetailMu.Lock()
+	if len(sceneDetailCache) > 512 {
+		sceneDetailCache = map[string]struct {
+			sc Scene
+			at time.Time
+		}{}
+	}
+	sceneDetailCache[slug] = struct {
+		sc Scene
+		at time.Time
+	}{sc, time.Now()}
+	sceneDetailMu.Unlock()
+	return sc, nil
 }
 
 // similarScenes: same performer first, else same site; 8 items, excluding self.
