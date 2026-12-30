@@ -3098,6 +3098,7 @@ func TestWikiPage(t *testing.T) {
 		// settings footer direct links
 		`class="setfoot"`, "https://github.com/Herman98521/tps\"",
 		"https://github.com/Herman98521/tps/issues", "项目地址 GitHub", "反馈问题 Issues",
+		"Wiki 使用说明</a>", "navTo('/wiki')",
 	} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("frontend missing wiki %q", want)
