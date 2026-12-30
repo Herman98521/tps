@@ -1,3 +1,14 @@
+# Release ledger — 2026.12.30-2217（打开和翻页提前备好）
+
+追加：「那你也提前备好。」（2026-12-30 22:15，背景：打开场景页和筛选比直接在 TPDB 慢）+「打开和翻页一起优化。」（22:15）；2210 已发，本批在其上叠加，版号改 2026.12.30-2217，发版
+
+- [x] 根因：2004 的列表缓存只有浏览器内存 2 分钟，关页面重开/隔一会儿筛选仍现等 TPDB；预取只有下一页；client-config 首拉串行等一轮 NAS 往返。TPDB 官网快是因为数据提前备好/缓存命中
+- [x] 本地持久缓存+先秒显后刷新（web/index.html）：列表页（场景/浏览/演员影片）落 localStorage tps_list_cache_v1（最多 12 页、约 1.5MB、留一天），启动 hydrateListCache 恢复；cachedList 新鲜（2 分钟内）直接回、过期先回备好的旧页并后台 revalidate，三个 loader（load/loadBrowse/loadPerfScenes）拿到新数据后静默重渲染换上（seq 守卫、失败保留旧页不空白）；force 刷新仍绕过。筛选联想同样落本地（tps_suggest_cache_v1），重复词先秒显旧联想再后台刷新
+- [x] 打开预备：启动时 tpdbConfig 与首屏并行拉；route 后空闲 prewarmLists 用手机网络预备场景前两页+表演者/表演者网站/网站/标签第一页（错峰、只跑一次、直连不通不备且成功直连后重试、切回前台重试）；导航标签 hover/触摸 prewarmTab 先备该标签
+- [x] 翻页预备：每页加载完 prefetchAround 错峰预备后面 3 页+上一页（场景/演员页连封面，下一页前 16 张）；页码/上一页/下一页按钮 hover/触摸 prefetchPager 先备目标页。全部只走手机网络、直连不通跳过、不占 NAS 上传；代价多用一点手机流量，Wiki/README/CHANGELOG 写明
+- [x] 同步 Wiki（浏览与筛选章加速条重写）/README（顶部简介+缓存段）/CHANGELOG 2217 条目；版本号改 2026.12.30-2217 三处（main.go const+登录页 / web/index.html / docker.yml），代码无 2210 残留（台账/CHANGELOG 历史除外）；新增 TestPrewarmAndStaleListCache，旧版号断言同步
+- [x] 测试 gofmt 无输出、go vet/test/build 通过（新增 TestPrewarmAndStaleListCache）、前端 2 个 script 块 node --check + JS harness（持久旧页秒显+后台换新、失败保留旧页、force 绕过、落盘、prefetchAround 页码集合）通过；NAS/iPhone 实机待拉新版看：重开 TPS 场景页是否秒显、切标签/翻后面几页是否秒切、筛选重复词联想、手机流量增加是否可接受
+
 # Release ledger — 2026.12.30-2210（iPhone 长文件名滚动修复+顶栏裁切+细线头像/卡片细边框）
 
 追加：「还是不能滚动呀。」（2026-12-30 22:02，iPhone 截图：详情页多条已解包资源展开文件清单，红圈圈住长文件名行 milfy.26.04.15.shay.sights.milf.fashion.mod… 一行省略，点一下不滚动）；2137 已发，本批在其上叠加，版号改 2026.12.30-2210，发版

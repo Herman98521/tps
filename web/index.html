@@ -961,7 +961,7 @@ document.documentElement.dataset.navpos=localStorage.getItem('tps_navpos')==='si
 document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_collapsed')==='1'?'1':'0';
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
-<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.30-2210</div></div></div>
+<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.30-2217</div></div></div>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
 <nav class="tabs" id="tabs"></nav>
@@ -1377,42 +1377,132 @@ function applyKnownSceneMarks(items){for(const sc of items||[]){
  const m=knownSceneMarks.get(sc&&(sc.slug||sc.id));
  if(m){sc.resource_count=m.count;sc.favourite=m.favourite;
   sc.collected=m.collected}}}
-// List page cache + in-flight dedupe + next-page prefetch:
-// paging back/forth or re-applying the same filter renders
-// instantly from memory (marks still refresh from the NAS),
-// double clicks share one request, and after a page loads the
-// next page is prefetched in idle time over the phone network
-// only (never NAS upload) so 下一页 is usually already here.
-// Force refresh bypasses and replaces the cached page.
-const listPageCache=new Map(),LIST_CACHE_TTL=120000;
+// List pages are prepared ahead of time, like the TPDB site:
+// every loaded list page (scenes / browse / performer scenes)
+// is kept in memory for 2 minutes and persisted in this
+// browser for up to a day. Reopening TPS, paging back/forth
+// or re-applying a filter renders the prepared page at once
+// (resource marks still refresh from the NAS) and quietly
+// revalidates it in the background when it is older than
+// 2 minutes, swapping in fresh data without blanking the
+// grid. Idle time also prewarms the default scenes pages and
+// the other tabs' first pages, and prefetches up to 3 pages
+// ahead (plus the previous page) with their posters — all
+// over the phone network only, never NAS upload, and skipped
+// while phone-direct TPDB is known down. Force refresh
+// bypasses and replaces the prepared page.
+const listPageCache=new Map(),LIST_CACHE_TTL=120000,
+ LIST_STALE_MAX=86400000,LIST_PERSIST_KEY='tps_list_cache_v1';
 function listCacheKey(kind,params){const es=[...params.entries()]
  .filter(([k])=>k!=='force').sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);
  return kind+':'+new URLSearchParams(es).toString()}
+function persistListCache(){try{
+ const entries=[...listPageCache.entries()]
+  .filter(([,v])=>v.data).sort((a,b)=>b[1].at-a[1].at).slice(0,12);
+ const out={};let size=0;
+ for(const [k,v] of entries){
+  const one=JSON.stringify({at:v.at,data:v.data});
+  if(size+one.length>1500000)continue;
+  size+=one.length;out[k]={at:v.at,data:v.data}}
+ localStorage.setItem(LIST_PERSIST_KEY,JSON.stringify(out))}catch(e){}}
+function hydrateListCache(){try{
+ const obj=JSON.parse(localStorage.getItem(LIST_PERSIST_KEY)||'{}');
+ for(const k of Object.keys(obj)){const v=obj[k];
+  if(v&&v.data&&Date.now()-v.at<LIST_STALE_MAX)
+   listPageCache.set(k,{data:v.data,at:v.at})}}catch(e){}}
+hydrateListCache();
+function startListFetch(key,fetcher,keepStale,forceNew){
+ const prev=listPageCache.get(key);
+ if(prev&&prev.promise&&!forceNew)return prev.promise;
+ const promise=(async()=>fetcher())();
+ listPageCache.set(key,{promise,at:Date.now(),
+  data:keepStale&&prev?prev.data:undefined});
+ promise.then(data=>{const cur=listPageCache.get(key);
+   if(cur&&cur.promise===promise){
+    listPageCache.set(key,{data,at:Date.now()});
+    if(listPageCache.size>40)for(const k of listPageCache.keys())
+     if(k!==key){listPageCache.delete(k);break}
+    persistListCache()}},
+  ()=>{const cur=listPageCache.get(key);
+   if(cur&&cur.promise===promise){
+    if(keepStale&&prev&&prev.data)listPageCache.set(key,prev);
+    else listPageCache.delete(key)}});
+ return promise}
 async function cachedList(key,force,fetcher){
  if(!force){const hit=listPageCache.get(key);
   if(hit&&hit.data&&Date.now()-hit.at<LIST_CACHE_TTL)
    return{data:hit.data,fromCache:true};
-  if(hit&&hit.promise)return{data:await hit.promise,fromCache:true}}
- const promise=(async()=>fetcher())();
- listPageCache.set(key,{promise,at:Date.now()});
- try{const data=await promise;
-  const cur=listPageCache.get(key);
-  if(cur&&cur.promise===promise){
-   listPageCache.set(key,{data,at:Date.now()});
-   if(listPageCache.size>40)for(const k of listPageCache.keys())
-    if(k!==key){listPageCache.delete(k);break}}
-  return{data,fromCache:false}}
- catch(e){const cur=listPageCache.get(key);
-  if(cur&&cur.promise===promise)listPageCache.delete(key);throw e}}
-function prefetchList(key,fetcher){
+  if(hit&&hit.promise)
+   return{data:await hit.promise,fromCache:true};
+  if(hit&&hit.data&&Date.now()-hit.at<LIST_STALE_MAX)
+   return{data:hit.data,fromCache:true,stale:true,
+    revalidate:startListFetch(key,fetcher,true,false)}}
+ const data=await startListFetch(key,fetcher,false,force);
+ return{data,fromCache:false}}
+function prefetchList(key,fetcher,delay){
  if(tpdbDirectDown())return; // phone-direct only, no NAS upload
  const hit=listPageCache.get(key);
  if(hit&&(hit.promise||(hit.data&&Date.now()-hit.at<LIST_CACHE_TTL)))return;
- const run=()=>{cachedList(key,false,fetcher).catch(()=>{})};
- if(window.requestIdleCallback)requestIdleCallback(run,{timeout:1500});
+ const run=()=>setTimeout(()=>{if(!tpdbDirectDown())
+  cachedList(key,false,fetcher).catch(()=>{})},delay||0);
+ if(window.requestIdleCallback)requestIdleCallback(run,{timeout:1500+(delay||0)});
  else setTimeout(run,350)}
-function preloadPosters(items){for(const sc of (items||[]).slice(0,8))
+function preloadPosters(items,n){for(const sc of (items||[]).slice(0,n||8))
  if(sc.poster){const im=new Image();im.src=sc.poster}}
+// Prefetch the next 3 pages and the previous page, staggered
+// so paging ahead (or back) usually lands on a prepared page
+// without bursting the phone proxy all at once.
+function prefetchAround(kind,page,last,paramsFor,fetcherFor){
+ for(const off of [1,2,3,-1]){const np=page+off;
+  if(np<1||np>last)continue;
+  const params=paramsFor(np);
+  prefetchList(listCacheKey(kind,params),
+   ()=>fetcherFor(params,off),off>0?(off-1)*1200:600)}}
+function scenesListParams(p){const params=filterParams();
+ params.set('page',p);params.set('per_page',perPage);
+ params.set('orderBy',sortVal);return params}
+function browseListParams(p){
+ const params=new URLSearchParams({type:curTab,page:p,per_page:perPage});
+ if(bq)params.set('q',bq);if(bgender)params.set('gender',bgender);
+ if(bletter)params.set('letter',bletter);if(bsort)params.set('sort',bsort);
+ return params}
+function perfListParams(p){
+ const params=new URLSearchParams({page:p,per_page:perPage,orderBy:psort});
+ if(perf.id)params.set(`performers[${perf.id}]`,perf.name);
+ else params.set('q',perf.name);return params}
+function prefetchPager(fn,p){try{
+ if(fn==='load'){const params=scenesListParams(p);
+  prefetchList(listCacheKey('scenes',params),async()=>{
+   const nd=await directScenes(params);
+   preloadPosters(nd.items,16);return nd})}
+ else if(fn==='loadBrowse'){const params=browseListParams(p);
+  prefetchList(listCacheKey('browse',params),()=>directBrowse(params))}
+ else if(fn==='loadPerfScenes'&&perf){const params=perfListParams(p);
+  prefetchList(listCacheKey('perf:'+perfKey,params),async()=>{
+   const nd=await directScenes(params);
+   preloadPosters(nd.items,16);return nd})}}catch(e){}}
+// Idle prewarm: default scenes pages 1-2 plus every other
+// tab's first page, so opening TPS and switching tabs land
+// on prepared data. Phone network only; runs once per open
+// (retried after a successful direct load if it was down).
+let prewarmed=false;
+function prewarmTab(kind,delay){try{
+ const pp=normPerPage(localStorage.getItem('tps_per_page'));
+ if(kind==='scenes'){for(const pg of [1,2]){
+   const params=new URLSearchParams({page:pg,per_page:pp,
+    orderBy:'most_relevant'});
+   prefetchList(listCacheKey('scenes',params),async()=>{
+    const nd=await directScenes(params);
+    preloadPosters(nd.items,16);return nd},(delay||0)+(pg-1)*800)}}
+ else{const params=new URLSearchParams({type:kind,page:1,per_page:pp});
+  prefetchList(listCacheKey('browse',params),
+   ()=>directBrowse(params),delay||0)}}catch(e){}}
+function prewarmLists(){
+ if(prewarmed||tpdbDirectDown())return;prewarmed=true;
+ tpdbConfig().catch(()=>{});
+ prewarmTab('scenes',0);
+ ['performers','performer-sites','sites','tags']
+  .forEach((k,i)=>prewarmTab(k,1600+i*800))}
 // normScene mirrors the server normTPDB field-for-field, so the
 // rest of the UI cannot tell which network loaded the data.
 function normScene(s){
@@ -1662,13 +1752,25 @@ function buildClientTPDBParams(f,page,perPage){
     ?f.duration_operation:'>=')}
  return v}
 const suggestCache=new Map();
+function suggestKey(kind,q){
+ return kind+'|'+String(q||'').trim().toLowerCase()}
 function suggestCached(kind,q){const hit=suggestCache.get(
-  kind+'|'+String(q||'').trim().toLowerCase());
+  suggestKey(kind,q));
  return hit&&Date.now()-hit.at<300000?hit.items:null}
+function suggestStale(kind,q){const hit=suggestCache.get(
+  suggestKey(kind,q));
+ return hit&&Date.now()-hit.at<86400000?hit.items:null}
 function suggestCachePut(kind,q,items){
  if(suggestCache.size>200)suggestCache.clear();
- suggestCache.set(kind+'|'+String(q||'').trim().toLowerCase(),
-  {at:Date.now(),items})}
+ suggestCache.set(suggestKey(kind,q),{at:Date.now(),items});
+ try{const out={};let n=0;
+  for(const [k,v] of [...suggestCache.entries()].reverse()){
+   if(n++>=120)break;out[k]=v}
+  localStorage.setItem('tps_suggest_cache_v1',JSON.stringify(out))}catch(e){}}
+try{const _sg=JSON.parse(localStorage.getItem('tps_suggest_cache_v1')||'{}');
+ for(const k of Object.keys(_sg)){const v=_sg[k];
+  if(v&&Array.isArray(v.items)&&Date.now()-v.at<86400000)
+   suggestCache.set(k,v)}}catch(e){}
 async function directSuggest(kind,q){
  const paths={site:'sites',performer:'performers',tag:'tags',
   director:'directors'};
@@ -2125,7 +2227,7 @@ const TABS=[['scenes','Scenes','/scenes'],['performers','Performers','/performer
 function navTo(path){history.pushState(null,'',path);route()}
 function renderTabs(active){const nav=$('tabs');
  nav.innerHTML=TABS.map(([k,label,path])=>
- `<a href="${path}" title="${label}" class="${k===active?'on':''}" onclick="event.preventDefault();navTo('${path}')"><span class="navicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${NAVICONS[k]||''}</svg></span><span class="navlabel">${label}</span></a>`).join('')}
+ `<a href="${path}" title="${label}" class="${k===active?'on':''}" onpointerenter="prewarmTab('${k}')" ontouchstart="prewarmTab('${k}')" onclick="event.preventDefault();navTo('${path}')"><span class="navicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${NAVICONS[k]||''}</svg></span><span class="navlabel">${label}</span></a>`).join('')}
 window.addEventListener('popstate',route);
 let dirs=[];
 async function loadDirs(){dirs=await api('/api/dirs');return dirs}
@@ -2149,7 +2251,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / Wiki，点卡片进详情。</li>
  <li>左侧筛选可按关键词、标签、表演者、性别、日期、网站、导演、时长筛，选好点「应用」；演员性别颜色：女粉、男蓝、跨性别紫、非二元黄、间性青、未知灰。</li>
  <li>卡片/表格两种视图可切换；每页 25/50/100 条；排序跟 TPDB 一样。</li>
- <li>翻页和筛选做了加速：看过的列表页在浏览器内存里缓存 2 分钟，来回翻页、重复同一筛选直接秒显（已有资源标记仍实时刷新）；一页加载完会在空闲时用手机网络预取下一页，点「下一页」通常已经准备好（手机没开代理直连不了时不预取、不占 NAS 上传）；每页 50/100 条时几个分块同时拉，不再等第一块回来才拉后面的；卡片先显示、已有资源标记随后补上，不再等 NAS 查完标记才出画面。点「刷新」仍是强制拉最新。</li>
+ <li>打开、翻页和筛选都提前备好：看过的列表页会存在这台手机/浏览器的本地缓存里（最多留一天），重新打开 TPS、来回翻页、重复同一筛选都先秒显备好的页面，再在后台悄悄拉最新数据换上，不用干等（已有资源标记仍实时刷新）；打开 TPS 后空闲时还会用手机网络提前备好场景前两页和表演者/表演者网站/网站/标签的第一页，切换标签不用现等；一页加载完会提前备好后面 3 页和上一页（连封面一起），手指碰到页码按钮也会先备那一页，点「下一页」通常已经准备好。提前备数据只走手机网络，手机没开代理直连不了时不备、不占 NAS 上传流量；代价是会多用一点手机流量（备了没看的页）。每页 50/100 条时几个分块同时拉；卡片先显示、已有资源标记随后补上。点「刷新」仍是强制拉最新。</li>
  <li>卡片上有「已有资源」标记的，表示本地已缓存到匹配资源，标记会实时更新，返回列表也立即显示。</li>
  <li>标题或文件名太长显示不全时，点一下选中就会左右滚动显示完整名字，再点一下停；解包文件清单里的长文件名也一样（iPhone 上也能滚），后台解包刷新列表时正在滚动的名字不会被打断。</li></ul></div>
  <div class="wikicard" id="wiki-res"><h2>资源与解包</h2><ul>
@@ -2332,7 +2434,7 @@ window.addEventListener('pageshow',e=>{if(!e.persisted)return;
  refreshResourceMarks();pollBatchSearch();
  if($('res')&&cur)loadRes(false,true)});
 document.addEventListener('visibilitychange',()=>{
- if(!document.hidden){refreshResourceMarks();pollBatchSearch();
+ if(!document.hidden){refreshResourceMarks();pollBatchSearch();prewarmLists();
   if($('res')&&cur)loadRes(false,true)}});
 try{cardView=localStorage.getItem('tps_view')!=='table'}catch(e){}
 const SORTS=[['most_relevant','Most Relevant'],['recently_created','Recently Added'],
@@ -2423,10 +2525,10 @@ function pageWindow(cur,last){cur=Math.min(Math.max(1,cur),Math.max(1,last));
  return out}
 function pagerHTML(fn,cur,last,uid){const nums=pageWindow(cur,last).map(n=>
   n==='…'?'<span class="pgellipsis">…</span>':
-  `<button class="pgnum${n===cur?' cur':''}" onclick="${fn}(${n})">${n}</button>`).join('');
+  `<button class="pgnum${n===cur?' cur':''}" onpointerenter="prefetchPager('${fn}',${n})" ontouchstart="prefetchPager('${fn}',${n})" onclick="${fn}(${n})">${n}</button>`).join('');
  const jid='jump_'+fn+(uid||'');
- return `<span class="pager"><button class="pgnav" ${cur<=1?'disabled':''} onclick="${fn}(${cur-1})">‹</button>${nums}
- <button class="pgnav" ${cur>=last?'disabled':''} onclick="${fn}(${cur+1})">›</button>
+ return `<span class="pager"><button class="pgnav" ${cur<=1?'disabled':''} onpointerenter="prefetchPager('${fn}',${cur-1})" ontouchstart="prefetchPager('${fn}',${cur-1})" onclick="${fn}(${cur-1})">‹</button>${nums}
+ <button class="pgnav" ${cur>=last?'disabled':''} onpointerenter="prefetchPager('${fn}',${cur+1})" ontouchstart="prefetchPager('${fn}',${cur+1})" onclick="${fn}(${cur+1})">›</button>
  <select class="perpage" title="每页数量" onchange="setPerPage('${fn}',this.value)">${[25,50,100].map(n=>`<option value="${n}"${n===perPage?' selected':''}>${n} / page</option>`).join('')}</select>
  <span class="jumpwrap"><input id="${jid}" type="number" min="1" max="${last}" placeholder="页码" title="手动输入页数跳转"
   onkeydown="if(event.key==='Enter')jumpPage('${fn}',this.value,${last})">
@@ -2645,6 +2747,8 @@ function bindSuggest(){for(const kind of entityKinds){const inp=$('f_'+kind),dro
   if(q.length<1){drop.classList.remove('open');return}
   const cached=suggestCached(kind,q);
   if(cached){show(cached);return}
+  const stale=suggestStale(kind,q);
+  if(stale)show(stale); // prepared suggestions first, refresh below
   timer=setTimeout(async()=>{try{const items=await clientOrNas(()=>directSuggest(kind,q),()=>api('/api/suggest?type='+kind+'&q='+encodeURIComponent(q)),false,null,{silent:true});
    if(my!==seq)return; // a newer keystroke already superseded this
    suggestCachePut(kind,q,items);show(items);
@@ -2668,9 +2772,9 @@ async function load(p,keepURL,force,silent){if(p<1||(p>lastPage&&p>1))return;
  const seq=++loadSeq,prevPage=page;page=p;
  if(!silent){$('err').style.color='var(--muted)';$('err').textContent='加载中…';
   const g=$('grid');if(g)g.classList.add('loading')}
- try{const params=filterParams();params.set('page',page);params.set('per_page',perPage);params.set('orderBy',sortVal);if(force)params.set('force','1');
+ try{const params=scenesListParams(page);if(force)params.set('force','1');
   const key=listCacheKey('scenes',params);
-  const {data:d,fromCache}=await cachedList(key,force,()=>clientOrNas(
+  const {data:d,fromCache,stale,revalidate}=await cachedList(key,force,()=>clientOrNas(
    ()=>directScenes(params),
    ()=>api('/api/scenes?'+params.toString(),{timeout:35000})
     .then(x=>{x._countsApplied=true;return x}),force));
@@ -2693,10 +2797,12 @@ async function load(p,keepURL,force,silent){if(p<1||(p>lastPage&&p>1))return;
   document.body.classList.toggle('listview',!cardView);renderSceneGrid();
   if(p!==prevPage&&!silent)window.scrollTo(0,0);
   if(fromCache||!d._countsApplied)refreshResourceMarks();
-  if(page<lastPage){const np=new URLSearchParams(params);
-   np.set('page',page+1);np.delete('force');
-   prefetchList(listCacheKey('scenes',np),async()=>{
-    const nd=await directScenes(np);preloadPosters(nd.items);return nd})}
+  if(stale&&revalidate)revalidate.then(()=>{
+   if(seq===loadSeq)load(page,true,false,true)}).catch(()=>{});
+  prefetchAround('scenes',page,lastPage,scenesListParams,
+   async(np,off)=>{const nd=await directScenes(np);
+    preloadPosters(nd.items,off===1?16:8);return nd});
+  prewarmLists()
  }catch(e){if(seq!==loadSeq)return;
   if(silent&&scenes.length)return; // keep instant cached list
   $('err').style.color='var(--danger)';
@@ -2822,14 +2928,13 @@ function browsePage(tab){curTab=tab;renderTabs(tab);document.title=tabTitles[tab
  $('b_q').addEventListener('keydown',e=>{if(e.key==='Enter'){bq=e.target.value.trim();loadBrowse(1)}});
  loadBrowse(Math.max(1,+q.get('page')||1),true)}
 let browseSeq=0;
-async function loadBrowse(p,keepURL,forceBrowse){if(p<1||(p>blast&&p>1))return;
+async function loadBrowse(p,keepURL,forceBrowse,silent){if(p<1||(p>blast&&p>1))return;
  const seq=++browseSeq,prevPage=bpage;bpage=p;
- $('berr').style.color='var(--muted)';$('berr').textContent='加载中…';
- const bg0=$('bgrid');if(bg0)bg0.classList.add('loading');
- try{const params=new URLSearchParams({type:curTab,page:bpage,per_page:perPage});
-  if(bq)params.set('q',bq);if(bgender)params.set('gender',bgender);if(bletter)params.set('letter',bletter);if(bsort)params.set('sort',bsort);
+ if(!silent){$('berr').style.color='var(--muted)';$('berr').textContent='加载中…';
+  const bg0=$('bgrid');if(bg0)bg0.classList.add('loading')}
+ try{const params=browseListParams(bpage);
   const key=listCacheKey('browse',params);
-  const {data:d}=await cachedList(key,forceBrowse,()=>clientOrNas(
+  const {data:d,stale,revalidate}=await cachedList(key,forceBrowse,()=>clientOrNas(
    ()=>directBrowse(params),
    ()=>api('/api/browse?'+params.toString(),{timeout:35000}),forceBrowse));
   if(seq!==browseSeq)return;
@@ -2852,10 +2957,14 @@ async function loadBrowse(p,keepURL,forceBrowse){if(p<1||(p>blast&&p>1))return;
     <div class="bthumb"><img loading="lazy" src="${it.image||placeholder}" onerror="imgErr(this)"></div>
     <div class="bbody"><div class="bname">${genderSym(it.gender)} ${esc(it.name)}</div>
     ${it.sub&&curTab!=='performers'?`<div class="bsub">${esc(it.sub)}</div>`:''}</div></div>`}).join('')||'No results';
-  if(p!==prevPage)window.scrollTo(0,0);
-  if(bpage<blast){const np=new URLSearchParams(params);np.set('page',bpage+1);
-   prefetchList(listCacheKey('browse',np),()=>directBrowse(np))}
+  if(p!==prevPage&&!silent)window.scrollTo(0,0);
+  if(stale&&revalidate)revalidate.then(()=>{
+   if(seq===browseSeq)loadBrowse(bpage,true,false,true)}).catch(()=>{});
+  prefetchAround('browse',bpage,blast,browseListParams,
+   np=>directBrowse(np));
+  prewarmLists()
  }catch(e){if(seq!==browseSeq)return;
+  if(silent&&bitems.length)return;
   $('berr').style.color='var(--danger)';
   $('berr').innerHTML='加载失败：'+esc(e.message)+' <button class="ghost" onclick="loadBrowse(bpage,false,true)">重试</button>';
   $('bgrid').innerHTML=''}
@@ -2944,11 +3053,9 @@ async function loadPerfScenes(p,keepURL,force,silent){if(p<1||(p>plast&&p>1))ret
  const seq=++perfSeq;ppage=p;
  if(!silent){$('perr').style.color='var(--muted)';$('perr').textContent='加载中…';
   const g=$('pgrid');if(g)g.classList.add('loading')}
- try{const params=new URLSearchParams({page:ppage,per_page:perPage,orderBy:psort});if(force)params.set('force','1');
-  if(perf.id)params.set(`performers[${perf.id}]`,perf.name);
-  else params.set('q',perf.name);
+ try{const params=perfListParams(ppage);if(force)params.set('force','1');
   const key=listCacheKey('perf:'+perfKey,params);
-  const {data:d,fromCache}=await cachedList(key,force,()=>clientOrNas(
+  const {data:d,fromCache,stale,revalidate}=await cachedList(key,force,()=>clientOrNas(
    ()=>directScenes(params),
    ()=>api('/api/scenes?'+params.toString(),{timeout:35000})
     .then(x=>{x._countsApplied=true;return x}),force));
@@ -2974,10 +3081,11 @@ async function loadPerfScenes(p,keepURL,force,silent){if(p<1||(p>plast&&p>1))ret
   $('pgrid').innerHTML=scenes.map((sc,i)=>sceneCard(sc,i,true)).join('')||'No scenes';
   selInfo();
   if(fromCache||!d._countsApplied)refreshResourceMarks();
-  if(ppage<plast){const np=new URLSearchParams(params);
-   np.set('page',ppage+1);np.delete('force');
-   prefetchList(listCacheKey('perf:'+perfKey,np),async()=>{
-    const nd=await directScenes(np);preloadPosters(nd.items);return nd})}
+  if(stale&&revalidate)revalidate.then(()=>{
+   if(seq===perfSeq)loadPerfScenes(ppage,true,false,true)}).catch(()=>{});
+  prefetchAround('perf:'+perfKey,ppage,plast,perfListParams,
+   async(np,off)=>{const nd=await directScenes(np);
+    preloadPosters(nd.items,off===1?16:8);return nd})
  }catch(e){if(seq!==perfSeq)return;
   if(silent&&scenes.length)return;
   $('perr').style.color='var(--danger)';
@@ -3850,5 +3958,8 @@ try{setMask(localStorage.getItem('tps_masked')==='1')}catch(e){setMask(false)}
 try{const _fc=localStorage.getItem('tps_filter_collapsed');if(_fc===null){document.body.classList.toggle('filter-collapsed',window.innerWidth<=900)}else{setFilterCollapsed(_fc==='1')}}catch(e){}
 applyTheme();
 applyNav();applyNavCollapse();
+tpdbConfig().catch(()=>{}); // config in parallel with first render
 route();
+if(window.requestIdleCallback)requestIdleCallback(()=>prewarmLists(),{timeout:2500});
+else setTimeout(prewarmLists,1200);
 </script></body></html>
