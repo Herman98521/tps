@@ -1,3 +1,12 @@
+# Release ledger — 2026.12.30-2320（手机菜单在下面+字太大修复）
+
+追加：用户 2026-12-30 23:20 截图「怎么变成在下面了，而且这个字也太大了吧。」；2314 已发，本批在其上叠加，版号改 2026.12.30-2320，不上传。
+
+- [x] 根因：导航高度批的覆盖规则 `body.nav-open header{height:auto;top:auto}` 取消了全屏菜单 inset:0 的 top，只剩 bottom:0，菜单按内容高度贴在屏幕底部，上半截内容露出。修复：覆盖规则改回 position:fixed;inset:0;top:0;height:100dvh;max-height:100dvh;transform:none，菜单从顶部全屏打开（两种导航模式都生效）
+- [x] 菜单字号收小：菜单项 21px→16px、图标 23→20px、内边距 13/14→10/12、筛选 17→15px，横屏菜单 18→16px
+- [x] 同步 Wiki 浏览章（菜单从顶部全屏打开、正常字号）/README 顶部简介/CHANGELOG 2320 条目；版本号改 2026.12.30-2320 三处（main.go const+登录页 / web/index.html / docker.yml），TestMobileHamburgerNav 断言同步（16px/顶部全屏）
+- [x] 前端 2 个 script 块 node --check 通过、新断言字符串核对通过；本机无 Go 工具链未跑 go test（本批为 CSS+文案+版号）；NAS/手机实机待验证：点菜单从顶部全屏打开、字号正常、× 关闭、底部工具行
+
 # Release ledger — 2026.12.30-2314（排序遮挡+密码错误回登录页）
 
 追加：「暂停发版，加排序遮挡+密码错误回登录页。」（2026-12-30 23:13）；注意暂停指令到达时 2312 已推送 main 且 GHCR latest 已更新（digest 64b412a…），无法撤回；本批在其上叠加、本地版号改 2026.12.30-2314，用户确认后发版 2314。
