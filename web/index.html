@@ -1262,13 +1262,28 @@ html[data-navpos="top"] #garland{display:none}
  body.nav-open.fest header,html[data-navpos="side"] body.nav-open.fest header,html[data-navpos="side"][data-navcollapsed="1"] body.nav-open.fest header{padding-top:10px}
  body.nav-open #hambtn,body.nav-open.fest #hambtn{top:10px}
 }
+
+/* ---- top progress bar + loading animation (2026-12-31):
+   a slim pink bar pinned to the very top edge while foreground
+   data loads (page switches, paging, filters, detail, search),
+   trickling towards 90% and completing when the load lands;
+   background polling and idle prewarm never trigger it, and a
+   short delay keeps instant cache hits from flashing it.
+   Detail/performer/settings placeholders get a spinner. ---- */
+#topprogress{position:fixed;top:0;left:0;height:3px;width:100%;z-index:9999;pointer-events:none;transform-origin:0 50%;transform:scaleX(0);opacity:0;background:linear-gradient(90deg,#ed207b,var(--accent));box-shadow:0 0 8px rgba(237,32,123,.55);transition:transform .25s ease,opacity .3s ease}
+#topprogress.on{opacity:1}
+.loadspin{display:flex;align-items:center;gap:10px;color:var(--muted);padding:28px 4px;font-size:15px}
+.loadspin::before{content:"";width:22px;height:22px;flex:0 0 auto;border-radius:50%;border:3px solid var(--border);border-top-color:#ed207b;animation:tpsspin .7s linear infinite}
+@keyframes tpsspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.loadspin::before{animation-duration:1.6s}#topprogress{transition:opacity .3s ease}}
 </style><script>try{var _t=localStorage.getItem('tps_theme')||'orange',_m=localStorage.getItem('tps_mode')||'auto';
 var _h=new Date().getHours();document.documentElement.dataset.theme=_t;
 document.documentElement.dataset.navpos=localStorage.getItem('tps_navpos')==='side'?'side':'top';
 document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_collapsed')==='1'?'1':'0';
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2026.12.31-0001</div></div></div>
+<div id="topprogress" aria-hidden="true"></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2026.12.31-0004</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -1282,7 +1297,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <button class="ghost" id="themebtn" title="主题" aria-label="主题" onclick="toggleThemePanel(event)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21a9 9 0 1 1 9-9c0 2-1.6 3-3.6 3H15a2.6 2.6 0 0 0-2.1 4.1c.3.6-.4 1.9-.9 1.9z"/><circle cx="7.5" cy="10.5" r="1.3" fill="#f97316" stroke="none"/><circle cx="12" cy="7.5" r="1.3" fill="#33649f" stroke="none"/><circle cx="16.5" cy="10.5" r="1.3" fill="#27684f" stroke="none"/><circle cx="9" cy="15" r="1.3" fill="#c2708f" stroke="none"/></svg></button>
 <button class="ghost" title="日志" onclick="closeNavMenu();openLogs()"><span class="toolicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 3h9l4 4v14H6z"/><path d="M9 9h7M9 13h7M9 17h4"/></svg></span><span class="toolabel">日志</span></button>
 <button class="ghost" title="设置" onclick="navTo('/settings/network')"><span class="toolicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span><span class="toolabel">设置</span></button></div></header>
-<div id="themepanel"></div><div id="langmenu" role="listbox" aria-label="语言"></div><main><div id="app"></div></main>
+<div id="themepanel"></div><div id="langmenu" role="listbox" aria-label="语言"></div><main><div id="app"><div class="detail"><div class="loadspin">加载中…</div></div></div></main>
 <div class="modal" id="logs"><div class="sheet">
  <div class="row"><button class="ghost" onclick="closeLogs()">关闭</button>
  <button class="ghost" onclick="loadLogs()">刷新</button>
@@ -1301,6 +1316,33 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const skeletonHTML=n=>Array.from({length:n||10},()=>'<div class="skel"></div>').join('');
+const loadingHTML=()=>'<div class="loadspin">加载中…</div>';
+// Top progress bar: counts foreground requests only. Background
+// polling (batch/crawl/preview progress, marks, logs, suggest)
+// and idle prewarm are excluded/suppressed so the bar means
+// "the thing you just tapped is loading", nothing else.
+let _progPending=0,_progSuppress=0,_progVal=0,_progShowT=null,_progTick=null;
+function _progRender(){const el=$('topprogress');if(!el)return;
+ el.style.transform='scaleX('+_progVal+')';
+ el.classList.toggle('on',_progPending>0||_progVal>=1)}
+function progressStart(){if(_progSuppress>0)return;
+ _progPending++;
+ if(_progPending===1){_progVal=0.08;
+  clearTimeout(_progShowT);
+  _progShowT=setTimeout(()=>{if(_progPending>0){_progRender();
+   clearInterval(_progTick);
+   _progTick=setInterval(()=>{if(_progVal<0.9){
+    _progVal+=(0.9-_progVal)*0.12;_progRender()}},220)}},120)}}
+function progressDone(){if(_progSuppress>0||_progPending===0)return;
+ _progPending--;
+ if(_progPending===0){clearTimeout(_progShowT);clearInterval(_progTick);
+  if(_progVal>0.08){_progVal=1;_progRender();
+   setTimeout(()=>{if(_progPending===0){_progVal=0;_progRender()}},260)}
+  else{_progVal=0;_progRender()}}}
+function progressBackground(url,opt){const m=(opt&&opt.method)||'GET';
+ if(opt&&opt.noProgress)return true;
+ if(m!=='GET')return false;
+ return /\/api\/(resources\/batch-search|crawl\/(status|history)|preview\?job_id=|plugins\/test\?job_id=|resource-counts|marks|suggest|logs)(\?|&|$)/.test(url)}
 const placeholder='data:image/svg+xml;utf8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="100%" height="100%" fill="#d1d5db"/><text x="50%" y="52%" font-size="28" fill="#6b7280" text-anchor="middle" font-family="sans-serif">No Image</text></svg>');
 function imgErr(el){el.onerror=null;el.src=placeholder}
 // Click a too-long title/file name to select it: it scrolls
@@ -1595,7 +1637,10 @@ function initCronEditors(){
  document.querySelectorAll('.croned').forEach(el=>{
   const id=el.dataset.cronId;cronSyncFields(id);cronPreview(id)})}
 
-async function api(url,opt){opt=opt||{};if(!opt.method&&url.startsWith('/api/'))url+=(url.includes('?')?'&':'?')+'_='+Date.now();
+async function api(url,opt){opt=opt||{};const _prog=!progressBackground(url,opt);
+ if(_prog)progressStart();
+ try{return await apiInner(url,opt)}finally{if(_prog)progressDone()}}
+async function apiInner(url,opt){if(!opt.method&&url.startsWith('/api/'))url+=(url.includes('?')?'&':'?')+'_='+Date.now();
  let timer=null;if(opt.timeout&&!opt.signal){const c=new AbortController();opt.signal=c.signal;
   timer=setTimeout(()=>c.abort(),opt.timeout)}
  let r;try{r=await fetch(url,opt)}catch(e){if(timer)clearTimeout(timer);
@@ -1624,7 +1669,10 @@ function reportClientLog(level,msg){const now=Date.now();
 function tpdbConfig(){if(!tpdbCfgP)tpdbCfgP=api('/api/client-config')
  .catch(e=>{tpdbCfgP=null;throw e});return tpdbCfgP}
 function tpdbDirectDown(){return Date.now()<tpdbDirectDownUntil}
-async function tpdbFetch(path,params,force){
+async function tpdbFetch(path,params,force){progressStart();
+ try{return await tpdbFetchInner(path,params,force)}
+ finally{progressDone()}}
+async function tpdbFetchInner(path,params,force){
  const cfg=await tpdbConfig();
  if(!cfg.tpdb_key)throw new Error('未设置 ThePornDB API Key');
  const p=new URLSearchParams(params);
@@ -1774,8 +1822,10 @@ function prefetchList(key,fetcher,delay){
  if(tpdbDirectDown())return; // phone-direct only, no NAS upload
  const hit=listPageCache.get(key);
  if(hit&&(hit.promise||(hit.data&&Date.now()-hit.at<LIST_CACHE_TTL)))return;
- const run=()=>setTimeout(()=>{if(!tpdbDirectDown())
-  cachedList(key,false,fetcher).catch(()=>{})},delay||0);
+ const run=()=>setTimeout(()=>{if(!tpdbDirectDown()){
+  _progSuppress++;
+  cachedList(key,false,fetcher).catch(()=>{})
+   .finally(()=>{_progSuppress--})}},delay||0);
  if(window.requestIdleCallback)requestIdleCallback(run,{timeout:1500+(delay||0)});
  else setTimeout(run,350)}
 function preloadPosters(items,n){for(const sc of (items||[]).slice(0,n||8))
@@ -2618,7 +2668,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <p>TPS 是 ThePornDB 的镜像浏览站：场景、表演者、网站、标签跟官网一样看，另外能搜资源、后台解包看真实体积、下载到 115。下面按功能说明，点目录可跳到对应章节。</p>
  <div class="toc">${[['wiki-browse','浏览与筛选'],['wiki-res','资源与解包'],['wiki-net','客户端网络'],['wiki-plugin','插件'],['wiki-115','115 下载'],['wiki-auto','自动获取'],['wiki-db','数据库'],['wiki-ui','界面与主题'],['wiki-faq','常见问题']].map(([id,t])=>`<button onclick="wikiGo('${id}')">${t}</button>`).join('')}</div>
  <div class="wikicard" id="wiki-browse"><h2>浏览与筛选</h2><ul>
- <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / Wiki，点卡片进详情。左上角品牌是粉色 THEPornS 字标（透明底，登录页也是这个字标）。手机上顶栏只留字标和右上角菜单按钮，点开立刻全屏铺满显示（跟 TPDB 一样不淡入、不滑动，底下页面不会透出来）、无圆角的菜单（场景/表演者/表演者网站/网站/标签/Wiki 竖排、字号和间距跟 TPDB 一样，筛选在下面，头像/遮罩/语言/主题/日志/设置在最底下一排），点右上角 × 立刻关闭；头部跟 TPDB 一样是贴顶全宽的深蓝实色栏（无圆角、无悬浮边距）；菜单是原地展开的，打开时左上角字标和右上角按钮的位置都不动，只有按钮图标变成 ×。点左上角字标回首页（场景页），菜单打开时点字标也会先关菜单再回首页。导航栏高度和 TPDB 一样（64px）；在任何页面往下滚动导航栏会自动隐藏，往上滚动马上显示，不用滑回最上面（电脑版侧边导航的侧栏不隐藏）。从详情返回列表（包括返回第 2 页以后）会直接显示，不用再点「应用」筛选。界面会按设备宽度自适应：小屏手机、折叠屏、平板、电脑和超宽屏的卡片列数、边距和字号都会自动调整，横屏和刘海屏也不会被遮挡。</li>
+ <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / Wiki，点卡片进详情。左上角品牌是粉色 THEPornS 字标（透明底，登录页也是这个字标）。手机上顶栏只留字标和右上角菜单按钮，点开立刻全屏铺满显示（跟 TPDB 一样不淡入、不滑动，底下页面不会透出来）、无圆角的菜单（场景/表演者/表演者网站/网站/标签/Wiki 竖排、字号和间距跟 TPDB 一样，筛选在下面，头像/遮罩/语言/主题/日志/设置在最底下一排），点右上角 × 立刻关闭；头部跟 TPDB 一样是贴顶全宽的深蓝实色栏（无圆角、无悬浮边距）；页面加载时屏幕最顶部有一条粉色进度条（切页、翻页、筛选、进详情、搜资源时走动，加载完走满消失，后台轮询和提前备数据不触发，缓存秒显时不闪），详情/演员/设置页加载中还有转圈动画；菜单是原地展开的，打开时左上角字标和右上角按钮的位置都不动，只有按钮图标变成 ×。点左上角字标回首页（场景页），菜单打开时点字标也会先关菜单再回首页。导航栏高度和 TPDB 一样（64px）；在任何页面往下滚动导航栏会自动隐藏，往上滚动马上显示，不用滑回最上面（电脑版侧边导航的侧栏不隐藏）。从详情返回列表（包括返回第 2 页以后）会直接显示，不用再点「应用」筛选。界面会按设备宽度自适应：小屏手机、折叠屏、平板、电脑和超宽屏的卡片列数、边距和字号都会自动调整，横屏和刘海屏也不会被遮挡。</li>
  <li>左侧筛选可按关键词、标签、表演者、性别、日期、网站、导演、时长筛，选好点「应用」；演员性别颜色：女粉、男蓝、跨性别紫、非二元黄、间性青、未知灰。</li>
  <li>列表上方是紧凑的两行工具栏：第一行多选、条数和拉取时间、卡片/表格切换、排序和圆形刷新按钮，第二行整行分页（页码、每页条数、跳页都在一行，手机上页码自动收少保证不换行）；所有下拉箭头是同一种小箭头，每页条数的「页」字不会被箭头挡住。卡片/表格两种视图可切换；每页 25/50/100 条；排序跟 TPDB 一样，排序菜单打开时完整显示在卡片上方、不会被卡片遮挡。登录密码输错会回到登录页并提示密码错误，可直接重新输入。</li>
  <li>场景数据永久缓存到 NAS：看过的场景列表页和影片详情都存在 NAS 数据库里不过期，打开、翻页、筛选先读 NAS 秒显，不用现等 TPDB；NAS 每 5 分钟后台定时拉最新场景页（25/50/100 每页都备好），旧筛选页也会轮换刷新；打开旧场景先秒显缓存、后台拉 TPDB 最新详情换上，下次打开就是新的。手机网络加载到的场景也会存回 NAS。升级时旧数据库的场景缓存表会自动补齐新列，不用清库。看过的列表页另外还存在这台手机/浏览器的本地缓存里（最多留一天），重新打开 TPS、来回翻页、重复同一筛选都先秒显备好的页面，再在后台悄悄拉最新数据换上，不用干等（已有资源标记仍实时刷新）；打开 TPS 后空闲时还会用手机网络提前备好场景前两页和表演者/表演者网站/网站/标签的第一页，切换标签不用现等；一页加载完会提前备好后面 3 页和上一页（连封面一起），手指碰到页码按钮也会先备那一页，点「下一页」通常已经准备好。提前备数据只走手机网络，手机没开代理直连不了时不备、不占 NAS 上传流量；代价是会多用一点手机流量（备了没看的页）。每页 50/100 条时几个分块同时拉；卡片先显示、已有资源标记随后补上。点「刷新」仍是强制拉最新。</li>
@@ -3352,7 +3402,7 @@ function browsePick(i){const it=bitems[i];if(!it)return;
 // ---- performer detail page (/performers/<slug>, TPDB layout) ----
 let perf=null,perfKey='',ppage=1,plast=1,psort='most_relevant';
 async function performerPage(slug,forcePerf){perfKey=slug;renderTabs('performers');$('filterbtn').style.display='none';
- $('app').innerHTML='<div class="detail">加载中…</div>';
+ $('app').innerHTML='<div class="detail">'+loadingHTML()+'</div>';
  try{const dirsP=loadDirs().catch(()=>{});
   perf=await clientOrNas(()=>directPerformer(slug),()=>api('/api/performer?slug='+encodeURIComponent(slug),{timeout:35000}),forcePerf);
   await dirsP;
@@ -3467,7 +3517,7 @@ async function loadPerfScenes(p,keepURL,force,silent){if(p<1||(p>plast&&p>1))ret
 // ---- detail page (TPDB layout) ----
 let cur=null,curRes=[],curCodes=[];
 async function detailPage(slug,forceDetail){renderTabs('scenes');$('filterbtn').style.display='none';
- $('app').innerHTML='<div class="detail">加载中…</div>';
+ $('app').innerHTML='<div class="detail">'+loadingHTML()+'</div>';
  try{const dirsP=loadDirs().catch(()=>{});
   cur=await nasScene(slug,forceDetail).catch(()=>directScene(slug));
   await dirsP;
@@ -3728,7 +3778,7 @@ async function settingsPage(tab,sub){renderTabs('');$('filterbtn').style.display
  if(!SET_TABS.some(([k])=>k===tab))tab='network';
  setTab=tab;setSub=(sub&&SET_SUB[tab].some(([k])=>k===sub))?sub:SET_SUB[tab][0][0];
  history.replaceState(null,'','/settings/'+setTab+'/'+setSub);
- $('app').innerHTML='<div class="settingswrap">加载中…</div>';
+ $('app').innerHTML='<div class="settingswrap">'+loadingHTML()+'</div>';
  let s,rules;
  try{[s,rules]=await Promise.all([api('/api/settings'),api('/api/rules'),loadDirs()]);window._plugins=tab==='plugins'?await api('/api/plugins'):[]}
  catch(e){$('app').innerHTML=`<div class="settingswrap"><div class="setcard">

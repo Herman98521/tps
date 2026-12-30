@@ -1,10 +1,19 @@
+# Release ledger — 2026.12.31-0004（顶部进度条 + 加载动画）
+
+追加：「暂停发版，加顶部进度条+加载动画。」（2026-12-31 00:02）；注意暂停指令到达时 0001 已推送 main（commit 4f94f3a）且 GHCR latest 已更新（digest eaa80240…），无法撤回，Release 页面待父级补发；本批在其上叠加，本地版号 2026.12.31-0002 改 2026.12.31-0004 发版
+
+- [x] 顶部进度条（web/index.html）：屏幕最顶 3px 粉色渐变条（#ed207b→主题 accent，带辉光），前台请求驱动——api() 与手机直连 tpdbFetch() 计数，120ms 延迟显示（缓存秒显不闪）、缓动爬到 90%、完成走满 100% 后淡出；后台轮询（批量搜索/自动获取进度、预览 job、资源标记/计数、筛选联想、日志）按 URL 排除，空闲预备/预取用 _progSuppress 抑制，都不触发
+- [x] 加载动画：.loadspin 转圈（粉色弧）+「加载中…」，详情页/演员页/设置页占位和首屏初始占位都用它；列表骨架屏闪光照旧；prefers-reduced-motion 时转圈放慢、进度条只淡入淡出
+- [x] 同步 Wiki 浏览章/README 顶部简介/CHANGELOG 0004 条目；版号改 2026.12.31-0004 三处（main.go const+登录页 / web/index.html / docker.yml），代码无 0001 残留（台账/CHANGELOG 历史除外）；新增 TestTopProgressLoading
+- [ ] push-files 上传 main + 确认 Actions；NAS/手机实机待验证：切页/翻页/筛选/详情进度条走动与走满消失、后台轮询不闪、缓存秒显不闪、转圈动画
+
 # Release ledger — 2026.12.31-0001（头部同 TPDB）
 
 追加：「暂停发版，头部同TPDB。」（2026-12-31 00:00）；注意暂停指令到达时 2358 已推送 main（commit f925ea0）且 GHCR latest 已更新（digest af605f18…），无法撤回，Release 页面待父级补发；本批在其上叠加、本地版号 2026.12.31-0000，改版号 2026.12.31-0001 发版
 
 - [x] 头部同 TPDB（web/index.html 样式末尾覆盖块）：顶栏由悬浮圆角玻璃卡改贴顶全宽深蓝实色栏（#071124、top:0/margin:0/圆角0/无阴影无毛玻璃/底边细线、高度64px、内边距8/16），节日花环细条在顶栏隐藏；电脑顶部导航与手机两种导航模式都生效，电脑侧边栏不变；手机菜单打开背景同深蓝、内边距10/16、× top:10/right:16 与关闭状态对齐原地展开
 - [x] 同步 Wiki 浏览章/README 顶部简介/CHANGELOG 0001 条目；版号改 2026.12.31-0001 三处（main.go const+登录页 / web/index.html / docker.yml），代码无 2358 残留（台账/CHANGELOG 历史除外）；TestMobileHamburgerNav 加头部断言
-- [ ] push-files 上传 main + 确认 Actions；NAS/手机实机待验证：头部贴顶全宽深蓝、菜单开合 logo 与 × 不跳位、滚动隐藏、电脑顶栏/侧栏
+- [x] push-files 上传 main（commit 4f94f3a，6 文件，docker.yml 跳过）+ Actions 完成、GHCR latest 已更新（digest eaa80240…）；Release 页面待父级补发；NAS/手机实机待验证：头部贴顶全宽深蓝、菜单开合 logo 与 × 不跳位、滚动隐藏、电脑顶栏/侧栏
 
 # Release ledger — 2026.12.30-2358（菜单原地展开 logo 不动 + 点 logo 回首页）
 
