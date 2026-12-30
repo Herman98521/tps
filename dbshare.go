@@ -305,7 +305,7 @@ ON CONFLICT(infohash) DO NOTHING`, r.Key, []byte(r.Data), r.Created)
 	for _, r := range exp.ResourceCache {
 		var d resourceResult
 		if json.Unmarshal(r.Data, &d) == nil && len(d.Items) > 0 {
-			prefetchPreviewResourcesPrio(d.Items, false)
+			prefetchPreviewResourcesPrio(d.Items, false, "") // cache rows carry no scene label
 		}
 	}
 	logInfo("缓存导入完成: 资源 新增=%d 更新=%d 跳过=%d, 预览 新增=%d 跳过=%d, 旧版上传资源 合并=%d",

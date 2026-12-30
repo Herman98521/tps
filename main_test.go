@@ -2859,9 +2859,9 @@ func TestUnpackFailureReason(t *testing.T) {
 	// wiring: job records/clears the reason; imports queue unpack
 	for file, want := range map[string]string{
 		"preview.go":   "attempts := previewFailurePut(pm.Hex, err.Error())",
-		"extimport.go": "prefetchPreviewResourcesPrio(g.items, false)",
-		"dbshare.go":   "prefetchPreviewResourcesPrio(d.Items, false)",
-		"uploads.go":   "prefetchPreviewResources(merged.Items)",
+		"extimport.go": "prefetchPreviewResourcesPrio(g.items, false, g.label)",
+		"dbshare.go":   "prefetchPreviewResourcesPrio(d.Items, false, \"\")",
+		"uploads.go":   "prefetchPreviewResourcesPrio(merged.Items, true, sceneLogLabel(sc))",
 		"main.go":      "preview_failures",
 	} {
 		src, err := os.ReadFile(file)
@@ -2912,7 +2912,7 @@ func TestPreviewBacklog(t *testing.T) {
 		h := fmt.Sprintf("%040x", i+0xabc000)
 		items = append(items, Resource{Magnet: "magnet:?xt=urn:btih:" + h, Hash: h})
 	}
-	if n := prefetchPreviewResourcesPrio(items, false); n != 250 || putCount != 250 {
+	if n := prefetchPreviewResourcesPrio(items, false, ""); n != 250 || putCount != 250 {
 		t.Fatalf("backlog queued=%d put=%d, want 250/250 (no cap, no drop)", n, putCount)
 	}
 	// failure self-retry: quick (seconds), priority preserved
@@ -3118,7 +3118,7 @@ func TestWikiPage(t *testing.T) {
 	if !isSPAPath("/wiki") {
 		t.Fatal("/wiki must be an SPA path")
 	}
-	if version != "2026.12.30-1658" {
+	if version != "2026.12.30-1722" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5034,7 +5034,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`animation:cardFloat 7s ease-in-out infinite`,
 		`<form class="card" method="post" action="/login">`,
 		`name="password"`,
-		`2026.12.30-1658`,
+		`2026.12.30-1722`,
 		`@media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}`,
 	} {
 		if !strings.Contains(loginHTML, want) {
@@ -5097,7 +5097,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`linear-gradient(158deg,#241055,#170a3d 55%,#1a0c3a)`,
 		`html[data-navpos="side"] .tools button,html[data-navpos="side"] #filterbtn`,
 		`@media(prefers-reduced-motion:reduce){header,.settabs,header::before,header::after,.settabs::before{animation:none}}`,
-		`2026.12.30-1658`,
+		`2026.12.30-1722`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5192,7 +5192,7 @@ func TestMobileScrollFix(t *testing.T) {
 		`if(_fc===null){document.body.classList.toggle('filter-collapsed',window.innerWidth<=900)}`,
 		`*{scrollbar-width:none;-ms-overflow-style:none}`,
 		`*::-webkit-scrollbar{display:none;width:0;height:0}`,
-		`2026.12.30-1658`,
+		`2026.12.30-1722`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5297,7 +5297,7 @@ func TestPerformerGenderColors(t *testing.T) {
 		`class="pill ${k}"`,
 		`${genderSym(g)} ${g}`, // filter checkboxes colored too
 		`<div class="pname">${genderSym(p.gender)}${esc(p.name)}</div>`,
-		`2026.12.30-1658`,
+		`2026.12.30-1722`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing gender color %q", want)
@@ -5324,7 +5324,7 @@ func TestMobileTapShadow(t *testing.T) {
 		`img,a{-webkit-user-drag:none}`,
 		// inputs/log stay selectable and copyable
 		`input,textarea,[contenteditable="true"],pre,code,#logbody{-webkit-touch-callout:default;-webkit-user-select:text;user-select:text}`,
-		`2026.12.30-1658`,
+		`2026.12.30-1722`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5354,7 +5354,7 @@ func TestSpeedOptimizations(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"2026.12.30-1658", `rel="preconnect" href="https://cdn.theporndb.net"`,
+		"2026.12.30-1722", `rel="preconnect" href="https://cdn.theporndb.net"`,
 		"skeletonHTML(10)", "class=\"skel\"", "{timeout:35000}",
 		"similar=0", "/api/similar?", "loadSimilar()", `id="similarbox"`,
 		"Promise.all([api('/api/settings')", "fetchpriority",
@@ -5365,7 +5365,7 @@ func TestSpeedOptimizations(t *testing.T) {
 			t.Errorf("index missing %q", want)
 		}
 	}
-	if version != "2026.12.30-1658" {
+	if version != "2026.12.30-1722" {
 		t.Errorf("version = %q", version)
 	}
 	// precompressed shell is much smaller and round-trips
@@ -5452,7 +5452,7 @@ func TestSpeedOptimizations(t *testing.T) {
 func TestClientDirectLoading(t *testing.T) {
 	h := indexHTML
 	for _, want := range []string{
-		"2026.12.30-1658", "/api/client-config", "clientOrNas",
+		"2026.12.30-1722", "/api/client-config", "clientOrNas",
 		"directScenes", "directBrowse", "directScene", "directPerformer",
 		"directSimilar", "directSuggest", "tpdbDirectDown",
 		"fetchResourcesClientFirst", "/api/resources/client-pages",
@@ -5465,7 +5465,7 @@ func TestClientDirectLoading(t *testing.T) {
 			t.Errorf("index missing %q", want)
 		}
 	}
-	if version != "2026.12.30-1658" {
+	if version != "2026.12.30-1722" {
 		t.Errorf("version = %q", version)
 	}
 	// client scene cache round-trip (resource polls need no TPDB)
@@ -5561,7 +5561,7 @@ func TestBatchSearchSelected(t *testing.T) {
 		"let batchSearchBusy=false",
 		// wiki documents it
 		"提交到 NAS 后台逐部搜索",
-		"2026.12.30-1658",
+		"2026.12.30-1722",
 	} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("frontend missing batch search %q", want)
@@ -5570,7 +5570,7 @@ func TestBatchSearchSelected(t *testing.T) {
 	if n := strings.Count(s, `id="batchsearchbtn"`); n != 2 {
 		t.Fatalf("batchsearchbtn count=%d want 2 (scenes + performer scenes)", n)
 	}
-	if version != "2026.12.30-1658" {
+	if version != "2026.12.30-1722" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5607,7 +5607,7 @@ func TestCrossPageSelection(t *testing.T) {
 		"先勾选影片（可跨页勾选）",
 		// wiki documents it
 		"可跨页勾选（翻页后已选不丢",
-		"2026.12.30-1658",
+		"2026.12.30-1722",
 	} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("frontend missing cross-page selection %q", want)
@@ -5619,7 +5619,7 @@ func TestCrossPageSelection(t *testing.T) {
 	if strings.Contains(s, "document.querySelectorAll('.pick:checked')") {
 		t.Fatal("selection must come from pickedScenes basket, not current-page DOM")
 	}
-	if version != "2026.12.30-1658" {
+	if version != "2026.12.30-1722" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5698,7 +5698,7 @@ func TestBackgroundBatchSearch(t *testing.T) {
 			"要停止后台搜索任务吗？",
 			"bindSuggest();restoreMulti();pollBatchSearch();",
 			"renderPerformer();restoreMulti();pollBatchSearch();",
-			"2026.12.30-1658",
+			"2026.12.30-1722",
 		},
 	} {
 		b, err := os.ReadFile(file)
@@ -5719,7 +5719,7 @@ func TestBackgroundBatchSearch(t *testing.T) {
 	if strings.Contains(string(html), "fetchResourcesClientFirst(false,sc)") {
 		t.Fatal("batch search must not run in the phone browser loop anymore")
 	}
-	if version != "2026.12.30-1658" {
+	if version != "2026.12.30-1722" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5744,12 +5744,12 @@ func TestPlainLogsAndBatchProgress(t *testing.T) {
 		strings.Contains(got, "条数=") {
 		t.Fatalf("plainLog=%q", got)
 	}
-	if got := networkHint("ERROR", "NAS流量", "TPDB 请求失败"); !strings.Contains(got, "检查 NAS 代理") ||
-		!strings.Contains(got, "手机代理") {
+	if got := networkHint("ERROR", "NAS流量", "TPDB 请求失败"); !strings.Contains(got, "先检查 NAS 代理") ||
+		strings.Contains(got, "手机代理") {
 		t.Fatalf("NAS hint=%q", got)
 	}
-	if got := networkHint("WARN", "客户端流量", "手机直连 TPDB 失败"); !strings.Contains(got, "检查手机代理") ||
-		!strings.Contains(got, "NAS 代理") {
+	if got := networkHint("WARN", "客户端流量", "手机直连 TPDB 失败"); !strings.Contains(got, "先检查手机代理") ||
+		strings.Contains(got, "NAS 代理") {
 		t.Fatalf("client hint=%q", got)
 	}
 	if got := networkHint("INFO", "NAS流量", "TPDB 列表成功"); strings.Contains(got, "请检查") {
@@ -5762,7 +5762,7 @@ func TestPlainLogsAndBatchProgress(t *testing.T) {
 			"reportClientLog", "/api/logs/client", "客户端流量，没走 NAS 上传",
 			"请检查手机代理是否开着", ".logbadge.src-nas", "LOG_LEVEL",
 			`id="batchprogress"`, `id="bpfill"`, `id="bpstop"`, "停止任务",
-			"stopBatchSearch()", "后台搜索进度", "2026.12.30-1658",
+			"stopBatchSearch()", "后台搜索进度", "2026.12.30-1722",
 		},
 	} {
 		b, err := os.ReadFile(file)
@@ -5782,7 +5782,7 @@ func TestPlainLogsAndBatchProgress(t *testing.T) {
 	if n := strings.Count(string(html), `id="batchprogress"`); n != 2 {
 		t.Fatalf("batch progress bars=%d, want scenes+performer", n)
 	}
-	if version != "2026.12.30-1658" {
+	if version != "2026.12.30-1722" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5910,7 +5910,7 @@ func TestBatchRateLimit(t *testing.T) {
 			"batchBasePause      = 10 * time.Minute",
 			"func (l *batchRateLimiter) wrap", "batch_rate_state",
 			"res := fetchResourcesBatch(sc)", "本部已延后",
-			"暂停期间命中缓存", "paused_until",
+			"源站暂停期间直接完成", "paused_until",
 		},
 		"resources.go": {
 			"func fetchResourcesBatch", "searchPluginCaps(p, sc, codes, batchLimiter.wrap",
@@ -5918,7 +5918,7 @@ func TestBatchRateLimit(t *testing.T) {
 		},
 		"web/index.html": {
 			"源站限流暂停中", "间隔已延长到", "单线程、低频率请求",
-			"2026.12.30-1658",
+			"2026.12.30-1722",
 		},
 	} {
 		b, err := os.ReadFile(file)
@@ -5931,7 +5931,175 @@ func TestBatchRateLimit(t *testing.T) {
 			}
 		}
 	}
-	if version != "2026.12.30-1658" {
+	if version != "2026.12.30-1722" {
 		t.Fatalf("version=%q", version)
+	}
+}
+
+// Connection closed mid-request (2026-12-30, user screenshot:
+// AvGood-513 EOF while batch searching): resource fetches retry
+// on a fresh connection (detail path 0.8s/2s, batch path still
+// waiting the random low-frequency gap), 403/429 never retry,
+// and logs state matched/total + retry outcome in one plain line.
+func TestSourceConnClosedRetryAndLogs(t *testing.T) {
+	oldSleep := sourceRetrySleep
+	sourceRetrySleep = func(time.Duration) {}
+	defer func() { sourceRetrySleep = oldSleep }()
+	// detail path: server drops the connection twice, then answers
+	var hits int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := atomic.AddInt32(&hits, 1)
+		if n <= 2 {
+			if hj, ok := w.(http.Hijacker); ok {
+				conn, _, err := hj.Hijack()
+				if err == nil {
+					conn.Close()
+					return
+				}
+			}
+		}
+		_, _ = w.Write([]byte("<html>ok</html>"))
+	}))
+	defer srv.Close()
+	page, _, err := defaultFetcher(srv.URL, nil)
+	if err != nil || !strings.Contains(page, "ok") || hits != 3 {
+		t.Fatalf("defaultFetcher EOF retry: page=%q hits=%d err=%v", page, hits, err)
+	}
+	// always drops: 3 tries total, plain error with retry count
+	hits = 0
+	srv2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&hits, 1)
+		if hj, ok := w.(http.Hijacker); ok {
+			conn, _, err := hj.Hijack()
+			if err == nil {
+				conn.Close()
+			}
+		}
+	}))
+	defer srv2.Close()
+	_, _, err = defaultFetcher(srv2.URL, nil)
+	if hits != 3 || shortSourceError("AvGood-513", err) != "AvGood-513: 连接被中途关掉，已换新连接重试 2 次仍失败" {
+		t.Fatalf("exhausted retry hits=%d err=%v short=%q", hits, err, shortSourceError("AvGood-513", err))
+	}
+	// 403/429 are not conn-closed and never retry here
+	if isConnClosedError(&httpError{Status: 403}) || isConnClosedError(&httpError{Status: 429}) ||
+		!isConnClosedError(io.EOF) || !isConnClosedError(fmt.Errorf("read: connection reset by peer")) {
+		t.Fatal("conn-closed classification wrong")
+	}
+	// batch path: retry waits the low-frequency gap each time
+	now := time.Date(2026, 12, 30, 17, 11, 0, 0, time.Local)
+	lim := newBatchRateLimiter(false)
+	lim.now = func() time.Time { return now }
+	lim.jitter = func() time.Duration { return 2 * time.Second } // gap = 1+2 = 3s
+	var slept time.Duration
+	lim.sleep = func(d time.Duration) { slept += d; now = now.Add(d) }
+	calls := 0
+	fetch := lim.wrap("AvGood-513", func(u string, h map[string]string) (string, string, error) {
+		calls++
+		if calls <= 2 {
+			return "", "proxy", io.EOF
+		}
+		return "<html>ok</html>", "proxy", nil
+	})
+	page, _, err = fetch("https://avgood.example/c/s/?q=x", nil)
+	if err != nil || calls != 3 || slept != 6*time.Second {
+		t.Fatalf("batch EOF retry calls=%d slept=%v err=%v", calls, slept, err)
+	}
+	// batch 429: no retry, pause strikes as before
+	lim2 := newBatchRateLimiter(false)
+	lim2.now = func() time.Time { return now }
+	lim2.jitter = func() time.Duration { return 0 }
+	lim2.sleep = func(d time.Duration) { now = now.Add(d) }
+	calls = 0
+	fetch = lim2.wrap("Src", func(u string, h map[string]string) (string, string, error) {
+		calls++
+		return "", "proxy", &httpError{Status: 429, URL: u}
+	})
+	if _, _, err = fetch("https://example.com/", nil); err == nil || calls != 1 {
+		t.Fatalf("batch 429 must not retry: calls=%d err=%v", calls, err)
+	}
+	// concise detailed log lines
+	if got := batchItemLogLine(Scene{SiteShort: "MILFY", Date: "2025-07-02", Title: "MILFY Hot"}, "found", 6, 20, "", "AvGood-513 匹配 4 条、JavDB 匹配 2 条"); got != "后台批量搜索 MILFY 2025-07-02《MILFY Hot》完成：匹配 6 条（AvGood-513 匹配 4 条、JavDB 匹配 2 条），共 20 条，不匹配 14 条" {
+		t.Fatalf("batch log=%q", got)
+	}
+	if got := plainLog("状态=found 资源=6"); strings.Contains(got, "=") || !strings.Contains(got, "匹配 6 条") {
+		t.Fatalf("plainLog status=%q", got)
+	}
+	if humanSize(561691484) != "535.7 MB" || humanSize(5<<30) != "5.0 GB" {
+		t.Fatalf("humanSize %q %q", humanSize(561691484), humanSize(5<<30))
+	}
+	for file, wants := range map[string][]string{
+		"resources.go":   {"func isConnClosedError", "换新连接重试", "匹配 %d 条", "fetchPageOnce"},
+		"batchsearch.go": {"隔随机间隔换新连接重试", "func batchItemLogLine"},
+		"web/index.html": {"连接被中途关掉", "2026.12.30-1722"},
+	} {
+		b, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range wants {
+			if !strings.Contains(string(b), want) {
+				t.Fatalf("%s missing %q", file, want)
+			}
+		}
+	}
+	if version != "2026.12.30-1722" {
+		t.Fatalf("version=%q", version)
+	}
+}
+
+// Log lines name the scene (片商 日期《片名》) and which site
+// matched how many, per user 2026-12-30 17:16-17:18.
+func TestLogSceneLabelAndMatchedBySource(t *testing.T) {
+	sc := Scene{SiteShort: "MILFY", Site: "Milfy", Date: "2025-07-02T00:00:00Z",
+		Title: "Hot Housewife Rides Young Delivery Boys Cock"}
+	if got := sceneLogLabel(sc); got != "MILFY 2025-07-02《Hot Housewife Rides Young Delivery Boys Cock》" {
+		t.Fatalf("sceneLogLabel=%q", got)
+	}
+	if got := sceneLogLabel(Scene{Title: "Only Title"}); got != "《Only Title》" {
+		t.Fatalf("title-only label=%q", got)
+	}
+	if got := sceneLogLabel(Scene{}); got != "" {
+		t.Fatalf("empty label=%q", got)
+	}
+	pm := &parsedMagnet{Hex: "6443a4b9f19add8c50d773cd1a45ac02c9b2500f", SceneLabel: sceneLogLabel(sc)}
+	if got := previewLogSubject(pm); got != "MILFY 2025-07-02《Hot Housewife Rides Young Delivery Boys Cock》（6443a4b9）" {
+		t.Fatalf("previewLogSubject=%q", got)
+	}
+	bare := &parsedMagnet{Hex: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+	if got := previewLogSubject(bare); got != "aaaaaaaa" {
+		t.Fatalf("bare subject=%q", got)
+	}
+	items := []Resource{
+		{Source: "AvGood-513", Sources: []string{"AvGood-513"}, MatchStatus: "ok"},
+		{Source: "AvGood-513", Sources: []string{"AvGood-513", "JavDB"}, MatchStatus: "ok"},
+		{Source: "JavDB", Sources: []string{"JavDB"}, MatchStatus: "unknown"},
+		{Source: "JavDB", Sources: []string{"JavDB"}, MatchStatus: "mismatch"},
+		{Uploaded: true, MatchStatus: "ok"},
+	}
+	got := matchedBySourceLine(items)
+	want := "AvGood-513 匹配 2 条、JavDB 匹配 2 条、用户上传 匹配 1 条（同一条多个站都有，重复计）"
+	if got != want {
+		t.Fatalf("matchedBySourceLine=%q want %q", got, want)
+	}
+	if got := matchedBySourceLine([]Resource{{MatchStatus: "mismatch", Source: "JavDB"}}); got != "" {
+		t.Fatalf("mismatch-only line=%q", got)
+	}
+	for file, wants := range map[string][]string{
+		"preview.go":     {"scene_label", "previewLogSubject(pm)", "pm.SceneLabel = sceneLogLabel"},
+		"main.go":        {"ADD COLUMN IF NOT EXISTS scene_label"},
+		"resources.go":   {"matchedBySourceLine(items)", "sceneLogLabel(sc)"},
+		"batchsearch.go": {"matchedBySourceLine(res.Items)"},
+		"web/index.html": {"sceneLogLabelJS", "影片数据 '+label+", "2026.12.30-1722"},
+	} {
+		b, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, w := range wants {
+			if !strings.Contains(string(b), w) {
+				t.Fatalf("%s missing %q", file, w)
+			}
+		}
 	}
 }

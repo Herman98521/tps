@@ -282,7 +282,7 @@ func storeUploadedResource(sc Scene, item Resource) (bool, error) {
 		 ON CONFLICT(code) DO UPDATE SET data=excluded.data,created=excluded.created`,
 		cacheKey, b, time.Now().Unix())
 	if err == nil {
-		prefetchPreviewResources(merged.Items) // background unpack + size match
+		prefetchPreviewResourcesPrio(merged.Items, true, sceneLogLabel(sc)) // background unpack + size match
 	}
 	return added, err
 }

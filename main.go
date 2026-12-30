@@ -64,7 +64,7 @@ var favicon192PNG []byte
 //go:embed assets/favicon.svg
 var faviconSVG []byte
 
-const version = "2026.12.30-1658"
+const version = "2026.12.30-1722"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -125,7 +125,8 @@ CREATE TABLE IF NOT EXISTS preview_cache(infohash TEXT PRIMARY KEY, data JSONB N
 CREATE TABLE IF NOT EXISTS preview_failures(infohash TEXT PRIMARY KEY, reason TEXT NOT NULL DEFAULT '', failed BIGINT NOT NULL DEFAULT 0, attempts INT NOT NULL DEFAULT 0);
 ALTER TABLE preview_failures ADD COLUMN IF NOT EXISTS attempts INT NOT NULL DEFAULT 0;
 UPDATE preview_failures SET attempts=1 WHERE attempts=0 AND reason<>'';
-CREATE TABLE IF NOT EXISTS preview_backlog(infohash TEXT PRIMARY KEY, magnet TEXT NOT NULL DEFAULT '', priority INT NOT NULL DEFAULT 0, queued BIGINT NOT NULL DEFAULT 0, not_before BIGINT NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS preview_backlog(infohash TEXT PRIMARY KEY, magnet TEXT NOT NULL DEFAULT '', priority INT NOT NULL DEFAULT 0, queued BIGINT NOT NULL DEFAULT 0, not_before BIGINT NOT NULL DEFAULT 0, scene_label TEXT NOT NULL DEFAULT '');
+ALTER TABLE preview_backlog ADD COLUMN IF NOT EXISTS scene_label TEXT NOT NULL DEFAULT '';
 UPDATE preview_backlog SET not_before=0 WHERE not_before>0;
 CREATE TABLE IF NOT EXISTS marks(k TEXT PRIMARY KEY, favourite BOOLEAN NOT NULL DEFAULT FALSE, collected BOOLEAN NOT NULL DEFAULT FALSE);
 CREATE TABLE IF NOT EXISTS plugins(id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL UNIQUE, version TEXT NOT NULL DEFAULT '1.0.0', description TEXT NOT NULL DEFAULT '', data JSONB NOT NULL, enabled BOOLEAN NOT NULL DEFAULT TRUE, created BIGINT NOT NULL DEFAULT 0, updated BIGINT NOT NULL DEFAULT 0);`+crawlDDL+batchSearchDDL)
@@ -449,7 +450,7 @@ body{margin:0;background:radial-gradient(920px 560px at 85% -10%,rgba(124,58,237
 .card button:hover{filter:brightness(1.1)}
 @media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}
 </style></head><body>
-<form class="card" method="post" action="/login"><img src="/logo.png" alt="TPS"><h2>TPS</h2><div class="ver">2026.12.30-1658</div>
+<form class="card" method="post" action="/login"><img src="/logo.png" alt="TPS"><h2>TPS</h2><div class="ver">2026.12.30-1722</div>
 <input type="password" name="password" placeholder="访问密码" autocomplete="current-password">
 <button type="submit">登录</button></form></body></html>`
 

@@ -74,6 +74,72 @@ type parsedMagnet struct {
 	Trackers []string
 	Name     string
 	Raw      string // original magnet (persisted in the unpack backlog)
+	// SceneLabel is "片商 日期《片名》" for log lines, so a
+	// 磁力预览 log says which scene it belongs to instead of a
+	// bare hash. Persisted in preview_backlog.scene_label so
+	// background unpack after a restart still logs the scene.
+	SceneLabel string
+}
+
+// sceneLogLabel renders a scene for one log line:
+// "MILFY 2025-07-02《Hot Housewife…》". Missing parts are
+// omitted; an all-empty scene yields "".
+func sceneLogLabel(sc Scene) string {
+	site := strings.TrimSpace(sc.SiteShort)
+	if site == "" {
+		site = strings.TrimSpace(sc.Site)
+	}
+	date := strings.TrimSpace(sc.Date)
+	if len(date) > 10 {
+		date = date[:10]
+	}
+	parts := []string{}
+	if site != "" {
+		parts = append(parts, site)
+	}
+	if date != "" {
+		parts = append(parts, date)
+	}
+	label := strings.Join(parts, " ")
+	if title := strings.TrimSpace(sc.Title); title != "" {
+		label += "《" + title + "》"
+	}
+	return label
+}
+
+// previewSceneLabels remembers hash -> scene label for this
+// process, so a job started without scene context (old backlog
+// row, manual click joining a background job) still logs the
+// scene once any path registered it.
+var (
+	previewLabelsMu sync.Mutex
+	previewLabels   = map[string]string{}
+)
+
+func registerPreviewSceneLabel(pm *parsedMagnet) {
+	if pm == nil || pm.SceneLabel == "" {
+		return
+	}
+	previewLabelsMu.Lock()
+	previewLabels[pm.Hex] = pm.SceneLabel
+	previewLabelsMu.Unlock()
+}
+
+// previewLogSubject is what a 磁力预览 log line calls the
+// magnet: scene label plus short hash (several resources of
+// one scene unpack side by side), or the short hash alone
+// when the scene is unknown (e.g. cache import rows).
+func previewLogSubject(pm *parsedMagnet) string {
+	label := pm.SceneLabel
+	if label == "" {
+		previewLabelsMu.Lock()
+		label = previewLabels[pm.Hex]
+		previewLabelsMu.Unlock()
+	}
+	if label == "" {
+		return pm.Hex[:8]
+	}
+	return label + "（" + pm.Hex[:8] + "）"
 }
 
 func parseMagnet(s string) (*parsedMagnet, error) {
@@ -939,7 +1005,7 @@ func fetchTorrentCache(ctx context.Context, pm *parsedMagnet) (*previewResult, b
 				results <- outcome{failed: err.Error()}
 				return
 			}
-			logInfo("磁力预览 %s 经 HTTPS 缓存源拿到元数据：%s", pm.Hex[:8], target)
+			logInfo("磁力预览 %s 经 HTTPS 缓存源拿到文件清单", previewLogSubject(pm))
 			results <- outcome{res: res}
 		}(tmpl)
 	}
@@ -985,7 +1051,7 @@ func fetchPreviewNetwork(ctx context.Context, pm *parsedMagnet) (*previewResult,
 			return res, nil
 		} else {
 			qbFirstErr = err.Error()
-			logWarn("磁力预览优先 qB 失败，回退中继/缓存: %s", qbFirstErr)
+			logWarn("磁力预览 %s 优先 qB 失败，回退中继/缓存: %s", previewLogSubject(pm), qbFirstErr)
 		}
 	}
 	res, err := previewClassicFetch(ctx, pm, cfg)
@@ -1069,10 +1135,10 @@ func fetchPreviewClassic(ctx context.Context, pm *parsedMagnet, cfg netConfig) (
 				peers.add(a)
 			}
 			if o.d.via == "relay" && o.d.peers.len() > 0 {
-				logInfo("磁力预览 %s 经代理 UDP 中继找到 %d 个 peer", pm.Hex[:8], o.d.peers.len())
+				logInfo("磁力预览 %s 经代理 UDP 中继找到 %d 个 peer", previewLogSubject(pm), o.d.peers.len())
 			}
 			if o.d.setupErr != "" {
-				logWarn("磁力预览 %s 通道不通: %s", o.d.via, o.d.setupErr)
+				logWarn("磁力预览 %s 的 %s 通道不通: %s", previewLogSubject(pm), o.d.via, o.d.setupErr)
 			}
 		case c := <-cacheCh:
 			cacheRes = &c
@@ -1098,7 +1164,7 @@ func fetchPreviewClassic(ctx context.Context, pm *parsedMagnet, cfg netConfig) (
 	if len(list) > 40 {
 		list = list[:40]
 	}
-	logInfo("磁力预览 %s 找到 %d 个 peer，开始拉元数据", pm.Hex[:8], len(list))
+	logInfo("磁力预览 %s 找到 %d 个 peer，开始拉元数据", previewLogSubject(pm), len(list))
 
 	type outcome struct {
 		info []byte
@@ -1435,6 +1501,7 @@ var (
 // running background job never resets anything. high keeps
 // detail-page retries ahead of the auto-crawl backlog.
 func startPreviewJob(pm *parsedMagnet, manual, high bool) (*previewJob, bool) {
+	registerPreviewSceneLabel(pm)
 	previewJobsMu.Lock()
 	if job, ok := previewJobs[pm.Hex]; ok {
 		select {
@@ -1468,7 +1535,7 @@ func startPreviewJob(pm *parsedMagnet, manual, high bool) (*previewJob, bool) {
 			previewCachePut(res)
 			previewFailureDelete(pm.Hex)
 			previewBacklogDelete(pm.Hex)
-			logInfo("磁力预览 %s 成功：%d 个文件，总大小 %d", pm.Hex[:8], res.FileCount, res.TotalSize)
+			logInfo("磁力预览 %s 成功：%d 个文件，共 %s", previewLogSubject(pm), res.FileCount, humanSize(res.TotalSize))
 		} else {
 			// Record why, so the resource row states the reason
 			// (无人做种/超时/...) instead of 后台解包中 forever.
@@ -1478,12 +1545,12 @@ func startPreviewJob(pm *parsedMagnet, manual, high bool) (*previewJob, bool) {
 			attempts := previewFailurePut(pm.Hex, err.Error())
 			if attempts <= previewUnpackMaxRetries {
 				logInfo("磁力预览 %s 失败（第 %d 次），%s 后自动重试（最多重试 %d 次）：%v",
-					pm.Hex[:8], attempts, previewUnpackRetryDelay, previewUnpackMaxRetries, err)
+					previewLogSubject(pm), attempts, previewUnpackRetryDelay, previewUnpackMaxRetries, err)
 				schedulePreviewRetry(pm, previewUnpackRetryDelay, high)
 			} else {
 				previewBacklogDelete(pm.Hex)
 				logInfo("磁力预览 %s 已重试 %d 次仍失败，不再自动重试：%v",
-					pm.Hex[:8], previewUnpackMaxRetries, err)
+					previewLogSubject(pm), previewUnpackMaxRetries, err)
 			}
 		}
 		job.result, job.err = res, err
@@ -1562,7 +1629,7 @@ func schedulePreviewRetry(pm *parsedMagnet, delay time.Duration, high bool) {
 // prefetchPreviewResources queues at high priority (detail page /
 // upload): what the user is looking at unpacks first.
 func prefetchPreviewResources(items []Resource) int {
-	return prefetchPreviewResourcesPrio(items, true)
+	return prefetchPreviewResourcesPrio(items, true, "")
 }
 
 func startPreviewPrefetchWorkers() {
@@ -1580,7 +1647,7 @@ func startPreviewPrefetchWorkers() {
 // claim from there, so nothing is dropped when thousands queue up
 // and a restart resumes where it left off. The in-memory channels
 // remain only as the no-DB fallback.
-func prefetchPreviewResourcesPrio(items []Resource, high bool) int {
+func prefetchPreviewResourcesPrio(items []Resource, high bool, sceneLabel string) int {
 	if len(items) == 0 {
 		return 0
 	}
@@ -1597,6 +1664,8 @@ func prefetchPreviewResourcesPrio(items []Resource, high bool) int {
 			continue
 		}
 		seen[pm.Hex] = true
+		pm.SceneLabel = sceneLabel
+		registerPreviewSceneLabel(pm)
 		pms = append(pms, pm)
 	}
 	if len(pms) == 0 {
@@ -1628,7 +1697,11 @@ func prefetchPreviewResourcesPrio(items []Resource, high bool) int {
 	}
 	if n, ok := previewBacklogPut(pms, high); ok {
 		if n > 0 {
-			logInfo("磁力预览后台提前解包：排队 %d 条", n)
+			if sceneLabel != "" {
+				logInfo("磁力预览 %s 后台提前解包：排队 %d 条", sceneLabel, n)
+			} else {
+				logInfo("磁力预览后台提前解包：排队 %d 条", n)
+			}
 		}
 		return n
 	}
@@ -1657,7 +1730,11 @@ func prefetchPreviewResourcesPrio(items []Resource, high bool) int {
 		}
 	}
 	if queued > 0 {
-		logInfo("磁力预览后台提前解包：排队 %d 条", queued)
+		if sceneLabel != "" {
+			logInfo("磁力预览 %s 后台提前解包：排队 %d 条", sceneLabel, queued)
+		} else {
+			logInfo("磁力预览后台提前解包：排队 %d 条", queued)
+		}
 	}
 	return queued
 }
@@ -1679,9 +1756,11 @@ var previewBacklogPut = func(pms []*parsedMagnet, high bool) (int, bool) {
 	}
 	hashes := make([]string, len(pms))
 	magnets := make([]string, len(pms))
+	labels := make([]string, len(pms))
 	for i, pm := range pms {
 		hashes[i] = pm.Hex
 		magnets[i] = pm.Raw
+		labels[i] = pm.SceneLabel
 		if magnets[i] == "" {
 			magnets[i] = "magnet:?xt=urn:btih:" + pm.Hex
 		}
@@ -1691,11 +1770,12 @@ var previewBacklogPut = func(pms []*parsedMagnet, high bool) (int, bool) {
 		prio = 1
 	}
 	_, err := pool.Exec(context.Background(),
-		`INSERT INTO preview_backlog(infohash,magnet,priority,queued,not_before)
-		 SELECT h,m,$3,$4,0 FROM unnest($1::text[],$2::text[]) AS t(h,m)
+		`INSERT INTO preview_backlog(infohash,magnet,priority,queued,not_before,scene_label)
+		 SELECT h,m,$3,$4,0,l FROM unnest($1::text[],$2::text[],$5::text[]) AS t(h,m,l)
 		 ON CONFLICT(infohash) DO UPDATE SET magnet=excluded.magnet,
-		   priority=GREATEST(preview_backlog.priority,excluded.priority)`,
-		hashes, magnets, prio, time.Now().Unix())
+		   priority=GREATEST(preview_backlog.priority,excluded.priority),
+		   scene_label=CASE WHEN excluded.scene_label<>'' THEN excluded.scene_label ELSE preview_backlog.scene_label END`,
+		hashes, magnets, prio, time.Now().Unix(), labels)
 	if err != nil {
 		logWarn("磁力预览解包队列落库失败，退回内存队列: %v", err)
 		return 0, false
@@ -1707,14 +1787,14 @@ var previewBacklogClaim = func() (*parsedMagnet, bool) {
 	if pool == nil {
 		return nil, false
 	}
-	var hash, magnet string
+	var hash, magnet, label string
 	var prio int
 	err := pool.QueryRow(context.Background(),
 		`DELETE FROM preview_backlog WHERE infohash=(
 		   SELECT infohash FROM preview_backlog WHERE not_before<=$1
 		   ORDER BY priority DESC, queued ASC LIMIT 1
 		   FOR UPDATE SKIP LOCKED)
-		 RETURNING infohash,magnet,priority`, time.Now().Unix()).Scan(&hash, &magnet, &prio)
+		 RETURNING infohash,magnet,priority,scene_label`, time.Now().Unix()).Scan(&hash, &magnet, &prio, &label)
 	if err != nil {
 		return nil, false
 	}
@@ -1722,6 +1802,8 @@ var previewBacklogClaim = func() (*parsedMagnet, bool) {
 	if perr != nil || !validBtihHash(pm.Hex) {
 		return nil, false
 	}
+	pm.SceneLabel = label
+	registerPreviewSceneLabel(pm)
 	return pm, prio > 0
 }
 
@@ -1760,12 +1842,13 @@ var previewBacklogRetry = func(pm *parsedMagnet, delay time.Duration, high bool)
 	}
 	now := time.Now().Unix()
 	_, _ = pool.Exec(context.Background(),
-		`INSERT INTO preview_backlog(infohash,magnet,priority,queued,not_before)
-		 VALUES($1,$2,$3,$4,$5)
+		`INSERT INTO preview_backlog(infohash,magnet,priority,queued,not_before,scene_label)
+		 VALUES($1,$2,$3,$4,$5,$6)
 		 ON CONFLICT(infohash) DO UPDATE SET not_before=excluded.not_before,
 		   priority=GREATEST(preview_backlog.priority,excluded.priority),
-		   queued=excluded.queued`,
-		pm.Hex, magnet, prio, now, now+int64(delay/time.Second))
+		   queued=excluded.queued,
+		   scene_label=CASE WHEN excluded.scene_label<>'' THEN excluded.scene_label ELSE preview_backlog.scene_label END`,
+		pm.Hex, magnet, prio, now, now+int64(delay/time.Second), pm.SceneLabel)
 }
 
 var previewBacklogDelete = func(hexHash string) {
@@ -1919,6 +2002,8 @@ func handlePreview(w http.ResponseWriter, r *http.Request) {
 		sendJSON(w, 200, map[string]any{"status": "done", "result": applyPreviewVerify(res, q)})
 		return
 	}
+	pm.SceneLabel = sceneLogLabel(Scene{Title: q.Get("v_title"),
+		Site: q.Get("v_site"), Date: q.Get("v_date")})
 	job, _ := startPreviewJob(pm, true, true) // manual click: fresh retry sequence
 	sendJSON(w, 202, map[string]any{"status": "running", "job_id": job.id, "infohash": pm.Hex})
 }

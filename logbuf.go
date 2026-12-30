@@ -75,6 +75,38 @@ var plainLogRes = []struct {
 	{regexp.MustCompile(`\bapp=`), "方式 "},
 	{regexp.MustCompile(`\bkind=`), "类型 "},
 	{regexp.MustCompile(`\bname=`), "名字 "},
+	{regexp.MustCompile(`状态=found`), "已找到"},
+	{regexp.MustCompile(`状态=cached`), "已有缓存"},
+	{regexp.MustCompile(`状态=empty`), "没找到"},
+	{regexp.MustCompile(`状态=error`), "失败"},
+	{regexp.MustCompile(`状态=done`), "已完成"},
+	{regexp.MustCompile(`状态=stopped`), "已停止"},
+	{regexp.MustCompile(`资源=(\d+)`), "匹配 $1 条"},
+	{regexp.MustCompile(`部数=(\d+)`), "$1 部"},
+	{regexp.MustCompile(`尝试=(\d+)`), "第 $1 次尝试"},
+	{regexp.MustCompile(`新增=(\d+)`), "新增 $1 条"},
+	{regexp.MustCompile(`更新=(\d+)`), "更新 $1 条"},
+	{regexp.MustCompile(`跳过=(\d+)`), "跳过 $1 条"},
+	{regexp.MustCompile(`合并=(\d+)`), "合并 $1 条"},
+	{regexp.MustCompile(`场景=(\d+)`), "$1 部场景"},
+	{regexp.MustCompile(`无法匹配=(\d+)`), "无法匹配 $1 条"},
+	{regexp.MustCompile(`坏磁力=(\d+)`), "坏磁力 $1 条"},
+	{regexp.MustCompile(`重复hash=(\d+)`), "重复 $1 条"},
+}
+
+// humanSize renders bytes the way the UI does (5.2 GB, not
+// 561691484), for log lines.
+func humanSize(n int64) string {
+	const unit = 1024
+	if n < unit {
+		return fmt.Sprintf("%d B", n)
+	}
+	div, exp := int64(unit), 0
+	for m := n / unit; m >= unit; m /= unit {
+		div *= unit
+		exp++
+	}
+	return fmt.Sprintf("%.1f %cB", float64(n)/float64(div), "KMGTPE"[exp])
 }
 
 func plainLog(msg string) string {
@@ -98,7 +130,7 @@ func logSourceOf(msg string) string {
 			return "客户端流量"
 		}
 	}
-	for _, k := range []string{"TPDB", "ThePornDB", "资源搜索", "批量搜索", "自动获取", "磁力预览", "磁力资源", "插件", "代理", "trawl", "FlareSolverr", "Cloudflare", "115", "GitHub", "Similar Scenes", "筛选名字解析", "离线"} {
+	for _, k := range []string{"TPDB", "ThePornDB", "资源搜索", "资源站", "批量搜索", "自动获取", "磁力预览", "磁力资源", "插件", "代理", "trawl", "FlareSolverr", "Cloudflare", "115", "GitHub", "Similar Scenes", "筛选名字解析", "离线"} {
 		if strings.Contains(msg, k) {
 			return "NAS流量"
 		}
@@ -110,7 +142,7 @@ func logSourceOf(msg string) string {
 // NAS-side failures point at the NAS proxy, client-side at the phone
 // proxy; both mention the other side so nothing is missed.
 func networkHint(level, source, msg string) string {
-	if level == "INFO" || strings.Contains(msg, "请检查") {
+	if level == "INFO" || strings.Contains(msg, "请检查") || strings.Contains(msg, "重试") {
 		return msg
 	}
 	netFail := false
@@ -124,9 +156,9 @@ func networkHint(level, source, msg string) string {
 		return msg
 	}
 	if source == "客户端流量" {
-		return msg + "。请检查手机代理是否开着、节点通不通；NAS 代理也确认一下（设置→网络→代理）"
+		return msg + "。先检查手机代理"
 	}
-	return msg + "。请检查 NAS 代理是否开着、地址对不对（设置→网络→代理）；手机代理也确认一下"
+	return msg + "。先检查 NAS 代理（设置→网络→代理）"
 }
 
 func appLogSource(level, source, format string, args ...any) {

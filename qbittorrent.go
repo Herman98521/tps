@@ -286,7 +286,7 @@ var fetchPreviewViaQB = func(ctx context.Context, cfg netConfig, pm *parsedMagne
 					res.TotalSize = info.TotalSize
 				}
 			}
-			logInfo("磁力预览 %s 经 qBittorrent 拿到文件清单：%d 个文件", pm.Hex[:8], res.FileCount)
+			logInfo("磁力预览 %s 经 qBittorrent 拿到文件清单：%d 个文件", previewLogSubject(pm), res.FileCount)
 			return res, nil
 		}
 		if info, err := c.torrentInfo(ctx, hash); err == nil && info != nil {

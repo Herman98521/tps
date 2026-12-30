@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"io"
 	"net/url"
 	"regexp"
 	"sort"
@@ -637,6 +638,71 @@ func usableResourceCount(items []Resource) int {
 	return n
 }
 
+// matchedBySourceLine says which site matched how many:
+// "AvGood-513 匹配 4 条、JavDB 匹配 2 条". Only matched
+// (non-mismatch) resources count; a hash several sites had
+// counts for each of them, and the line says so when that
+// makes the per-site counts add up past the matched total.
+// Uploaded/imported rows without a site name are grouped as
+// 上传/导入. Empty when nothing matched.
+func matchedBySourceLine(items []Resource) string {
+	counts := map[string]int{}
+	usable := 0
+	for _, r := range items {
+		if r.MatchStatus == "mismatch" {
+			continue
+		}
+		usable++
+		srcs := r.Sources
+		if len(srcs) == 0 && r.Source != "" {
+			srcs = []string{r.Source}
+		}
+		if len(srcs) == 0 {
+			switch {
+			case r.Uploaded:
+				srcs = []string{"用户上传"}
+			case r.Imported:
+				srcs = []string{"外部导入"}
+			default:
+				srcs = []string{"未知来源"}
+			}
+		}
+		seen := map[string]bool{}
+		for _, s := range srcs {
+			s = strings.TrimSpace(s)
+			if s == "" || seen[s] {
+				continue
+			}
+			seen[s] = true
+			counts[s]++
+		}
+	}
+	if usable == 0 || len(counts) == 0 {
+		return ""
+	}
+	names := make([]string, 0, len(counts))
+	sum := 0
+	for n, c := range counts {
+		names = append(names, n)
+		sum += c
+	}
+	sort.Slice(names, func(i, j int) bool {
+		if counts[names[i]] != counts[names[j]] {
+			return counts[names[i]] > counts[names[j]]
+		}
+		return names[i] < names[j]
+	})
+	parts := make([]string, len(names))
+	for i, n := range names {
+		parts[i] = fmt.Sprintf("%s 匹配 %d 条", n, counts[n])
+	}
+	line := strings.Join(parts, "、")
+	if sum > usable {
+		line += "（同一条多个站都有，重复计）"
+	}
+	return line
+}
+
 // attemptReason renders the 结果/失败原因 cell for one try.
 func attemptReason(status string, kept, raw int, missReason string, err error, via string) string {
 	switch status {
@@ -690,7 +756,61 @@ const sourceTimeout = 12 * time.Second
 // (direct | proxy | trawl | flaresolverr). Injectable for tests.
 type pageFetcher func(url string, headers map[string]string) (page, via string, err error)
 
-func defaultFetcher(u string, h map[string]string) (string, string, error) {
+// connClosedError marks a fetch whose connection was closed
+// mid-request (EOF / reset / broken pipe) even after retrying on
+// a fresh connection, so logs can say so plainly with the retry
+// count instead of a bare EOF.
+type connClosedError struct {
+	err      error
+	retrying int // retries already tried
+}
+
+func (e *connClosedError) Error() string { return e.err.Error() }
+func (e *connClosedError) Unwrap() error { return e.err }
+
+// isConnClosedError: the proxy or the source closed the
+// connection under us — the classic stale keep-alive tunnel
+// (proxy closes idle tunnels, Go reuses the dead connection
+// once and the request dies with EOF), a proxy node switch, or
+// the source sending GOAWAY. A GET is safe to retry on a fresh
+// connection. HTTP status errors (403/429/5xx) are NOT this:
+// they keep their own stop/pause handling and are never retried
+// here, so rate-limit risk control is unchanged.
+func isConnClosedError(err error) bool {
+	if err == nil {
+		return false
+	}
+	var he *httpError
+	if errors.As(err, &he) {
+		return false
+	}
+	var paused *batchPausedError
+	if errors.As(err, &paused) {
+		return false
+	}
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return true
+	}
+	msg := err.Error()
+	for _, frag := range []string{"EOF", "connection reset", "broken pipe",
+		"server closed idle connection", "GOAWAY", "stream error",
+		"connection was forcibly closed", "use of closed network connection"} {
+		if strings.Contains(msg, frag) {
+			return true
+		}
+	}
+	return false
+}
+
+// sourceRetrySleep is a var so tests can skip the backoff.
+var sourceRetrySleep = time.Sleep
+
+const sourceConnRetries = 2 // retries after the first try (3 tries total)
+
+// fetchPageOnce is one resource-page fetch with no retry. Batch
+// search uses it directly because batchLimiter does the retry
+// itself, waiting the low-frequency gap between tries.
+func fetchPageOnce(u string, h map[string]string) (string, string, error) {
 	via := "direct"
 	if cfg := loadNetConfig(); cfg.ProxyURL != "" {
 		if parsed, err := url.Parse(u); err == nil {
@@ -702,6 +822,33 @@ func defaultFetcher(u string, h map[string]string) (string, string, error) {
 	}
 	page, err := httpTextTimeout(u, h, sourceTimeout)
 	return page, via, err
+}
+
+// defaultFetcher retries a connection-closed fetch on a fresh
+// connection (idle pooled connections dropped first, so the dead
+// tunnel is never reused): up to 2 retries, 0.8s/2s apart. This
+// is the detail-page / auto-crawl path; batch search retries
+// inside batchLimiter with its random 1-5s gap instead.
+func defaultFetcher(u string, h map[string]string) (string, string, error) {
+	backoff := []time.Duration{800 * time.Millisecond, 2 * time.Second}
+	for attempt := 0; ; attempt++ {
+		page, via, err := fetchPageOnce(u, h)
+		if err == nil {
+			if attempt > 0 {
+				logInfo("资源站连接被中途关掉，换新连接重试成功（第 %d 次）", attempt+1)
+			}
+			return page, via, nil
+		}
+		if !isConnClosedError(err) {
+			return page, via, err
+		}
+		if attempt >= sourceConnRetries {
+			return page, via, &connClosedError{err: err, retrying: attempt}
+		}
+		logWarn("资源站连接被中途关掉，换新连接重试（第 %d/%d 次）", attempt+2, sourceConnRetries+1)
+		outboundClient(u).CloseIdleConnections()
+		sourceRetrySleep(backoff[attempt])
+	}
 }
 
 func orFetcher(f pageFetcher) pageFetcher {
@@ -893,6 +1040,13 @@ func shortSourceError(source string, err error) string {
 	var he *httpError
 	if errors.As(err, &he) {
 		return fmt.Sprintf("%s: HTTP %d", source, he.Status)
+	}
+	var cce *connClosedError
+	if errors.As(err, &cce) {
+		return fmt.Sprintf("%s: 连接被中途关掉，已换新连接重试 %d 次仍失败", source, cce.retrying)
+	}
+	if isConnClosedError(err) {
+		return source + ": 连接被中途关掉"
 	}
 	if classified, ok := classifyNetError(err); ok {
 		return source + ": " + classified
@@ -1236,19 +1390,23 @@ func lookupCachedResources(sc Scene, codes []string, plugins []Plugin, crawl boo
 						 ON CONFLICT(code) DO UPDATE SET data=excluded.data,created=excluded.created`,
 						cacheKey, mb, hit.created)
 				}
-				logInfo("磁力资源旧缓存迁移 %s -> %s 条数=%d", hit.key, cacheKey, len(d.Items))
+				logInfo("资源缓存 %s旧编号已迁移：共 %d 条", sceneLogLabel(sc), len(d.Items))
 			}
 			d.Cached = true
 			d.CachedAt = hit.created
 			d.Notice = notice
-			logInfo("磁力资源命中缓存 code=%s 条数=%d", hit.key, len(d.Items))
+			cacheLine := fmt.Sprintf("资源缓存 %s命中：共 %d 条，匹配 %d 条", sceneLogLabel(sc), len(d.Items), usableResourceCount(d.Items))
+			if bySrc := matchedBySourceLine(d.Items); bySrc != "" {
+				cacheLine += "（" + bySrc + "）"
+			}
+			logInfo("%s，不重新搜索", cacheLine)
 			// Warm preview_cache in the background so
 			// clicking 预览 opens instantly (also covers
 			// resources cached before prefetch existed).
 			// Match already-unpacked previews back (real size)
 			// and re-sort priority/volume; queue the rest.
 			d.Unpacked, d.UnpackPending, d.UnpackFailed = enrichResourcesFromPreview(d.Items, sc, codes)
-			prefetchPreviewResourcesPrio(d.Items, !crawl)
+			prefetchPreviewResourcesPrio(d.Items, !crawl, sceneLogLabel(sc))
 			return d, true
 		}
 	}
@@ -1298,9 +1456,9 @@ func fetchResourcesModeOpts(ctx context.Context, sc Scene, force bool, limiter *
 			jobs = append(jobs, sourceJob{p.Name, func() sourceHit {
 				var base pageFetcher
 				if p.UseBypass {
-					base = cfBypassFetcher(p.Name, false, nil)
+					base = cfBypassFetcher(p.Name, false, fetchPageOnce)
 				} else {
-					base = defaultFetcher
+					base = fetchPageOnce
 				}
 				return searchPluginCaps(p, sc, codes, batchLimiter.wrap(p.Name, base), batchMaxKeywords)
 			}})
@@ -1458,12 +1616,24 @@ func fetchResourcesModeOpts(ctx context.Context, sc Scene, force bool, limiter *
 		}
 	}
 	sortResources(items)
+	// One concise summary line: which scene, how many matched
+	// out of how many found, and which source failed why. (The
+	// old line dumped every search code and a bare total, so
+	// “找到 20 条” hid that only 6 matched this scene.)
+	usable := usableResourceCount(items)
+	summary := fmt.Sprintf("资源搜索 %s：共 %d 条，匹配 %d 条", sceneLogLabel(sc), len(items), usable)
+	if bySrc := matchedBySourceLine(items); bySrc != "" {
+		summary += "（" + bySrc + "）"
+	}
+	if len(items) > usable {
+		summary += fmt.Sprintf("，不匹配 %d 条", len(items)-usable)
+	}
 	if len(errors) > 0 {
-		logWarn("资源搜索 %v: 找到 %d 条，错误: %s", codes, len(items), strings.Join(errors, "；"))
+		logWarn("%s；%s", summary, strings.Join(errors, "；"))
 	} else if len(notes) > 0 {
-		logInfo("资源搜索 %v: 找到 %d 条（%s）", codes, len(items), strings.Join(notes, "；"))
+		logInfo("%s（%s）", summary, strings.Join(notes, "；"))
 	} else {
-		logInfo("资源搜索 %v: 找到 %d 条", codes, len(items))
+		logInfo("%s", summary)
 	}
 	result := resourceResult{Codes: codes, Items: items, Errors: errors,
 		Notes: notes, Notice: notice, Cached: false, Attempts: attempts}
@@ -1502,7 +1672,7 @@ func fetchResourcesModeOpts(ctx context.Context, sc Scene, force bool, limiter *
 	// priority/volume sort); page re-loads silently
 	// while unpack_pending > 0 as unpacks land.
 	result.Unpacked, result.UnpackPending, result.UnpackFailed = enrichResourcesFromPreview(result.Items, sc, codes)
-	prefetchPreviewResourcesPrio(result.Items, !crawl)
+	prefetchPreviewResourcesPrio(result.Items, !crawl, sceneLogLabel(sc))
 	return result
 }
 
@@ -1932,11 +2102,11 @@ func doDownload(sc Scene, magnet string, dirID *int64, resource *Resource) map[s
 	res, err := add115Task(magnet, d.PathID)
 	if err != nil {
 		status, msg = "error", err.Error()
-		logError("115 离线失败《%s》→%s: %v", sc.Title, d.Name, err)
+		logError("115 离线失败 %s→%s: %v", sceneLogLabel(sc), d.Name, err)
 	} else {
 		b, _ := json.Marshal(res)
 		msg = truncate(string(b), 300)
-		logInfo("115 离线成功《%s》→%s", sc.Title, d.Name)
+		logInfo("115 离线成功 %s→%s", sceneLogLabel(sc), d.Name)
 	}
 	_, _ = pool.Exec(context.Background(),
 		`INSERT INTO tasks(created,title,magnet,dir_name,status,message) VALUES($1,$2,$3,$4,$5,$6)`,

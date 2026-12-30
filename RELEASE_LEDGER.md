@@ -1,4 +1,23 @@
-# Release ledger — 2026.12.30-1658（批量搜索限速）
+# Release ledger — 2026.12.30-1722（连接中途关掉重试 + 日志详细不啰嗦）
+
+追加：「链接被中途关掉的原因是什么？」「有什么办法解决吗？」（2026-12-30 17:11，附日志截图：批量搜索找到 20 条、AvGood-513 连接被中途关掉）+「日志再详细一点不要啰嗦，改好发预览图，我决定要不要。」（17:11）；1658 已发，本批在其上叠加
+
+追加：「第一条磁力预览是哪一部场景（片商日期片名）要写出来。」（2026-12-30 17:16，看日志预览图后）+「第四条第五条也是，写片商日期片名。」（17:17）+「哪个站匹配了哪几条都要写出来。」（17:17）+「最后一条也要写明是哪部影片。」（17:18）；本地 1711 未发，发版按发布时间改版号 1722
+
+- [x] 场景标签 sceneLogLabel/sceneLogLabelJS：「片商 日期《片名》」（SiteShort 优先、日期截 YYYY-MM-DD、缺项省略）；第一条磁力预览日志改 previewLogSubject（场景标签+短哈希，如「磁力预览 MILFY 2025-07-02《Hot Housewife…》（6443a4b9）成功」），成功/失败重试/HTTPS 缓存源/qB/中继/通道/排队日志全带场景；标签随 prefetch 入队（资源搜索/缓存命中/上传/外部导入分组）并落 preview_backlog.scene_label（DDL+ALTER 迁移、claim/retry 带回、冲突时非空覆盖），容器重启后后台解包日志不丢场景；手动点预览用 v_site/v_date/v_title；进程内 hash→标签注册表兜底 join 中的任务；缓存导入行无场景信息时退回短哈希
+- [x] 第四条资源搜索、第五条后台批量搜索写片商日期片名：资源搜索汇总、资源缓存命中/迁移、batchItemLogLine（完成/已有缓存/没找到/失败）、限流延后、暂停期缓存完成、115 离线、手机网络搜索完成日志全改场景标签
+- [x] 哪个站匹配了几条：matchedBySourceLine 按 Sources 统计匹配（非 mismatch）条数（多站同 hash 各计一次并注明重复计、上传/导入无站名分组、按条数降序），写进资源搜索汇总、后台批量完成/已有缓存、资源缓存命中，如「匹配 6 条（AvGood-513 匹配 4 条、JavDB 匹配 2 条）」
+- [x] 最后一条手机直连加载写明哪部：clientOrNas 加 labelOf，详情页直连成功日志「影片数据 片商 日期《片名》由手机/浏览器网络直连 TPDB 加载」，Similar 与手机搜索失败/改 NAS 日志同样带场景标签；列表等无单部场景的保持通用一句、5 分钟去重不变
+- [x] 同步 Wiki（批量搜索章日志口径）/README/CHANGELOG 1722 条目；新增 TestLogSceneLabelAndMatchedBySource，batchItemLogLine/prefetch 断言同步；预览图 ~/workspace/tps-log-preview2.png；不上传、等用户决定；NAS 实机待验证：磁力预览/资源搜索/批量/直连日志场景标签与各站匹配数、重启后队列日志
+
+- [x] 根因：资源站页面抓取（defaultFetcher/httpTextTimeout）没有断线重试——TPDB 有 EOF 重试、资源搜索没有。代理关闲置隧道/节点切换/源站 GOAWAY 时复用死连接即 EOF，该关键词直接失败不再试；日志只写总数（找到 20 条）看不出匹配 6 条，错误只写 EOF 白话版、无重试信息
+- [x] 修复：isConnClosedError 识别 EOF/意外 EOF/reset/broken pipe/server closed idle/GOAWAY（HTTP 状态错误与暂停错误不算，403/429 不重试、限速口径不变）；单部/自动获取 defaultFetcher 换新连接重试最多 2 次（0.8s/2s，先 CloseIdleConnections 丢死隧道）；批量搜索 base 改 fetchPageOnce 不自重试、batchLimiter.wrap 内重试且每次仍等随机 1–5 秒低频间隔（不连发）；重试成功/失败都记日志，失败错误带「已换新连接重试 2 次仍失败」（connClosedError + shortSourceError/classifyNetError 白话）
+- [x] 日志详细不啰嗦：资源搜索一句「《片名》共 N 条，匹配 M 条，不匹配 K 条；源失败原因。先检查 NAS 代理」（不再堆全部搜索词）；缓存命中写共/匹配条数；后台批量每部 batchItemLogLine（完成匹配/共/不匹配、已有缓存、没找到、失败原因，无 run 号/英文状态）；提交日志去任务号；磁力预览大小 humanSize（GB/MB）、HTTPS 缓存源不贴完整网址；plainLog 补 状态=found/cached/empty/error、资源=/部数=/尝试=/新增=/更新=/跳过=/合并=/场景= 等简写；networkHint 只写先查哪边代理（NAS/手机，不两边都念）
+- [x] 同步 Wiki（批量搜索章加连接中途关掉自动重试口径）与项目简介（README 顶部简介 + 功能段同步重试与日志口径；GitHub 仓库简介待父级浏览器同步）
+- [x] 版本号改 2026.12.30-1722 三处（本地 1711 改）（main.go const+登录页 / web/index.html / docker.yml）+ CHANGELOG 条目，旧版号断言同步；新增 TestSourceConnClosedRetryAndLogs（详情 EOF 两次后成功/三次全断错误文案/403·429 不重试/批量重试等间隔/批量 429 不重试/日志行/humanSize/版号）
+- [x] 测试 gofmt 无输出、go vet/test/build 通过（新增 TestSourceConnClosedRetryAndLogs）、前端 2 个 script 块 node --check 通过
+- [x] 预览图 ~/workspace/tps-log-preview.png 已做好给用户看、等他决定要不要；不上传；NAS 实机待验证：AvGood 连接被关后自动重试成功、批量重试间隔、日志新文案
+
 
 追加：「改成隔1秒即可，其他不变。发版。」（2026-12-30 16:58）→「改成随机1到5秒。」（16:58；1649 未发，本批在其上叠加，版号按发布时间改 1658）
 

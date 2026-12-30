@@ -343,6 +343,7 @@ type externalGroup struct {
 	aliases []string
 	codes   []string
 	items   []Resource
+	label   string // 片商 日期《片名》 for unpack logs
 }
 
 type externalImportResult struct {
@@ -386,8 +387,13 @@ func groupExternalEntries(entries []externalEntry, defaultSource string) (groups
 			sig := strings.Join(sorted, "|")
 			idx, ok := bySig[sig]
 			if !ok {
+				site := fe.Site
+				if site == "" {
+					site = fe.Studio
+				}
 				groups = append(groups, externalGroup{aliases: aliases,
-					codes: nonEmpty(fe.Code, fe.Title)})
+					codes: nonEmpty(fe.Code, fe.Title),
+					label: sceneLogLabel(Scene{Site: site, Date: fe.Date, Title: fe.Title})})
 				idx = len(groups) - 1
 				bySig[sig] = idx
 			}
@@ -501,7 +507,7 @@ ON CONFLICT(code) DO UPDATE SET data=excluded.data, created=excluded.created`,
 	// priority: bulk import must not block the scene on screen);
 	// failures record their reason on the resource row.
 	for _, g := range groups {
-		prefetchPreviewResourcesPrio(g.items, false)
+		prefetchPreviewResourcesPrio(g.items, false, g.label)
 	}
 	res.ResourceInserted = res.Inserted
 	res.ResourceUpdated = res.Updated

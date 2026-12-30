@@ -320,67 +320,85 @@ func (l *batchRateLimiter) successLocked() {
 // wrap returns a pageFetcher gated by the limiter: page cache
 // first (no request, no waiting), paused source refused without
 // a request, otherwise one fetch at a time with the low-frequency
-// gap after the previous network fetch.
+// gap after the previous network fetch. A connection closed
+// mid-request (EOF/reset — proxy closed the idle tunnel) is
+// retried on a fresh connection up to 2 times, each retry still
+// waiting the random low-frequency gap, so the retry never
+// becomes a burst; 403/429 are never retried here.
 func (l *batchRateLimiter) wrap(source string, base pageFetcher) pageFetcher {
 	base = orFetcher(base)
 	return func(target string, headers map[string]string) (string, string, error) {
 		l.gate.Lock()
 		defer l.gate.Unlock()
 		key := source + "\n" + target
-		l.mu.Lock()
-		l.ensureLoadedLocked()
-		if ent, ok := l.cache[key]; ok && l.now().Sub(ent.at) < batchPageCacheTTL {
-			l.mu.Unlock()
-			logInfo("批量搜索页面命中缓存（%s），不发请求", source)
-			return ent.page, ent.via, nil
-		}
-		if st := l.sources[source]; st != nil && st.PauseUntil > l.now().Unix() {
-			until := time.Unix(st.PauseUntil, 0)
-			status := st.Status
-			l.mu.Unlock()
-			return "", "direct", &batchPausedError{Source: source, Status: status, Until: until}
-		}
-		var wait time.Duration
-		if !l.lastDone.IsZero() {
-			// Gap is measured from the previous fetch finishing,
-			// against the limiter clock (tests drive a fake one):
-			// target gap = interval + jitter (random 1-5s at base),
-			// minus however long ago the previous fetch finished.
-			if d := l.lastDone.Add(l.interval + l.jitter()).Sub(l.now()); d > 0 {
-				wait = d
+		for attempt := 0; ; attempt++ {
+			l.mu.Lock()
+			l.ensureLoadedLocked()
+			if ent, ok := l.cache[key]; ok && l.now().Sub(ent.at) < batchPageCacheTTL {
+				l.mu.Unlock()
+				logInfo("批量搜索页面命中缓存（%s），不发请求", source)
+				return ent.page, ent.via, nil
 			}
-		}
-		l.mu.Unlock()
-		if wait > 0 {
-			l.sleep(wait)
-		}
-		page, via, err := base(target, headers)
-		now := l.now()
-		l.mu.Lock()
-		l.lastDone = now
-		if status, retryAfter, limited := rateLimitInfo(err, page); limited {
-			l.strikeLocked(source, status, retryAfter, now)
+			if st := l.sources[source]; st != nil && st.PauseUntil > l.now().Unix() {
+				until := time.Unix(st.PauseUntil, 0)
+				status := st.Status
+				l.mu.Unlock()
+				return "", "direct", &batchPausedError{Source: source, Status: status, Until: until}
+			}
+			var wait time.Duration
+			if !l.lastDone.IsZero() {
+				// Gap is measured from the previous fetch finishing,
+				// against the limiter clock (tests drive a fake one):
+				// target gap = interval + jitter (random 1-5s at base),
+				// minus however long ago the previous fetch finished.
+				if d := l.lastDone.Add(l.interval + l.jitter()).Sub(l.now()); d > 0 {
+					wait = d
+				}
+			}
 			l.mu.Unlock()
+			if wait > 0 {
+				l.sleep(wait)
+			}
+			page, via, err := base(target, headers)
+			now := l.now()
+			l.mu.Lock()
+			l.lastDone = now
+			if status, retryAfter, limited := rateLimitInfo(err, page); limited {
+				l.strikeLocked(source, status, retryAfter, now)
+				l.mu.Unlock()
+				if err == nil {
+					err = &httpError{Status: status, Body: page, URL: target}
+				}
+				return page, via, err
+			}
 			if err == nil {
-				err = &httpError{Status: status, Body: page, URL: target}
+				if _, exists := l.cache[key]; !exists {
+					l.cacheKeys = append(l.cacheKeys, key)
+					for len(l.cacheKeys) > batchPageCacheMax {
+						delete(l.cache, l.cacheKeys[0])
+						l.cacheKeys = l.cacheKeys[1:]
+					}
+				}
+				l.cache[key] = batchPageCacheEntry{page: page, via: via, at: now}
+				l.successLocked()
+				l.mu.Unlock()
+				if attempt > 0 {
+					logInfo("批量搜索 %s 连接被中途关掉，换新连接重试成功（第 %d 次）", source, attempt+1)
+				}
+				return page, via, nil
+			}
+			l.successes = 0
+			l.mu.Unlock()
+			if isConnClosedError(err) && attempt < sourceConnRetries {
+				logWarn("批量搜索 %s 连接被中途关掉，隔随机间隔换新连接重试（第 %d/%d 次）", source, attempt+2, sourceConnRetries+1)
+				outboundClient(target).CloseIdleConnections()
+				continue
+			}
+			if isConnClosedError(err) {
+				return page, via, &connClosedError{err: err, retrying: attempt}
 			}
 			return page, via, err
 		}
-		if err == nil {
-			if _, exists := l.cache[key]; !exists {
-				l.cacheKeys = append(l.cacheKeys, key)
-				for len(l.cacheKeys) > batchPageCacheMax {
-					delete(l.cache, l.cacheKeys[0])
-					l.cacheKeys = l.cacheKeys[1:]
-				}
-			}
-			l.cache[key] = batchPageCacheEntry{page: page, via: via, at: now}
-			l.successLocked()
-		} else {
-			l.successes = 0
-		}
-		l.mu.Unlock()
-		return page, via, err
 	}
 }
 
@@ -526,7 +544,11 @@ UPDATE batch_search_items SET status='error',message='场景数据损坏，已�
 			_, _ = pool.Exec(context.Background(), `
 UPDATE batch_search_items SET status=$2,resources=$3,cached=$4,message=$5,updated=$6 WHERE id=$1`,
 				itemID, status, usable, cached, truncate(message, 300), time.Now().Unix())
-			logInfo("后台批量搜索 run=%d %s %s 状态=%s 资源=%d（暂停期间命中缓存）", runID, sc.Site, sc.Title, status, usable)
+			pausedLine := fmt.Sprintf("后台批量搜索 %s已有缓存：匹配 %d 条", sceneLogLabel(sc), usable)
+			if bySrc := matchedBySourceLine(cachedRes.Items); bySrc != "" {
+				pausedLine += "（" + bySrc + "）"
+			}
+			logInfo("%s（源站暂停期间直接完成）", pausedLine)
 			finishBatchRunIfDone(runID)
 			return true
 		}
@@ -554,16 +576,51 @@ UPDATE batch_search_items SET status='pending',message=$2,updated=$3 WHERE id=$1
 UPDATE batch_search_items SET status='pending',message=$2,updated=$3 WHERE id=$1`,
 			itemID, truncate(fmt.Sprintf("%s；本部已延后，%s 后自动继续", msg,
 				time.Unix(until, 0).Format("15:04")), 300), time.Now().Unix())
-		logWarn("后台批量搜索 run=%d %s %s 遇源站限流，本部延后到 %s 后继续", runID, sc.Site, sc.Title, time.Unix(until, 0).Format("15:04"))
+		logWarn("后台批量搜索 %s遇源站限流，本部延后到 %s 后继续", sceneLogLabel(sc), time.Unix(until, 0).Format("15:04"))
 		return true
 	}
 	status, usable, cached, message := classifyBatchResult(res)
 	_, _ = pool.Exec(context.Background(), `
 UPDATE batch_search_items SET status=$2,resources=$3,cached=$4,message=$5,updated=$6 WHERE id=$1`,
 		itemID, status, usable, cached, truncate(message, 300), time.Now().Unix())
-	logInfo("后台批量搜索 run=%d %s %s 状态=%s 资源=%d", runID, sc.Site, sc.Title, status, usable)
+	logInfo("%s", batchItemLogLine(sc, status, usable, len(res.Items), message, matchedBySourceLine(res.Items)))
 	finishBatchRunIfDone(runID)
 	return true
+}
+
+// batchItemLogLine is one concise line per finished scene:
+// 片商 日期《片名》, outcome in plain words, matched/total
+// counts, which site matched how many, and the reason when
+// there is one. No run ids or status codes.
+func batchItemLogLine(sc Scene, status string, usable, total int, message, bySource string) string {
+	label := sceneLogLabel(sc)
+	switch status {
+	case "found":
+		line := fmt.Sprintf("后台批量搜索 %s完成：匹配 %d 条", label, usable)
+		if bySource != "" {
+			line += "（" + bySource + "）"
+		}
+		if total > usable {
+			line += fmt.Sprintf("，共 %d 条，不匹配 %d 条", total, total-usable)
+		}
+		return line
+	case "cached":
+		line := fmt.Sprintf("后台批量搜索 %s已有缓存：匹配 %d 条", label, usable)
+		if bySource != "" {
+			line += "（" + bySource + "）"
+		}
+		return line + "，不重新搜索"
+	case "empty":
+		if message != "" {
+			return fmt.Sprintf("后台批量搜索 %s没找到匹配资源：%s", label, message)
+		}
+		return fmt.Sprintf("后台批量搜索 %s没找到匹配资源", label)
+	default: // error
+		if message != "" {
+			return fmt.Sprintf("后台批量搜索 %s搜索失败：%s", label, message)
+		}
+		return fmt.Sprintf("后台批量搜索 %s搜索失败", label)
+	}
 }
 
 // finishBatchRunIfDone closes a run once no pending/running
@@ -649,7 +706,7 @@ INSERT INTO batch_search_items(run_id,scene_key,scene,status,created,updated)
 VALUES($1,$2,$3,'pending',$4,$4) ON CONFLICT(run_id,scene_key) DO NOTHING`,
 			runID, batchSceneKey(sc), b, now)
 	}
-	logInfo("后台批量搜索已提交 run=%d 部数=%d 已在队列跳过=%d", runID, len(fresh), skipped)
+	logInfo("后台批量搜索已提交 %d 部（%d 部已在队列中，跳过）", len(fresh), skipped)
 	ensureBatchSearchWorker()
 	st := batchSearchRunStatus(runID)
 	st.Queued, st.Skipped = len(fresh), skipped

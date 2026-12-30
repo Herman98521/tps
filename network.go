@@ -585,7 +585,10 @@ func classifyNetError(err error) (string, bool) {
 	case strings.Contains(msg, "tls:") || strings.Contains(msg, "certificate"):
 		return "TLS 握手失败", true
 	case strings.Contains(msg, "connection reset"):
-		return "连接被重置", true
+		return "连接被中途关掉", true
+	case strings.Contains(msg, "EOF") || strings.Contains(msg, "broken pipe") ||
+		strings.Contains(msg, "server closed idle connection"):
+		return "连接被中途关掉", true
 	}
 	return "", false
 }
