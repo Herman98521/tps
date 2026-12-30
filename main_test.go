@@ -3095,6 +3095,9 @@ func TestWikiPage(t *testing.T) {
 		"function wikiGo(id)",
 		// content follows current behavior
 		"最多重试 3 次", "客户端网络", "永久缓存到 NAS",
+		// settings footer direct links
+		`class="setfoot"`, "https://github.com/Herman98521/tps\"",
+		"https://github.com/Herman98521/tps/issues", "项目地址 GitHub", "反馈问题 Issues",
 	} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("frontend missing wiki %q", want)

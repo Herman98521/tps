@@ -10,6 +10,7 @@
 - [x] 版本号改 2026.12.30-1444 三处（发版时由本地 1439 改）（main.go const+登录页 / web/index.html / docker.yml）+ CHANGELOG 条目，代码无 1426 残留（台账/CHANGELOG 历史除外）；新增 TestUnpackRetryThreeTimes（4 次失败只排 3 次重试、间隔秒级、耗尽不排队、手动重置、成功清零），TestPreviewPrefetch/TestUnpackFailureReason/TestPreviewBacklog/TestRealtimeMatchSortMarks 断言同步新规则
 - [x] 追加（2026-12-30 14:43「文件名太长无法完整显示，点击选中时滚动显示完整标题」）：场景卡片标题/资源文件名/预览文件清单统一 .mq 一行省略（覆盖手机端卡片标题两行截断、资源名/预览名换行），内容包 .mq-in；toggleMarquee 点击选中滚动（--mq-x 按溢出宽度、速度约 55px/s 封顶 14 秒、两端停顿、往返滚动，再点停、同时只滚一个）；名字放得下时点击穿透（卡片照常进详情）；prefers-reduced-motion 时改横向手动滑；TestLongTitleMarquee 断言 CSS/JS/三处接线
 - [x] 追加（2026-12-30 14:45「程序内置wiki页面放顶部导航栏，一起发」）：TABS 加 wiki（书本图标、/wiki 路由、renderTabs 高亮，侧栏/折叠/手机横滚同其他导航），wikiPage 内置使用说明九章（浏览与筛选/资源与解包/客户端网络/插件/115下载/自动获取/数据库/界面与主题/常见问题）+ 目录跳转，内容按现行功能口径（重试三次、客户端网络、解包排序、长标题滚动）；服务端 SPA 路径加 /wiki 直达刷新不 404；CHANGELOG 加 Wiki 条目；TestWikiPage 断言导航/路由/章节/SPA 路径
+- [x] 追加（2026-12-30 14:46「设置页底部加直达项目地址和issues按钮」）：renderSettings 底部 .setfoot 两按钮（项目地址 https://github.com/Herman98521/tps 、反馈问题 https://github.com/Herman98521/tps/issues ，新窗口打开，GitHub/感叹号图标，手机换行居中），所有设置子页底部都有；TestWikiPage 断言两链接与 setfoot；CHANGELOG 加条目；同版 1444 补推（首推 7f65b04 后追加）
 - [x] 测试 gofmt 无输出、go vet/test/build + 前端 2 个 script 块 node --check + toggleMarquee JS harness（长名选中滚动/再点停/短名穿透）+ 重试竞态子集通过（临时下载 go1.23.4 到 /tmp 跑的）；不上传（等确认）；NAS 实机待拉新版看：截图那几条升级后立即重试、3 次失败后徽标变「已重试 3 次不再自动重试」、手动预览可再试、长标题/文件名点选滚动看全名
 
 
