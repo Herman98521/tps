@@ -5544,8 +5544,8 @@ func TestBatchSearchSelected(t *testing.T) {
 		"'搜索选中资源':['搜索选中资源','Search selected'",
 		// select-all or partial selection, guidance when none picked
 		"async function batchSearchResources()",
-		"document.querySelectorAll('.pick:checked')",
-		"先勾选影片（可点「全选」选整页，或只勾几部）",
+		"const picked=[...pickedScenes.values()];",
+		"先勾选影片（可跨页勾选、点「全选本页」选整页，或只勾几部）",
 		// one by one over this device's network, cached on NAS,
 		// already-cached scenes return without re-searching
 		"fetchResourcesClientFirst(false,sc)",
@@ -5568,6 +5568,55 @@ func TestBatchSearchSelected(t *testing.T) {
 	}
 	if n := strings.Count(s, `id="batchsearchbtn"`); n != 2 {
 		t.Fatalf("batchsearchbtn count=%d want 2 (scenes + performer scenes)", n)
+	}
+	if version != "2026.12.30-1454" {
+		t.Fatalf("version=%q", version)
+	}
+}
+
+func TestCrossPageSelection(t *testing.T) {
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(html)
+	for _, want := range []string{
+		// basket keyed by scene, survives paging/re-render
+		"let pickedScenes=new Map()",
+		"function togglePick(i,on)",
+		"pickedScenes.set(k,sc)",
+		"function isPicked(s){return pickedScenes.has(sceneKeyOf(s))}",
+		"${isPicked(s)?'checked':''}",
+		"togglePick(${i},this.checked)",
+		// select-all is per page and accumulates; count is cross-page
+		"全选本页",
+		"'全选本页':['全选本页','Select page'",
+		"el.textContent='已选 '+pickedScenes.size",
+		"all.indeterminate=cur>0&&cur<scenes.length",
+		// clear + restore multi bar when returning with picks
+		`onclick="clearPicks()">清空选择</button>`,
+		"function clearPicks(){pickedScenes.clear()",
+		"function restoreMulti()",
+		"bindSuggest();restoreMulti()",
+		"renderPerformer();restoreMulti()",
+		"if(!on)clearPicks()",
+		// batch search + batch download act on the whole basket
+		"const picked=[...pickedScenes.values()];",
+		"items:picked,dir_id:",
+		"先勾选影片（可跨页勾选）",
+		// wiki documents it
+		"可跨页勾选（翻页后已选不丢",
+		"2026.12.30-1454",
+	} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("frontend missing cross-page selection %q", want)
+		}
+	}
+	if n := strings.Count(s, `onclick="clearPicks()"`); n != 2 {
+		t.Fatalf("clearPicks button count=%d want 2 (scenes + performer scenes)", n)
+	}
+	if strings.Contains(s, "document.querySelectorAll('.pick:checked')") {
+		t.Fatal("selection must come from pickedScenes basket, not current-page DOM")
 	}
 	if version != "2026.12.30-1454" {
 		t.Fatalf("version=%q", version)

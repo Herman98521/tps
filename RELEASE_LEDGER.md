@@ -6,6 +6,7 @@
 - [x] 搜索：batchSearchResources 逐部走 fetchResourcesClientFirst（重构为可传 sceneObj，详情页仍默认 cur）——手机网络优先、跨域源 NAS 补搜、结果永久缓存 NAS 并后台解包，同详情页口径；已有缓存直接回不重搜（force=false）；没勾选时提示先勾选（全选或部分）；batchSearchBusy 防重复点
 - [x] 进度与标记：按钮实时显示「搜索中 n/总数」并禁用；每部搜完 updateSceneResourceCount + renderGridPreservePicks 重渲染（卡片/表格/演员页都保留勾选），标记实时更新；搜完 toast 汇总有资源部数/总条数/没找到/失败/已有缓存部数
 - [x] Wiki 客户端网络章加批量搜索说明；版本号改 2026.12.30-1454 三处（main.go const+登录页 / web/index.html / docker.yml）+ CHANGELOG 条目，代码无 1444 残留（台账/CHANGELOG 历史除外）；新增 TestBatchSearchSelected（按钮 2 处/勾选口径/逐部客户端搜索/进度/标记/汇总/Wiki/版号），旧版号断言同步
+- [x] 追加（2026-12-30 14:55「要可以跨页选择，一起发」）：勾选改跨页篮子 pickedScenes（按场景 key 存完整对象，翻页/返回/标记重渲染不丢）；「全选」改「全选本页」逐页累加、取消全选只撤本页；「已选」显示跨页总数、全选框半选态；加「清空选择」按钮，取消多选清篮；搜索选中资源与批量下载都按全部已选；进场景页/演员页时有已选自动恢复多选栏；Wiki/CHANGELOG 同步；新增 TestCrossPageSelection
 - [x] 预览图 ~/workspace/tps-select-search-preview.png（手机场景页多选状态：全选框+已选 3+红圈新按钮+3 张勾选卡片；PIL 按真实配色绘制，Chrome headless 被策略拦）；测试 gofmt 无输出、go vet/test/build + 前端 2 个 script 块 node --check + batchSearchResources JS harness（部分勾选逐部/失败不中断/汇总/标记/没勾选提示）通过（go1.23.4 在 /tmp）；不上传（等确认）；NAS 实机待拉新版看：全选整页搜索进度、部分勾选、标记实时更新、已有缓存秒回
 
 
