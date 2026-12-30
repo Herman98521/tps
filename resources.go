@@ -61,7 +61,8 @@ type Resource struct {
 	// instead of an endless 后台解包中. Transient: not persisted
 	// in resource_cache (the reason lives in preview_failures).
 	UnpackError    string `json:"unpack_error,omitempty"`
-	UnpackRetrying bool   `json:"unpack_retrying,omitempty"` // cooldown over, re-queued
+	UnpackRetrying bool   `json:"unpack_retrying,omitempty"` // failed, quick auto-retry still left
+	UnpackAttempts int    `json:"unpack_attempts,omitempty"` // failed attempts so far (1 + retries)
 }
 
 var sizeRe = regexp.MustCompile(`(?i)(\d+(?:\.\d+)?)\s*(TB|GB|MB|KB|G|M)\b`)
@@ -137,7 +138,7 @@ func rankResource(r *Resource) {
 // unpackSortGroup orders by unpack/content-match state first
 // (user, 2026-12-30): unpacked and content-matched first, then
 // unpacked but not content-confirmed, then still unpacking,
-// then cannot-unpack (failed, in cooldown) near the back, and
+// then cannot-unpack (retries exhausted) near the back, and
 // content mismatch last of all. Within a group the existing
 // priority (4K中字>4K>1080p中字>1080p>720p...) and larger-size
 // order applies.
@@ -150,7 +151,7 @@ func unpackSortGroup(r Resource) int {
 	case r.Unpacked:
 		return 1
 	case r.UnpackError != "" && !r.UnpackRetrying:
-		return 3 // cannot unpack: failed, waiting out cooldown
+		return 3 // cannot unpack: auto-retries exhausted
 	default:
 		return 2 // unpack pending / retrying / non-magnet upload
 	}

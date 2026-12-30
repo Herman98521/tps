@@ -43,7 +43,7 @@ var dbPreviewTables = map[string]struct {
 }{
 	"resource_cache":        {"磁力资源缓存（永久，已有资源不重搜）", "created"},
 	"preview_cache":         {"磁力预览文件清单缓存（永久）", "created"},
-	"preview_backlog":       {"后台解包排队（重启不丢，失败自动重试）", "queued"},
+	"preview_backlog":       {"后台解包排队（重启不丢，失败快速重试3次）", "queued"},
 	"settings":              {"设置（密钥/Cookie 已打码）", "k"},
 	"plugins":               {"上传的资源站插件", "id"},
 	"dirs":                  {"115 下载目录", "id"},

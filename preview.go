@@ -1226,6 +1226,7 @@ var previewCacheGetMany = func(hexHashes []string) map[string]*previewResult {
 type previewFailure struct {
 	Reason   string
 	FailedAt int64
+	Attempts int // failed attempts in this sequence (first try + retries)
 }
 
 var (
@@ -1233,24 +1234,42 @@ var (
 	previewFailuresMem = map[string]previewFailure{}
 )
 
-var previewFailurePut = func(hexHash, reason string) {
+// previewFailurePut records one failed attempt and returns how
+// many failed attempts this hash has now (first try = 1, then up
+// to previewUnpackMaxRetries automatic retries).
+var previewFailurePut = func(hexHash, reason string) int {
 	now := time.Now().Unix()
 	previewFailuresMu.Lock()
-	previewFailuresMem[hexHash] = previewFailure{reason, now}
+	attempts := previewFailuresMem[hexHash].Attempts + 1
+	previewFailuresMem[hexHash] = previewFailure{reason, now, attempts}
 	previewFailuresMu.Unlock()
 	if pool == nil {
-		return
+		return attempts
 	}
-	_, _ = pool.Exec(context.Background(),
-		`INSERT INTO preview_failures(infohash,reason,failed) VALUES($1,$2,$3)
-		 ON CONFLICT(infohash) DO UPDATE SET reason=excluded.reason, failed=excluded.failed`,
-		hexHash, reason, now)
+	var dbAttempts int
+	err := pool.QueryRow(context.Background(),
+		`INSERT INTO preview_failures(infohash,reason,failed,attempts) VALUES($1,$2,$3,1)
+		 ON CONFLICT(infohash) DO UPDATE SET reason=excluded.reason, failed=excluded.failed,
+		   attempts=preview_failures.attempts+1
+		 RETURNING attempts`,
+		hexHash, reason, now).Scan(&dbAttempts)
+	if err == nil && dbAttempts > 0 {
+		// DB count survives restarts; memory may have started at 0.
+		previewFailuresMu.Lock()
+		previewFailuresMem[hexHash] = previewFailure{reason, now, dbAttempts}
+		previewFailuresMu.Unlock()
+		return dbAttempts
+	}
+	return attempts
 }
 
 var previewFailureDelete = func(hexHash string) {
 	previewFailuresMu.Lock()
 	delete(previewFailuresMem, hexHash)
 	previewFailuresMu.Unlock()
+	previewPrefetchMu.Lock()
+	delete(previewRetryAt, hexHash)
+	previewPrefetchMu.Unlock()
 	if pool == nil {
 		return
 	}
@@ -1264,14 +1283,15 @@ var previewFailureGetMany = func(hexHashes []string) map[string]previewFailure {
 	out := map[string]previewFailure{}
 	if pool != nil && len(hexHashes) > 0 {
 		rows, err := pool.Query(context.Background(),
-			`SELECT infohash,reason,failed FROM preview_failures WHERE infohash = ANY($1)`, hexHashes)
+			`SELECT infohash,reason,failed,attempts FROM preview_failures WHERE infohash = ANY($1)`, hexHashes)
 		if err == nil {
 			defer rows.Close()
 			for rows.Next() {
 				var h, reason string
 				var failed int64
-				if rows.Scan(&h, &reason, &failed) == nil {
-					out[strings.ToLower(h)] = previewFailure{reason, failed}
+				var attempts int
+				if rows.Scan(&h, &reason, &failed, &attempts) == nil {
+					out[strings.ToLower(h)] = previewFailure{reason, failed, attempts}
 				}
 			}
 		}
@@ -1339,8 +1359,10 @@ func applyPreviewToResource(r *Resource, res *previewResult) {
 // queued/awaiting background unpack; failed = unpack was tried
 // and could not get the file list, with the reason attached to
 // the row (UnpackError) so the UI states why instead of showing
-// 后台解包中 forever. A failure older than the retry cooldown is
-// pending again (re-queued by the caller) but keeps its reason.
+// 后台解包中 forever. A failure with automatic retries left counts
+// pending (quick retry, no 5-minute wait) and keeps its reason;
+// once the retries are exhausted it counts failed and is never
+// auto-queued again (manual 预览 starts a fresh sequence).
 func enrichResourcesFromPreview(items []Resource, sc Scene, codes []string) (int, int, int) {
 	hexes := make([]string, len(items))
 	var lookup []string
@@ -1363,8 +1385,9 @@ func enrichResourcesFromPreview(items []Resource, sc Scene, codes []string) (int
 		if !ok {
 			if f, has := failures[hexes[i]]; has && f.Reason != "" {
 				items[i].UnpackError = f.Reason
-				if time.Since(time.Unix(f.FailedAt, 0)) < previewPrefetchFailCooldown {
-					failed++
+				items[i].UnpackAttempts = f.Attempts
+				if f.Attempts > previewUnpackMaxRetries {
+					failed++ // first try + 3 retries all failed: stop
 				} else {
 					items[i].UnpackRetrying = true
 					pending++
@@ -1405,7 +1428,13 @@ var (
 	previewSem    = make(chan struct{}, 8)   // max concurrent fetches
 )
 
-func startPreviewJob(pm *parsedMagnet) *previewJob {
+// startPreviewJob starts (or joins) the unpack job for a hash.
+// manual=true is a user clicking 预览: a fresh job then resets
+// the failure count, so an exhausted hash gets a new sequence of
+// up to previewUnpackMaxRetries automatic retries. Joining a
+// running background job never resets anything. high keeps
+// detail-page retries ahead of the auto-crawl backlog.
+func startPreviewJob(pm *parsedMagnet, manual, high bool) (*previewJob, bool) {
 	previewJobsMu.Lock()
 	if job, ok := previewJobs[pm.Hex]; ok {
 		select {
@@ -1414,7 +1443,7 @@ func startPreviewJob(pm *parsedMagnet) *previewJob {
 			delete(previewJobs, pm.Hex)
 		default:
 			previewJobsMu.Unlock()
-			return job
+			return job, true
 		}
 	}
 	idBytes := make([]byte, 8)
@@ -1423,6 +1452,10 @@ func startPreviewJob(pm *parsedMagnet) *previewJob {
 	previewJobs[pm.Hex] = job
 	previewJobIDs[job.id] = job
 	previewJobsMu.Unlock()
+	if manual {
+		previewFailureDelete(pm.Hex)
+		previewBacklogDelete(pm.Hex)
+	}
 
 	go func() {
 		defer close(job.done)
@@ -1439,8 +1472,19 @@ func startPreviewJob(pm *parsedMagnet) *previewJob {
 		} else {
 			// Record why, so the resource row states the reason
 			// (无人做种/超时/...) instead of 后台解包中 forever.
-			previewFailurePut(pm.Hex, err.Error())
-			logInfo("磁力预览 %s 失败：%v", pm.Hex[:8], err)
+			// Retry rule (user, 2026-12-30): retry 3 times, quickly
+			// (seconds, not a 5-minute cooldown); after the 3rd
+			// retry also fails, stop auto-retrying for good.
+			attempts := previewFailurePut(pm.Hex, err.Error())
+			if attempts <= previewUnpackMaxRetries {
+				logInfo("磁力预览 %s 失败（第 %d 次），%s 后自动重试（最多重试 %d 次）：%v",
+					pm.Hex[:8], attempts, previewUnpackRetryDelay, previewUnpackMaxRetries, err)
+				schedulePreviewRetry(pm, previewUnpackRetryDelay, high)
+			} else {
+				previewBacklogDelete(pm.Hex)
+				logInfo("磁力预览 %s 已重试 %d 次仍失败，不再自动重试：%v",
+					pm.Hex[:8], previewUnpackMaxRetries, err)
+			}
 		}
 		job.result, job.err = res, err
 		// keep the finished job briefly for polling, then forget it
@@ -1454,7 +1498,7 @@ func startPreviewJob(pm *parsedMagnet) *previewJob {
 			previewJobsMu.Unlock()
 		}()
 	}()
-	return job
+	return job, false
 }
 
 // ---------- background prefetch: unpack as soon as resources are found ----------
@@ -1467,8 +1511,9 @@ func startPreviewJob(pm *parsedMagnet) *previewJob {
 // best-effort: enqueueing never blocks the search. The backlog is
 // persisted in Postgres (preview_backlog), so a full in-memory
 // queue, a bulk import, an auto-crawl flood or a restart never
-// drops a resource silently; failures re-queue themselves after
-// the cooldown with the reason kept on the row.
+// drops a resource silently; failures re-queue themselves a few
+// seconds later (max 3 retries, then stop) with the reason kept
+// on the row.
 //
 // Concurrency: 6 prefetch workers through startPreviewJob/
 // previewSem (8) shared with manual clicks, so manual clicks
@@ -1478,24 +1523,41 @@ func startPreviewJob(pm *parsedMagnet) *previewJob {
 // joins the running job instead of starting a second fetch.
 
 const (
-	previewPrefetchWorkers      = 6
-	previewPrefetchQueueSize    = 4096
-	previewPrefetchFailCooldown = 5 * time.Minute
+	previewPrefetchWorkers   = 6
+	previewPrefetchQueueSize = 4096
+	// Unpack retry rule: after the first failure, retry at most
+	// 3 more times, a few seconds apart (never a 5-minute wait);
+	// if the 3rd retry also fails, no more automatic retries.
+	previewUnpackMaxRetries = 3
+	previewUnpackRetryDelay = 3 * time.Second
 )
 
 var (
-	previewPrefetchOnce     sync.Once
-	previewPrefetchQueue    = make(chan *parsedMagnet, previewPrefetchQueueSize)
-	previewPrefetchQueueHi  = make(chan *parsedMagnet, previewPrefetchQueueSize)
-	previewPrefetchMu       sync.Mutex
-	previewPrefetchPending  = map[string]bool{}      // queued or running
-	previewPrefetchFailedAt = map[string]time.Time{} // last prefetch failure
+	previewPrefetchOnce    sync.Once
+	previewPrefetchQueue   = make(chan *parsedMagnet, previewPrefetchQueueSize)
+	previewPrefetchQueueHi = make(chan *parsedMagnet, previewPrefetchQueueSize)
+	previewPrefetchMu      sync.Mutex
+	previewPrefetchPending = map[string]bool{}      // queued or running
+	previewRetryAt         = map[string]time.Time{} // scheduled quick retry (dedupe page-load re-queues)
 )
+
+// schedulePreviewRetry queues one automatic retry after delay
+// (persisted in preview_backlog with Postgres, in-memory timer
+// without) and remembers when, so the detail page polling every
+// 1.5s does not bypass the short delay or queue duplicates.
+func schedulePreviewRetry(pm *parsedMagnet, delay time.Duration, high bool) {
+	startPreviewPrefetchWorkers()
+	previewPrefetchMu.Lock()
+	previewRetryAt[pm.Hex] = time.Now().Add(delay)
+	previewPrefetchMu.Unlock()
+	previewBacklogRetry(pm, delay, high)
+}
 
 // prefetchPreviewResources queues found resources for background
 // unpacking and returns how many were queued. It never blocks:
-// duplicates, placeholder hashes and recently-failed hashes are
-// skipped. Already-cached hashes are filtered by the worker (a DB
+// duplicates, placeholder hashes, hashes whose quick retry is
+// already scheduled, and hashes that exhausted their 3 retries
+// are skipped. Already-cached hashes are filtered by the worker (a DB
 // check per resource would slow the search).
 // prefetchPreviewResources queues at high priority (detail page /
 // upload): what the user is looking at unpacks first.
@@ -1535,14 +1597,32 @@ func prefetchPreviewResourcesPrio(items []Resource, high bool) int {
 			continue
 		}
 		seen[pm.Hex] = true
-		previewPrefetchMu.Lock()
-		recentFail := time.Since(previewPrefetchFailedAt[pm.Hex]) < previewPrefetchFailCooldown
-		previewPrefetchMu.Unlock()
-		if recentFail {
-			continue // its retry is already scheduled in the backlog
-		}
 		pms = append(pms, pm)
 	}
+	if len(pms) == 0 {
+		return 0
+	}
+	// Never auto-queue a hash that already used up its 3 retries,
+	// and don't bypass a quick retry that is already scheduled.
+	hashes := make([]string, len(pms))
+	for i, pm := range pms {
+		hashes[i] = pm.Hex
+	}
+	failures := previewFailureGetMany(hashes)
+	kept := pms[:0]
+	now := time.Now()
+	previewPrefetchMu.Lock()
+	for _, pm := range pms {
+		if f, has := failures[pm.Hex]; has && f.Attempts > previewUnpackMaxRetries {
+			continue // retries exhausted: manual 预览 only
+		}
+		if at, ok := previewRetryAt[pm.Hex]; ok && now.Before(at) {
+			continue // quick retry already scheduled
+		}
+		kept = append(kept, pm)
+	}
+	previewPrefetchMu.Unlock()
+	pms = kept
 	if len(pms) == 0 {
 		return 0
 	}
@@ -1589,7 +1669,8 @@ func prefetchPreviewResourcesPrio(items []Resource, high bool) int {
 // bulk import (queue full = silently dropped, scene already marked
 // seen) and on restart. Rows are claimed oldest-first within
 // priority (detail page before crawl backlog), failures put
-// themselves back with not_before = now + cooldown, and success
+// themselves back with not_before = now + a few seconds (max 3
+// retries, then the row is deleted for good), and success
 // deletes the row.
 
 var previewBacklogPut = func(pms []*parsedMagnet, high bool) (int, bool) {
@@ -1622,41 +1703,69 @@ var previewBacklogPut = func(pms []*parsedMagnet, high bool) (int, bool) {
 	return len(pms), true
 }
 
-var previewBacklogClaim = func() *parsedMagnet {
+var previewBacklogClaim = func() (*parsedMagnet, bool) {
 	if pool == nil {
-		return nil
+		return nil, false
 	}
 	var hash, magnet string
+	var prio int
 	err := pool.QueryRow(context.Background(),
 		`DELETE FROM preview_backlog WHERE infohash=(
 		   SELECT infohash FROM preview_backlog WHERE not_before<=$1
 		   ORDER BY priority DESC, queued ASC LIMIT 1
 		   FOR UPDATE SKIP LOCKED)
-		 RETURNING infohash,magnet`, time.Now().Unix()).Scan(&hash, &magnet)
+		 RETURNING infohash,magnet,priority`, time.Now().Unix()).Scan(&hash, &magnet, &prio)
 	if err != nil {
-		return nil
+		return nil, false
 	}
 	pm, perr := parseMagnet(magnet)
 	if perr != nil || !validBtihHash(pm.Hex) {
-		return nil
+		return nil, false
 	}
-	return pm
+	return pm, prio > 0
 }
 
-var previewBacklogRetry = func(pm *parsedMagnet, delay time.Duration) {
+var previewBacklogRetry = func(pm *parsedMagnet, delay time.Duration, high bool) {
 	if pool == nil {
+		// No-DB fallback: in-memory timer back into the queues.
+		time.AfterFunc(delay, func() {
+			previewPrefetchMu.Lock()
+			if previewPrefetchPending[pm.Hex] {
+				previewPrefetchMu.Unlock()
+				return
+			}
+			previewPrefetchPending[pm.Hex] = true
+			previewPrefetchMu.Unlock()
+			queue := previewPrefetchQueue
+			if high {
+				queue = previewPrefetchQueueHi
+			}
+			select {
+			case queue <- pm:
+			default:
+				previewPrefetchMu.Lock()
+				delete(previewPrefetchPending, pm.Hex)
+				previewPrefetchMu.Unlock()
+			}
+		})
 		return
 	}
 	magnet := pm.Raw
 	if magnet == "" {
 		magnet = "magnet:?xt=urn:btih:" + pm.Hex
 	}
+	prio := 0
+	if high {
+		prio = 1
+	}
 	now := time.Now().Unix()
 	_, _ = pool.Exec(context.Background(),
 		`INSERT INTO preview_backlog(infohash,magnet,priority,queued,not_before)
-		 VALUES($1,$2,0,$3,$4)
-		 ON CONFLICT(infohash) DO UPDATE SET not_before=excluded.not_before`,
-		pm.Hex, magnet, now, now+int64(delay/time.Second))
+		 VALUES($1,$2,$3,$4,$5)
+		 ON CONFLICT(infohash) DO UPDATE SET not_before=excluded.not_before,
+		   priority=GREATEST(preview_backlog.priority,excluded.priority),
+		   queued=excluded.queued`,
+		pm.Hex, magnet, prio, now, now+int64(delay/time.Second))
 }
 
 var previewBacklogDelete = func(hexHash string) {
@@ -1672,19 +1781,19 @@ func previewPrefetchWorker() {
 		// Drain the high queue first whenever anything is in it.
 		select {
 		case pm := <-previewPrefetchQueueHi:
-			runPreviewPrefetch(pm, false)
+			runPreviewPrefetch(pm, true, false)
 			continue
 		default:
 		}
-		if pm := previewBacklogClaim(); pm != nil {
-			runPreviewPrefetch(pm, false)
+		if pm, high := previewBacklogClaim(); pm != nil {
+			runPreviewPrefetch(pm, high, true)
 			continue
 		}
 		select {
 		case pm := <-previewPrefetchQueueHi:
-			runPreviewPrefetch(pm, false)
+			runPreviewPrefetch(pm, true, false)
 		case pm := <-previewPrefetchQueue:
-			runPreviewPrefetch(pm, false)
+			runPreviewPrefetch(pm, false, false)
 		case <-time.After(time.Second):
 		}
 	}
@@ -1692,16 +1801,17 @@ func previewPrefetchWorker() {
 
 // fromBacklog: claimed from preview_backlog (not yet marked
 // pending); channel jobs were marked pending at enqueue time.
-func runPreviewPrefetch(pm *parsedMagnet, fromBacklog bool) {
+func runPreviewPrefetch(pm *parsedMagnet, high, fromBacklog bool) {
 	previewPrefetchMu.Lock()
 	if fromBacklog && previewPrefetchPending[pm.Hex] {
 		previewPrefetchMu.Unlock()
-		// Same hash already unpacking: check back shortly instead
-		// of running a duplicate fetch.
-		previewBacklogRetry(pm, 30*time.Second)
+		// Same hash already unpacking: check back in a few
+		// seconds instead of running a duplicate fetch.
+		schedulePreviewRetry(pm, previewUnpackRetryDelay, high)
 		return
 	}
 	previewPrefetchPending[pm.Hex] = true
+	delete(previewRetryAt, pm.Hex)
 	previewPrefetchMu.Unlock()
 	defer func() {
 		previewPrefetchMu.Lock()
@@ -1710,28 +1820,15 @@ func runPreviewPrefetch(pm *parsedMagnet, fromBacklog bool) {
 	}()
 	if _, ok := previewCacheGet(pm.Hex); ok {
 		previewBacklogDelete(pm.Hex)
+		previewFailureDelete(pm.Hex)
 		return // already unpacked: clicking 预览 reads the cache
 	}
-	job := startPreviewJob(pm) // success is stored in preview_cache
+	// Success is stored in preview_cache; failure records the
+	// reason and schedules the next quick retry (max 3) or stops
+	// for good — all inside startPreviewJob, shared with manual
+	// 预览 clicks joining this job.
+	job, _ := startPreviewJob(pm, false, high)
 	<-job.done
-	if job.err != nil {
-		// Failure never affects the search result; just don't
-		// re-queue this hash for a while. Manual 预览 ignores
-		// the cooldown and retries right away.
-		previewPrefetchMu.Lock()
-		if len(previewPrefetchFailedAt) > 4096 {
-			for h, at := range previewPrefetchFailedAt {
-				if time.Since(at) >= previewPrefetchFailCooldown {
-					delete(previewPrefetchFailedAt, h)
-				}
-			}
-		}
-		previewPrefetchFailedAt[pm.Hex] = time.Now()
-		previewPrefetchMu.Unlock()
-		// Self-retry after the cooldown even if nobody reopens the
-		// scene; the reason stays on the resource row meanwhile.
-		previewBacklogRetry(pm, previewPrefetchFailCooldown)
-	}
 }
 
 // handlePreview serves GET /api/preview?magnet=... (202 + job_id on a
@@ -1822,6 +1919,6 @@ func handlePreview(w http.ResponseWriter, r *http.Request) {
 		sendJSON(w, 200, map[string]any{"status": "done", "result": applyPreviewVerify(res, q)})
 		return
 	}
-	job := startPreviewJob(pm)
+	job, _ := startPreviewJob(pm, true, true) // manual click: fresh retry sequence
 	sendJSON(w, 202, map[string]any{"status": "running", "job_id": job.id, "infohash": pm.Hex})
 }

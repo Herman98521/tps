@@ -64,7 +64,7 @@ var favicon192PNG []byte
 //go:embed assets/favicon.svg
 var faviconSVG []byte
 
-const version = "2026.12.30-1426"
+const version = "2026.12.30-1444"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -121,8 +121,11 @@ CREATE TABLE IF NOT EXISTS rules(id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL DE
 CREATE TABLE IF NOT EXISTS tasks(id BIGSERIAL PRIMARY KEY, created BIGINT NOT NULL, title TEXT, magnet TEXT, dir_name TEXT, status TEXT, message TEXT);
 CREATE TABLE IF NOT EXISTS resource_cache(code TEXT PRIMARY KEY, data JSONB NOT NULL, created BIGINT NOT NULL);
 CREATE TABLE IF NOT EXISTS preview_cache(infohash TEXT PRIMARY KEY, data JSONB NOT NULL, created BIGINT NOT NULL);
-CREATE TABLE IF NOT EXISTS preview_failures(infohash TEXT PRIMARY KEY, reason TEXT NOT NULL DEFAULT '', failed BIGINT NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS preview_failures(infohash TEXT PRIMARY KEY, reason TEXT NOT NULL DEFAULT '', failed BIGINT NOT NULL DEFAULT 0, attempts INT NOT NULL DEFAULT 0);
+ALTER TABLE preview_failures ADD COLUMN IF NOT EXISTS attempts INT NOT NULL DEFAULT 0;
+UPDATE preview_failures SET attempts=1 WHERE attempts=0 AND reason<>'';
 CREATE TABLE IF NOT EXISTS preview_backlog(infohash TEXT PRIMARY KEY, magnet TEXT NOT NULL DEFAULT '', priority INT NOT NULL DEFAULT 0, queued BIGINT NOT NULL DEFAULT 0, not_before BIGINT NOT NULL DEFAULT 0);
+UPDATE preview_backlog SET not_before=0 WHERE not_before>0;
 CREATE TABLE IF NOT EXISTS marks(k TEXT PRIMARY KEY, favourite BOOLEAN NOT NULL DEFAULT FALSE, collected BOOLEAN NOT NULL DEFAULT FALSE);
 CREATE TABLE IF NOT EXISTS plugins(id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL UNIQUE, version TEXT NOT NULL DEFAULT '1.0.0', description TEXT NOT NULL DEFAULT '', data JSONB NOT NULL, enabled BOOLEAN NOT NULL DEFAULT TRUE, created BIGINT NOT NULL DEFAULT 0, updated BIGINT NOT NULL DEFAULT 0);`+crawlDDL)
 	return err
@@ -420,7 +423,7 @@ body{margin:0;background:radial-gradient(920px 560px at 85% -10%,rgba(124,58,237
 .card button:hover{filter:brightness(1.1)}
 @media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}
 </style></head><body>
-<form class="card" method="post" action="/login"><img src="/logo.png" alt="TPS"><h2>TPS</h2><div class="ver">2026.12.30-1426</div>
+<form class="card" method="post" action="/login"><img src="/logo.png" alt="TPS"><h2>TPS</h2><div class="ver">2026.12.30-1444</div>
 <input type="password" name="password" placeholder="访问密码" autocomplete="current-password">
 <button type="submit">登录</button></form></body></html>`
 
@@ -1245,10 +1248,10 @@ func handle(w http.ResponseWriter, r *http.Request) {
 
 // isSPAPath: page routes served the SPA shell. Each page has its own URL
 // suffix like TPDB: /scenes /performers /performer-sites /sites /tags
-// /scenes/<slug> /performers/<slug> /settings[/<tab>]; / is the scenes homepage.
+// /scenes/<slug> /performers/<slug> /wiki /settings[/<tab>]; / is the scenes homepage.
 func isSPAPath(path string) bool {
 	switch path {
-	case "/", "/scenes", "/performers", "/performer-sites", "/sites", "/tags", "/settings":
+	case "/", "/scenes", "/performers", "/performer-sites", "/sites", "/tags", "/wiki", "/settings":
 		return true
 	}
 	return strings.HasPrefix(path, "/scenes/") || strings.HasPrefix(path, "/performers/") || strings.HasPrefix(path, "/settings/")

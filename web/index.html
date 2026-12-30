@@ -888,13 +888,33 @@ html{-webkit-tap-highlight-color:transparent}
 body,body *{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 img,a{-webkit-user-drag:none}
 input,textarea,[contenteditable="true"],pre,code,#logbody{-webkit-touch-callout:default;-webkit-user-select:text;user-select:text}
+/* long title/file name: one line with ellipsis; click to select
+   and it scrolls sideways so the full title can be read, click
+   again to stop. Short names are unaffected (click passes
+   through, e.g. card navigation still works). */
+.mq{cursor:pointer}
+.card h3.mq,.res .resname.mq,.preview .pvname.mq{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mq>.mq-in{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mq.mq-on{color:var(--accent-dark)}
+.mq.mq-on>.mq-in{display:inline-block;overflow:visible;text-overflow:clip;animation:mqScroll var(--mq-dur,6s) linear infinite alternate}
+@keyframes mqScroll{0%,12%{transform:translateX(0)}88%,100%{transform:translateX(var(--mq-x,0px))}}
+@media (prefers-reduced-motion:reduce){.mq.mq-on{overflow-x:auto}.mq.mq-on>.mq-in{animation:none}}
+.wiki{max-width:920px;margin:0 auto;line-height:1.75;color:var(--text)}
+.wiki h2{font-size:20px;margin:26px 0 8px;color:var(--heading)}
+.wiki h3{font-size:16px;margin:18px 0 6px;color:var(--heading)}
+.wiki p,.wiki li{font-size:15px}
+.wiki ul{padding-left:22px;margin:6px 0}
+.wiki .wikicard{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px 20px;margin:12px 0}
+.wiki code{background:var(--muted-bg);border-radius:5px;padding:1px 6px;font-size:13px}
+.wiki .toc{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 4px}
+.wiki .toc button{border-radius:999px;padding:6px 14px}
 </style><script>try{var _t=localStorage.getItem('tps_theme')||'orange',_m=localStorage.getItem('tps_mode')||'auto';
 var _h=new Date().getHours();document.documentElement.dataset.theme=_t;
 document.documentElement.dataset.navpos=localStorage.getItem('tps_navpos')==='side'?'side':'top';
 document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_collapsed')==='1'?'1':'0';
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
-<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.30-1426</div></div></div>
+<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.30-1444</div></div></div>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
 <nav class="tabs" id="tabs"></nav>
@@ -928,6 +948,21 @@ const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 const skeletonHTML=n=>Array.from({length:n||10},()=>'<div class="skel"></div>').join('');
 const placeholder='data:image/svg+xml;utf8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="100%" height="100%" fill="#d1d5db"/><text x="50%" y="52%" font-size="28" fill="#6b7280" text-anchor="middle" font-family="sans-serif">No Image</text></svg>');
 function imgErr(el){el.onerror=null;el.src=placeholder}
+// Click a too-long title/file name to select it: it scrolls
+// sideways (there and back, pausing at both ends) so the full
+// title can be read; click again to stop. Names that already
+// fit do nothing and let the click through (card navigation).
+function toggleMarquee(el,ev){
+ const inner=el.querySelector('.mq-in');if(!inner)return;
+ const overflow=inner.scrollWidth-el.clientWidth;
+ if(overflow<=2&&!el.classList.contains('mq-on'))return;
+ if(ev){ev.stopPropagation();ev.preventDefault()}
+ const was=el.classList.contains('mq-on');
+ document.querySelectorAll('.mq-on').forEach(x=>x.classList.remove('mq-on'));
+ if(was)return;
+ el.style.setProperty('--mq-x',(-overflow-4)+'px');
+ el.style.setProperty('--mq-dur',Math.min(14,Math.max(2.5,overflow/55))+'s');
+ el.classList.add('mq-on')}
 
 // ---- i18n: zh / en / ja whole-site switch (selector next to eye) ----
 // Source UI mixes Chinese and English (TPDB labels). Dictionary is
@@ -1897,9 +1932,10 @@ const NAVICONS={
  performers:'<circle cx="9" cy="8" r="3.4"/><path d="M3.5 20c.6-3.4 2.8-5 5.5-5s4.9 1.6 5.5 5M16 5.4a3.4 3.4 0 0 1 0 5.9M17.6 15.4c1.7.7 2.7 2.2 3 4.6"/>',
  'performer-sites':'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/>',
  sites:'<rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/>',
+ wiki:'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4a2 2 0 0 0-2-2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>',
  tags:'<path d="M3.5 3.5H12l8.5 8.5-8.5 8.5L3.5 12z"/><circle cx="8" cy="8" r="1.6"/>'};
 const TABS=[['scenes','Scenes','/scenes'],['performers','Performers','/performers'],
- ['performer-sites','Performer-Sites','/performer-sites'],['sites','Sites','/sites'],['tags','Tags','/tags']];
+ ['performer-sites','Performer-Sites','/performer-sites'],['sites','Sites','/sites'],['tags','Tags','/tags'],['wiki','Wiki','/wiki']];
 function navTo(path){history.pushState(null,'',path);route()}
 function renderTabs(active){const nav=$('tabs');
  nav.innerHTML=TABS.map(([k,label,path])=>
@@ -1912,10 +1948,59 @@ function route(){const path=location.pathname;
  if(path==='/'||path==='/scenes')return scenesPage();
  if(path.startsWith('/scenes/'))return detailPage(decodeURIComponent(path.slice('/scenes/'.length)));
  if(path.startsWith('/performers/'))return performerPage(decodeURIComponent(path.slice('/performers/'.length)));
- for(const [k,,p] of TABS.slice(1))if(path===p)return browsePage(k);
+ if(path==='/wiki')return wikiPage();
+ for(const [k,,p] of TABS.slice(1))if(path===p&&k!=='wiki')return browsePage(k);
  if(path==='/settings'||path.startsWith('/settings/'))
   return settingsPage(path.split('/')[2]||'network',path.split('/')[3]);
  $('app').innerHTML='<h1 class="pagetitle">Not Found</h1>';renderTabs('')}
+
+// ---- wiki page (built-in help, top nav) ----
+function wikiGo(id){const el=document.getElementById(id);if(el)el.scrollIntoView({behavior:'smooth',block:'start'})}
+function wikiPage(){renderTabs('wiki');document.title='Wiki · TPS';
+ $('app').innerHTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
+ <p>TPS 是 ThePornDB 的镜像浏览站：场景、表演者、网站、标签跟官网一样看，另外能搜资源、后台解包看真实体积、下载到 115。下面按功能说明，点目录可跳到对应章节。</p>
+ <div class="toc">${[['wiki-browse','浏览与筛选'],['wiki-res','资源与解包'],['wiki-net','客户端网络'],['wiki-plugin','插件'],['wiki-115','115 下载'],['wiki-auto','自动获取'],['wiki-db','数据库'],['wiki-ui','界面与主题'],['wiki-faq','常见问题']].map(([id,t])=>`<button onclick="wikiGo('${id}')">${t}</button>`).join('')}</div>
+ <div class="wikicard" id="wiki-browse"><h2>浏览与筛选</h2><ul>
+ <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / Wiki，点卡片进详情。</li>
+ <li>左侧筛选可按关键词、标签、表演者、性别、日期、网站、导演、时长筛，选好点「应用」；演员性别颜色：女粉、男蓝、跨性别紫、非二元黄、间性青、未知灰。</li>
+ <li>卡片/表格两种视图可切换；每页 25/50/100 条；排序跟 TPDB 一样。</li>
+ <li>卡片上有「已有资源」标记的，表示本地已缓存到匹配资源，标记会实时更新，返回列表也立即显示。</li>
+ <li>标题或文件名太长显示不全时，点一下选中就会滚动显示完整名字，再点一下停。</li></ul></div>
+ <div class="wikicard" id="wiki-res"><h2>资源与解包</h2><ul>
+ <li>详情页资源只靠你上传启用的插件搜索，加上用户上传的资源一起显示；搜到的结果永久缓存进数据库，已有资源不重复搜索，点「重新搜索资源」才重搜。</li>
+ <li>拉到资源就自动后台解包，匹配真实体积和文件名；已解包且内容匹配的排前面，无法解包的排后面，组内按 4K中字＞4K＞1080p中字＞1080p＞720p、同级体积大的在前，解包完成实时重新排序。</li>
+ <li>解包失败会在每条资源下面写明原因（比如无人做种、没找到 peer）；失败后几秒自动重试，最多重试 3 次，还不行就停下不再自动重试，想再试点「预览」手动重试。</li>
+ <li>不匹配的资源红色标记列在下方并说明原因，不计入「已有资源」。</li>
+ <li>每条资源可预览文件清单、打开原站、复制磁链、下载到 115；也可以点「我来分享」上传磁力。</li></ul></div>
+ <div class="wikicard" id="wiki-net"><h2>客户端网络</h2><ul>
+ <li>影片数据优先用手机/浏览器自己的网络直连 TPDB 加载，省 NAS 上传流量；手机开着代理时跟直连官网一样快，没开代理访问不了时会自动改回 NAS 加载，不会一直转圈。</li>
+ <li>搜索资源也优先用手机网络抓页面，搜到后永久缓存到 NAS 数据库；资源站不允许浏览器跨域读取的，会自动改 NAS 搜索并写明原因。</li>
+ <li>自动获取（后台爬）和批量下载仍由 NAS 搜索。注意：TPDB API Key 会下发到已登录的浏览器。</li></ul></div>
+ <div class="wikicard" id="wiki-plugin"><h2>插件</h2><ul>
+ <li>设置 → 插件：上传插件文件启用后，详情页就用它搜资源；插件只定搜索词和页面选择器，搜索、抓磁力、匹配、排序、缓存都由 TPS 做，插件不执行代码。</li>
+ <li>每个插件可单独导出，也可导出全部打包备份，换一台 TPS 上传即可导入。</li>
+ <li>资源匹配逻辑在设置 → 插件里写明：片名完全对上、片商加日期、演员加片名等强组合任一成立就算匹配，缺演员一项不单独判不匹配。</li></ul></div>
+ <div class="wikicard" id="wiki-115"><h2>115 下载</h2><ul>
+ <li>设置 → 115下载：扫码或 Cookie 登录，选下载目录，可设多目录和目录规则自动分流。</li>
+ <li>资源行点「下载到 115」即离线下载到所选目录。</li></ul></div>
+ <div class="wikicard" id="wiki-auto"><h2>自动获取</h2><ul>
+ <li>设置 → 系统 → 自动获取资源：手动开始后按发布日期从新到旧一直爬，手动停才停，可看进度和历史。</li>
+ <li>每个来源可单独设线程、冷却和启用开关，插件关着这里启用也能爬。</li></ul></div>
+ <div class="wikicard" id="wiki-db"><h2>数据库</h2><ul>
+ <li>设置 → 数据库：可只读预览各表（可排序、每页 25/50/100，密钥和磁链打码）。</li>
+ <li>可导出缓存的资源和解包结果分享给别人，也可导入别人分享的，导入后自动后台解包。</li>
+ <li>自动导出到 GitHub、从自定义数据库源更新都用 cron 定时表达式设置，页面上有可视化对照和下次运行预览。</li></ul></div>
+ <div class="wikicard" id="wiki-ui"><h2>界面与主题</h2><ul>
+ <li>十八套主题、白天/黑夜自动切换（7:00–19:00 白天），顶栏调色板或设置 → 系统里选。</li>
+ <li>导航可放顶部或侧边（设置 → 系统），侧栏可折叠；语言中/英/日只显示国旗。</li>
+ <li>眼睛按钮是遮罩模式，模糊封面；头像可在设置 → 系统上传更换。</li>
+ <li>手机上表格占满整屏，点按没有蓝色阴影，滚动条不显示但照常滑动。</li></ul></div>
+ <div class="wikicard" id="wiki-faq"><h2>常见问题</h2><ul>
+ <li><b>一直加载中？</b>多半是手机没开代理直连不了 TPDB，程序会自动改 NAS 加载；还不行点刷新重试。</li>
+ <li><b>解包失败、无人做种？</b>没人做种就拉不到文件清单，属正常；已重试 3 次的不会再自动重试，可点「预览」手动再试，或换一条资源。</li>
+ <li><b>搜不到资源？</b>检查插件是否启用；跨域被拦的站会改 NAS 搜，搜索记录里写了原因。</li>
+ <li><b>怎么更新？</b>拉 <code>latest</code> 镜像重建 tps 容器即可，compose 不用改，数据都在数据库和数据目录里不会丢。</li></ul></div>
+ </div>`}
 // ---- scenes page ----
 let page=1,lastPage=1,scenes=[],sortVal='most_relevant',cardView=true;
 // Returning from a detail page must show the 已有资源 mark at once,
@@ -2294,7 +2379,7 @@ function sceneCard(s,i,pick){const rc=s.resource_count||0;
  <img class="poster" loading="${i<10?'eager':'lazy'}"${i<10?' fetchpriority="high"':''} decoding="async" src="${s.poster||placeholder}" onerror="imgErr(this)">${marks}
  <div class="overlay"><span>${esc(fmtDate(s.date))}${s.duration?'&nbsp;&nbsp;'+fmtDur(s.duration):''}</span>
  <span class="site" title="按片商筛选" onclick="event.stopPropagation();navTo('/scenes?site_id=${s.site_id||0}&site=${encodeURIComponent(s.site||'')}')">${(s.site_favicon||s.site_logo)?`<img src="${s.site_favicon||s.site_logo}" alt="" onerror="this.remove()">`:''}${esc(s.site)}</span></div></div>
- <div class="body"><h3 title="${esc(s.title)}">${rc?'<span class="resdot"></span>':''}${esc(s.title)}${rc?` <span class="restitlecount">· ${rc}条</span>`:''}</h3>
+ <div class="body"><h3 class="mq" title="${esc(s.title)}（太长时点标题滚动看全名）" onclick="toggleMarquee(this,event)"><span class="mq-in">${rc?'<span class="resdot"></span>':''}${esc(s.title)}${rc?` <span class="restitlecount">· ${rc}条</span>`:''}</span></h3>
  <div class="divider"></div><div class="pills">${performerPills(s)}</div></div></div>`}
 async function load(p,keepURL,force,silent){if(p<1||(p>lastPage&&p>1))return;page=p;
  if(!silent){$('err').style.color='var(--muted)';$('err').textContent='加载中…'}
@@ -2594,18 +2679,18 @@ function attemptsHTML(d){
  <tbody>${rows}</tbody></table></details>`}
 function fmtSize(b){if(!b)return '大小未知';if(b>=1073741824)return (b/1073741824).toFixed(2)+' GB';if(b>=1048576)return (b/1048576).toFixed(1)+' MB';return Math.max(1,Math.round(b/1024))+' KB'}
 let resPollTimer=null,resPollCount=0,resLastUnpacked=-1,resLastState='',resSeq=0,resLoading=false;
-// Real-time match + sort: while anything is still unpacking (or
-// failed and waiting for its automatic retry), re-fetch every
-// 1.5s — the server re-matches against landed unpacks and
-// re-sorts on every response, so each finished unpack moves its
-// row immediately instead of in 6s batches. Long no-progress
-// stretches back off to 5s (15s when only failures remain) but
-// never stop while the detail page is open, so a late unpack or
-// a cooldown retry still lands on screen by itself.
+// Real-time match + sort: while anything is still unpacking
+// (including a failed row with quick auto-retries left, counted
+// as pending), re-fetch every 1.5s — the server re-matches
+// against landed unpacks and re-sorts on every response, so
+// each finished unpack moves its row immediately instead of in
+// 6s batches. Long no-progress stretches back off to 5s. Rows
+// that exhausted their 3 retries count as failed and never
+// change on their own, so polling stops when nothing is pending.
 function scheduleResPoll(slug,pending,failed){
  if(resPollTimer)clearTimeout(resPollTimer);
- if(!pending&&!failed)return;
- const delay=pending?(resPollCount<80?1500:5000):15000;
+ if(!pending)return;
+ const delay=resPollCount<80?1500:5000;
  resPollTimer=setTimeout(()=>{
   if(!cur||(cur.slug||cur.id)!==slug||!$('res'))return;
   if(document.hidden){scheduleResPoll(slug,pending,failed);return}
@@ -2628,16 +2713,16 @@ async function loadRes(force,silent){const box=$('res');if(!box||!cur)return;
  const cacheNote=d.cached?`（来自缓存${d.cached_at?'，缓存于 '+new Date(d.cached_at*1000).toLocaleString():'，'}点「重新搜索资源」刷新）`:'';
  box.innerHTML=`<small>搜索番号：${esc((d.codes||[]).join(' / '))}${cacheNote}</small>`+
  (d.notice?`<div style="color:var(--warn)"><small>${esc(d.notice)}</small></div>`:'')+
- (curRes.length?(()=>{const mm=curRes.filter(r=>r.match_status==='mismatch').length;return `<div><small>共 ${curRes.length} 条资源${mm?`（匹配 ${curRes.length-mm} 条，不匹配 ${mm} 条已红色标记列在下方并说明原因）`:''}，抓到后自动后台解包并匹配真实体积，已解包且内容匹配的优先排前、无法解包的排后，组内按优先级 4K中字＞4K＞1080p中字＞1080p＞720p、同级体积大的在前面，不匹配的沉底${(d.unpack_pending||d.unpack_failed)?`；已解包 ${d.unpacked||0} 条${d.unpack_pending?`，还有 ${d.unpack_pending} 条后台解包中，实时匹配、实时重新排序`:''}${d.unpack_failed?`，${d.unpack_failed} 条解包失败，原因写在每条资源下面`:''}`:''}</small></div>`})():'')+
+ (curRes.length?(()=>{const mm=curRes.filter(r=>r.match_status==='mismatch').length;return `<div><small>共 ${curRes.length} 条资源${mm?`（匹配 ${curRes.length-mm} 条，不匹配 ${mm} 条已红色标记列在下方并说明原因）`:''}，抓到后自动后台解包并匹配真实体积，已解包且内容匹配的优先排前、无法解包的排后，组内按优先级 4K中字＞4K＞1080p中字＞1080p＞720p、同级体积大的在前面，不匹配的沉底${(d.unpack_pending||d.unpack_failed)?`；已解包 ${d.unpacked||0} 条${d.unpack_pending?`，还有 ${d.unpack_pending} 条后台解包中，实时匹配、实时重新排序`:''}${d.unpack_failed?`，${d.unpack_failed} 条解包失败（已重试 3 次不再自动重试），原因写在每条资源下面`:''}`:''}</small></div>`})():'')+
  ((!d.attempts||!d.attempts.length)&&(d.notes||[]).length?`<p>${esc(d.notes.join('；'))}</p>`:'')+
  (curRes.map((r,i)=>{const isMag=!r.link_type||r.link_type==='magnet';
   return `<div class="res${r.match_status==='mismatch'?' mismatch':''}" id="resrow${i}"><div class="resrow">${r.uploaded?`<span class="uavatar" title="${esc(r.uploader||'随机用户')} 上传"><img src="${avatarSVG(r.uploader||'随机用户')}" alt=""></span>`:`<span class="magicon" title="磁力链接">🧲</span>`}
-  <div class="resmain"><div class="resname" title="${esc(r.name)}">${highlightMatch(r.name)}</div>
+  <div class="resmain"><div class="resname mq" title="${esc(r.name)}（太长时点文件名滚动看全名）" onclick="toggleMarquee(this,event)"><span class="mq-in">${highlightMatch(r.name)}</span></div>
   <div class="restags">${r.uploaded?`<span class="badge upload">用户上传 · ${esc(r.uploader||'随机用户')}${r.created?' · '+new Date(r.created*1000).toLocaleDateString():''}</span>`:''}
   ${r.link_type&&r.link_type!=='magnet'?`<span class="badge ltype">${esc(r.link_type.toUpperCase())}</span>`:''}
   ${r.size_bytes?`<span class="badge size">${fmtSize(r.size_bytes)}</span>`:''}
   ${r.unpacked?`<span class="badge sub">已解包${r.file_count?' · '+r.file_count+' 文件':''}</span>`:''}
-  ${r.unpack_error?`<span class="badge mismatch">${r.unpack_retrying?'上次解包失败，已重新排队重试':'解包失败'}：${esc(r.unpack_error)}${r.unpack_retrying?'':'（约 5 分钟后自动重试，也可点「预览」立即重试）'}</span>`:''}
+  ${r.unpack_error?`<span class="badge mismatch">${r.unpack_retrying?`解包失败，正在自动重试（已失败 ${r.unpack_attempts||1} 次，最多重试 3 次，不用等 5 分钟）`:'解包失败，已重试 3 次不再自动重试'}：${esc(r.unpack_error)}${r.unpack_retrying?'':'（可点「预览」手动重试）'}</span>`:''}
   ${r.subtitle?'<span class="badge sub">中字</span>':''}
   ${r.sub_lang?`<span class="badge sub">${esc(r.sub_lang)}${r.sub_type?' · '+esc(r.sub_type):''}</span>`:''}
   ${r.upload_source?`<span class="badge src">${esc(r.upload_source)}</span>`:''}
@@ -2673,7 +2758,7 @@ async function loadRes(force,silent){const box=$('res');if(!box||!cur)return;
 const pvCache={};
 function pvRender(i,d){const box=$('pv'+i);if(!box)return;const r=d.result||d;
  box.innerHTML=`<div class="pvhead">共 ${r.file_count} 个文件 · 总大小 ${fmtSize(r.total_size)}${r.cached?'（来自缓存）':''}${r.truncated?' · 文件太多，只显示前 '+r.files.length+' 个':''}</div>`+
- `<div class="pvlist">${(r.files||[]).map(f=>`<div class="pvrow"><span class="pvname" title="${esc(f.path)}">${highlightMatch(f.path)}</span><span class="pvsize">${fmtSize(f.size)}</span></div>`).join('')}</div>`}
+ `<div class="pvlist">${(r.files||[]).map(f=>`<div class="pvrow"><span class="pvname mq" title="${esc(f.path)}（太长时点文件名滚动看全名）" onclick="toggleMarquee(this,event)"><span class="mq-in">${highlightMatch(f.path)}</span></span><span class="pvsize">${fmtSize(f.size)}</span></div>`).join('')}</div>`}
 function applyMatchMark(i,d){const r=(d&&d.result)||d;if(!r||!r.match_status)return;
  curRes[i].match_status=r.match_status;curRes[i].mismatch_reasons=r.mismatch_reasons||[];
  const row=$('resrow'+i);if(!row)return;

@@ -1,4 +1,17 @@
-# Release ledger — 2026.12.30-1426（客户端网络加载 + 手机搜索 + 解包排序）
+# Release ledger — 2026.12.30-1444（解包重试三次+长标题滚动+内置 Wiki）
+
+追加：「重试规则加一个，重试三次。三次还没有就不重试。不要等5分钟，太慢了。」（2026-12-30 14:39，附截图：多条资源解包失败、徽标写「约 5 分钟后自动重试」，原因含没找到 peer/DHT 无回应/HTTPS torrent 缓存失败/qB 等元数据超时 pausedDL；1426 已发，本批在其上叠加）
+
+- [x] 重试规则：首次失败后自动重试最多 3 次（previewUnpackMaxRetries=3），间隔 3 秒（previewUnpackRetryDelay，删 5 分钟 previewPrefetchFailCooldown）；第 3 次重试仍失败（attempts=4）停自动重试、删 backlog 行、日志写明「已重试 3 次仍失败，不再自动重试」；调度收口 startPreviewJob（后台/手动共用，手动点击加入正在跑的后台任务不重置）
+- [x] 失败次数落库：preview_failures 加 attempts 列（DDL + ALTER ADD COLUMN IF NOT EXISTS 迁移，旧行 attempts=0 且有原因的按已失败 1 次计，升级后还能重试 3 次）；previewFailurePut 每次失败 attempts+1 并返回（DB RETURNING 为准，重启不重新计数）；成功 previewFailureDelete 清除；手动点「预览」新任务重置计数、重新一轮（手动 1 次 + 自动重试 3 次）
+- [x] 不再自动排队已耗尽：enrichResourcesFromPreview attempts>3 计 failed（unpack_attempts 下发）、≤3 计 pending/retrying；prefetchPreviewResourcesPrio 查 previewFailureGetMany 跳过已耗尽、跳过已排定快速重试（previewRetryAt 防详情页 1.5 秒轮询绕过 3 秒间隔/重复排队）；旧版 backlog 里等 5 分钟的 not_before 启动时清零立即重试（initDB UPDATE）
+- [x] 优先级保留：previewBacklogClaim 返回 priority、previewBacklogRetry 带 high（详情页重试仍高优先级插队，不被自动获取积压堵）；无 DB 时内存定时器回队列（原无 DB 失败不重试）；同 hash 正在解包时 backlog 重复行 3 秒后查（原 30 秒）
+- [x] 前端文案：重试中「解包失败，正在自动重试（已失败 N 次，最多重试 3 次，不用等 5 分钟）：<原因>」；耗尽「解包失败，已重试 3 次不再自动重试：<原因>（可点「预览」手动重试）」；汇总行「N 条解包失败（已重试 3 次不再自动重试）」；scheduleResPoll 只在 pending>0 时轮询（耗尽行不再 15 秒一刷）；README/dbpreview 说明同步
+- [x] 版本号改 2026.12.30-1444 三处（发版时由本地 1439 改）（main.go const+登录页 / web/index.html / docker.yml）+ CHANGELOG 条目，代码无 1426 残留（台账/CHANGELOG 历史除外）；新增 TestUnpackRetryThreeTimes（4 次失败只排 3 次重试、间隔秒级、耗尽不排队、手动重置、成功清零），TestPreviewPrefetch/TestUnpackFailureReason/TestPreviewBacklog/TestRealtimeMatchSortMarks 断言同步新规则
+- [x] 追加（2026-12-30 14:43「文件名太长无法完整显示，点击选中时滚动显示完整标题」）：场景卡片标题/资源文件名/预览文件清单统一 .mq 一行省略（覆盖手机端卡片标题两行截断、资源名/预览名换行），内容包 .mq-in；toggleMarquee 点击选中滚动（--mq-x 按溢出宽度、速度约 55px/s 封顶 14 秒、两端停顿、往返滚动，再点停、同时只滚一个）；名字放得下时点击穿透（卡片照常进详情）；prefers-reduced-motion 时改横向手动滑；TestLongTitleMarquee 断言 CSS/JS/三处接线
+- [x] 追加（2026-12-30 14:45「程序内置wiki页面放顶部导航栏，一起发」）：TABS 加 wiki（书本图标、/wiki 路由、renderTabs 高亮，侧栏/折叠/手机横滚同其他导航），wikiPage 内置使用说明九章（浏览与筛选/资源与解包/客户端网络/插件/115下载/自动获取/数据库/界面与主题/常见问题）+ 目录跳转，内容按现行功能口径（重试三次、客户端网络、解包排序、长标题滚动）；服务端 SPA 路径加 /wiki 直达刷新不 404；CHANGELOG 加 Wiki 条目；TestWikiPage 断言导航/路由/章节/SPA 路径
+- [x] 测试 gofmt 无输出、go vet/test/build + 前端 2 个 script 块 node --check + toggleMarquee JS harness（长名选中滚动/再点停/短名穿透）+ 重试竞态子集通过（临时下载 go1.23.4 到 /tmp 跑的）；不上传（等确认）；NAS 实机待拉新版看：截图那几条升级后立即重试、3 次失败后徽标变「已重试 3 次不再自动重试」、手动预览可再试、长标题/文件名点选滚动看全名
+
 
 追加：「能不能改成客户端的网络。然后nas缓存资源。这样服务器就不用再多耗一次上传流量。」（2026-12-30 14:21）+「手机没开代理就访问不了tpdb，开了跟直连一样快。按这个做。」（14:22）+「搜索资源也用手机网络，搜到永久缓存NAS数据库。」（14:22）+「已解包按内容匹配优先排前，无法解包排后。」（14:24）；1419 已发，本批在其上叠加
 

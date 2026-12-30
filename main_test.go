@@ -2434,7 +2434,12 @@ func readFull(conn net.Conn, buf []byte) (int, error) {
 
 func TestPreviewHandlerCacheHitAndAsync(t *testing.T) {
 	oldGet, oldPut, oldFetch := previewCacheGet, previewCachePut, previewFetch
-	defer func() { previewCacheGet, previewCachePut, previewFetch = oldGet, oldPut, oldFetch }()
+	oldRetry := previewBacklogRetry
+	defer func() {
+		previewCacheGet, previewCachePut, previewFetch = oldGet, oldPut, oldFetch
+		previewBacklogRetry = oldRetry
+	}()
+	previewBacklogRetry = func(pm *parsedMagnet, delay time.Duration, high bool) {}
 	hexHash := "0123456789abcdef0123456789abcdef01234567"
 	magnet := "magnet:?xt=urn:btih:" + hexHash
 
@@ -2541,11 +2546,17 @@ func TestPreviewHandlerCacheHitAndAsync(t *testing.T) {
 
 // Prefetch: resources found by a search are unpacked in the
 // background into preview_cache (clicking 预览 then reads cache),
-// capped at 2 workers, deduped, cached/placeholder skipped, and a
-// failure neither blocks nor re-queues during the cooldown.
+// capped at 6 workers, deduped, cached/placeholder skipped, and a
+// failure schedules a quick retry (max 3) without blocking search.
 func TestPreviewPrefetch(t *testing.T) {
 	oldGet, oldPut, oldFetch := previewCacheGet, previewCachePut, previewFetch
-	defer func() { previewCacheGet, previewCachePut, previewFetch = oldGet, oldPut, oldFetch }()
+	oldRetry := previewBacklogRetry
+	defer func() {
+		previewCacheGet, previewCachePut, previewFetch = oldGet, oldPut, oldFetch
+		previewBacklogRetry = oldRetry
+	}()
+	retried := make(chan time.Duration, 4)
+	previewBacklogRetry = func(pm *parsedMagnet, delay time.Duration, high bool) { retried <- delay }
 	cachedHash := "1234567890abcdef1234567890abcdef12345678"
 	previewCacheGet = func(h string) (*previewResult, bool) {
 		if h == cachedHash {
@@ -2599,7 +2610,8 @@ func TestPreviewPrefetch(t *testing.T) {
 	// clicking 预览 now hits the cache path (stubbed get) — the
 	// real guarantee is previewCachePut above stored h1/h2.
 
-	// failure: recorded cooldown stops re-queue, search unaffected
+	// failure: quick retry scheduled (seconds, not 5 minutes);
+	// page-load re-queue does not bypass or duplicate it
 	failHash := "3456789abcdef3456789abcdef3456789abcdef3"
 	previewFetch = func(ctx context.Context, pm *parsedMagnet) (*previewResult, error) {
 		return nil, &previewError{"no_peers", "没找到 peer"}
@@ -2607,21 +2619,16 @@ func TestPreviewPrefetch(t *testing.T) {
 	if n := prefetchPreviewResources([]Resource{mk(failHash)}); n != 1 {
 		t.Fatalf("fail queued = %d, want 1", n)
 	}
-	deadline2 := time.Now().Add(5 * time.Second)
-	for {
-		previewPrefetchMu.Lock()
-		_, failed := previewPrefetchFailedAt[failHash]
-		previewPrefetchMu.Unlock()
-		if failed {
-			break
+	select {
+	case delay := <-retried:
+		if delay != previewUnpackRetryDelay || delay >= time.Minute {
+			t.Fatalf("retry delay = %v, want quick %v", delay, previewUnpackRetryDelay)
 		}
-		if time.Now().After(deadline2) {
-			t.Fatal("prefetch failure not recorded")
-		}
-		time.Sleep(20 * time.Millisecond)
+	case <-time.After(5 * time.Second):
+		t.Fatal("prefetch failure did not schedule a quick retry")
 	}
 	if n := prefetchPreviewResources([]Resource{mk(failHash)}); n != 0 {
-		t.Fatalf("cooldown re-queue = %d, want 0", n)
+		t.Fatalf("scheduled-retry re-queue = %d, want 0", n)
 	}
 
 	// concurrency cap: 8 queued, only 6 fetches run at once
@@ -2676,8 +2683,9 @@ func TestPreviewPrefetch(t *testing.T) {
 		t.Fatal("prefetch limits changed without updating docs")
 	}
 	// unpack speed: parallel race + early discovery exit +
-	// detail-page priority queue + short failure cooldown
-	if previewPrefetchFailCooldown != 5*time.Minute || previewFetchBudget != 90*time.Second {
+	// detail-page priority queue + retry 3 times, seconds apart
+	if previewUnpackMaxRetries != 3 || previewUnpackRetryDelay != 3*time.Second ||
+		previewFetchBudget != 90*time.Second {
 		t.Fatal("unpack speed limits changed without updating docs")
 	}
 	pv, err := os.ReadFile("preview.go")
@@ -2806,25 +2814,28 @@ func TestUnpackMatchSort(t *testing.T) {
 // background unpack (search fresh/cached, upload, external import,
 // cache import); when unpack cannot get the file list the reason
 // is stored per hash and attached to the row, not left as endless
-// 后台解包中. Fresh failure counts failed (no polling), a failure
-// past the cooldown counts pending again with the reason kept.
+// 后台解包中. A failure with retries left counts pending (quick
+// retry, reason kept); after the first try + 3 retries all fail
+// it counts failed and stops auto-retrying.
 func TestUnpackFailureReason(t *testing.T) {
 	oldMany, oldFail := previewCacheGetMany, previewFailureGetMany
 	defer func() { previewCacheGetMany, previewFailureGetMany = oldMany, oldFail }()
 	previewCacheGetMany = func([]string) map[string]*previewResult { return map[string]*previewResult{} }
-	fresh := "f1f2f3f4f5f6f7f8f9f0f1f2f3f4f5f6f7f8f9f0"
+	exhausted := "f1f2f3f4f5f6f7f8f9f0f1f2f3f4f5f6f7f8f9f0"
 	stale := "a9a8a7a6a5a4a3a2a1a0a9a8a7a6a5a4a3a2a1a0"
 	pend := "b9b8b7b6b5b4b3b2b1b0b9b8b7b6b5b4b3b2b1b0"
 	previewFailureGetMany = func([]string) map[string]previewFailure {
 		return map[string]previewFailure{
-			fresh: {"没找到 peer：无人做种", time.Now().Unix()},
-			stale: {"预览超时", time.Now().Add(-time.Hour).Unix()},
+			// first try + 3 retries all failed: stop, reason kept
+			exhausted: {"没找到 peer：无人做种", time.Now().Unix(), 1 + previewUnpackMaxRetries},
+			// failed twice, retries still left: pending, reason kept
+			stale: {"预览超时", time.Now().Add(-time.Hour).Unix(), 2},
 		}
 	}
 	mk := func(h string) Resource {
 		return Resource{Name: "x", Hash: h, Magnet: "magnet:?xt=urn:btih:" + h}
 	}
-	items := []Resource{mk(fresh), mk(stale), mk(pend)}
+	items := []Resource{mk(exhausted), mk(stale), mk(pend)}
 	unpacked, pending, failed := enrichResourcesFromPreview(items, Scene{}, nil)
 	if unpacked != 0 || pending != 2 || failed != 1 {
 		t.Fatalf("unpacked=%d pending=%d failed=%d, want 0/2/1", unpacked, pending, failed)
@@ -2833,18 +2844,20 @@ func TestUnpackFailureReason(t *testing.T) {
 	for _, r := range items {
 		byHash[r.Hash] = r
 	}
-	if byHash[fresh].UnpackError != "没找到 peer：无人做种" || byHash[fresh].UnpackRetrying {
-		t.Fatalf("fresh failure row wrong: %+v", byHash[fresh])
+	if byHash[exhausted].UnpackError != "没找到 peer：无人做种" || byHash[exhausted].UnpackRetrying ||
+		byHash[exhausted].UnpackAttempts != 1+previewUnpackMaxRetries {
+		t.Fatalf("exhausted failure row wrong: %+v", byHash[exhausted])
 	}
-	if byHash[stale].UnpackError != "预览超时" || !byHash[stale].UnpackRetrying {
-		t.Fatalf("stale failure row wrong: %+v", byHash[stale])
+	if byHash[stale].UnpackError != "预览超时" || !byHash[stale].UnpackRetrying ||
+		byHash[stale].UnpackAttempts != 2 {
+		t.Fatalf("retrying failure row wrong: %+v", byHash[stale])
 	}
 	if byHash[pend].UnpackError != "" {
 		t.Fatalf("pending row must have no error: %+v", byHash[pend])
 	}
 	// wiring: job records/clears the reason; imports queue unpack
 	for file, want := range map[string]string{
-		"preview.go":   "previewFailurePut(pm.Hex, err.Error())",
+		"preview.go":   "attempts := previewFailurePut(pm.Hex, err.Error())",
 		"extimport.go": "prefetchPreviewResourcesPrio(g.items, false)",
 		"dbshare.go":   "prefetchPreviewResourcesPrio(d.Items, false)",
 		"uploads.go":   "prefetchPreviewResources(merged.Items)",
@@ -2862,20 +2875,32 @@ func TestUnpackFailureReason(t *testing.T) {
 	if !strings.Contains(string(pv), "previewFailureDelete(pm.Hex)") {
 		t.Fatal("success must clear the failure record")
 	}
+	html, _ := os.ReadFile("web/index.html")
+	for _, want := range []string{"正在自动重试（已失败", "最多重试 3 次，不用等 5 分钟",
+		"已重试 3 次不再自动重试", "可点「预览」手动重试", "unpack_attempts"} {
+		if !strings.Contains(string(html), want) {
+			t.Fatalf("frontend missing retry wording %q", want)
+		}
+	}
+	if strings.Contains(string(html), "约 5 分钟后自动重试") {
+		t.Fatal("frontend still promises a 5-minute retry wait")
+	}
 }
 
 // Persistent unpack backlog: no per-scene cap and no silent drop
 // when thousands queue (auto-crawl / bulk import); a failed unpack
-// puts itself back for retry after the cooldown.
+// puts itself back for a quick retry, at most 3 retries.
 func TestPreviewBacklog(t *testing.T) {
-	oldPut, oldClaim, oldRetry, oldDelete := previewBacklogPut, previewBacklogClaim, previewBacklogRetry, previewBacklogDelete
+	oldPut, oldRetry, oldDelete := previewBacklogPut, previewBacklogRetry, previewBacklogDelete
 	oldGet, oldFetch := previewCacheGet, previewFetch
 	defer func() {
-		previewBacklogPut, previewBacklogClaim, previewBacklogRetry, previewBacklogDelete = oldPut, oldClaim, oldRetry, oldDelete
+		previewBacklogPut, previewBacklogRetry, previewBacklogDelete = oldPut, oldRetry, oldDelete
 		previewCacheGet, previewFetch = oldGet, oldFetch
 	}()
-	previewBacklogClaim = func() *parsedMagnet { return nil }
-	previewBacklogDelete = func(string) {}
+	// previewBacklogClaim stays real (pool nil = nothing to claim);
+	// stubbing it would race the already-running workers.
+	deleted := 0
+	previewBacklogDelete = func(string) { deleted++ }
 	var putCount int
 	previewBacklogPut = func(pms []*parsedMagnet, high bool) (int, bool) {
 		putCount = len(pms)
@@ -2889,9 +2914,12 @@ func TestPreviewBacklog(t *testing.T) {
 	if n := prefetchPreviewResourcesPrio(items, false); n != 250 || putCount != 250 {
 		t.Fatalf("backlog queued=%d put=%d, want 250/250 (no cap, no drop)", n, putCount)
 	}
-	// failure self-retry
+	// failure self-retry: quick (seconds), priority preserved
 	var retryDelay time.Duration
-	previewBacklogRetry = func(pm *parsedMagnet, delay time.Duration) { retryDelay = delay }
+	var retryHigh bool
+	previewBacklogRetry = func(pm *parsedMagnet, delay time.Duration, high bool) {
+		retryDelay, retryHigh = delay, high
+	}
 	previewCacheGet = func(string) (*previewResult, bool) { return nil, false }
 	previewFetch = func(ctx context.Context, pm *parsedMagnet) (*previewResult, error) {
 		return nil, &previewError{"no_peers", "没找到 peer：无人做种"}
@@ -2900,13 +2928,30 @@ func TestPreviewBacklog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runPreviewPrefetch(pm, true)
-	if retryDelay != previewPrefetchFailCooldown {
-		t.Fatalf("failure retry delay=%v, want %v", retryDelay, previewPrefetchFailCooldown)
+	runPreviewPrefetch(pm, true, true)
+	if retryDelay != previewUnpackRetryDelay || retryDelay >= time.Minute || !retryHigh {
+		t.Fatalf("failure retry delay=%v high=%v, want quick %v high", retryDelay, retryHigh, previewUnpackRetryDelay)
 	}
+	// 3rd retry also fails (attempts reaches 1+3): no more retry
+	previewFailuresMu.Lock()
+	previewFailuresMem[pm.Hex] = previewFailure{"没找到 peer", time.Now().Unix(), previewUnpackMaxRetries}
+	previewFailuresMu.Unlock()
+	retryDelay = 0
+	runPreviewPrefetch(pm, true, true)
+	if retryDelay != 0 {
+		t.Fatalf("exhausted hash scheduled another retry: %v", retryDelay)
+	}
+	if deleted == 0 {
+		t.Fatal("exhausted hash must leave the backlog for good")
+	}
+	// and page-load prefetch never auto-queues it again
+	if n := prefetchPreviewResources([]Resource{{Magnet: pm.Raw, Hash: pm.Hex}}); n != 0 {
+		t.Fatalf("exhausted re-queue = %d, want 0", n)
+	}
+	previewFailureDelete(pm.Hex)
 	// wiring: table created, workers resume backlog at startup
 	for file, want := range map[string]string{
-		"main.go":    "preview_backlog",
+		"main.go":    "UPDATE preview_backlog SET not_before=0",
 		"preview.go": "previewBacklogClaim",
 	} {
 		src, err := os.ReadFile(file)
@@ -2920,6 +2965,151 @@ func TestPreviewBacklog(t *testing.T) {
 	mainSrc, _ := os.ReadFile("main.go")
 	if !strings.Contains(string(mainSrc), "startPreviewPrefetchWorkers()") {
 		t.Fatal("startup must resume the persisted unpack backlog")
+	}
+}
+
+// Retry rule (user, 2026-12-30): unpack failure retries 3 times,
+// seconds apart — never a 5-minute wait — then stops for good.
+// A manual 预览 click starts a fresh sequence; success clears it.
+func TestUnpackRetryThreeTimes(t *testing.T) {
+	oldGet, oldPut, oldFetch := previewCacheGet, previewCachePut, previewFetch
+	oldRetry, oldDelete := previewBacklogRetry, previewBacklogDelete
+	defer func() {
+		previewCacheGet, previewCachePut, previewFetch = oldGet, oldPut, oldFetch
+		previewBacklogRetry, previewBacklogDelete = oldRetry, oldDelete
+	}()
+	previewCacheGet = func(string) (*previewResult, bool) { return nil, false }
+	previewCachePut = func(res *previewResult) {}
+	scheduled := 0
+	previewBacklogRetry = func(pm *parsedMagnet, delay time.Duration, high bool) {
+		scheduled++
+		if delay != previewUnpackRetryDelay || delay >= time.Minute {
+			t.Errorf("retry delay = %v, want quick %v", delay, previewUnpackRetryDelay)
+		}
+	}
+	previewBacklogDelete = func(string) {}
+	previewFetch = func(ctx context.Context, pm *parsedMagnet) (*previewResult, error) {
+		return nil, &previewError{"no_peers", "没找到 peer：无人做种"}
+	}
+	pm, err := parseMagnet("magnet:?xt=urn:btih:1111222233334444555566667777888899990000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	previewFailureDelete(pm.Hex)
+	defer previewFailureDelete(pm.Hex)
+	// first try + 3 retries = 4 failed attempts, retry scheduled
+	// after attempts 1-3 only, never after the 4th
+	for attempt := 1; attempt <= 1+previewUnpackMaxRetries; attempt++ {
+		runPreviewPrefetch(pm, true, true)
+		if got := previewFailureGetMany([]string{pm.Hex})[pm.Hex].Attempts; got != attempt {
+			t.Fatalf("attempts = %d, want %d", got, attempt)
+		}
+		want := attempt
+		if want > previewUnpackMaxRetries {
+			want = previewUnpackMaxRetries
+		}
+		if scheduled != want {
+			t.Fatalf("after attempt %d scheduled retries = %d, want %d", attempt, scheduled, want)
+		}
+	}
+	// exhausted: background prefetch never queues it again
+	if n := prefetchPreviewResources([]Resource{{Magnet: pm.Raw, Hash: pm.Hex}}); n != 0 {
+		t.Fatalf("exhausted prefetch queued %d, want 0", n)
+	}
+	// manual 预览 click: fresh sequence (attempts back to 1,
+	// quick retry scheduled again)
+	job, joined := startPreviewJob(pm, true, true)
+	if joined {
+		t.Fatal("manual click after exhaustion must start a fresh job")
+	}
+	<-job.done
+	if got := previewFailureGetMany([]string{pm.Hex})[pm.Hex].Attempts; got != 1 {
+		t.Fatalf("manual reset attempts = %d, want 1", got)
+	}
+	if scheduled != previewUnpackMaxRetries+1 {
+		t.Fatalf("manual failure scheduled = %d, want %d", scheduled, previewUnpackMaxRetries+1)
+	}
+	// success clears the failure record entirely
+	previewFetch = func(ctx context.Context, pm *parsedMagnet) (*previewResult, error) {
+		return &previewResult{InfoHash: pm.Hex, FileCount: 1,
+			Files: []previewFile{{Path: "a.mkv", Size: 1}}, TotalSize: 1}, nil
+	}
+	job, _ = startPreviewJob(pm, false, true)
+	<-job.done
+	if _, has := previewFailureGetMany([]string{pm.Hex})[pm.Hex]; has {
+		t.Fatal("success must clear the failure record")
+	}
+}
+
+// Long title/file name (user, 2026-12-30): one line with
+// ellipsis; click to select and it scrolls sideways to show the
+// full title, click again to stop; short names let the click
+// through (card navigation unaffected).
+func TestLongTitleMarquee(t *testing.T) {
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(html)
+	for _, want := range []string{
+		// CSS: ellipsis at rest, scroll animation when selected
+		".card h3.mq,.res .resname.mq,.preview .pvname.mq{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+		".mq>.mq-in{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+		".mq.mq-on>.mq-in{display:inline-block;overflow:visible;text-overflow:clip;animation:mqScroll var(--mq-dur,6s) linear infinite alternate}",
+		"@keyframes mqScroll{0%,12%{transform:translateX(0)}88%,100%{transform:translateX(var(--mq-x,0px))}}",
+		"@media (prefers-reduced-motion:reduce){.mq.mq-on{overflow-x:auto}",
+		// JS: measure overflow, short names pass the click through
+		"function toggleMarquee(el,ev){",
+		"const overflow=inner.scrollWidth-el.clientWidth;",
+		"if(overflow<=2&&!el.classList.contains('mq-on'))return;",
+		"ev.stopPropagation();ev.preventDefault()",
+		"el.style.setProperty('--mq-x',(-overflow-4)+'px');",
+		"document.querySelectorAll('.mq-on').forEach(x=>x.classList.remove('mq-on'));",
+		// wiring: scene card title, resource name, preview file name
+		`<h3 class="mq" title="${esc(s.title)}（太长时点标题滚动看全名）" onclick="toggleMarquee(this,event)"><span class="mq-in">`,
+		`<div class="resname mq" title="${esc(r.name)}（太长时点文件名滚动看全名）" onclick="toggleMarquee(this,event)"><span class="mq-in">`,
+		`<span class="pvname mq" title="${esc(f.path)}（太长时点文件名滚动看全名）" onclick="toggleMarquee(this,event)"><span class="mq-in">`,
+	} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("frontend missing marquee %q", want)
+		}
+	}
+}
+
+func TestWikiPage(t *testing.T) {
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(html)
+	for _, want := range []string{
+		// top nav tab + icon, route, active highlight
+		"['wiki','Wiki','/wiki']",
+		"wiki:'<path d=\"M4 19.5",
+		"if(path==='/wiki')return wikiPage();",
+		"function wikiPage(){renderTabs('wiki')",
+		"Wiki 使用说明",
+		// nine chapters + toc jump
+		"wiki-browse", "wiki-res", "wiki-net", "wiki-plugin",
+		"wiki-115", "wiki-auto", "wiki-db", "wiki-ui", "wiki-faq",
+		"function wikiGo(id)",
+		// content follows current behavior
+		"最多重试 3 次", "客户端网络", "永久缓存到 NAS",
+	} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("frontend missing wiki %q", want)
+		}
+	}
+	// wiki must not fall into browsePage via TABS loop
+	if !strings.Contains(s, "if(path===p&&k!=='wiki')return browsePage(k)") {
+		t.Fatal("wiki route must bypass browsePage")
+	}
+	// direct /wiki refresh serves the SPA shell, not 404
+	if !isSPAPath("/wiki") {
+		t.Fatal("/wiki must be an SPA path")
+	}
+	if version != "2026.12.30-1444" {
+		t.Fatalf("version=%q", version)
 	}
 }
 
@@ -4327,7 +4517,7 @@ func TestRealtimeMatchSortMarks(t *testing.T) {
 	}
 	for _, want := range []string{
 		// fast real-time poll, backoff but never stops while open
-		"scheduleResPoll", "resPollCount<80?1500:5000", ":15000",
+		"scheduleResPoll", "resPollCount<80?1500:5000", "if(!pending)return;",
 		"实时匹配、实时重新排序",
 		// open previews preserved by magnet across re-sort
 		"openPreviews", "curRes.findIndex(r=>r.magnet===magnet)",
@@ -4834,7 +5024,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`animation:cardFloat 7s ease-in-out infinite`,
 		`<form class="card" method="post" action="/login">`,
 		`name="password"`,
-		`2026.12.30-1426`,
+		`2026.12.30-1444`,
 		`@media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}`,
 	} {
 		if !strings.Contains(loginHTML, want) {
@@ -4897,7 +5087,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`linear-gradient(158deg,#241055,#170a3d 55%,#1a0c3a)`,
 		`html[data-navpos="side"] .tools button,html[data-navpos="side"] #filterbtn`,
 		`@media(prefers-reduced-motion:reduce){header,.settabs,header::before,header::after,.settabs::before{animation:none}}`,
-		`2026.12.30-1426`,
+		`2026.12.30-1444`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -4992,7 +5182,7 @@ func TestMobileScrollFix(t *testing.T) {
 		`if(_fc===null){document.body.classList.toggle('filter-collapsed',window.innerWidth<=900)}`,
 		`*{scrollbar-width:none;-ms-overflow-style:none}`,
 		`*::-webkit-scrollbar{display:none;width:0;height:0}`,
-		`2026.12.30-1426`,
+		`2026.12.30-1444`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5097,7 +5287,7 @@ func TestPerformerGenderColors(t *testing.T) {
 		`class="pill ${k}"`,
 		`${genderSym(g)} ${g}`, // filter checkboxes colored too
 		`<div class="pname">${genderSym(p.gender)}${esc(p.name)}</div>`,
-		`2026.12.30-1426`,
+		`2026.12.30-1444`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing gender color %q", want)
@@ -5124,7 +5314,7 @@ func TestMobileTapShadow(t *testing.T) {
 		`img,a{-webkit-user-drag:none}`,
 		// inputs/log stay selectable and copyable
 		`input,textarea,[contenteditable="true"],pre,code,#logbody{-webkit-touch-callout:default;-webkit-user-select:text;user-select:text}`,
-		`2026.12.30-1426`,
+		`2026.12.30-1444`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5154,7 +5344,7 @@ func TestSpeedOptimizations(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"2026.12.30-1426", `rel="preconnect" href="https://cdn.theporndb.net"`,
+		"2026.12.30-1444", `rel="preconnect" href="https://cdn.theporndb.net"`,
 		"skeletonHTML(10)", "class=\"skel\"", "{timeout:35000}",
 		"similar=0", "/api/similar?", "loadSimilar()", `id="similarbox"`,
 		"Promise.all([api('/api/settings')", "fetchpriority",
@@ -5165,7 +5355,7 @@ func TestSpeedOptimizations(t *testing.T) {
 			t.Errorf("index missing %q", want)
 		}
 	}
-	if version != "2026.12.30-1426" {
+	if version != "2026.12.30-1444" {
 		t.Errorf("version = %q", version)
 	}
 	// precompressed shell is much smaller and round-trips
@@ -5252,7 +5442,7 @@ func TestSpeedOptimizations(t *testing.T) {
 func TestClientDirectLoading(t *testing.T) {
 	h := indexHTML
 	for _, want := range []string{
-		"2026.12.30-1426", "/api/client-config", "clientOrNas",
+		"2026.12.30-1444", "/api/client-config", "clientOrNas",
 		"directScenes", "directBrowse", "directScene", "directPerformer",
 		"directSimilar", "directSuggest", "tpdbDirectDown",
 		"fetchResourcesClientFirst", "/api/resources/client-pages",
@@ -5265,7 +5455,7 @@ func TestClientDirectLoading(t *testing.T) {
 			t.Errorf("index missing %q", want)
 		}
 	}
-	if version != "2026.12.30-1426" {
+	if version != "2026.12.30-1444" {
 		t.Errorf("version = %q", version)
 	}
 	// client scene cache round-trip (resource polls need no TPDB)
