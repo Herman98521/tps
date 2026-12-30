@@ -66,7 +66,7 @@ var favicon192PNG []byte
 //go:embed assets/favicon.svg
 var faviconSVG []byte
 
-const version = "2026.12.30-2312"
+const version = "2026.12.30-2314"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -529,14 +529,16 @@ body{margin:0;background:radial-gradient(920px 560px at 85% -10%,rgba(124,58,237
 .card img{width:72px;height:72px;border-radius:18px;box-shadow:0 14px 34px rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.18)}
 .card h2{margin:14px 0 2px;font-size:26px;letter-spacing:.06em}
 .ver{color:rgba(255,255,255,.48);font-size:12px;margin-bottom:22px}
+.err{margin:-8px 0 14px;padding:10px 12px;border-radius:11px;background:rgba(244,63,94,.18);border:1px solid rgba(253,164,175,.45);color:#fecdd3;font-size:14px}
 .card input{width:100%;padding:13px 15px;border-radius:13px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#fff;font-size:15px;outline:none}
 .card input:focus{border-color:rgba(216,180,254,.85);box-shadow:0 0 0 3px rgba(168,85,247,.35)}
 .card button{width:100%;margin-top:14px;padding:13px;border:0;border-radius:13px;font-size:15.5px;font-weight:700;color:#fff;cursor:pointer;background:linear-gradient(90deg,#7c3aed,#a855f7 55%,#6366f1);background-size:200% 200%;animation:bandFlow 7s ease-in-out infinite;box-shadow:0 14px 32px rgba(124,58,237,.48)}
 .card button:hover{filter:brightness(1.1)}
 @media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}
 </style></head><body>
-<form class="card" method="post" action="/login"><img src="/logo.png" alt="TPS"><h2>TPS</h2><div class="ver">2026.12.30-2312</div>
-<input type="password" name="password" placeholder="访问密码" autocomplete="current-password">
+<form class="card" method="post" action="/login"><img src="/logo.png" alt="TPS"><h2>TPS</h2><div class="ver">2026.12.30-2314</div>
+<div class="err" id="loginerr" hidden>密码错误，请重新输入</div>
+<input type="password" name="password" placeholder="访问密码" autocomplete="current-password" autofocus>
 <button type="submit">登录</button></form></body></html>`
 
 // iconAssets maps every well-known icon path a browser/panel may probe
@@ -723,9 +725,11 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/", http.StatusFound)
 			return
 		}
-		logWarn("站点登录失败：来源 %s，浏览器 %s；密码不正确，未发登录 Cookie", r.RemoteAddr, truncate(r.UserAgent(), 80))
+		logWarn("站点登录失败：来源 %s，浏览器 %s；密码不正确，未发登录 Cookie，已回登录页提示重新输入", r.RemoteAddr, truncate(r.UserAgent(), 80))
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(401)
-		_, _ = w.Write([]byte("密码错误"))
+		_, _ = w.Write([]byte(strings.Replace(loginHTML, `id="loginerr" hidden`, `id="loginerr"`, 1)))
 		return
 	}
 	if !authed(r) {

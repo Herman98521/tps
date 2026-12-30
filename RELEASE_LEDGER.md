@@ -1,3 +1,12 @@
+# Release ledger — 2026.12.30-2314（排序遮挡+密码错误回登录页）
+
+追加：「暂停发版，加排序遮挡+密码错误回登录页。」（2026-12-30 23:13）；注意暂停指令到达时 2312 已推送 main 且 GHCR latest 已更新（digest 64b412a…），无法撤回；本批在其上叠加、本地版号改 2026.12.30-2314，用户确认后发版 2314。
+
+- [x] 排序遮挡（web/index.html）：.showing 毛玻璃 backdrop-filter 形成层叠上下文且无 z-index，后面的卡片（同样毛玻璃）整层盖住伸出条外的排序菜单。修复：.showing position:relative;z-index:20（卡片上方、顶栏 z30 下方，滚动不盖导航），.sortwrap z-index:20（演员页 Scenes 排序菜单同样压过下方卡片）
+- [x] 密码错误回登录页（main.go）：登录失败以前只回 401 纯文字「密码错误」；改回完整登录页，密码框上方红字「密码错误，请重新输入」（loginerr 默认 hidden，失败时去掉 hidden），密码框 autofocus，Content-Type/Cache-Control 与未登录页一致，日志改记已回登录页
+- [x] 同步 Wiki 浏览章（排序菜单不遮挡+密码错误回登录页）/README 顶部简介/CHANGELOG 2314 条目（2312 自适应条目恢复原号）；版本号改 2026.12.30-2314 三处（main.go const+登录页 / web/index.html / docker.yml），新增 TestSortMenuNotOccludedAndLoginErrorReturns
+- [x] 用户确认发版 2026.12.30-2314；NAS/手机实机待验证：场景页/演员页排序菜单完整显示可点、滚动时排序条不盖顶栏、密码输错回登录页提示并可直接重输
+
 # Release ledger — 2026.12.30-2312（UI 自适应各设备）
 
 追加：「暂停发版，加UI自适应各设备。」（2026-12-30 23:07）；注意暂停指令到达时 2305 已推送 main 且 GHCR latest 已更新（digest 0501cf1…），无法撤回；本批在其上叠加、本地版号改 2026.12.30-2312，用户确认后发版。
@@ -6,7 +15,7 @@
 - [x] 同步 Wiki 浏览章（界面按设备宽度自适应）/README 顶部简介/CHANGELOG 2312 条目；版本号改 2026.12.30-2312 三处（main.go const+登录页 / web/index.html / docker.yml），代码无 2305 残留（台账/CHANGELOG 历史除外）；新增 TestResponsiveAllDevices
 - [x] 用户确认发版 2026.12.30-2312；NAS/各设备实机待验证：小屏手机/折叠屏/平板竖横屏/桌面/超宽屏列数边距、刘海安全区、横屏菜单、触屏按钮
 
-# Release ledger — 2026.12.30-2312（手机汉堡菜单+导航高度同 TPDB+滚动隐藏）
+# Release ledger — 2026.12.30-2313（手机汉堡菜单+导航高度同 TPDB+滚动隐藏）
 
 追加：「导航栏能不能改成这样的。」（2026-12-30 22:44，附 TPDB 手机截图：顶栏只留 Logo + 右上角汉堡按钮，点开全屏竖排菜单、右上角 × 关闭、底部一排图标）；2240 已发，本批在其上叠加，版号改 2026.12.30-2301，预览确认后发版 2301
 
@@ -17,7 +26,7 @@
 - [x] 追加「详情黑条跟TPDB一样窄、圆角」：详情封面下黑条（.dblack）内边距 10/14→6/10、按钮 8/14→5/10 字号 13、片商日期字号 13，整条变窄；封面图上两角、黑条下两角圆角连成一张卡（后统一 8px），下面的标题卡改全圆角并留间距
 - [x] 追加「详情左右边距改窄同TPDB」「圆角同TPDB」：手机详情页 main 左右边距收窄到 4px（main:has(.detail)，只影响详情页、列表页不变），封面/黑条/标题卡圆角统一 8px（TPDB 同款小圆角）
 - [x] 追加「导航栏的高度也和tpdb的一致。然后不管在哪个页面往下滚动的时候就隐藏导航栏，要显示导航栏的时候就往上滚动就能显示，不用滑到最上面。」（2026-12-30 23:03，附 TPDB 详情页截图红圈顶栏高度）：顶栏固定 64px（TPDB 同高）——手机（两种导航模式）header position:sticky top:8px height/min-height:64px padding 8/14、汉堡钮 46→44、logo 38→36；电脑顶部导航 min-height:64px padding 上下 8；节日花环不再预留 42px 一排，改 22px 细条贴顶栏上沿叠在品牌后面（fest padding-top 覆盖回 8px，筛选栏 fest top 同步 108→88）；手机全屏菜单打开时 height:auto 不受 64px 挤压。电脑侧边导航侧栏高度/版式不变
-- [x] 滚动隐藏/显示（web/index.html JS）：任何页面下滚 >8px 顶栏 translateY 滑出隐藏（.28s 过渡），上滚 >8px 马上滑回，不用回顶部；锚点记当前方向最远点，长滚后小幅反向滚动也能切换；顶部 80px 内、手机菜单打开、电脑侧栏模式不隐藏；隐藏时顺手关语言/主题弹窗防悬空；切页面（route）、切换导航位置、焦点进顶栏都恢复显示；prefers-reduced-motion 关过渡。同步 Wiki 浏览章首条/README 顶部简介/CHANGELOG（2301 条目改名 2303 并加导航条）；版本号改 2026.12.30-2312 三处（main.go const+登录页 / web/index.html / docker.yml），代码无 2301 残留（台账历史除外）；新增 TestNavBarHeightScrollHide
+- [x] 滚动隐藏/显示（web/index.html JS）：任何页面下滚 >8px 顶栏 translateY 滑出隐藏（.28s 过渡），上滚 >8px 马上滑回，不用回顶部；锚点记当前方向最远点，长滚后小幅反向滚动也能切换；顶部 80px 内、手机菜单打开、电脑侧栏模式不隐藏；隐藏时顺手关语言/主题弹窗防悬空；切页面（route）、切换导航位置、焦点进顶栏都恢复显示；prefers-reduced-motion 关过渡。同步 Wiki 浏览章首条/README 顶部简介/CHANGELOG（2301 条目改名 2303 并加导航条）；版本号改 2026.12.30-2313 三处（main.go const+登录页 / web/index.html / docker.yml），代码无 2301 残留（台账历史除外）；新增 TestNavBarHeightScrollHide
 - [x] 测试 gofmt 无输出、go vet/test/build 通过、前端 2 个 script 块 node --check 通过；预览图 ~/workspace/tps-nav-preview.png（关闭/打开两格，真实前端 390×844 渲染）目检通过：关闭只留品牌+汉堡、打开全屏竖排菜单+筛选+底部工具行、头像正常、场景胶囊无外阴影；不上传（等确认）；NAS/手机实机待验证：汉堡开合、菜单项跳转、筛选/日志/设置、语言菜单向上弹、节日花环下不压品牌、桌面版不变、返回第 2 页以后直接显示、详情黑条窄+圆角+左右边距
 
 # Release ledger — 2026.12.30-2240（启动 bug 修复：column scene_id does not exist）
