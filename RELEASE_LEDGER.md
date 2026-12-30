@@ -1,3 +1,13 @@
+# Release ledger — 2026.12.30-2240（启动 bug 修复：column scene_id does not exist）
+
+追加：用户 2026-12-30 22:38 截图，拉 2232 重建后 tps 容器日志一直刷 `ERROR: column "scene_id" does not exist (SQLSTATE 42703)`、启动重试循环、页面打不开；2232 已发，本批在其上叠加，版号改 2026.12.30-2240，不上传
+
+- [x] 根因：旧数据库已有同名 scene_cache 表（旧版场景详情缓存留下的，无 scene_id 列）；2232 的 sceneCacheDDL 里 CREATE TABLE IF NOT EXISTS 看到表已存在不建新列，只 ALTER 补了 detail，紧接着 CREATE INDEX scene_cache_scene_id_idx ON scene_cache(scene_id) 报错，initDB 失败，main 启动循环每 3 秒重试、永不监听端口；日志还误报「等待 Postgres 数据库就绪、先检查 tps-postgres 容器/DATABASE_URL」，其实 ping 已成功、是表结构迁移失败
+- [x] 修复（scenecache.go）：scene_cache 的 scene_id/data/detail/updated、scene_list_cache 的 filters/page/per_page/data/updated 全部 ALTER TABLE ADD COLUMN IF NOT EXISTS（data 带 DEFAULT '{}'::jsonb，旧表有数据也能补），补列在建索引之前；旧数据保留、不用清库。CREATE TABLE 的 data 同步加 DEFAULT 与补列口径一致
+- [x] 启动日志改准（main.go）：ping 成功但 initDB 失败时记「数据库表结构初始化失败（数据库本身已连接，不是没启动）：第 N 次尝试失败…原因：…」，不再误导查容器/地址密码；真连不上仍是原「等待 Postgres 数据库就绪」口径
+- [x] 同步 Wiki（浏览与筛选章加「旧数据库的场景缓存表会自动补齐新列，不用清库」）/README（缓存段同句）/CHANGELOG 2240 条目；版本号改 2026.12.30-2240 三处（main.go const+登录页 / web/index.html / docker.yml），代码无 2232 残留（台账/CHANGELOG 历史除外）；新增 TestSceneCacheLegacyTableMigration（两表全列补齐断言、补列在索引前、表结构失败日志口径、Wiki/README/CHANGELOG 文案），旧版号断言同步
+- [x] 测试 gofmt 无输出、go vet/test/build 通过（新增 TestSceneCacheLegacyTableMigration）、前端 2 个 script 块 node --check 通过；不上传；NAS 实机待拉新版看：旧库直接重建能正常启动（不再刷 scene_id 错误）、场景页秒显与定时拉新日志正常
+
 # Release ledger — 2026.12.30-2232（NAS 场景永久缓存+后台定时拉新）
 
 追加：「场景数据永久缓存吗？」「那一天后缓存过期不是一样打开很慢吗」「那tpdb数据更新怎么办？」「怎么定时拉新？」「那如果是旧的场景更新了呢？」「可以。」（2026-12-30 22:27–22:28，同意 NAS 提前存场景数据、后台定时拉新、旧场景打开后台更新）；2217 已发，本批在其上叠加，版号改 2026.12.30-2232，发版

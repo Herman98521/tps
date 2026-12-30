@@ -24,11 +24,26 @@ import (
 	"time"
 )
 
+// Older installs may already have a scene_cache table from the
+// earlier scene-detail cache, with only some of these columns:
+// CREATE TABLE IF NOT EXISTS then creates nothing, so every
+// column is also added with ALTER ... IF NOT EXISTS before any
+// index/query touches it. (2232 only added `detail`, so the
+// scene_id index failed on those installs and startup looped
+// forever on `column "scene_id" does not exist`.)
 const sceneCacheDDL = `
-CREATE TABLE IF NOT EXISTS scene_cache(slug TEXT PRIMARY KEY, scene_id TEXT NOT NULL DEFAULT '', data JSONB NOT NULL, detail BOOLEAN NOT NULL DEFAULT FALSE, updated BIGINT NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS scene_cache(slug TEXT PRIMARY KEY, scene_id TEXT NOT NULL DEFAULT '', data JSONB NOT NULL DEFAULT '{}'::jsonb, detail BOOLEAN NOT NULL DEFAULT FALSE, updated BIGINT NOT NULL DEFAULT 0);
+ALTER TABLE scene_cache ADD COLUMN IF NOT EXISTS scene_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE scene_cache ADD COLUMN IF NOT EXISTS data JSONB NOT NULL DEFAULT '{}'::jsonb;
 ALTER TABLE scene_cache ADD COLUMN IF NOT EXISTS detail BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE scene_cache ADD COLUMN IF NOT EXISTS updated BIGINT NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS scene_cache_scene_id_idx ON scene_cache(scene_id);
-CREATE TABLE IF NOT EXISTS scene_list_cache(cache_key TEXT PRIMARY KEY, filters JSONB NOT NULL DEFAULT '{}'::jsonb, page INT NOT NULL DEFAULT 1, per_page INT NOT NULL DEFAULT 25, data JSONB NOT NULL, updated BIGINT NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS scene_list_cache(cache_key TEXT PRIMARY KEY, filters JSONB NOT NULL DEFAULT '{}'::jsonb, page INT NOT NULL DEFAULT 1, per_page INT NOT NULL DEFAULT 25, data JSONB NOT NULL DEFAULT '{}'::jsonb, updated BIGINT NOT NULL DEFAULT 0);
+ALTER TABLE scene_list_cache ADD COLUMN IF NOT EXISTS filters JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE scene_list_cache ADD COLUMN IF NOT EXISTS page INT NOT NULL DEFAULT 1;
+ALTER TABLE scene_list_cache ADD COLUMN IF NOT EXISTS per_page INT NOT NULL DEFAULT 25;
+ALTER TABLE scene_list_cache ADD COLUMN IF NOT EXISTS data JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE scene_list_cache ADD COLUMN IF NOT EXISTS updated BIGINT NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS scene_list_cache_updated_idx ON scene_list_cache(updated);`
 
 // Default background pull-new schedule: every 5 minutes (5-field

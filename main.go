@@ -66,7 +66,7 @@ var favicon192PNG []byte
 //go:embed assets/favicon.svg
 var faviconSVG []byte
 
-const version = "2026.12.30-2232"
+const version = "2026.12.30-2240"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -93,9 +93,12 @@ func main() {
 	for attempt := 1; ; attempt++ {
 		if dsn != "" {
 			p, err := pgxpool.New(context.Background(), dsn)
+			schemaErr := false
 			if err == nil {
 				if err = p.Ping(context.Background()); err == nil {
-					if err = initDB(p); err == nil {
+					if err = initDB(p); err != nil {
+						schemaErr = true
+					} else {
 						pool = p
 						var pgVersion string
 						var tableCount int
@@ -110,7 +113,15 @@ func main() {
 				}
 				p.Close()
 			}
-			logWarn("等待 Postgres 数据库就绪：第 %d 次尝试失败，已等 %s，3 秒后重试。原因：%v。先检查 tps-postgres 容器是否启动、DATABASE_URL 地址和密码是否正确", attempt, fmtElapsed(time.Since(dbStart)), err)
+			if schemaErr {
+				// Ping worked, so the database is up: this is a
+				// schema/migration failure, not a not-ready DB.
+				// Say so instead of sending the user to check
+				// the postgres container and DATABASE_URL.
+				logWarn("数据库表结构初始化失败（数据库本身已连接，不是没启动）：第 %d 次尝试失败，已等 %s，3 秒后重试。原因：%v", attempt, fmtElapsed(time.Since(dbStart)), err)
+			} else {
+				logWarn("等待 Postgres 数据库就绪：第 %d 次尝试失败，已等 %s，3 秒后重试。原因：%v。先检查 tps-postgres 容器是否启动、DATABASE_URL 地址和密码是否正确", attempt, fmtElapsed(time.Since(dbStart)), err)
+			}
 		}
 		time.Sleep(3 * time.Second)
 	}
@@ -524,7 +535,7 @@ body{margin:0;background:radial-gradient(920px 560px at 85% -10%,rgba(124,58,237
 .card button:hover{filter:brightness(1.1)}
 @media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}
 </style></head><body>
-<form class="card" method="post" action="/login"><img src="/logo.png" alt="TPS"><h2>TPS</h2><div class="ver">2026.12.30-2232</div>
+<form class="card" method="post" action="/login"><img src="/logo.png" alt="TPS"><h2>TPS</h2><div class="ver">2026.12.30-2240</div>
 <input type="password" name="password" placeholder="访问密码" autocomplete="current-password">
 <button type="submit">登录</button></form></body></html>`
 
