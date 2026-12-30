@@ -405,12 +405,27 @@ func startCrawl(startDate string, recentDays int) (crawlProgress, error) {
 	}
 	crawlUpdate(func(s *crawlProgress) { s.RunID = runID })
 	go runCrawl(ctx, runID, startDate, recentDays, settings, plugins)
-	logInfo("自动获取资源已启动: run=%d start_date=%s sources=%d", runID, startDate, len(plugins))
+	sourceNames := []string{}
+	for _, p := range plugins {
+		sourceNames = append(sourceNames, p.Name)
+	}
+	logInfo("自动获取资源已启动：从 %s 开始按发布日期往旧爬，先补最近 %d 天新片；启用源 %s（插件本身关着也按这里的开关爬）；断点 %s；走 NAS 流量，手动停止前一直后台跑", func() string {
+		if startDate == "" {
+			return "最新影片"
+		}
+		return startDate
+	}(), recentDays, strings.Join(sourceNames, "、"), func() string {
+		if v := loadCrawlState("backfill_next"); v != "" {
+			return "接着 " + v
+		}
+		return "从头"
+	}())
 	return crawlSnapshot(), nil
 }
 
 func stopCrawl() crawlProgress {
 	crawlMu.Lock()
+	wasRunning := crawlState.Running
 	if crawlState.Running && crawlCancel != nil {
 		crawlState.Stopping = true
 		crawlState.Message = "正在停止（当前场景搜完后停）…"
@@ -418,6 +433,9 @@ func stopCrawl() crawlProgress {
 	}
 	st := crawlState
 	crawlMu.Unlock()
+	if wasRunning {
+		logInfo("自动获取资源已手动停止：当前影片搜完后停；已处理 %d 部，找到 %d 部共 %d 条，断点已保存，下次可接着爬", st.Processed, st.FoundScenes, st.FoundResources)
+	}
 	return st
 }
 
@@ -436,8 +454,7 @@ UPDATE crawl_runs SET finished=$2,status=$3,total_scenes=$4,processed=$5,found_s
 		s.Current = ""
 		s.Message = message
 	})
-	logInfo("自动获取资源结束: run=%d status=%s processed=%d found=%d empty=%d skipped=%d errors=%d %s",
-		runID, status, st.Processed, st.FoundScenes, st.Empty, st.Skipped, st.Errors, message)
+	logInfo("自动获取资源结束：状态 %s，已处理 %d 部（总共看到 %d 部、重复 %d 部），找到资源 %d 部共 %d 条，没找到 %d 部，跳过 %d 部，失败 %d 部；爬到日期 %s，阶段 %s。%s", status, st.Processed, st.TotalScenes, st.Duplicates, st.FoundScenes, st.FoundResources, st.Empty, st.Skipped, st.Errors, st.CursorDate, st.Phase, message)
 }
 
 func recordCrawlItem(runID int64, sc Scene, status string, resources int, message string) {
@@ -898,6 +915,7 @@ func crawlHandler(w http.ResponseWriter, r *http.Request) {
 		saveCrawlState("backfill_next", "")
 		saveCrawlState("backfill_done", "")
 		crawlUpdate(func(s *crawlProgress) { s.BackfillNext = ""; s.BackfillDone = false })
+		logInfo("自动获取进度已清除：下次启动会从最新影片重新往旧爬；已缓存的资源不删除、不会重复搜索已有资源的影片")
 		sendJSON(w, 200, map[string]any{"ok": true, "progress": crawlSnapshot()})
 	case r.URL.Path == "/api/crawl/stop" && r.Method == "POST":
 		sendJSON(w, 200, map[string]any{"ok": true, "progress": stopCrawl()})
@@ -913,6 +931,11 @@ func crawlHandler(w http.ResponseWriter, r *http.Request) {
 			sendErr(w, err)
 			return
 		}
+		parts := []string{}
+		for _, s := range loadCrawlSettings() {
+			parts = append(parts, fmt.Sprintf("%s %s/%d线程/冷却%d秒", s.Name, logOnOff(s.Enabled), s.Threads, s.CooldownSec))
+		}
+		logInfo("自动获取设置已保存：%s；这里的开关独立于插件页，插件关着、这里开着也能爬", strings.Join(parts, "；"))
 		sendJSON(w, 200, map[string]any{"ok": true, "settings": loadCrawlSettings()})
 	default:
 		sendJSON(w, 404, map[string]any{"error": "not found"})

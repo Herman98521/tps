@@ -1005,7 +1005,7 @@ func fetchTorrentCache(ctx context.Context, pm *parsedMagnet) (*previewResult, b
 				results <- outcome{failed: err.Error()}
 				return
 			}
-			logInfo("磁力预览 %s 经 HTTPS 缓存源拿到文件清单", previewLogSubject(pm))
+			logInfo("磁力预览 %s 经 HTTPS 缓存源拿到文件清单：%d 个文件，共 %s；已存入永久预览缓存", previewLogSubject(pm), res.FileCount, humanSize(res.TotalSize))
 			results <- outcome{res: res}
 		}(tmpl)
 	}
@@ -1051,7 +1051,7 @@ func fetchPreviewNetwork(ctx context.Context, pm *parsedMagnet) (*previewResult,
 			return res, nil
 		} else {
 			qbFirstErr = err.Error()
-			logWarn("磁力预览 %s 优先 qB 失败，回退中继/缓存: %s", previewLogSubject(pm), qbFirstErr)
+			logWarn("磁力预览 %s 优先 qBittorrent 失败：%s；自动回退代理中继、直连找种和 HTTPS 缓存源", previewLogSubject(pm), qbFirstErr)
 		}
 	}
 	res, err := previewClassicFetch(ctx, pm, cfg)
@@ -1135,10 +1135,10 @@ func fetchPreviewClassic(ctx context.Context, pm *parsedMagnet, cfg netConfig) (
 				peers.add(a)
 			}
 			if o.d.via == "relay" && o.d.peers.len() > 0 {
-				logInfo("磁力预览 %s 经代理 UDP 中继找到 %d 个 peer", previewLogSubject(pm), o.d.peers.len())
+				logInfo("磁力预览 %s 经代理 UDP 中继找到 %d 个做种者，开始拉文件清单", previewLogSubject(pm), o.d.peers.len())
 			}
 			if o.d.setupErr != "" {
-				logWarn("磁力预览 %s 的 %s 通道不通: %s", previewLogSubject(pm), o.d.via, o.d.setupErr)
+				logWarn("磁力预览 %s 的 %s 通道不通：%s；其他通道还在并行尝试", previewLogSubject(pm), map[string]string{"relay": "代理 UDP 中继", "direct": "NAS 直连"}[o.d.via], o.d.setupErr)
 			}
 		case c := <-cacheCh:
 			cacheRes = &c
@@ -1164,7 +1164,7 @@ func fetchPreviewClassic(ctx context.Context, pm *parsedMagnet, cfg netConfig) (
 	if len(list) > 40 {
 		list = list[:40]
 	}
-	logInfo("磁力预览 %s 找到 %d 个 peer，开始拉元数据", previewLogSubject(pm), len(list))
+	logInfo("磁力预览 %s 找到 %d 个做种者，开始并行拉文件清单（谁先回谁赢）", previewLogSubject(pm), len(list))
 
 	type outcome struct {
 		info []byte
@@ -1525,6 +1525,7 @@ func startPreviewJob(pm *parsedMagnet, manual, high bool) (*previewJob, bool) {
 	}
 
 	go func() {
+		jobStart := time.Now()
 		defer close(job.done)
 		previewSem <- struct{}{}
 		defer func() { <-previewSem }()
@@ -1535,7 +1536,7 @@ func startPreviewJob(pm *parsedMagnet, manual, high bool) (*previewJob, bool) {
 			previewCachePut(res)
 			previewFailureDelete(pm.Hex)
 			previewBacklogDelete(pm.Hex)
-			logInfo("磁力预览 %s 成功：%d 个文件，共 %s", previewLogSubject(pm), res.FileCount, humanSize(res.TotalSize))
+			logInfo("磁力预览 %s 成功：%d 个文件，共 %s，耗时 %s；文件清单已永久缓存，真实大小已匹配回资源排序", previewLogSubject(pm), res.FileCount, humanSize(res.TotalSize), fmtElapsed(time.Since(jobStart)))
 		} else {
 			// Record why, so the resource row states the reason
 			// (无人做种/超时/...) instead of 后台解包中 forever.
@@ -1544,13 +1545,12 @@ func startPreviewJob(pm *parsedMagnet, manual, high bool) (*previewJob, bool) {
 			// retry also fails, stop auto-retrying for good.
 			attempts := previewFailurePut(pm.Hex, err.Error())
 			if attempts <= previewUnpackMaxRetries {
-				logInfo("磁力预览 %s 失败（第 %d 次），%s 后自动重试（最多重试 %d 次）：%v",
-					previewLogSubject(pm), attempts, previewUnpackRetryDelay, previewUnpackMaxRetries, err)
+				logWarn("磁力预览 %s 失败（第 %d 次，耗时 %s），%s 后自动重试（最多重试 %d 次）：%v",
+					previewLogSubject(pm), attempts, fmtElapsed(time.Since(jobStart)), previewUnpackRetryDelay, previewUnpackMaxRetries, err)
 				schedulePreviewRetry(pm, previewUnpackRetryDelay, high)
 			} else {
 				previewBacklogDelete(pm.Hex)
-				logInfo("磁力预览 %s 已重试 %d 次仍失败，不再自动重试：%v",
-					previewLogSubject(pm), previewUnpackMaxRetries, err)
+				logWarn("磁力预览 %s 已重试 %d 次仍失败（本次耗时 %s），不再自动重试：%v。想再试点资源上的「预览」手动重试", previewLogSubject(pm), previewUnpackMaxRetries, fmtElapsed(time.Since(jobStart)), err)
 			}
 		}
 		job.result, job.err = res, err
@@ -1698,9 +1698,9 @@ func prefetchPreviewResourcesPrio(items []Resource, high bool, sceneLabel string
 	if n, ok := previewBacklogPut(pms, high); ok {
 		if n > 0 {
 			if sceneLabel != "" {
-				logInfo("磁力预览 %s 后台提前解包：排队 %d 条", sceneLabel, n)
+				logInfo("磁力预览 %s 后台提前解包：本批 %d 条，已排队 %d 条（%s优先级，队列存数据库，重启接着解）", sceneLabel, len(items), n, map[bool]string{true: "高", false: "普通"}[high])
 			} else {
-				logInfo("磁力预览后台提前解包：排队 %d 条", n)
+				logInfo("磁力预览后台提前解包：本批 %d 条，已排队 %d 条（%s优先级，队列存数据库，重启接着解）", len(items), n, map[bool]string{true: "高", false: "普通"}[high])
 			}
 		}
 		return n
@@ -1725,15 +1725,20 @@ func prefetchPreviewResourcesPrio(items []Resource, high bool, sceneLabel string
 			previewPrefetchMu.Lock()
 			delete(previewPrefetchPending, pm.Hex)
 			previewPrefetchMu.Unlock()
-			logWarn("磁力预览后台提前解包队列已满，本批剩余跳过")
+			logWarn("磁力预览后台提前解包队列已满：%s本批已排队 %d 条，剩余 %d 条这次跳过；数据库不可用时只能用内存队列", func() string {
+				if sceneLabel != "" {
+					return sceneLabel + " "
+				}
+				return ""
+			}(), queued, len(pms)-queued)
 			return queued
 		}
 	}
 	if queued > 0 {
 		if sceneLabel != "" {
-			logInfo("磁力预览 %s 后台提前解包：排队 %d 条", sceneLabel, queued)
+			logInfo("磁力预览 %s 后台提前解包：本批 %d 条，已排队 %d 条（%s优先级，内存队列）", sceneLabel, len(items), queued, map[bool]string{true: "高", false: "普通"}[high])
 		} else {
-			logInfo("磁力预览后台提前解包：排队 %d 条", queued)
+			logInfo("磁力预览后台提前解包：本批 %d 条，已排队 %d 条（%s优先级，内存队列）", len(items), queued, map[bool]string{true: "高", false: "普通"}[high])
 		}
 	}
 	return queued
@@ -1777,7 +1782,7 @@ var previewBacklogPut = func(pms []*parsedMagnet, high bool) (int, bool) {
 		   scene_label=CASE WHEN excluded.scene_label<>'' THEN excluded.scene_label ELSE preview_backlog.scene_label END`,
 		hashes, magnets, prio, time.Now().Unix(), labels)
 	if err != nil {
-		logWarn("磁力预览解包队列落库失败，退回内存队列: %v", err)
+		logWarn("磁力预览解包队列存数据库失败：本批 %d 条，原因 %v；退回内存队列，容器重启后这批可能要重新排队", len(pms), err)
 		return 0, false
 	}
 	return len(pms), true
@@ -1998,12 +2003,14 @@ func handlePreview(w http.ResponseWriter, r *http.Request) {
 		sendJSON(w, 400, map[string]any{"error": err.Error(), "code": code})
 		return
 	}
+	pm.SceneLabel = sceneLogLabel(Scene{Title: q.Get("v_title"),
+		Site: q.Get("v_site"), Date: q.Get("v_date")})
 	if res, ok := previewCacheGet(pm.Hex); ok {
+		logInfo("磁力预览 %s 命中永久缓存：%d 个文件，共 %s，秒开不重新找种", previewLogSubject(pm), res.FileCount, humanSize(res.TotalSize))
 		sendJSON(w, 200, map[string]any{"status": "done", "result": applyPreviewVerify(res, q)})
 		return
 	}
-	pm.SceneLabel = sceneLogLabel(Scene{Title: q.Get("v_title"),
-		Site: q.Get("v_site"), Date: q.Get("v_date")})
+	logInfo("磁力预览 %s 手动开始：没有缓存，后台找做种者/缓存源/qBittorrent 拉文件清单；失败会自动重试 3 次", previewLogSubject(pm))
 	job, _ := startPreviewJob(pm, true, true) // manual click: fresh retry sequence
 	sendJSON(w, 202, map[string]any{"status": "running", "job_id": job.id, "infohash": pm.Hex})
 }

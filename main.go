@@ -23,6 +23,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -64,7 +65,7 @@ var favicon192PNG []byte
 //go:embed assets/favicon.svg
 var faviconSVG []byte
 
-const version = "2026.12.30-1722"
+const version = "2026.12.30-1732"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -84,23 +85,31 @@ func main() {
 	}
 	dsn := os.Getenv("DATABASE_URL")
 	if dsn == "" {
-		log.Printf("错误: 未设置 DATABASE_URL，无法连接 Postgres。请在 compose 里设置 DATABASE_URL（例 postgres://tps:密码@postgres:5432/tps?sslmode=disable），程序将持续重试等待……")
+		logError("系统启动失败：未设置 DATABASE_URL，无法连接 Postgres。请在 compose 里设置 DATABASE_URL（例 postgres://tps:密码@postgres:5432/tps?sslmode=disable），改完重建 tps 容器")
 	}
 	// Retry until Postgres is ready (compose starts DB and app together).
-	for {
+	dbStart := time.Now()
+	for attempt := 1; ; attempt++ {
 		if dsn != "" {
 			p, err := pgxpool.New(context.Background(), dsn)
 			if err == nil {
 				if err = p.Ping(context.Background()); err == nil {
 					if err = initDB(p); err == nil {
 						pool = p
-						logInfo("Postgres 连接成功，表结构已就绪")
+						var pgVersion string
+						var tableCount int
+						_ = pool.QueryRow(context.Background(), `SELECT version()`).Scan(&pgVersion)
+						_ = pool.QueryRow(context.Background(), `SELECT count(*) FROM information_schema.tables WHERE table_schema='public'`).Scan(&tableCount)
+						if i := strings.Index(pgVersion, " on "); i > 0 {
+							pgVersion = pgVersion[:i]
+						}
+						logInfo("Postgres 数据库连接成功：%s，地址 %s，共 %d 张表，表结构已就绪；连接和建表耗时 %s（第 %d 次尝试）", pgVersion, logHostPath(dsn), tableCount, fmtElapsed(time.Since(dbStart)), attempt)
 						break
 					}
 				}
 				p.Close()
 			}
-			log.Printf("等待 Postgres 就绪: %v", err)
+			logWarn("等待 Postgres 数据库就绪：第 %d 次尝试失败，已等 %s，3 秒后重试。原因：%v。先检查 tps-postgres 容器是否启动、DATABASE_URL 地址和密码是否正确", attempt, fmtElapsed(time.Since(dbStart)), err)
 		}
 		time.Sleep(3 * time.Second)
 	}
@@ -110,7 +119,18 @@ func main() {
 	go dbShareScheduler()         // weekly GitHub export + database-source updates
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", gzipMiddleware(handle))
-	logInfo("TPS %s 启动，监听 :%s", version, port)
+	cfg := loadNetConfig()
+	plugins := listPlugins(false)
+	enabledPlugins := 0
+	for _, p := range plugins {
+		if p.Enabled {
+			enabledPlugins++
+		}
+	}
+	var previewQueued, batchQueued int
+	_ = pool.QueryRow(context.Background(), `SELECT count(*) FROM preview_backlog`).Scan(&previewQueued)
+	_ = pool.QueryRow(context.Background(), `SELECT count(*) FROM batch_search_items WHERE status IN ('pending','running')`).Scan(&batchQueued)
+	logInfo("系统启动完成：TPS %s，监听端口 %s；站点登录密码%s，TPDB API Key %s，115 登录信息%s；插件共 %d 个（已开启 %d 个）；NAS 代理%s，trawl %s，FlareSolverr %s，qBittorrent %s；后台待解包 %d 条，批量搜索待处理 %d 部，自动获取和定时任务已就绪", version, port, logConfigured(appPassword != ""), logConfigured(getSetting("tpdb_key", "TPDB_API_KEY") != ""), logConfigured(cookie115() != ""), len(plugins), enabledPlugins, logConfigured(cfg.ProxyURL != ""), logConfigured(cfg.TrawlURL != ""), logConfigured(cfg.FlareURL != ""), logConfigured(cfg.QBURL != ""), previewQueued, batchQueued)
 	log.Fatal(http.ListenAndServe("0.0.0.0:"+port, mux))
 }
 
@@ -314,14 +334,14 @@ func tpdbJSON(makeURL func() string, key string, out any, timeout time.Duration)
 		hdr, err = httpJSONTimeoutH("GET", rawurl, nil, tpdbHeaders(key), out, timeout)
 		if err == nil {
 			if attempt > 0 {
-				logInfo("TPDB 重试成功（第 %d 次尝试）", attempt+1)
+				logInfo("TPDB 请求重试成功：接口 %s，第 %d 次尝试成功，NAS 流量恢复正常", logHostPath(rawurl), attempt+1)
 			}
 			return hdr, nil
 		}
 		if attempt >= len(backoff) || !isTransientTPDBError(err) {
 			return hdr, err
 		}
-		logWarn("TPDB 请求失败（%v），%s 后重试（第 %d/%d 次）", err, backoff[attempt], attempt+2, len(backoff)+1)
+		logWarn("TPDB 请求失败：接口 %s，原因 %v；已丢弃旧连接，%s 后换新连接重试（下一次是第 %d/%d 次）", logHostPath(rawurl), err, backoff[attempt], attempt+2, len(backoff)+1)
 		outboundClient(rawurl).CloseIdleConnections()
 		tpdbRetrySleep(backoff[attempt])
 	}
@@ -368,13 +388,13 @@ func upstreamCacheNote(hdr http.Header) string {
 	}
 	parts := []string{}
 	if v := hdr.Get("Age"); v != "" {
-		parts = append(parts, "Age="+v)
+		parts = append(parts, "CDN 缓存年龄 "+v+" 秒")
 	}
 	if v := hdr.Get("CF-Cache-Status"); v != "" {
-		parts = append(parts, "CF-Cache-Status="+v)
+		parts = append(parts, "CDN 状态 "+v)
 	}
 	if v := hdr.Get("Cache-Control"); v != "" {
-		parts = append(parts, "Cache-Control="+v)
+		parts = append(parts, "缓存规则 "+v)
 	}
 	return strings.Join(parts, " ")
 }
@@ -417,7 +437,15 @@ func sendJSON(w http.ResponseWriter, code int, v any) {
 }
 
 func sendErr(w http.ResponseWriter, err error) {
-	logError("API 报错: %v", err)
+	where := "接口"
+	if pc, file, line, ok := runtime.Caller(1); ok {
+		fn := runtime.FuncForPC(pc).Name()
+		if i := strings.LastIndex(fn, "."); i >= 0 {
+			fn = fn[i+1:]
+		}
+		where = fmt.Sprintf("%s（%s:%d）", fn, file[strings.LastIndex(file, "/")+1:], line)
+	}
+	logError("接口处理失败：位置 %s，原因：%v。页面已把这个错误返回给浏览器", where, err)
 	sendJSON(w, 400, map[string]any{"error": err.Error()})
 }
 
@@ -450,7 +478,7 @@ body{margin:0;background:radial-gradient(920px 560px at 85% -10%,rgba(124,58,237
 .card button:hover{filter:brightness(1.1)}
 @media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}
 </style></head><body>
-<form class="card" method="post" action="/login"><img src="/logo.png" alt="TPS"><h2>TPS</h2><div class="ver">2026.12.30-1722</div>
+<form class="card" method="post" action="/login"><img src="/logo.png" alt="TPS"><h2>TPS</h2><div class="ver">2026.12.30-1732</div>
 <input type="password" name="password" placeholder="访问密码" autocomplete="current-password">
 <button type="submit">登录</button></form></body></html>`
 
@@ -634,9 +662,11 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		_ = r.ParseForm()
 		if appPassword != "" && hmac.Equal([]byte(r.FormValue("password")), []byte(appPassword)) {
 			http.SetCookie(w, &http.Cookie{Name: "session", Value: sessionToken(), Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode})
+			logInfo("站点登录成功：来源 %s，浏览器 %s；已发登录 Cookie", r.RemoteAddr, truncate(r.UserAgent(), 80))
 			http.Redirect(w, r, "/", http.StatusFound)
 			return
 		}
+		logWarn("站点登录失败：来源 %s，浏览器 %s；密码不正确，未发登录 Cookie", r.RemoteAddr, truncate(r.UserAgent(), 80))
 		w.WriteHeader(401)
 		_, _ = w.Write([]byte("密码错误"))
 		return
@@ -785,6 +815,8 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			sendErr(w, err)
 			return
 		}
+		changedSettings := []string{}
+		markSetting := func(k string) { changedSettings = append(changedSettings, k) }
 		// switch settings: only touched when present, so saving from
 		// another settings tab never flips them; stored as "1"/"0".
 		for _, k := range []string{"preview_udp_relay"} {
@@ -794,11 +826,13 @@ func handle(w http.ResponseWriter, r *http.Request) {
 					sendErr(w, fmt.Errorf("%s 只能是 1/0（开/关）", k))
 					return
 				}
+				markSetting(k)
 				setSetting(k, n)
 			}
 		}
 		for _, k := range []string{"tpdb_key", "cookie115"} {
 			if strings.TrimSpace(d[k]) != "" {
+				markSetting(k)
 				setSetting(k, strings.TrimSpace(d[k]))
 			}
 		}
@@ -812,10 +846,12 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, k := range []string{"proxy_url", "proxy_user", "flaresolverr_url", "trawl_url"} {
 			if v, ok := d[k]; ok && !strings.Contains(v, "***@") {
+				markSetting(k)
 				setSetting(k, strings.TrimRight(strings.TrimSpace(v), "/"))
 			}
 		}
 		if strings.TrimSpace(d["proxy_pass"]) != "" {
+			markSetting("proxy_pass")
 			setSetting("proxy_pass", d["proxy_pass"])
 		}
 		// qBittorrent preview fallback: qb_pass 留空不改、不回显;
@@ -827,17 +863,21 @@ func handle(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 			}
+			markSetting("qb_url")
 			setSetting("qb_url", strings.TrimRight(strings.TrimSpace(v), "/"))
 		}
 		if v, ok := d["qb_user"]; ok {
+			markSetting("qb_user")
 			setSetting("qb_user", strings.TrimSpace(v))
 		}
 		if d["qb_pass"] != "" {
+			markSetting("qb_pass")
 			setSetting("qb_pass", d["qb_pass"])
 		}
 		if v, ok := d["preview_mode"]; ok {
 			switch strings.ToLower(strings.TrimSpace(v)) {
 			case "auto", "qb", "noqb":
+				markSetting("preview_mode")
 				setSetting("preview_mode", strings.ToLower(strings.TrimSpace(v)))
 			default:
 				sendErr(w, fmt.Errorf("preview_mode 只能是 auto/qb/noqb"))
@@ -852,6 +892,7 @@ func handle(w http.ResponseWriter, r *http.Request) {
 				sendErr(w, fmt.Errorf("gh_export_enabled 只能是 1/0（开/关）"))
 				return
 			}
+			markSetting("gh_export_enabled")
 			setSetting("gh_export_enabled", n)
 		}
 		if v, ok := d["gh_cron"]; ok {
@@ -863,10 +904,12 @@ func handle(w http.ResponseWriter, r *http.Request) {
 				sendErr(w, err)
 				return
 			}
+			markSetting("gh_cron")
 			setSetting("gh_cron", cronExpr)
 		}
 		for _, k := range []string{"gh_repo", "gh_branch", "gh_path", "db_source_url"} {
 			if v, ok := d[k]; ok {
+				markSetting(k)
 				setSetting(k, strings.TrimSpace(v))
 			}
 		}
@@ -875,9 +918,11 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if strings.TrimSpace(d["gh_token"]) != "" {
+			markSetting("gh_token")
 			setSetting("gh_token", strings.TrimSpace(d["gh_token"]))
 		}
 		if strings.TrimSpace(d["db_source_token"]) != "" {
+			markSetting("db_source_token")
 			setSetting("db_source_token", strings.TrimSpace(d["db_source_token"]))
 		}
 		if v, ok := d["db_source_cron_enabled"]; ok {
@@ -886,6 +931,7 @@ func handle(w http.ResponseWriter, r *http.Request) {
 				sendErr(w, fmt.Errorf("db_source_cron_enabled 只能是 1/0（开/关）"))
 				return
 			}
+			markSetting("db_source_cron_enabled")
 			setSetting("db_source_cron_enabled", n)
 		}
 		if v, ok := d["db_source_cron"]; ok {
@@ -897,6 +943,7 @@ func handle(w http.ResponseWriter, r *http.Request) {
 				sendErr(w, err)
 				return
 			}
+			markSetting("db_source_cron")
 			setSetting("db_source_cron", cronExpr)
 			// Cron supersedes the legacy interval; clear it so the
 			// old value can never re-enable auto-update by itself.
@@ -907,9 +954,12 @@ func handle(w http.ResponseWriter, r *http.Request) {
 				sendErr(w, err)
 				return
 			}
+			markSetting("avatar")
 			setSetting("avatar", v)
 		}
 		invalidateNetConfig()
+		cfg := loadNetConfig()
+		logInfo("设置已保存：本次更新 %s；当前 NAS 代理%s（%s），trawl %s，FlareSolverr %s，qBittorrent %s，磁力预览方式 %s，UDP 中继%s；GitHub 自动导出%s（下次 %s），数据库源自动更新%s（下次 %s）。密码、Key、Token 只记录已更新，不记录内容", settingNamesLog(changedSettings), logConfigured(cfg.ProxyURL != ""), logHostPath(cfg.ProxyURL), logConfigured(cfg.TrawlURL != ""), logConfigured(cfg.FlareURL != ""), logConfigured(cfg.QBURL != ""), cfg.PreviewMode, logOnOff(cfg.PreviewUDPRelay), logOnOff(loadDBShareConfig().GitHubEnabled), nextGitHubExport(), logOnOff(loadDBShareConfig().SourceEnabled), nextSourceUpdate())
 		sendJSON(w, 200, map[string]any{"ok": true})
 	case path == "/api/settings/test" && r.Method == "POST":
 		var d map[string]string
@@ -943,6 +993,15 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			cfg.QBPass = v
 		}
 		ok, msg := testNetwork(d["kind"], cfg)
+		kindName := map[string]string{"proxy": "NAS 代理", "trawl": "trawl 过墙", "flaresolverr": "FlareSolverr 过墙", "udp_relay": "磁力预览 UDP 中继", "qbittorrent": "qBittorrent"}[d["kind"]]
+		if kindName == "" {
+			kindName = d["kind"]
+		}
+		if ok {
+			logInfo("网络测试成功：%s，%s；测试走 NAS 流量", kindName, msg)
+		} else {
+			logWarn("网络测试失败：%s，%s；先检查该服务是否启动、地址端口是否正确，再检查 NAS 代理", kindName, msg)
+		}
 		sendJSON(w, 200, map[string]any{"ok": ok, "message": msg})
 	case path == "/api/plugins" && r.Method == "GET":
 		sendJSON(w, 200, listPlugins(false))
@@ -969,14 +1028,20 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			sendErr(w, err)
 			return
 		}
-		logInfo("插件已保存: %s v%s enabled=%v", saved.Name, saved.Version, saved.Enabled)
+		logInfo("插件已保存：%s v%s，当前%s；搜索地址 %s，关键词模板 %d 个，详情页上限 %d 个，过墙%s。保存后详情页搜索会按新配置执行", saved.Name, saved.Version, logOnOff(saved.Enabled), logHostPath(saved.SearchURL), len(saved.KeywordTemplates), saved.MaxDetailPages, logOnOff(saved.UseBypass))
 		sendJSON(w, 200, saved)
 	case path == "/api/plugins" && r.Method == "DELETE":
 		id, _ := strconv.ParseInt(q.Get("id"), 10, 64)
-		_, err := pool.Exec(context.Background(), `DELETE FROM plugins WHERE id=$1`, id)
+		deletedPlugin, _ := getPlugin(id)
+		tag, err := pool.Exec(context.Background(), `DELETE FROM plugins WHERE id=$1`, id)
 		if err != nil {
 			sendErr(w, err)
 			return
+		}
+		if tag.RowsAffected() > 0 {
+			logInfo("插件已删除：%s v%s；已缓存的资源不会被删除，之后搜索不再使用这个插件", deletedPlugin.Name, deletedPlugin.Version)
+		} else {
+			logWarn("插件删除未执行：编号 %d 不存在，可能已经删过", id)
 		}
 		sendJSON(w, 200, map[string]any{"ok": true})
 	case path == "/api/plugins/export" && r.Method == "GET":
@@ -991,12 +1056,15 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			sendErr(w, fmt.Errorf("插件 id 必填"))
 			return
 		}
-		_, err := pool.Exec(context.Background(),
+		tag, err := pool.Exec(context.Background(),
 			`UPDATE plugins SET enabled=$2,updated=$3 WHERE id=$1`,
 			d.ID, d.Enabled, time.Now().Unix())
 		if err != nil {
 			sendErr(w, err)
 			return
+		}
+		if p, ok := getPlugin(d.ID); ok && tag.RowsAffected() > 0 {
+			logInfo("插件%s：%s v%s；详情页和批量搜索%s使用它，自动获取仍按自动获取页的独立开关决定", map[bool]string{true: "已开启", false: "已关闭"}[d.Enabled], p.Name, p.Version, map[bool]string{true: "会", false: "不会"}[d.Enabled])
 		}
 		sendJSON(w, 200, map[string]any{"ok": true})
 	case path == "/api/plugins/test" && r.Method == "POST":
@@ -1023,6 +1091,7 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			sendErr(w, fmt.Errorf("插件不存在，请先上传保存"))
 			return
 		}
+		logInfo("插件测试搜索已开始：%s v%s，测试词《%s》，搜索地址 %s，过墙%s；后台运行，页面会轮询结果", p.Name, p.Version, truncate(d.Keyword, 80), logHostPath(pluginSearchURL(p, d.Keyword)), logOnOff(p.UseBypass))
 		// Async: bypass tests can run past reverse-proxy timeouts,
 		// so return a job id now and let the page poll the result.
 		sendJSON(w, 202, startPluginTest(p, d.Keyword, nil))
@@ -1054,6 +1123,7 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			sendErr(w, err)
 			return
 		}
+		logInfo("115 下载目录已添加：%s（115 路径 %s）%s；现在共 %d 个目录", d.Name, d.PathName, map[bool]string{true: "，并设为默认目录", false: ""}[n == 0], n+1)
 		sendJSON(w, 200, map[string]any{"ok": true})
 	case path == "/api/dirs/default" && r.Method == "POST":
 		var d struct {
@@ -1061,10 +1131,15 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = bodyJSON(r, &d)
 		_, _ = pool.Exec(context.Background(), `UPDATE dirs SET is_default=FALSE`)
-		_, err := pool.Exec(context.Background(), `UPDATE dirs SET is_default=TRUE WHERE id=$1`, d.ID)
+		tag, err := pool.Exec(context.Background(), `UPDATE dirs SET is_default=TRUE WHERE id=$1`, d.ID)
 		if err != nil {
 			sendErr(w, err)
 			return
+		}
+		for _, dir := range listDirs() {
+			if dir.ID == d.ID && tag.RowsAffected() > 0 {
+				logInfo("115 默认下载目录已改为：%s（115 路径 %s）；没有命中目录规则的下载会进这里", dir.Name, dir.PathName)
+			}
 		}
 		sendJSON(w, 200, map[string]any{"ok": true})
 	case path == "/api/rules/reorder" && r.Method == "POST":
@@ -1092,6 +1167,7 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			sendErr(w, err)
 			return
 		}
+		logInfo("115 目录规则顺序已保存：共 %d 条，下载时从上到下匹配，第一条命中的规则决定目录", len(d.IDs))
 		sendJSON(w, 200, map[string]any{"ok": true})
 	case path == "/api/rules/test" && r.Method == "POST":
 		var in RuleTestInput
@@ -1099,7 +1175,9 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			sendErr(w, fmt.Errorf("测试参数错误"))
 			return
 		}
-		sendJSON(w, 200, testRules(in, listRules(), listDirs()))
+		result := testRules(in, listRules(), listDirs())
+		logInfo("115 目录规则测试完成：片商 %s，片名《%s》，资源名《%s》；结果进目录《%v》，命中规则《%v》", in.Site, truncate(in.Title, 60), truncate(in.Name, 80), result["dir"], result["rule"])
+		sendJSON(w, 200, result)
 	case path == "/api/rules" && r.Method == "GET":
 		sendJSON(w, 200, listRules())
 	case path == "/api/rules" && r.Method == "POST":
@@ -1128,6 +1206,13 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			sendErr(w, err)
 			return
 		}
+		dirName := ""
+		for _, dir := range listDirs() {
+			if dir.ID == d.DirID {
+				dirName = dir.Name
+			}
+		}
+		logInfo("115 目录规则已添加：《%s》，条件 %s %s《%s》，命中后进目录《%s》；排在现有规则最后，可拖动调整顺序", d.Name, d.Field, d.Operator, truncate(d.Value, 80), dirName)
 		sendJSON(w, 200, map[string]any{"ok": true})
 	case (path == "/api/dirs" || path == "/api/rules") && r.Method == "DELETE":
 		table := "dirs"
@@ -1135,10 +1220,30 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			table = "rules"
 		}
 		id, _ := strconv.ParseInt(q.Get("id"), 10, 64)
-		_, err := pool.Exec(context.Background(), `DELETE FROM `+table+` WHERE id=$1`, id)
+		deletedName := ""
+		if table == "dirs" {
+			for _, dir := range listDirs() {
+				if dir.ID == id {
+					deletedName = dir.Name
+				}
+			}
+		} else {
+			for _, rule := range listRules() {
+				if rule.ID == id {
+					deletedName = rule.Name
+				}
+			}
+		}
+		tag, err := pool.Exec(context.Background(), `DELETE FROM `+table+` WHERE id=$1`, id)
 		if err != nil {
 			sendErr(w, err)
 			return
+		}
+		kindName := map[string]string{"dirs": "115 下载目录", "rules": "115 目录规则"}[table]
+		if tag.RowsAffected() > 0 {
+			logInfo("%s已删除：《%s》；已经下载到 115 的文件不受影响", kindName, deletedName)
+		} else {
+			logWarn("%s删除未执行：编号 %d 不存在，可能已经删过", kindName, id)
 		}
 		sendJSON(w, 200, map[string]any{"ok": true})
 	case path == "/api/marks" && r.Method == "POST":
@@ -1159,13 +1264,17 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			sendErr(w, err)
 			return
 		}
+		markName := map[string]string{"favourite": "收藏", "collected": "已收集"}[d.Field]
+		logInfo("影片标记已更新：%s，%s%s", sceneLogLabel(d.Scene), markName, map[bool]string{true: "已加上", false: "已取消"}[d.Value])
 		sendJSON(w, 200, map[string]any{"ok": true})
 	case path == "/api/115/folders":
 		fs, err := list115Folders(q.Get("cid"))
 		if err != nil {
+			logWarn("115 文件夹读取失败：目录编号 %s，原因 %v；先确认 115 登录没过期，再检查 NAS 代理", q.Get("cid"), err)
 			sendErr(w, err)
 			return
 		}
+		logInfo("115 文件夹读取成功：目录编号 %s，共 %d 个文件夹，走 NAS 流量", q.Get("cid"), len(fs))
 		sendJSON(w, 200, fs)
 	case path == "/api/115/qr/start" && r.Method == "POST":
 		var d struct {
@@ -1174,9 +1283,11 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		_ = bodyJSON(r, &d)
 		res, err := qrStart(d.App)
 		if err != nil {
+			logWarn("115 扫码登录二维码获取失败：登录方式 %s，原因 %v；先检查 NAS 代理", qrApp(d.App), err)
 			sendErr(w, err)
 			return
 		}
+		logInfo("115 扫码登录二维码已生成：登录方式 %s，等待手机扫码确认", qrApp(d.App))
 		sendJSON(w, 200, res)
 	case path == "/api/115/qr/image":
 		b, status, err := doHTTP("GET", "https://qrcodeapi.115.com/api/1.0/web/1.0/qrcode?qrfrom=1&client=0&uid="+url.QueryEscape(q.Get("uid")), nil, nil)
@@ -1201,6 +1312,7 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		_ = bodyJSON(r, &d)
 		res, err := qrFinish(d.UID, d.App)
 		if err != nil {
+			logWarn("115 扫码登录完成失败：登录方式 %s，原因 %v；二维码可能已过期，请重新扫码", qrApp(d.App), err)
 			sendErr(w, err)
 			return
 		}
@@ -1226,6 +1338,7 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			sendErr(w, err)
 			return
 		}
+		logInfo("115 批量下载已开始：共 %d 部，逐部找最佳资源并提交离线任务", len(d.Items))
 		results := []map[string]any{}
 		for _, sc := range d.Items {
 			res := fetchResources(sc, false)
@@ -1237,6 +1350,13 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			best := res.Items[0]
 			results = append(results, doDownload(sc, best.Magnet, d.DirID, &best))
 		}
+		okCount := 0
+		for _, r := range results {
+			if r["status"] == "ok" {
+				okCount++
+			}
+		}
+		logInfo("115 批量下载完成：共 %d 部，成功提交 %d 部，失败 %d 部；每部的目录和失败原因见上面的逐条日志", len(results), okCount, len(results)-okCount)
 		sendJSON(w, 200, map[string]any{"results": results})
 	case path == "/api/tasks":
 		rows, _ := pool.Query(context.Background(),
@@ -1272,8 +1392,8 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = bodyJSON(r, &d)
 		msg := strings.TrimSpace(d.Msg)
-		if r := []rune(msg); len(r) > 300 {
-			msg = string(r[:300])
+		if r := []rune(msg); len(r) > 600 {
+			msg = string(r[:600])
 		}
 		level := "INFO"
 		if d.Level == "WARN" || d.Level == "ERROR" {
@@ -1284,8 +1404,10 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		}
 		sendJSON(w, 200, map[string]any{"ok": true})
 	case path == "/api/logs/export":
+		logs := recentLogs()
+		logInfo("日志已导出：共 %d 条，包含时间、正常/提醒/错误、NAS 或客户端流量来源；敏感信息已打码", len(logs))
 		var b strings.Builder
-		for _, e := range recentLogs() {
+		for _, e := range logs {
 			fmt.Fprintf(&b, "%s [%s][%s] %s\n", e.Time, e.Level, e.Source, e.Msg)
 		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")

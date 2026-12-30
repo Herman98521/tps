@@ -3,8 +3,10 @@ package main
 import (
 	"fmt"
 	"log"
+	"net/url"
 	"os"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -27,12 +29,16 @@ const logCap = 1000
 var secretParamRe = regexp.MustCompile(`(?i)(sign|token|key|cookie|password|passwd|uid|seid|cid|kid|authorization|apikey)=([^&\s"']+)`)
 var bearerRe = regexp.MustCompile(`(?i)(bearer|apikey)\s+[A-Za-z0-9._\-]+`)
 var urlCredRe = regexp.MustCompile(`(://[^:/@\s]+):([^@\s]+)@`)
+var logMagnetRe = regexp.MustCompile(`(?i)magnet:\?[^\s"']+`)
+var longHashRe = regexp.MustCompile(`\b[0-9a-fA-F]{32,64}\b`)
 
 // sanitizeLog masks secrets: URL params, bearer tokens, and known secret values.
 func sanitizeLog(s string) string {
 	s = secretParamRe.ReplaceAllString(s, "$1=***")
 	s = bearerRe.ReplaceAllString(s, "$1 ***")
 	s = urlCredRe.ReplaceAllString(s, "$1:***@")
+	s = logMagnetRe.ReplaceAllString(s, "磁力链接（已隐藏）")
+	s = longHashRe.ReplaceAllStringFunc(s, func(h string) string { return h[:8] + "…" })
 	for _, v := range []string{appPassword, os.Getenv("TPDB_API_KEY"), os.Getenv("PROXY_PASSWORD"), os.Getenv("QBITTORRENT_PASSWORD")} {
 		if len(v) >= 6 {
 			s = strings.ReplaceAll(s, v, "***")
@@ -92,6 +98,17 @@ var plainLogRes = []struct {
 	{regexp.MustCompile(`无法匹配=(\d+)`), "无法匹配 $1 条"},
 	{regexp.MustCompile(`坏磁力=(\d+)`), "坏磁力 $1 条"},
 	{regexp.MustCompile(`重复hash=(\d+)`), "重复 $1 条"},
+	{regexp.MustCompile(`\bvia=proxy\b`), "经 NAS 代理"},
+	{regexp.MustCompile(`\bvia=direct\b`), "NAS 直连"},
+	{regexp.MustCompile(`\bvia=client\b`), "经手机网络"},
+	{regexp.MustCompile(`\bvia=trawl\b`), "经 trawl 过墙"},
+	{regexp.MustCompile(`\bvia=flaresolverr\b`), "经 FlareSolverr 过墙"},
+	{regexp.MustCompile(`状态=running`), "运行中"},
+	{regexp.MustCompile(`状态=idle`), "空闲"},
+	{regexp.MustCompile(`状态=ok`), "成功"},
+	{regexp.MustCompile(`\bpreview_mode=auto\b`), "磁力预览方式 自动"},
+	{regexp.MustCompile(`\bpreview_mode=qb\b`), "磁力预览方式 优先 qBittorrent"},
+	{regexp.MustCompile(`\bpreview_mode=noqb\b`), "磁力预览方式 不用 qBittorrent"},
 }
 
 // humanSize renders bytes the way the UI does (5.2 GB, not
@@ -116,6 +133,10 @@ func plainLog(msg string) string {
 	for old, plain := range map[string]string{
 		"EOF": "连接被中途关掉", "peer": "做种者", "Peer": "做种者",
 		"DHT": "找种网络", "panic": "程序出错", "resource_cache": "资源缓存",
+		"preview_cache": "磁力预览缓存", "Similar Scenes": "类似场景",
+		"connection refused": "连接被拒绝", "connection reset": "连接被重置",
+		"i/o timeout": "网络超时", "deadline exceeded": "等待超时",
+		"no such host": "域名解析失败", "TLS handshake timeout": "TLS 握手超时",
 	} {
 		msg = strings.ReplaceAll(msg, old, plain)
 	}
@@ -125,12 +146,19 @@ func plainLog(msg string) string {
 // logSourceOf says whose traffic a log line is about, so the user can
 // tell at a glance whether the NAS or their phone/browser did the work.
 func logSourceOf(msg string) string {
-	for _, k := range []string{"手机网络", "手机直连", "客户端", "浏览器直连", "浏览器网络"} {
+	for _, k := range []string{"手机网络", "手机直连", "客户端流量", "浏览器直连", "浏览器网络", "手机搜索", "手机抓取"} {
 		if strings.Contains(msg, k) {
 			return "客户端流量"
 		}
 	}
-	for _, k := range []string{"TPDB", "ThePornDB", "资源搜索", "资源站", "批量搜索", "自动获取", "磁力预览", "磁力资源", "插件", "代理", "trawl", "FlareSolverr", "Cloudflare", "115", "GitHub", "Similar Scenes", "筛选名字解析", "离线"} {
+	// Local administration/configuration stays NAS本机 even when it
+	// mentions a network service; only actual outbound work is NAS流量.
+	for _, k := range []string{"系统启动", "TPS ", "Postgres", "数据库连接", "登录成功", "登录失败", "设置已保存", "设置保存", "插件已保存", "插件已删除", "插件已开启", "插件已关闭", "插件已导出", "目录已", "规则已", "标记已", "头像已", "数据库预览", "缓存导入", "外部资源导入", "旧用户", "用户上传", "上传资源已删除", "日志已导出", "自动获取设置", "自动获取进度已清除"} {
+		if strings.Contains(msg, k) {
+			return "NAS本机"
+		}
+	}
+	for _, k := range []string{"TPDB", "ThePornDB", "资源搜索", "资源站", "批量搜索", "自动获取", "磁力预览", "磁力资源", "插件测试", "代理", "trawl", "FlareSolverr", "Cloudflare", "115", "GitHub", "类似场景", "筛选名字解析", "离线", "数据库源", "qBittorrent", "网络测试", "连接测试"} {
 		if strings.Contains(msg, k) {
 			return "NAS流量"
 		}
@@ -142,7 +170,7 @@ func logSourceOf(msg string) string {
 // NAS-side failures point at the NAS proxy, client-side at the phone
 // proxy; both mention the other side so nothing is missed.
 func networkHint(level, source, msg string) string {
-	if level == "INFO" || strings.Contains(msg, "请检查") || strings.Contains(msg, "重试") {
+	if level == "INFO" || strings.Contains(msg, "请检查") || strings.Contains(msg, "先检查") || strings.Contains(msg, "重试") {
 		return msg
 	}
 	netFail := false
@@ -155,10 +183,18 @@ func networkHint(level, source, msg string) string {
 	if !netFail || source == "NAS本机" {
 		return msg
 	}
-	if source == "客户端流量" {
-		return msg + "。先检查手机代理"
+	if strings.Contains(msg, "HTTP 401") || strings.Contains(msg, "HTTP 403") {
+		if strings.Contains(msg, "TPDB") || strings.Contains(msg, "ThePornDB") {
+			return msg + "。先检查 TPDB API Key 是否正确、是否过期"
+		}
 	}
-	return msg + "。先检查 NAS 代理（设置→网络→代理）"
+	if strings.Contains(msg, "HTTP 429") {
+		return msg + "。对方限流了，先停一停，不要连续重试"
+	}
+	if source == "客户端流量" {
+		return msg + "。先检查手机代理是否开着、节点能不能打开目标站"
+	}
+	return msg + "。先检查 NAS 代理（设置→网络→代理）是否开着、地址和节点是否正常"
 }
 
 func appLogSource(level, source, format string, args ...any) {
@@ -186,6 +222,66 @@ func logError(format string, args ...any) { appLog("ERROR", format, args...) }
 // logClient records a phone/browser-side event (client-network load or
 // search) so the log shows client traffic too, not only NAS traffic.
 func logClient(level, msg string) { appLogSource(level, "客户端流量", "%s", msg) }
+
+// logHostPath keeps only scheme/host/path for diagnosis; query strings
+// can carry keywords, tokens and signed parameters, so they never log.
+func logHostPath(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Host == "" {
+		return "地址未填写"
+	}
+	out := u.Scheme + "://" + u.Host + u.EscapedPath()
+	return strings.TrimSuffix(out, "/")
+}
+
+func logOnOff(ok bool) string {
+	if ok {
+		return "已开启"
+	}
+	return "已关闭"
+}
+
+func logConfigured(ok bool) string {
+	if ok {
+		return "已填写"
+	}
+	return "未填写"
+}
+
+// settingLogNames translates setting keys into the names shown on the
+// settings page. Values themselves (especially secrets) are never logged.
+var settingLogNames = map[string]string{
+	"tpdb_key": "TPDB API Key", "cookie115": "115 登录信息",
+	"proxy_url": "NAS 代理地址", "proxy_user": "NAS 代理用户名", "proxy_pass": "NAS 代理密码",
+	"trawl_url": "trawl 地址", "flaresolverr_url": "FlareSolverr 地址",
+	"preview_udp_relay": "磁力预览 UDP 中继", "preview_mode": "磁力预览方式",
+	"qb_url": "qBittorrent 地址", "qb_user": "qBittorrent 用户名", "qb_pass": "qBittorrent 密码",
+	"gh_export_enabled": "GitHub 自动导出开关", "gh_token": "GitHub Token",
+	"gh_repo": "GitHub 仓库", "gh_branch": "GitHub 分支", "gh_path": "GitHub 导出文件路径",
+	"gh_cron": "GitHub 自动导出时间", "db_source_url": "数据库源地址",
+	"db_source_token": "数据库源 Token", "db_source_cron_enabled": "数据库源自动更新开关",
+	"db_source_cron": "数据库源自动更新时间", "avatar": "头像",
+}
+
+func settingNamesLog(keys []string) string {
+	seen := map[string]bool{}
+	names := []string{}
+	for _, k := range keys {
+		name := settingLogNames[k]
+		if name == "" {
+			name = k
+		}
+		if !seen[name] {
+			seen[name] = true
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	if len(names) == 0 {
+		return "没有实际改动"
+	}
+	return strings.Join(names, "、")
+}
 
 func recentLogs() []logEntry {
 	logMu.Lock()

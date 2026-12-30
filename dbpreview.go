@@ -233,6 +233,11 @@ ORDER BY c.ordinal_position`, name)
 		}
 		tables = append(tables, info)
 	}
+	totalRows := int64(0)
+	for _, t := range tables {
+		totalRows += t.Rows
+	}
+	logInfo("数据库预览已打开：只读查看 %d 张表，共 %d 行；敏感字段和磁力已打码，不会修改或导出数据库", len(tables), totalRows)
 	sendJSON(w, 200, map[string]any{"tables": tables, "readonly": true})
 }
 
@@ -330,6 +335,7 @@ func dbPreviewRows(w http.ResponseWriter, r *http.Request, tx pgx.Tx) {
 		}
 		sort.Strings(keys)
 	}
+	logInfo("数据库预览读取完成：表 %s（%s），第 %d 页，每页 %d 条，本页 %d 条，符合条件共 %d 条；搜索词《%s》，按 %s %s 排序；只读，敏感字段已打码", table, meta.comment, page, perPage, len(out), total, truncate(search, 60), sortCol, map[string]string{"ASC": "升序", "DESC": "降序"}[dir])
 	sendJSON(w, 200, map[string]any{
 		"table": table, "page": page, "per_page": perPage, "total": total,
 		"sort": sortCol, "dir": strings.ToLower(dir), "rows": out, "readonly": true,

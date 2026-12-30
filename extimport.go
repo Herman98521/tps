@@ -512,9 +512,7 @@ ON CONFLICT(code) DO UPDATE SET data=excluded.data, created=excluded.created`,
 	res.ResourceInserted = res.Inserted
 	res.ResourceUpdated = res.Updated
 	res.ResourceSkipped = res.Unmatched + res.BadMagnets + res.DuplicateHashes
-	logInfo("外部资源导入完成: 场景=%d 资源=%d 新增行=%d 合并行=%d 无法匹配=%d 坏磁力=%d 重复hash=%d",
-		res.Scenes, res.Resources, res.Inserted, res.Updated,
-		res.Unmatched, res.BadMagnets, res.DuplicateHashes)
+	logInfo("外部资源导入完成：文件里 %d 条，识别出 %d 部影片、%d 条资源；新增缓存行 %d 行，合并到已有缓存 %d 行，无法匹配影片 %d 条，坏磁力 %d 条，重复磁力 %d 条。导入只合并、不删除已有资源，新资源已排后台解包", len(entries), res.Scenes, res.Resources, res.Inserted, res.Updated, res.Unmatched, res.BadMagnets, res.DuplicateHashes)
 	return res, nil
 }
 

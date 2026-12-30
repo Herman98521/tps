@@ -311,7 +311,9 @@ func servePluginExport(w http.ResponseWriter, id int64) {
 			return
 		}
 		pluginAttachment(w, pluginExportFilename(p), "application/json")
-		_, _ = w.Write(exportPluginJSON(p))
+		data := exportPluginJSON(p)
+		_, _ = w.Write(data)
+		logInfo("插件已导出：%s v%s，文件 %s，大小 %s；导出的 JSON 可重新上传导入", p.Name, p.Version, pluginExportFilename(p), humanSize(int64(len(data))))
 		return
 	}
 	plugins := listPlugins(false)
@@ -341,6 +343,11 @@ func servePluginExport(w http.ResponseWriter, id int64) {
 	}
 	pluginAttachment(w, "tps-plugins-"+time.Now().Format("20060102-150405")+".zip", "application/zip")
 	_, _ = w.Write(buf.Bytes())
+	names := []string{}
+	for _, p := range plugins {
+		names = append(names, p.Name+" v"+p.Version)
+	}
+	logInfo("插件已全部导出：共 %d 个（%s），zip 大小 %s；解压后每个 JSON 都可重新上传导入", len(plugins), strings.Join(names, "、"), humanSize(int64(buf.Len())))
 }
 
 func getPlugin(id int64) (Plugin, bool) {
@@ -850,7 +857,7 @@ func testPluginSearch(p Plugin, keyword string, fetch pageFetcher) map[string]an
 		if isBlocked(err, page) && !p.UseBypass {
 			msg += "（插件未开 use_bypass，未走 trawl/FlareSolverr）"
 		}
-		logWarn("插件 %s 测试搜索失败: %s", p.Name, msg)
+		logWarn("插件测试搜索失败：%s v%s，测试词《%s》，搜索地址 %s，原因 %s", p.Name, p.Version, truncate(keyword, 80), logHostPath(u), msg)
 		return map[string]any{"ok": false, "message": msg, "via": via, "url": u}
 	}
 	// The test keyword itself is the exact-match target: detail
@@ -868,7 +875,7 @@ func testPluginSearch(p Plugin, keyword string, fetch pageFetcher) map[string]an
 		if !p.UseBypass {
 			msg += "（插件未开 use_bypass，未走 trawl/FlareSolverr）"
 		}
-		logWarn("插件 %s 测试搜索失败: %s", p.Name, msg)
+		logWarn("插件测试搜索失败：%s v%s，测试词《%s》，搜索地址 %s，原因 %s", p.Name, p.Version, truncate(keyword, 80), logHostPath(u), msg)
 		return map[string]any{"ok": false, "message": msg, "via": via, "url": u,
 			"detail_pages": pr.detailCount}
 	}
@@ -880,6 +887,7 @@ func testPluginSearch(p Plugin, keyword string, fetch pageFetcher) map[string]an
 		samples = append(samples, map[string]any{
 			"name": r.Name, "hash": r.Hash, "size_bytes": r.SizeBytes})
 	}
+	logInfo("插件测试搜索完成：%s v%s，测试词《%s》，经 %s，进详情页 %d 个，命中 %d 条有效磁力", p.Name, p.Version, truncate(keyword, 80), map[string]string{"direct": "NAS 直连", "proxy": "NAS 代理", "client": "手机网络", "trawl": "trawl 过墙", "flaresolverr": "FlareSolverr 过墙"}[via], pr.detailCount, len(items))
 	msg := fmt.Sprintf("命中 %d 条磁力（经 %s）", len(items), via)
 	if len(items) == 0 {
 		msg = fmt.Sprintf("未命中：没有有效磁力（经 %s）", via)
@@ -991,7 +999,7 @@ func startPluginTest(p Plugin, keyword string, fetch pageFetcher) map[string]any
 			if r := recover(); r != nil {
 				result = map[string]any{"ok": false,
 					"message": fmt.Sprintf("%s: 测试内部错误：%v", p.Name, r)}
-				logWarn("插件 %s 测试搜索 panic: %v", p.Name, r)
+				logWarn("插件测试搜索程序出错：%s v%s，测试词《%s》，原因 %v；插件配置可能有问题", p.Name, p.Version, truncate(keyword, 80), r)
 			}
 			finished := time.Now()
 			if result == nil {

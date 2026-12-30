@@ -829,6 +829,7 @@ func tpdbScenesChunk(f Filters, page, perPage int, force bool) (items []Scene, t
 			} `json:"meta"`
 		}
 		// Always cache-bust: TPDB CDN caches by exact URL (see cacheBust).
+		start := time.Now()
 		hdr, herr := tpdbJSON(func() string {
 			return "https://api.theporndb.net/scenes?" + cacheBustForce(params, force).Encode()
 		}, key, &d, 8*time.Second)
@@ -840,10 +841,15 @@ func tpdbScenesChunk(f Filters, page, perPage int, force bool) (items []Scene, t
 			}
 			first := ""
 			if len(items) > 0 {
-				first = fmt.Sprintf(" 首条 created=%s title=%s", items[0].Created, truncate(items[0].Title, 60))
+				first = fmt.Sprintf("，首条 %s", sceneLogLabel(items[0]))
 			}
-			logInfo("TPDB 列表成功 page=%d 条数=%d 尝试=%d force=%v %s%s",
-				page, len(items), i+1, force, upstreamCacheNote(hdr), first)
+			cacheNote := upstreamCacheNote(hdr)
+			if cacheNote != "" {
+				cacheNote = "，" + cacheNote
+			}
+			logInfo("TPDB 场景列表读取成功：第 %d 页，每页 %d 条，本页 %d 条，总共 %d 条；排序 %s，搜索词《%s》，网站《%s》，表演者《%s》，标签《%s》；第 %d 种参数成功，%s，耗时 %s%s%s，走 NAS 流量",
+				page, perPage, len(items), d.Meta.Total, f.sortOrder(), truncate(f.Q, 60), f.Site, f.Performer, f.Tag, i+1,
+				map[bool]string{true: "强制刷新最新数据", false: "允许 30 秒 CDN 缓存"}[force], fmtElapsed(time.Since(start)), cacheNote, first)
 			if i == 1 {
 				warning = "ThePornDB 只读 Token 不支持 orderBy 排序参数，已按默认排序"
 			} else if i > 1 {
@@ -853,10 +859,10 @@ func tpdbScenesChunk(f Filters, page, perPage int, force bool) (items []Scene, t
 		}
 		lastErr = err
 		if he, ok := err.(*httpError); ok && (he.Status == 401 || he.Status == 403) {
-			logWarn("TPDB 请求被拒 HTTP %d（尝试 %d），降级重试更简参数", he.Status, i+1)
+			logWarn("TPDB 场景列表请求被拒：HTTP %d，第 %d 种参数被拒，耗时 %s；自动去掉一部分筛选/排序参数降级重试，列表可能不完全按原筛选显示", he.Status, i+1, fmtElapsed(time.Since(start)))
 			continue // degrade
 		}
-		logError("TPDB 请求失败: %v", err)
+		logError("TPDB 场景列表读取失败：第 %d 页，每页 %d 条，搜索词《%s》，耗时 %s，原因 %v；页面会显示错误，可点刷新重试", page, perPage, truncate(f.Q, 60), fmtElapsed(time.Since(start)), err)
 		break
 	}
 	return nil, 0, "", fmt.Errorf("ThePornDB 请求失败: %w", lastErr)
@@ -906,16 +912,20 @@ func sceneDetail(slug string) (Scene, error) {
 	var d struct {
 		Data map[string]any `json:"data"`
 	}
+	start := time.Now()
 	_, err := tpdbJSON(func() string {
 		return "https://api.theporndb.net/scenes/" + url.PathEscape(slug) + "?" + cacheBust(url.Values{}).Encode()
 	}, key, &d, 8*time.Second)
 	if err != nil {
+		logWarn("TPDB 影片详情读取失败：%s，耗时 %s，原因 %v", slug, fmtElapsed(time.Since(start)), err)
 		return Scene{}, fmt.Errorf("ThePornDB 详情请求失败: %w", err)
 	}
 	if d.Data == nil {
+		logWarn("TPDB 影片详情没找到：%s，耗时 %s；链接里的影片编号可能已失效", slug, fmtElapsed(time.Since(start)))
 		return Scene{}, fmt.Errorf("找不到该影片")
 	}
 	sc := normTPDB(d.Data)
+	logInfo("TPDB 影片详情读取成功：%s，表演者 %d 位，标签 %d 个，耗时 %s；详情缓存 60 秒，期间资源轮询不重复拉 TPDB，走 NAS 流量", sceneLogLabel(sc), len(sc.PerformerList), len(sc.TagList), fmtElapsed(time.Since(start)))
 	sceneDetailMu.Lock()
 	if len(sceneDetailCache) > 512 {
 		sceneDetailCache = map[string]struct {
@@ -945,7 +955,7 @@ func similarScenes(sc Scene) []Scene {
 	}
 	items, _, _, _, err := tpdbScenes(f, 1, 25, false)
 	if err != nil {
-		logWarn("Similar Scenes 拉取失败: %v", err)
+		logWarn("类似场景读取失败：%s，原因 %v；影片详情本身不受影响，只是类似场景区为空", sceneLogLabel(sc), err)
 		return []Scene{}
 	}
 	out := []Scene{}

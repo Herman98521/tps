@@ -308,9 +308,7 @@ ON CONFLICT(infohash) DO NOTHING`, r.Key, []byte(r.Data), r.Created)
 			prefetchPreviewResourcesPrio(d.Items, false, "") // cache rows carry no scene label
 		}
 	}
-	logInfo("缓存导入完成: 资源 新增=%d 更新=%d 跳过=%d, 预览 新增=%d 跳过=%d, 旧版上传资源 合并=%d",
-		res.ResourceInserted, res.ResourceUpdated, res.ResourceSkipped,
-		res.PreviewInserted, res.PreviewSkipped, res.UserResourcesInserted)
+	logInfo("数据库缓存导入完成：文件来自 TPS %s，导出于 %s；资源缓存文件里 %d 行，新增 %d 行、更新 %d 行、跳过 %d 行（本地更新或空结果不覆盖）；磁力预览文件里 %d 条，新增 %d 条、已有跳过 %d 条；旧版上传资源合并 %d 条、跳过 %d 条。导入只合并、不清空本地缓存，新导入资源已排后台解包", exp.TPSVersion, time.Unix(exp.ExportedAt, 0).Format("2006-01-02 15:04"), len(exp.ResourceCache), res.ResourceInserted, res.ResourceUpdated, res.ResourceSkipped, len(exp.PreviewCache), res.PreviewInserted, res.PreviewSkipped, res.UserResourcesInserted, res.UserResourcesSkipped)
 	return res, nil
 }
 
@@ -443,7 +441,7 @@ func exportToGitHub(ctx context.Context) (string, error) {
 	msg := fmt.Sprintf("已导出 %d 部场景资源 + %d 条预览缓存（含上传资源）到 %s/%s（%s）",
 		len(exp.ResourceCache), len(exp.PreviewCache), cfg.GitHubRepo, cfg.GitHubPath,
 		out.Content.HTMLURL)
-	logInfo("GitHub 自动导出: %s", msg)
+	logInfo("GitHub 导出成功：仓库 %s，分支 %s，文件 %s，大小 %s；%s。Token 不记录", cfg.GitHubRepo, cfg.GitHubBranch, cfg.GitHubPath, humanSize(int64(len(gz))), msg)
 	return msg, nil
 }
 
@@ -493,7 +491,7 @@ func updateFromSource(ctx context.Context) (string, error) {
 	msg := fmt.Sprintf("数据库源更新完成：资源 新增 %d、更新 %d、跳过 %d；预览 新增 %d、跳过 %d；旧版上传资源 合并 %d",
 		res.ResourceInserted, res.ResourceUpdated, res.ResourceSkipped,
 		res.PreviewInserted, res.PreviewSkipped, res.UserResourcesInserted)
-	logInfo("%s", msg)
+	logInfo("数据库源更新成功：来源 %s，下载文件 %s；%s。Token 不记录", logHostPath(cfg.SourceURL), humanSize(int64(len(raw))), msg)
 	return msg, nil
 }
 
@@ -711,7 +709,7 @@ func dbShareScheduler() {
 			// retrying every minute.
 			setSetting("gh_last_export", strconv.FormatInt(now.Unix(), 10))
 			if err != nil {
-				logError("GitHub 自动导出失败: %v", err)
+				logError("GitHub 自动导出失败：仓库 %s，分支 %s，文件 %s，计划时间 %s，下次 %s；原因 %v。先检查 GitHub Token 权限、仓库名和 NAS 代理", cfg.GitHubRepo, cfg.GitHubBranch, cfg.GitHubPath, cfg.GitHubCron, nextGitHubExport(), err)
 				setSetting("gh_last_result", "失败 "+now.Format("2006-01-02 15:04")+": "+err.Error())
 			} else {
 				setSetting("gh_last_result", "成功 "+now.Format("2006-01-02 15:04")+": "+msg)
@@ -723,7 +721,7 @@ func dbShareScheduler() {
 			// retried at the next cron slot, not every minute.
 			setSetting("db_source_last", strconv.FormatInt(now.Unix(), 10))
 			if err != nil {
-				logError("数据库源自动更新失败: %v", err)
+				logError("数据库源自动更新失败：来源 %s，计划时间 %s，下次 %s；原因 %v。先检查数据库源地址、Token 和 NAS 代理", logHostPath(cfg.SourceURL), cfg.SourceCron, nextSourceUpdate(), err)
 				setSetting("db_source_result", "失败 "+now.Format("2006-01-02 15:04")+": "+err.Error())
 			} else {
 				setSetting("db_source_result", "成功 "+now.Format("2006-01-02 15:04")+": "+msg)
@@ -770,6 +768,7 @@ func dbShareHandler(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Disposition",
 			"attachment; filename=tps-cache-"+time.Now().Format("20060102-150405")+".json.gz")
 		_, _ = w.Write(gz)
+		logInfo("数据库缓存已手动导出：资源缓存 %d 行，磁力预览 %d 条，文件大小 %s；不包含密码、Key、Token、115 登录信息、目录和规则", len(exp.ResourceCache), len(exp.PreviewCache), humanSize(int64(len(gz))))
 	case r.URL.Path == "/api/dbshare/import-template" && r.Method == "GET":
 		serveImportTemplate(w, "tps-import-template.json", importTemplateJSON, "application/json")
 	case r.URL.Path == "/api/dbshare/import-examples" && r.Method == "GET":
@@ -786,13 +785,16 @@ func dbShareHandler(w http.ResponseWriter, r *http.Request) {
 		// IMPORT.md) are detected by format/array/CSV/JSONL shape
 		// and merged by identity alias; anything else is treated
 		// as a TPS cache export.
+		logInfo("数据库导入文件已收到：大小 %s，正在识别是 TPS 缓存文件还是外部资源文件", humanSize(int64(len(raw))))
 		if entries, source, ok, perr := parseExternalImport(raw); ok {
 			if perr != nil {
+				logWarn("外部资源导入文件解析失败：大小 %s，原因 %v", humanSize(int64(len(raw))), perr)
 				sendErr(w, perr)
 				return
 			}
 			res, err := importExternalEntries(ctx, entries, source)
 			if err != nil {
+				logError("外部资源导入失败：文件里 %d 条，来源 %s，原因 %v；本地缓存未清空", len(entries), source, err)
 				sendErr(w, err)
 				return
 			}
@@ -801,18 +803,22 @@ func dbShareHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		exp, err := parseCacheExport(raw)
 		if err != nil {
+			logWarn("数据库导入文件识别失败：大小 %s，原因 %v", humanSize(int64(len(raw))), err)
 			sendErr(w, err)
 			return
 		}
 		res, err := importCacheExport(ctx, exp)
 		if err != nil {
+			logError("数据库缓存导入失败：文件里资源 %d 行、预览 %d 条，原因 %v；导入事务已回滚，本地缓存未清空", len(exp.ResourceCache), len(exp.PreviewCache), err)
 			sendErr(w, err)
 			return
 		}
 		sendJSON(w, 200, res)
 	case r.URL.Path == "/api/dbshare/github-export" && r.Method == "POST":
+		logInfo("GitHub 手动导出已开始：仓库 %s，分支 %s，文件 %s", loadDBShareConfig().GitHubRepo, loadDBShareConfig().GitHubBranch, loadDBShareConfig().GitHubPath)
 		msg, err := exportToGitHub(ctx)
 		if err != nil {
+			logError("GitHub 手动导出失败：原因 %v。先检查 GitHub Token 权限、仓库名和 NAS 代理", err)
 			sendErr(w, err)
 			return
 		}
@@ -821,11 +827,13 @@ func dbShareHandler(w http.ResponseWriter, r *http.Request) {
 		setSetting("gh_last_result", "成功 "+now.Format("2006-01-02 15:04")+": "+msg)
 		sendJSON(w, 200, map[string]any{"ok": true, "message": msg})
 	case r.URL.Path == "/api/dbshare/source-update" && r.Method == "POST":
+		logInfo("数据库源手动更新已开始：来源 %s，下载后只合并、不清空本地缓存", logHostPath(loadDBShareConfig().SourceURL))
 		msg, err := updateFromSource(ctx)
 		now := time.Now()
 		setSetting("db_source_last", strconv.FormatInt(now.Unix(), 10))
 		if err != nil {
 			setSetting("db_source_result", "失败 "+now.Format("2006-01-02 15:04")+": "+err.Error())
+			logError("数据库源手动更新失败：来源 %s，原因 %v。先检查地址、Token 和 NAS 代理", logHostPath(loadDBShareConfig().SourceURL), err)
 			sendErr(w, err)
 			return
 		}

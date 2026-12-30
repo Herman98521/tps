@@ -343,7 +343,7 @@ SELECT r.scene_slug,r.scene_title,r.scene_site,r.scene_date,r.scene_code,
  COALESCE(u.username,'')
 FROM user_resources r LEFT JOIN users u ON u.id=r.user_id ORDER BY r.id`)
 	if err != nil {
-		logWarn("旧用户资源迁移查询失败: %v", err)
+		logWarn("旧用户上传资源迁移失败：读取旧表时出错，原因 %v；旧数据还在，下次启动会再试", err)
 		return
 	}
 	defer rows.Close()
@@ -376,7 +376,7 @@ FROM user_resources r LEFT JOIN users u ON u.id=r.user_id ORDER BY r.id`)
 	}
 	setSetting("legacy_user_resources_migrated", "1")
 	if n > 0 {
-		logInfo("旧用户系统上传资源已迁移进 resource_cache: %d 条", n)
+		logInfo("旧用户上传资源迁移完成：成功合并 %d 条进资源缓存，旧表保留不删；之后搜索和导出都会带上这些资源", n)
 	}
 }
 
@@ -407,7 +407,7 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 			sendErr(w, err)
 			return
 		}
-		logInfo("用户上传资源: %s -> %s (added=%v)", item.Uploader, item.Name, added)
+		logInfo("用户上传资源完成：%s，上传者 %s，资源《%s》，大小 %s，分辨率 %s，来源 %s；%s，已排后台解包", sceneLogLabel(in.Scene), item.Uploader, truncate(item.Name, 100), resourceSizeForLog(&item), resourceResolutionForLog(&item), item.Source, map[bool]string{true: "新增一条", false: "磁力已存在、已合并"}[added])
 		sendJSON(w, 200, map[string]any{"ok": true, "added": added, "resource": item})
 	case r.URL.Path == "/api/upload" && r.Method == "DELETE":
 		var d struct {
@@ -420,8 +420,29 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		removed, err := deleteUploadedResource(d.Scene, d.Hash)
 		if err != nil {
+			logWarn("上传资源删除失败：%s，磁力尾号 %s，原因 %v", sceneLogLabel(d.Scene), func() string {
+				if len(d.Hash) > 8 {
+					return d.Hash[len(d.Hash)-8:]
+				}
+				return d.Hash
+			}(), err)
 			sendErr(w, err)
 			return
+		}
+		if removed > 0 {
+			logInfo("上传资源已删除：%s，磁力尾号 %s；共删 %d 处同一磁力，其他缓存资源保留", sceneLogLabel(d.Scene), func() string {
+				if len(d.Hash) > 8 {
+					return d.Hash[len(d.Hash)-8:]
+				}
+				return d.Hash
+			}(), removed)
+		} else {
+			logWarn("上传资源删除未执行：%s，磁力尾号 %s 不存在或不是上传资源", sceneLogLabel(d.Scene), func() string {
+				if len(d.Hash) > 8 {
+					return d.Hash[len(d.Hash)-8:]
+				}
+				return d.Hash
+			}())
 		}
 		sendJSON(w, 200, map[string]any{"ok": true, "removed": removed})
 	default:

@@ -3118,7 +3118,7 @@ func TestWikiPage(t *testing.T) {
 	if !isSPAPath("/wiki") {
 		t.Fatal("/wiki must be an SPA path")
 	}
-	if version != "2026.12.30-1722" {
+	if version != "2026.12.30-1732" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5034,7 +5034,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`animation:cardFloat 7s ease-in-out infinite`,
 		`<form class="card" method="post" action="/login">`,
 		`name="password"`,
-		`2026.12.30-1722`,
+		`2026.12.30-1732`,
 		`@media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}`,
 	} {
 		if !strings.Contains(loginHTML, want) {
@@ -5097,7 +5097,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`linear-gradient(158deg,#241055,#170a3d 55%,#1a0c3a)`,
 		`html[data-navpos="side"] .tools button,html[data-navpos="side"] #filterbtn`,
 		`@media(prefers-reduced-motion:reduce){header,.settabs,header::before,header::after,.settabs::before{animation:none}}`,
-		`2026.12.30-1722`,
+		`2026.12.30-1732`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5192,7 +5192,7 @@ func TestMobileScrollFix(t *testing.T) {
 		`if(_fc===null){document.body.classList.toggle('filter-collapsed',window.innerWidth<=900)}`,
 		`*{scrollbar-width:none;-ms-overflow-style:none}`,
 		`*::-webkit-scrollbar{display:none;width:0;height:0}`,
-		`2026.12.30-1722`,
+		`2026.12.30-1732`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5297,7 +5297,7 @@ func TestPerformerGenderColors(t *testing.T) {
 		`class="pill ${k}"`,
 		`${genderSym(g)} ${g}`, // filter checkboxes colored too
 		`<div class="pname">${genderSym(p.gender)}${esc(p.name)}</div>`,
-		`2026.12.30-1722`,
+		`2026.12.30-1732`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing gender color %q", want)
@@ -5324,7 +5324,7 @@ func TestMobileTapShadow(t *testing.T) {
 		`img,a{-webkit-user-drag:none}`,
 		// inputs/log stay selectable and copyable
 		`input,textarea,[contenteditable="true"],pre,code,#logbody{-webkit-touch-callout:default;-webkit-user-select:text;user-select:text}`,
-		`2026.12.30-1722`,
+		`2026.12.30-1732`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5354,7 +5354,7 @@ func TestSpeedOptimizations(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"2026.12.30-1722", `rel="preconnect" href="https://cdn.theporndb.net"`,
+		"2026.12.30-1732", `rel="preconnect" href="https://cdn.theporndb.net"`,
 		"skeletonHTML(10)", "class=\"skel\"", "{timeout:35000}",
 		"similar=0", "/api/similar?", "loadSimilar()", `id="similarbox"`,
 		"Promise.all([api('/api/settings')", "fetchpriority",
@@ -5365,7 +5365,7 @@ func TestSpeedOptimizations(t *testing.T) {
 			t.Errorf("index missing %q", want)
 		}
 	}
-	if version != "2026.12.30-1722" {
+	if version != "2026.12.30-1732" {
 		t.Errorf("version = %q", version)
 	}
 	// precompressed shell is much smaller and round-trips
@@ -5452,7 +5452,7 @@ func TestSpeedOptimizations(t *testing.T) {
 func TestClientDirectLoading(t *testing.T) {
 	h := indexHTML
 	for _, want := range []string{
-		"2026.12.30-1722", "/api/client-config", "clientOrNas",
+		"2026.12.30-1732", "/api/client-config", "clientOrNas",
 		"directScenes", "directBrowse", "directScene", "directPerformer",
 		"directSimilar", "directSuggest", "tpdbDirectDown",
 		"fetchResourcesClientFirst", "/api/resources/client-pages",
@@ -5465,7 +5465,7 @@ func TestClientDirectLoading(t *testing.T) {
 			t.Errorf("index missing %q", want)
 		}
 	}
-	if version != "2026.12.30-1722" {
+	if version != "2026.12.30-1732" {
 		t.Errorf("version = %q", version)
 	}
 	// client scene cache round-trip (resource polls need no TPDB)
@@ -5561,7 +5561,7 @@ func TestBatchSearchSelected(t *testing.T) {
 		"let batchSearchBusy=false",
 		// wiki documents it
 		"提交到 NAS 后台逐部搜索",
-		"2026.12.30-1722",
+		"2026.12.30-1732",
 	} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("frontend missing batch search %q", want)
@@ -5570,7 +5570,7 @@ func TestBatchSearchSelected(t *testing.T) {
 	if n := strings.Count(s, `id="batchsearchbtn"`); n != 2 {
 		t.Fatalf("batchsearchbtn count=%d want 2 (scenes + performer scenes)", n)
 	}
-	if version != "2026.12.30-1722" {
+	if version != "2026.12.30-1732" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5607,7 +5607,7 @@ func TestCrossPageSelection(t *testing.T) {
 		"先勾选影片（可跨页勾选）",
 		// wiki documents it
 		"可跨页勾选（翻页后已选不丢",
-		"2026.12.30-1722",
+		"2026.12.30-1732",
 	} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("frontend missing cross-page selection %q", want)
@@ -5619,7 +5619,7 @@ func TestCrossPageSelection(t *testing.T) {
 	if strings.Contains(s, "document.querySelectorAll('.pick:checked')") {
 		t.Fatal("selection must come from pickedScenes basket, not current-page DOM")
 	}
-	if version != "2026.12.30-1722" {
+	if version != "2026.12.30-1732" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5698,7 +5698,7 @@ func TestBackgroundBatchSearch(t *testing.T) {
 			"要停止后台搜索任务吗？",
 			"bindSuggest();restoreMulti();pollBatchSearch();",
 			"renderPerformer();restoreMulti();pollBatchSearch();",
-			"2026.12.30-1722",
+			"2026.12.30-1732",
 		},
 	} {
 		b, err := os.ReadFile(file)
@@ -5719,7 +5719,7 @@ func TestBackgroundBatchSearch(t *testing.T) {
 	if strings.Contains(string(html), "fetchResourcesClientFirst(false,sc)") {
 		t.Fatal("batch search must not run in the phone browser loop anymore")
 	}
-	if version != "2026.12.30-1722" {
+	if version != "2026.12.30-1732" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5762,7 +5762,7 @@ func TestPlainLogsAndBatchProgress(t *testing.T) {
 			"reportClientLog", "/api/logs/client", "客户端流量，没走 NAS 上传",
 			"请检查手机代理是否开着", ".logbadge.src-nas", "LOG_LEVEL",
 			`id="batchprogress"`, `id="bpfill"`, `id="bpstop"`, "停止任务",
-			"stopBatchSearch()", "后台搜索进度", "2026.12.30-1722",
+			"stopBatchSearch()", "后台搜索进度", "2026.12.30-1732",
 		},
 	} {
 		b, err := os.ReadFile(file)
@@ -5782,7 +5782,71 @@ func TestPlainLogsAndBatchProgress(t *testing.T) {
 	if n := strings.Count(string(html), `id="batchprogress"`); n != 2 {
 		t.Fatalf("batch progress bars=%d, want scenes+performer", n)
 	}
-	if version != "2026.12.30-1722" {
+	if version != "2026.12.30-1732" {
+		t.Fatalf("version=%q", version)
+	}
+}
+
+// All logs detailed (2026-12-30): system/settings/plugin/TPDB/115/
+// database/crawl/preview/client logs state object, counts, elapsed,
+// result and next step; secrets and magnet links never log raw.
+func TestAllLogsDetailed(t *testing.T) {
+	if got := sanitizeLog("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567 token=abc123"); strings.Contains(got, "0123456789abcdef") || strings.Contains(got, "abc123") {
+		t.Fatalf("sanitizeLog leaked secret: %q", got)
+	}
+	if got := logHostPath("https://example.com/search?q=secret&token=abc"); got != "https://example.com/search" {
+		t.Fatalf("logHostPath=%q", got)
+	}
+	if got := settingNamesLog([]string{"tpdb_key", "proxy_pass", "avatar"}); !strings.Contains(got, "TPDB API Key") || !strings.Contains(got, "NAS 代理密码") {
+		t.Fatalf("settingNamesLog=%q", got)
+	}
+	for _, tc := range []struct{ msg, want string }{
+		{"系统启动完成：TPS 2026.12.30-1732", "NAS本机"},
+		{"设置已保存：本次更新 NAS 代理地址", "NAS本机"},
+		{"插件已导出：AvGood v1", "NAS本机"},
+		{"数据库缓存导入完成", "NAS本机"},
+		{"TPDB 场景列表读取成功", "NAS流量"},
+		{"115 离线下载已提交", "NAS流量"},
+		{"GitHub 导出成功", "NAS流量"},
+		{"影片数据由手机网络直连 TPDB 加载成功", "客户端流量"},
+	} {
+		if got := logSourceOf(tc.msg); got != tc.want {
+			t.Fatalf("logSourceOf(%q)=%q want %q", tc.msg, got, tc.want)
+		}
+	}
+	if got := networkHint("WARN", "NAS流量", "TPDB 请求失败 HTTP 401"); !strings.Contains(got, "TPDB API Key") {
+		t.Fatalf("401 hint=%q", got)
+	}
+	if got := networkHint("WARN", "NAS流量", "过墙全部失败。先检查 trawl 容器"); strings.Count(got, "先检查") != 1 {
+		t.Fatalf("hint duplicated: %q", got)
+	}
+	for file, wants := range map[string][]string{
+		"main.go":        {"系统启动完成", "站点登录成功", "设置已保存", "网络测试成功", "插件已删除", "115 默认下载目录已改为", "影片标记已更新", "115 批量下载完成", "日志已导出"},
+		"browse.go":      {"TPDB 表演者详情读取成功", "列表读取成功"},
+		"scenes.go":      {"TPDB 场景列表读取成功", "TPDB 影片详情读取成功", "类似场景读取失败"},
+		"network.go":     {"尝试 trawl 过墙", "过墙全部失败"},
+		"plugins.go":     {"插件已全部导出", "插件测试搜索完成"},
+		"resources.go":   {"资源缓存", "115 扫码登录成功", "115 离线下载已提交"},
+		"preview.go":     {"命中永久缓存", "后台提前解包", "不再自动重试"},
+		"batchsearch.go": {"后台批量搜索已提交", "后台批量搜索任务结束", "已手动停止"},
+		"autocrawl.go":   {"自动获取资源已启动", "自动获取设置已保存", "自动获取资源结束"},
+		"dbshare.go":     {"数据库缓存导入完成", "GitHub 导出成功", "数据库源更新成功", "数据库缓存已手动导出"},
+		"extimport.go":   {"外部资源导入完成"},
+		"uploads.go":     {"用户上传资源完成", "上传资源已删除"},
+		"dbpreview.go":   {"数据库预览已打开", "数据库预览读取完成"},
+		"web/index.html": {"手机网络抓搜索页完成", "手机网络抓详情页完成", "耗时", "2026.12.30-1732"},
+	} {
+		b, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range wants {
+			if !strings.Contains(string(b), want) {
+				t.Fatalf("%s missing detailed log %q", file, want)
+			}
+		}
+	}
+	if version != "2026.12.30-1732" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5918,7 +5982,7 @@ func TestBatchRateLimit(t *testing.T) {
 		},
 		"web/index.html": {
 			"源站限流暂停中", "间隔已延长到", "单线程、低频率请求",
-			"2026.12.30-1722",
+			"2026.12.30-1732",
 		},
 	} {
 		b, err := os.ReadFile(file)
@@ -5931,7 +5995,7 @@ func TestBatchRateLimit(t *testing.T) {
 			}
 		}
 	}
-	if version != "2026.12.30-1722" {
+	if version != "2026.12.30-1732" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -6030,8 +6094,8 @@ func TestSourceConnClosedRetryAndLogs(t *testing.T) {
 	}
 	for file, wants := range map[string][]string{
 		"resources.go":   {"func isConnClosedError", "换新连接重试", "匹配 %d 条", "fetchPageOnce"},
-		"batchsearch.go": {"隔随机间隔换新连接重试", "func batchItemLogLine"},
-		"web/index.html": {"连接被中途关掉", "2026.12.30-1722"},
+		"batchsearch.go": {"隔随机 1–5 秒低频间隔换新连接重试", "func batchItemLogLine"},
+		"web/index.html": {"连接被中途关掉", "2026.12.30-1732"},
 	} {
 		b, err := os.ReadFile(file)
 		if err != nil {
@@ -6043,7 +6107,7 @@ func TestSourceConnClosedRetryAndLogs(t *testing.T) {
 			}
 		}
 	}
-	if version != "2026.12.30-1722" {
+	if version != "2026.12.30-1732" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -6090,7 +6154,7 @@ func TestLogSceneLabelAndMatchedBySource(t *testing.T) {
 		"main.go":        {"ADD COLUMN IF NOT EXISTS scene_label"},
 		"resources.go":   {"matchedBySourceLine(items)", "sceneLogLabel(sc)"},
 		"batchsearch.go": {"matchedBySourceLine(res.Items)"},
-		"web/index.html": {"sceneLogLabelJS", "影片数据 '+label+", "2026.12.30-1722"},
+		"web/index.html": {"sceneLogLabelJS", "影片数据 '+label+", "2026.12.30-1732"},
 	} {
 		b, err := os.ReadFile(file)
 		if err != nil {

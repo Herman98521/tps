@@ -835,7 +835,7 @@ func defaultFetcher(u string, h map[string]string) (string, string, error) {
 		page, via, err := fetchPageOnce(u, h)
 		if err == nil {
 			if attempt > 0 {
-				logInfo("资源站连接被中途关掉，换新连接重试成功（第 %d 次）", attempt+1)
+				logInfo("资源站连接被中途关掉，换新连接重试成功：目标 %s，第 %d 次尝试成功", logHostPath(u), attempt+1)
 			}
 			return page, via, nil
 		}
@@ -845,7 +845,7 @@ func defaultFetcher(u string, h map[string]string) (string, string, error) {
 		if attempt >= sourceConnRetries {
 			return page, via, &connClosedError{err: err, retrying: attempt}
 		}
-		logWarn("资源站连接被中途关掉，换新连接重试（第 %d/%d 次）", attempt+2, sourceConnRetries+1)
+		logWarn("资源站连接被中途关掉：目标 %s，已丢弃旧连接，换新连接重试（下一次第 %d/%d 次）", logHostPath(u), attempt+2, sourceConnRetries+1)
 		outboundClient(u).CloseIdleConnections()
 		sourceRetrySleep(backoff[attempt])
 	}
@@ -1390,7 +1390,7 @@ func lookupCachedResources(sc Scene, codes []string, plugins []Plugin, crawl boo
 						 ON CONFLICT(code) DO UPDATE SET data=excluded.data,created=excluded.created`,
 						cacheKey, mb, hit.created)
 				}
-				logInfo("资源缓存 %s旧编号已迁移：共 %d 条", sceneLogLabel(sc), len(d.Items))
+				logInfo("资源缓存 %s旧编号已迁移到新编号：共 %d 条，匹配 %d 条，原缓存时间保留", sceneLogLabel(sc), len(d.Items), usableResourceCount(d.Items))
 			}
 			d.Cached = true
 			d.CachedAt = hit.created
@@ -1399,14 +1399,14 @@ func lookupCachedResources(sc Scene, codes []string, plugins []Plugin, crawl boo
 			if bySrc := matchedBySourceLine(d.Items); bySrc != "" {
 				cacheLine += "（" + bySrc + "）"
 			}
-			logInfo("%s，不重新搜索", cacheLine)
 			// Warm preview_cache in the background so
 			// clicking 预览 opens instantly (also covers
 			// resources cached before prefetch existed).
 			// Match already-unpacked previews back (real size)
 			// and re-sort priority/volume; queue the rest.
 			d.Unpacked, d.UnpackPending, d.UnpackFailed = enrichResourcesFromPreview(d.Items, sc, codes)
-			prefetchPreviewResourcesPrio(d.Items, !crawl, sceneLogLabel(sc))
+			queued := prefetchPreviewResourcesPrio(d.Items, !crawl, sceneLogLabel(sc))
+			logInfo("%s，不重新搜索；缓存于 %s，已解包 %d 条，后台解包中 %d 条，解包失败 %d 条，本次新排队解包 %d 条", cacheLine, time.Unix(hit.created, 0).Format("2006-01-02 15:04"), d.Unpacked, d.UnpackPending, d.UnpackFailed, queued)
 			return d, true
 		}
 	}
@@ -1425,6 +1425,7 @@ func fetchResourcesMode(ctx context.Context, sc Scene, force bool, limiter *sour
 }
 
 func fetchResourcesModeOpts(ctx context.Context, sc Scene, force bool, limiter *sourceLimiter, crawlPlugins []Plugin, clientHits map[string]sourceHit, clientNotes []string, opts fetchOptions) resourceResult {
+	searchStart := time.Now()
 	crawl := crawlPlugins != nil
 	codes := deriveCodes(sc)
 	notice := futureNotice(sc, time.Now())
@@ -1621,7 +1622,7 @@ func fetchResourcesModeOpts(ctx context.Context, sc Scene, force bool, limiter *
 	// old line dumped every search code and a bare total, so
 	// “找到 20 条” hid that only 6 matched this scene.)
 	usable := usableResourceCount(items)
-	summary := fmt.Sprintf("资源搜索 %s：共 %d 条，匹配 %d 条", sceneLogLabel(sc), len(items), usable)
+	summary := fmt.Sprintf("资源搜索 %s：共 %d 条，匹配 %d 条；用了 %d 个插件、试了 %d 个搜索词，耗时 %s", sceneLogLabel(sc), len(items), usable, len(plugins), len(attempts), fmtElapsed(time.Since(searchStart)))
 	if bySrc := matchedBySourceLine(items); bySrc != "" {
 		summary += "（" + bySrc + "）"
 	}
@@ -1838,7 +1839,13 @@ func qrFinish(uid, app string) (map[string]any, error) {
 	}
 	cookie := strings.Join(parts, "; ")
 	setSetting("cookie115", cookie)
-	logInfo("115 扫码登录成功 app=%s uid=%s", app, uid115(cookie))
+	logInfo("115 扫码登录成功：登录方式 %s，账号 %s，UID 尾号 %s；登录信息已保存到 NAS，后续离线下载走 NAS 流量", app, userName, func() string {
+		u := uid115(cookie)
+		if len(u) > 4 {
+			return u[len(u)-4:]
+		}
+		return u
+	}())
 	return map[string]any{"user_name": userName, "uid": uid115(cookie)}, nil
 }
 
@@ -2083,6 +2090,31 @@ func testRules(in RuleTestInput, rules []Rule, dirs []Dir) map[string]any {
 	return out
 }
 
+func resourceNameForLog(r *Resource) string {
+	if r == nil || strings.TrimSpace(r.Name) == "" {
+		return "未命名资源"
+	}
+	return truncate(r.Name, 100)
+}
+func resourceSizeForLog(r *Resource) string {
+	if r == nil || r.SizeBytes <= 0 {
+		return "大小未知"
+	}
+	return humanSize(r.SizeBytes)
+}
+func resourceResolutionForLog(r *Resource) string {
+	if r == nil || r.Resolution == "" {
+		return "分辨率未知"
+	}
+	return r.Resolution
+}
+func ruleLogSuffix(rule *Rule) string {
+	if rule == nil {
+		return "，未命中目录规则、用默认/指定目录"
+	}
+	return "，命中目录规则《" + rule.Name + "》"
+}
+
 func doDownload(sc Scene, magnet string, dirID *int64, resource *Resource) map[string]any {
 	var d Dir
 	var rule *Rule
@@ -2102,11 +2134,11 @@ func doDownload(sc Scene, magnet string, dirID *int64, resource *Resource) map[s
 	res, err := add115Task(magnet, d.PathID)
 	if err != nil {
 		status, msg = "error", err.Error()
-		logError("115 离线失败 %s→%s: %v", sceneLogLabel(sc), d.Name, err)
+		logError("115 离线下载提交失败：%s，资源《%s》%s %s，目标目录《%s》（115 路径 %s）%s，原因 %v", sceneLogLabel(sc), resourceNameForLog(resource), resourceSizeForLog(resource), resourceResolutionForLog(resource), d.Name, d.PathName, ruleLogSuffix(rule), err)
 	} else {
 		b, _ := json.Marshal(res)
 		msg = truncate(string(b), 300)
-		logInfo("115 离线成功 %s→%s", sceneLogLabel(sc), d.Name)
+		logInfo("115 离线下载已提交：%s，资源《%s》%s %s，目标目录《%s》（115 路径 %s）%s；115 后台下载，进度去 115 看", sceneLogLabel(sc), resourceNameForLog(resource), resourceSizeForLog(resource), resourceResolutionForLog(resource), d.Name, d.PathName, ruleLogSuffix(rule))
 	}
 	_, _ = pool.Exec(context.Background(),
 		`INSERT INTO tasks(created,title,magnet,dir_name,status,message) VALUES($1,$2,$3,$4,$5,$6)`,

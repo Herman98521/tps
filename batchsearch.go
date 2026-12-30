@@ -336,7 +336,7 @@ func (l *batchRateLimiter) wrap(source string, base pageFetcher) pageFetcher {
 			l.ensureLoadedLocked()
 			if ent, ok := l.cache[key]; ok && l.now().Sub(ent.at) < batchPageCacheTTL {
 				l.mu.Unlock()
-				logInfo("批量搜索页面命中缓存（%s），不发请求", source)
+				logInfo("批量搜索页面命中内存缓存：源站 %s，页面 %s，不发请求、不占限速间隔", source, logHostPath(target))
 				return ent.page, ent.via, nil
 			}
 			if st := l.sources[source]; st != nil && st.PauseUntil > l.now().Unix() {
@@ -383,14 +383,14 @@ func (l *batchRateLimiter) wrap(source string, base pageFetcher) pageFetcher {
 				l.successLocked()
 				l.mu.Unlock()
 				if attempt > 0 {
-					logInfo("批量搜索 %s 连接被中途关掉，换新连接重试成功（第 %d 次）", source, attempt+1)
+					logInfo("批量搜索 %s 连接被中途关掉，换新连接重试成功：页面 %s，第 %d 次尝试成功", source, logHostPath(target), attempt+1)
 				}
 				return page, via, nil
 			}
 			l.successes = 0
 			l.mu.Unlock()
 			if isConnClosedError(err) && attempt < sourceConnRetries {
-				logWarn("批量搜索 %s 连接被中途关掉，隔随机间隔换新连接重试（第 %d/%d 次）", source, attempt+2, sourceConnRetries+1)
+				logWarn("批量搜索 %s 连接被中途关掉：页面 %s；隔随机 1–5 秒低频间隔换新连接重试（下一次第 %d/%d 次），不连发", source, logHostPath(target), attempt+2, sourceConnRetries+1)
 				outboundClient(target).CloseIdleConnections()
 				continue
 			}
@@ -641,9 +641,13 @@ FROM batch_search_items WHERE run_id=$1`, runID).Scan(&left, &cancelled)
 	if cancelled > 0 {
 		status = "stopped"
 	}
-	_, _ = pool.Exec(context.Background(), `
+	tag, _ := pool.Exec(context.Background(), `
 UPDATE batch_search_runs SET status=$2,finished=$3 WHERE id=$1 AND status='running'`,
 		runID, status, time.Now().Unix())
+	if tag.RowsAffected() > 0 {
+		st := batchSearchRunStatus(runID)
+		logInfo("后台批量搜索任务结束：共 %d 部，已处理 %d 部；找到资源 %d 部共 %d 条（其中已有缓存 %d 部），没找到 %d 部，失败 %d 部，取消 %d 部；结果已永久缓存到 NAS", st.Total, st.Processed, st.FoundScenes, st.FoundResources, st.Cached, st.Empty, st.Errors, cancelled)
+	}
 }
 
 // ---------- submit / status / stop ----------
@@ -706,7 +710,11 @@ INSERT INTO batch_search_items(run_id,scene_key,scene,status,created,updated)
 VALUES($1,$2,$3,'pending',$4,$4) ON CONFLICT(run_id,scene_key) DO NOTHING`,
 			runID, batchSceneKey(sc), b, now)
 	}
-	logInfo("后台批量搜索已提交 %d 部（%d 部已在队列中，跳过）", len(fresh), skipped)
+	pluginNames := []string{}
+	for _, p := range listPlugins(true) {
+		pluginNames = append(pluginNames, p.Name)
+	}
+	logInfo("后台批量搜索已提交：选中 %d 部，新排队 %d 部，%d 部已在队列中跳过；用插件 %s，单线程、每请求随机间隔 1–5 秒，切换页面/锁屏都不停，走 NAS 流量", len(scenes), len(fresh), skipped, strings.Join(pluginNames, "、"))
 	ensureBatchSearchWorker()
 	st := batchSearchRunStatus(runID)
 	st.Queued, st.Skipped = len(fresh), skipped
@@ -812,9 +820,10 @@ func stopBatchSearch() batchSearchStatus {
 	if pool == nil {
 		return batchSearchStatus{Status: "idle"}
 	}
-	_, _ = pool.Exec(context.Background(), `
+	tag, _ := pool.Exec(context.Background(), `
 UPDATE batch_search_items SET status='cancelled',message='已手动停止',updated=$1
 WHERE status='pending'`, time.Now().Unix())
+	cancelledNow := tag.RowsAffected()
 	rows, err := pool.Query(context.Background(),
 		`SELECT DISTINCT run_id FROM batch_search_items WHERE status='cancelled'`)
 	if err == nil {
@@ -830,7 +839,7 @@ WHERE status='pending'`, time.Now().Unix())
 			finishBatchRunIfDone(id)
 		}
 	}
-	logInfo("后台批量搜索已手动停止（正在搜的这一部搜完后停）")
+	logInfo("后台批量搜索已手动停止：取消还没开始的 %d 部，正在搜的这一部搜完后停；已经找到并缓存的资源不丢", cancelledNow)
 	return batchSearchLatestStatus()
 }
 

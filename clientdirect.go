@@ -424,7 +424,8 @@ func finalizeClientSearch(sess *clientSearchSession, detailPages []clientPage) r
 			return "", "client", fmt.Errorf("手机未抓取该页")
 		}
 		clientHits[p.Name] = searchPlugin(p, sc, codes, fetch)
-		logInfo("资源搜索 %s 的 %s 由手机网络完成", sceneLogLabel(sc), p.Name)
+		hit := clientHits[p.Name]
+		logInfo("资源搜索 %s 的 %s 由手机网络完成：手机抓了 %d 个搜索页、%d 个详情页，提取到 %d 条，错误 %d 个；结果回 NAS 匹配并永久缓存", sceneLogLabel(sc), p.Name, len(pluginKeywords(p, sc, codes)), len(sess.detail), len(hit.items), len(hit.errs))
 	}
 	return fetchResourcesMode(context.Background(), sc, sess.force,
 		nil, nil, clientHits, notes)

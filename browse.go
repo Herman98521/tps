@@ -52,15 +52,23 @@ func tpdbGET(path string, params url.Values, timeout time.Duration) ([]map[strin
 			Total    int `json:"total"`
 		} `json:"meta"`
 	}
+	start := time.Now()
 	hdr, err := tpdbJSON(func() string {
 		return "https://api.theporndb.net/" + path + "?" + cacheBust(params).Encode()
 	}, key, &d, timeout)
-	if err == nil {
-		logInfo("TPDB %s 成功 条数=%d %s", path, len(d.Data), upstreamCacheNote(hdr))
+	kindName := map[string]string{"sites": "网站", "performers": "表演者", "tags": "标签", "directors": "导演", "performer-sites": "表演者网站"}[path]
+	if kindName == "" {
+		kindName = path
 	}
 	if err != nil {
+		logWarn("TPDB %s列表读取失败：第 %s 页，每页 %s 条，搜索词《%s》，耗时 %s，原因 %v", kindName, params.Get("page"), params.Get("per_page"), truncate(params.Get("q"), 60), fmtElapsed(time.Since(start)), err)
 		return nil, 1, 0, err
 	}
+	cacheNote := upstreamCacheNote(hdr)
+	if cacheNote != "" {
+		cacheNote = "，" + cacheNote
+	}
+	logInfo("TPDB %s列表读取成功：第 %s 页，每页 %s 条，本页 %d 条，总共 %d 条、%d 页，搜索词《%s》，耗时 %s%s，走 NAS 流量", kindName, params.Get("page"), params.Get("per_page"), len(d.Data), d.Meta.Total, d.Meta.LastPage, truncate(params.Get("q"), 60), fmtElapsed(time.Since(start)), cacheNote)
 	last := d.Meta.LastPage
 	if last < 1 {
 		last = 1
@@ -189,7 +197,7 @@ func resolveEntityNames(f *Filters) {
 		}
 		items, err := tpdbIndexSearch(kind, name)
 		if err != nil {
-			logWarn("筛选名字解析失败 kind=%s name=%s: %v", kind, name, err)
+			logWarn("筛选名字解析失败：类型 %s，名字《%s》，原因 %v；这一项先按名字本地匹配，筛选结果可能不完整", map[string]string{"site": "网站", "performer": "表演者", "tag": "标签", "director": "导演"}[kind], name, err)
 			return
 		}
 		for _, it := range items {
@@ -336,16 +344,21 @@ func performerDetail(slug string) (PerformerDetail, error) {
 	var d struct {
 		Data map[string]any `json:"data"`
 	}
+	start := time.Now()
 	_, err := tpdbJSON(func() string {
 		return "https://api.theporndb.net/performers/" + url.PathEscape(slug) + "?" + cacheBust(url.Values{}).Encode()
 	}, key, &d, 8*time.Second)
 	if err != nil {
+		logWarn("TPDB 表演者详情读取失败：%s，耗时 %s，原因 %v", slug, fmtElapsed(time.Since(start)), err)
 		return PerformerDetail{}, fmt.Errorf("ThePornDB 演员请求失败: %w", err)
 	}
 	if d.Data == nil {
+		logWarn("TPDB 表演者详情没找到：%s，耗时 %s；链接里的表演者编号可能已失效", slug, fmtElapsed(time.Since(start)))
 		return PerformerDetail{}, fmt.Errorf("找不到该演员")
 	}
-	return normPerformerDetail(d.Data), nil
+	pd := normPerformerDetail(d.Data)
+	logInfo("TPDB 表演者详情读取成功：%s，别名 %d 个，关联网站表演者 %d 个，耗时 %s，走 NAS 流量", pd.Name, len(pd.Aliases), len(pd.SitePerformers), fmtElapsed(time.Since(start)))
+	return pd, nil
 }
 
 func normPerformerDetail(m map[string]any) PerformerDetail {
