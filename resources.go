@@ -580,6 +580,14 @@ type resourceResult struct {
 	Unpacked      int `json:"unpacked,omitempty"`
 	UnpackPending int `json:"unpack_pending,omitempty"`
 	UnpackFailed  int `json:"unpack_failed,omitempty"` // tried, failed, reason on each row
+	// RateLimited/Pause*: transient batch-search signal — a source
+	// answered 403/429 (or is still paused from one), so this
+	// result is incomplete, must not be cached as final, and the
+	// batch queue defers the scene until PauseUntil.
+	RateLimited bool   `json:"-"`
+	PauseUntil  int64  `json:"-"`
+	PauseSource string `json:"-"`
+	PauseReason string `json:"-"`
 }
 
 // resourceCacheFresh: resource cache is permanent (user requirement);
@@ -594,6 +602,12 @@ type sourceHit struct {
 	errs     []string
 	notes    []string
 	attempts []searchAttempt
+	// rateLimited: source answered 403/429 (or batch pause still
+	// active) and was stopped immediately; pauseUntil is when
+	// batch search may try it again.
+	rateLimited bool
+	pauseUntil  time.Time
+	pauseStatus int
 }
 
 // keptCount counts magnets from one try that match this scene.
@@ -637,6 +651,9 @@ func attemptReason(status string, kept, raw int, missReason string, err error, v
 		}
 		return missReason
 	case "blocked":
+		if strings.HasPrefix(missReason, "源站返回") || strings.HasPrefix(missReason, "源站暂停") {
+			return missReason
+		}
 		if err != nil && strings.Contains(err.Error(), "过墙失败") {
 			// per-channel detail: trawl result + FlareSolverr result
 			return "Cloudflare 拦截，" + err.Error()
@@ -822,6 +839,40 @@ func isBlocked(err error, page string) bool {
 	}
 	return err != nil && (hasCFMarker(err.Error()) ||
 		strings.Contains(err.Error(), "过墙失败"))
+}
+
+var httpRateStatusRe = regexp.MustCompile(`\bHTTP (403|429)\b`)
+
+// rateLimitInfo reports whether err/page is a stop-now signal:
+// HTTP 403 or 429 from the source (directly, or inside a bypass
+// failure detail), a Cloudflare block (403/503 challenge), or a
+// still-active batch pause. Returns the status to report and any
+// Retry-After the source asked for.
+func rateLimitInfo(err error, page string) (status int, retryAfter time.Duration, ok bool) {
+	var paused *batchPausedError
+	if errors.As(err, &paused) {
+		st := paused.Status
+		if st == 0 {
+			st = 429
+		}
+		return st, 0, true
+	}
+	var he *httpError
+	if errors.As(err, &he) && (he.Status == 403 || he.Status == 429) {
+		return he.Status, he.RetryAfter, true
+	}
+	if err != nil {
+		if m := httpRateStatusRe.FindStringSubmatch(err.Error()); m != nil {
+			if m[1] == "429" {
+				return 429, 0, true
+			}
+			return 403, 0, true
+		}
+	}
+	if isBlocked(err, page) {
+		return 403, 0, true
+	}
+	return 0, 0, false
 }
 
 var urlInTextRe = regexp.MustCompile(`https?://\S+`)
@@ -1082,6 +1133,19 @@ func fetchResources(sc Scene, force bool) resourceResult {
 	return fetchResourcesMode(context.Background(), sc, force, nil, nil, nil, nil)
 }
 
+// fetchResourcesBatch is the background batch-search path:
+// cache first (no request, no waiting), then enabled plugins
+// strictly one at a time through the batch rate limiter
+// (single-thread, low frequency, 403/429 stops the source and
+// extends the interval — see batchsearch.go).
+func fetchResourcesBatch(sc Scene) resourceResult {
+	return fetchResourcesModeOpts(context.Background(), sc, false, nil, nil, nil, nil, fetchOptions{batch: true})
+}
+
+type fetchOptions struct {
+	batch bool
+}
+
 // fetchResourcesLimited is the auto-crawl path: per-source
 // threads/cooldown/backoff via limiter, and empty cached results
 // are searched again (only scenes with resources are skipped).
@@ -1199,6 +1263,10 @@ func lookupCachedResources(sc Scene, codes []string, plugins []Plugin, crawl boo
 // from clientHits (client fetch blocked/failed) are searched
 // here as usual, and clientNotes explain the fallback.
 func fetchResourcesMode(ctx context.Context, sc Scene, force bool, limiter *sourceLimiter, crawlPlugins []Plugin, clientHits map[string]sourceHit, clientNotes []string) resourceResult {
+	return fetchResourcesModeOpts(ctx, sc, force, limiter, crawlPlugins, clientHits, clientNotes, fetchOptions{})
+}
+
+func fetchResourcesModeOpts(ctx context.Context, sc Scene, force bool, limiter *sourceLimiter, crawlPlugins []Plugin, clientHits map[string]sourceHit, clientNotes []string, opts fetchOptions) resourceResult {
 	crawl := crawlPlugins != nil
 	codes := deriveCodes(sc)
 	notice := futureNotice(sc, time.Now())
@@ -1217,8 +1285,42 @@ func fetchResourcesMode(ctx context.Context, sc Scene, force bool, limiter *sour
 	// their plugin JSONs stay in plugins/ and can be uploaded.)
 	var wg sync.WaitGroup
 	jobs := pluginSourceJobs(plugins, sc, codes)
+	if opts.batch {
+		// Batch: one plugin at a time, fewer keywords/detail
+		// pages per scene, every page fetch through the rate
+		// limiter (global single-thread gate + interval + pause).
+		jobs = nil
+		for _, p := range plugins {
+			p := p
+			if p.MaxDetailPages <= 0 || p.MaxDetailPages > batchMaxDetailPages {
+				p.MaxDetailPages = batchMaxDetailPages
+			}
+			jobs = append(jobs, sourceJob{p.Name, func() sourceHit {
+				var base pageFetcher
+				if p.UseBypass {
+					base = cfBypassFetcher(p.Name, false, nil)
+				} else {
+					base = defaultFetcher
+				}
+				return searchPluginCaps(p, sc, codes, batchLimiter.wrap(p.Name, base), batchMaxKeywords)
+			}})
+		}
+	}
 	hits := make([]sourceHit, len(jobs))
+	if opts.batch {
+		for i, job := range jobs {
+			hits[i] = job.run()
+			if hits[i].rateLimited {
+				// 403/429: stop now — do not start the next
+				// source either; the scene is deferred whole.
+				break
+			}
+		}
+	}
 	for i, job := range jobs {
+		if opts.batch {
+			break // already run sequentially above
+		}
 		if hit, ok := clientHits[job.name]; ok {
 			hits[i] = hit
 			continue
@@ -1365,6 +1467,19 @@ func fetchResourcesMode(ctx context.Context, sc Scene, force bool, limiter *sour
 	}
 	result := resourceResult{Codes: codes, Items: items, Errors: errors,
 		Notes: notes, Notice: notice, Cached: false, Attempts: attempts}
+	for i, h := range hits {
+		if h.rateLimited {
+			result.RateLimited = true
+			result.PauseSource = jobs[i].name
+			if !h.pauseUntil.IsZero() {
+				result.PauseUntil = h.pauseUntil.Unix()
+			}
+			if len(h.errs) > 0 {
+				result.PauseReason = h.errs[0]
+			}
+			break
+		}
+	}
 	if result.Items == nil {
 		result.Items = []Resource{}
 	}
@@ -1373,7 +1488,7 @@ func fetchResourcesMode(ctx context.Context, sc Scene, force bool, limiter *sour
 	}
 	// Don't permanently cache an empty result for an unreleased scene:
 	// search again on next visit after it comes out.
-	if cacheKey != "" && !(notice != "" && len(items) == 0) {
+	if cacheKey != "" && !result.RateLimited && !(notice != "" && len(items) == 0) {
 		b, _ := json.Marshal(result)
 		_, _ = pool.Exec(context.Background(),
 			`INSERT INTO resource_cache(code,data,created) VALUES($1,$2,$3)

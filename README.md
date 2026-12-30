@@ -2,8 +2,11 @@
 
 <p align="center"><img src="assets/logo.png" width="160" alt="TPS logo"></p>
 
-ThePornDB 镜像站（Go + Postgres）：数据直连 ThePornDB API，
-磁力资源聚合与 115 离线下载。
+ThePornDB 镜像站（Go + Postgres）：影片数据优先由浏览器/手机网络直连
+ThePornDB API（没代理自动改 NAS 加载，省 NAS 上传流量），插件化资源搜索
+（单部手机优先、批量提交 NAS 后台单线程低频搜，页面请求随机间隔
+1–5 秒，403/429 立刻停并暂停延长间隔，锁屏/切页不停），磁力预览与
+后台解包、115 离线下载，程序内置 Wiki 使用说明，Docker 一键部署。
 
 每版更新点见 [CHANGELOG.md](CHANGELOG.md)（同步发 GitHub Release）。
 新增资源站插件见 [PLUGIN.md](PLUGIN.md)（声明式 JSON 插件，后台上传；
@@ -24,7 +27,11 @@ ThePornDB 镜像站（Go + Postgres）：数据直连 ThePornDB API，
    下面白底片名、细分隔线、演员药丸：女性浅粉底 ♀、男性浅蓝底 ♂，卡片上不堆标签）。
    选择框默认隐藏，点「多选」才显示选择框和批量栏（目录下拉 + 搜索选中资源 + 批量下载；
    可跨页勾选，「搜索选中资源」提交到 NAS 后台逐部搜索，切换页面/锁屏都不停，
-   队列落库、重启续跑，页面只轮询进度和标记）。
+   队列落库、重启续跑，页面只轮询进度和标记；批量搜索单线程低频
+   （页面请求随机间隔 1–5 秒、每部每源最多 3 词×3 详情页，
+   已有缓存不发请求、成功页面缓存复用），源站返回 403/429 立刻
+   停该源并暂停 10 分钟起翻倍（最高 60 分钟， 按 Retry-After）、
+   间隔翻倍延长（最高 60 秒），被限流的影片延后自动续搜不算没找到）。
    左侧筛选栏 1:1 照 TPDB（Search/Exclude/Hash/Tags/Performers/Performer
    Genders/Date/Site/Directors/Duration/Favourite/Collected，实体输入带 API
    联想下拉），可收起（状态记住）；收藏/已收集为本地标记存数据库，在详情页标记。

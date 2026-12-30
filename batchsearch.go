@@ -19,11 +19,26 @@ package main
 // the NAS can keep searching while the phone is locked.
 // Scenes that already have cached resources return instantly
 // without re-searching, same rule as everywhere else.
+//
+// Risk control (2026-12-30, user: 单线程、低频率请求，做好缓存；
+// 一旦出现 403 或 429 就立刻停下并延长间隔): batch page fetches
+// go through batchLimiter — one request at a time across all
+// plugins/scenes, a low-frequency gap after every network fetch,
+// successful pages cached in memory, and a 403/429 (or CF block)
+// immediately pauses that source (10m, doubling to 60m, honouring
+// Retry-After) while the request interval doubles (random 1-5s
+// base gap -> 60s cap).
+// The scene that hit the limit is deferred in the queue (not
+// marked empty/error, result not cached as final) and resumes
+// after the pause; cached scenes behind it still complete from
+// cache during the pause. Pause/interval state persists in the
+// settings table so a container restart does not resume hammering.
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math/rand"
 	"net/http"
 	"strings"
 	"sync"
@@ -50,6 +65,9 @@ type batchSearchStatus struct {
 	Cached         int    `json:"cached"`
 	Errors         int    `json:"errors"`
 	Current        string `json:"current,omitempty"`
+	PausedUntil    int64  `json:"paused_until,omitempty"` // 403/429 pause end (unix)
+	PauseReason    string `json:"pause_reason,omitempty"`
+	IntervalSec    int    `json:"interval_sec,omitempty"` // current batch request gap
 	Created        int64  `json:"created,omitempty"`
 	Finished       int64  `json:"finished,omitempty"`
 	Message        string `json:"message,omitempty"`
@@ -110,13 +128,295 @@ func classifyBatchResult(res resourceResult) (status string, usable int, cached 
 	}
 }
 
+// ---------- batch rate limiter ----------
+
+const (
+	batchMaxKeywords    = 3               // per plugin per scene (detail search: 5)
+	batchMaxDetailPages = 3               // per keyword (detail search: up to 10)
+	batchBaseInterval   = 1 * time.Second // + jitter below = random 1-5s gap
+	batchMaxInterval    = 60 * time.Second
+	batchJitterMax      = 4 * time.Second // gap = interval + [0,4s)
+	batchBasePause      = 10 * time.Minute
+	batchMaxPause       = 60 * time.Minute
+	batchPageCacheTTL   = 30 * time.Minute
+	batchPageCacheMax   = 512
+	batchSuccessDecay   = 20 // successes before interval/strikes decay
+)
+
+// batchPausedError is returned (without any network request) when
+// a source is still paused after a 403/429.
+type batchPausedError struct {
+	Source string
+	Status int
+	Until  time.Time
+}
+
+func (e *batchPausedError) Error() string {
+	return fmt.Sprintf("HTTP %d（%s 暂停中，%s 后再试）", e.Status, e.Source, e.Until.Format("15:04"))
+}
+
+type batchSourceState struct {
+	Strikes    int   `json:"strikes"`
+	PauseUntil int64 `json:"pause_until,omitempty"`
+	Status     int   `json:"status,omitempty"`
+}
+
+type batchPageCacheEntry struct {
+	page string
+	via  string
+	at   time.Time
+}
+
+// batchRateLimiter is the single gate for every batch-search page
+// fetch: gate serializes requests (single-thread across plugins
+// and scenes), mu guards the state so status polls never block
+// behind a fetch or a pause.
+type batchRateLimiter struct {
+	gate      sync.Mutex
+	mu        sync.Mutex
+	interval  time.Duration
+	lastDone  time.Time
+	sources   map[string]*batchSourceState
+	successes int
+	cache     map[string]batchPageCacheEntry
+	cacheKeys []string
+	persist   bool
+	loaded    bool
+	now       func() time.Time
+	sleep     func(time.Duration)
+	jitter    func() time.Duration
+}
+
+func newBatchRateLimiter(persist bool) *batchRateLimiter {
+	return &batchRateLimiter{
+		interval: batchBaseInterval,
+		sources:  map[string]*batchSourceState{},
+		cache:    map[string]batchPageCacheEntry{},
+		persist:  persist,
+		now:      time.Now,
+		sleep:    time.Sleep,
+		jitter:   func() time.Duration { return time.Duration(rand.Int63n(int64(batchJitterMax))) },
+	}
+}
+
+var batchLimiter = newBatchRateLimiter(true)
+
+// ensureLoadedLocked restores pause/interval state after a
+// restart. Caller holds mu.
+func (l *batchRateLimiter) ensureLoadedLocked() {
+	if l.loaded || !l.persist || pool == nil {
+		return
+	}
+	l.loaded = true
+	raw := getSettingDB("batch_rate_state")
+	if raw == "" {
+		return
+	}
+	var saved struct {
+		IntervalMs int64                        `json:"interval_ms"`
+		Sources    map[string]*batchSourceState `json:"sources"`
+	}
+	if json.Unmarshal([]byte(raw), &saved) != nil {
+		return
+	}
+	if saved.IntervalMs > 0 {
+		l.interval = time.Duration(saved.IntervalMs) * time.Millisecond
+		if l.interval < batchBaseInterval {
+			l.interval = batchBaseInterval
+		}
+		if l.interval > batchMaxInterval {
+			l.interval = batchMaxInterval
+		}
+	}
+	if saved.Sources != nil {
+		l.sources = saved.Sources
+	}
+}
+
+// saveLocked persists pause/interval state. Caller holds mu.
+func (l *batchRateLimiter) saveLocked() {
+	if !l.persist || pool == nil {
+		return
+	}
+	b, err := json.Marshal(map[string]any{
+		"interval_ms": l.interval.Milliseconds(),
+		"sources":     l.sources,
+	})
+	if err == nil {
+		setSetting("batch_rate_state", string(b))
+	}
+}
+
+// snapshot reports the longest active source pause and the
+// current request interval, for progress UI / worker waiting.
+func (l *batchRateLimiter) snapshot() (pausedUntil int64, reason string, intervalSec int) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.ensureLoadedLocked()
+	now := l.now().Unix()
+	for name, st := range l.sources {
+		if st != nil && st.PauseUntil > now && st.PauseUntil > pausedUntil {
+			pausedUntil = st.PauseUntil
+			reason = fmt.Sprintf("%s 返回 HTTP %d，已暂停到 %s，间隔延长到 %d 秒",
+				name, st.Status, time.Unix(st.PauseUntil, 0).Format("15:04"), int(l.interval.Seconds()))
+		}
+	}
+	return pausedUntil, reason, int(l.interval.Seconds())
+}
+
+// strikeLocked records a 403/429: pause the source (10m doubling
+// to 60m, Retry-After honoured up to 2h) and double the request
+// interval (cap 60s). Caller holds mu. Returns pause end.
+func (l *batchRateLimiter) strikeLocked(source string, status int, retryAfter time.Duration, now time.Time) time.Time {
+	st := l.sources[source]
+	if st == nil {
+		st = &batchSourceState{}
+		l.sources[source] = st
+	}
+	st.Strikes++
+	st.Status = status
+	pause := batchBasePause << min(st.Strikes-1, 3)
+	if pause > batchMaxPause {
+		pause = batchMaxPause
+	}
+	if retryAfter > pause {
+		pause = min(retryAfter, 2*time.Hour)
+	}
+	until := now.Add(pause)
+	st.PauseUntil = until.Unix()
+	l.interval = min(max(l.interval*2, batchBaseInterval*2), batchMaxInterval)
+	l.successes = 0
+	l.saveLocked()
+	logWarn("批量搜索源站限流：%s 返回 HTTP %d，已立刻停止该源，暂停到 %s（第 %d 次），请求间隔延长到 %d 秒",
+		source, status, until.Format("15:04"), st.Strikes, int(l.interval.Seconds()))
+	return until
+}
+
+// successLocked decays the interval/strikes after a run of
+// successful fetches, so one old block does not slow batch
+// search forever. Caller holds mu.
+func (l *batchRateLimiter) successLocked() {
+	l.successes++
+	if l.successes < batchSuccessDecay {
+		return
+	}
+	l.successes = 0
+	changed := false
+	if l.interval > batchBaseInterval {
+		l.interval = max(batchBaseInterval, l.interval/2)
+		changed = true
+	}
+	for _, st := range l.sources {
+		if st != nil && st.Strikes > 0 {
+			st.Strikes--
+			changed = true
+		}
+	}
+	if changed {
+		l.saveLocked()
+	}
+}
+
+// wrap returns a pageFetcher gated by the limiter: page cache
+// first (no request, no waiting), paused source refused without
+// a request, otherwise one fetch at a time with the low-frequency
+// gap after the previous network fetch.
+func (l *batchRateLimiter) wrap(source string, base pageFetcher) pageFetcher {
+	base = orFetcher(base)
+	return func(target string, headers map[string]string) (string, string, error) {
+		l.gate.Lock()
+		defer l.gate.Unlock()
+		key := source + "\n" + target
+		l.mu.Lock()
+		l.ensureLoadedLocked()
+		if ent, ok := l.cache[key]; ok && l.now().Sub(ent.at) < batchPageCacheTTL {
+			l.mu.Unlock()
+			logInfo("批量搜索页面命中缓存（%s），不发请求", source)
+			return ent.page, ent.via, nil
+		}
+		if st := l.sources[source]; st != nil && st.PauseUntil > l.now().Unix() {
+			until := time.Unix(st.PauseUntil, 0)
+			status := st.Status
+			l.mu.Unlock()
+			return "", "direct", &batchPausedError{Source: source, Status: status, Until: until}
+		}
+		var wait time.Duration
+		if !l.lastDone.IsZero() {
+			// Gap is measured from the previous fetch finishing,
+			// against the limiter clock (tests drive a fake one):
+			// target gap = interval + jitter (random 1-5s at base),
+			// minus however long ago the previous fetch finished.
+			if d := l.lastDone.Add(l.interval + l.jitter()).Sub(l.now()); d > 0 {
+				wait = d
+			}
+		}
+		l.mu.Unlock()
+		if wait > 0 {
+			l.sleep(wait)
+		}
+		page, via, err := base(target, headers)
+		now := l.now()
+		l.mu.Lock()
+		l.lastDone = now
+		if status, retryAfter, limited := rateLimitInfo(err, page); limited {
+			l.strikeLocked(source, status, retryAfter, now)
+			l.mu.Unlock()
+			if err == nil {
+				err = &httpError{Status: status, Body: page, URL: target}
+			}
+			return page, via, err
+		}
+		if err == nil {
+			if _, exists := l.cache[key]; !exists {
+				l.cacheKeys = append(l.cacheKeys, key)
+				for len(l.cacheKeys) > batchPageCacheMax {
+					delete(l.cache, l.cacheKeys[0])
+					l.cacheKeys = l.cacheKeys[1:]
+				}
+			}
+			l.cache[key] = batchPageCacheEntry{page: page, via: via, at: now}
+			l.successLocked()
+		} else {
+			l.successes = 0
+		}
+		l.mu.Unlock()
+		return page, via, err
+	}
+}
+
 // ---------- worker ----------
 
 var (
 	batchSearchMu      sync.Mutex
 	batchSearchRunning bool
 	batchSearchWake    = make(chan struct{}, 1)
+	// Items deferred by a 403/429 pause: skipped while paused so
+	// cached scenes behind them can still complete from cache.
+	batchDeferredMu  sync.Mutex
+	batchDeferredIDs = map[int64]bool{}
 )
+
+func batchDeferredList() []int64 {
+	batchDeferredMu.Lock()
+	defer batchDeferredMu.Unlock()
+	out := []int64{}
+	for id := range batchDeferredIDs {
+		out = append(out, id)
+	}
+	return out
+}
+
+func batchDeferItem(id int64) {
+	batchDeferredMu.Lock()
+	batchDeferredIDs[id] = true
+	batchDeferredMu.Unlock()
+}
+
+func batchClearDeferred() {
+	batchDeferredMu.Lock()
+	batchDeferredIDs = map[int64]bool{}
+	batchDeferredMu.Unlock()
+}
 
 // ensureBatchSearchWorker starts the single background worker if
 // it is not already running, and nudges it to check the queue.
@@ -148,8 +448,19 @@ func startBatchSearchWorker() {
 
 func batchSearchWorker() {
 	for {
+		pausedUntil, _, _ := batchLimiter.snapshot()
+		if pausedUntil <= time.Now().Unix() {
+			batchClearDeferred()
+		}
 		worked := batchSearchDrainOnce()
 		if worked {
+			continue
+		}
+		if pausedUntil > time.Now().Unix() {
+			// Source paused by 403/429 and everything left
+			// needs the network: wait out the pause (stop
+			// button / new cached submissions wake us).
+			waitBatchPause(pausedUntil)
 			continue
 		}
 		// Queue empty: park until the next submit wakes us
@@ -157,6 +468,26 @@ func batchSearchWorker() {
 		select {
 		case <-batchSearchWake:
 		case <-time.After(30 * time.Second):
+		}
+	}
+}
+
+// waitBatchPause sleeps until the pause ends, the queue is
+// emptied by the stop button, or a new submission arrives
+// (its cached scenes can complete during the pause).
+func waitBatchPause(pausedUntil int64) {
+	for time.Now().Unix() < pausedUntil {
+		if pool != nil {
+			var pending int
+			if err := pool.QueryRow(context.Background(),
+				`SELECT count(*) FROM batch_search_items WHERE status='pending'`).Scan(&pending); err == nil && pending == 0 {
+				return
+			}
+		}
+		select {
+		case <-batchSearchWake:
+			return
+		case <-time.After(2 * time.Second):
 		}
 	}
 }
@@ -171,8 +502,9 @@ func batchSearchDrainOnce() bool {
 	var sceneJSON []byte
 	err := pool.QueryRow(context.Background(), `
 UPDATE batch_search_items SET status='running',updated=$1
-WHERE id=(SELECT id FROM batch_search_items WHERE status='pending' ORDER BY id LIMIT 1)
-RETURNING id,run_id,scene`, time.Now().Unix()).Scan(&itemID, &runID, &sceneJSON)
+WHERE id=(SELECT id FROM batch_search_items
+          WHERE status='pending' AND NOT (id = ANY($2)) ORDER BY id LIMIT 1)
+RETURNING id,run_id,scene`, time.Now().Unix(), batchDeferredList()).Scan(&itemID, &runID, &sceneJSON)
 	if err != nil {
 		return false // no pending row (or transient DB error; retry on wake/tick)
 	}
@@ -185,7 +517,46 @@ UPDATE batch_search_items SET status='error',message='场景数据损坏，已�
 		return true
 	}
 	ensureSlices(&sc)
-	res := fetchResources(sc, false)
+	pausedUntil, pauseReason, _ := batchLimiter.snapshot()
+	if pausedUntil > time.Now().Unix() {
+		// Paused by 403/429: only cache may complete scenes
+		// now — no source requests until the pause ends.
+		if cachedRes, ok := lookupCachedResources(sc, deriveCodes(sc), listPlugins(true), false); ok {
+			status, usable, cached, message := classifyBatchResult(cachedRes)
+			_, _ = pool.Exec(context.Background(), `
+UPDATE batch_search_items SET status=$2,resources=$3,cached=$4,message=$5,updated=$6 WHERE id=$1`,
+				itemID, status, usable, cached, truncate(message, 300), time.Now().Unix())
+			logInfo("后台批量搜索 run=%d %s %s 状态=%s 资源=%d（暂停期间命中缓存）", runID, sc.Site, sc.Title, status, usable)
+			finishBatchRunIfDone(runID)
+			return true
+		}
+		batchDeferItem(itemID)
+		_, _ = pool.Exec(context.Background(), `
+UPDATE batch_search_items SET status='pending',message=$2,updated=$3 WHERE id=$1`,
+			itemID, truncate("源站限流暂停中，稍后自动继续："+pauseReason, 300), time.Now().Unix())
+		return true
+	}
+	res := fetchResourcesBatch(sc)
+	if res.RateLimited {
+		// 403/429: defer the whole scene back to pending; it
+		// resumes after the pause with the longer interval.
+		// Not marked empty/error, result not cached as final.
+		batchDeferItem(itemID)
+		until := res.PauseUntil
+		if until == 0 {
+			until, _, _ = batchLimiter.snapshot()
+		}
+		msg := res.PauseReason
+		if msg == "" {
+			msg = "源站返回 403/429，已立刻停止并延长间隔"
+		}
+		_, _ = pool.Exec(context.Background(), `
+UPDATE batch_search_items SET status='pending',message=$2,updated=$3 WHERE id=$1`,
+			itemID, truncate(fmt.Sprintf("%s；本部已延后，%s 后自动继续", msg,
+				time.Unix(until, 0).Format("15:04")), 300), time.Now().Unix())
+		logWarn("后台批量搜索 run=%d %s %s 遇源站限流，本部延后到 %s 后继续", runID, sc.Site, sc.Title, time.Unix(until, 0).Format("15:04"))
+		return true
+	}
 	status, usable, cached, message := classifyBatchResult(res)
 	_, _ = pool.Exec(context.Background(), `
 UPDATE batch_search_items SET status=$2,resources=$3,cached=$4,message=$5,updated=$6 WHERE id=$1`,
@@ -341,6 +712,12 @@ FROM batch_search_items WHERE run_id=$1 ORDER BY id`, runID)
 		rows.Close()
 	}
 	st.Running = st.Pending > 0
+	if st.Running {
+		st.PausedUntil, st.PauseReason, st.IntervalSec = batchLimiter.snapshot()
+		if st.PausedUntil <= time.Now().Unix() {
+			st.PausedUntil, st.PauseReason = 0, ""
+		}
+	}
 	if st.Running {
 		st.Status = "running"
 	} else if status == "stopped" {

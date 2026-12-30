@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"net/http"
@@ -649,8 +650,13 @@ func pluginPageItems(p Plugin, sc Scene, codes []string, page, searchURL string,
 			res.via = dvia
 		}
 		if err != nil || isBlocked(err, dp) {
-			if isBlocked(err, dp) {
+			if _, _, rateLimited := rateLimitInfo(err, dp); rateLimited {
+				// 403/429 (or CF block): stop entering detail
+				// pages immediately, do not try the rest.
 				res.blockedErr = err
+				if res.blockedErr == nil {
+					res.blockedErr = fmt.Errorf("HTTP 403")
+				}
 				return res
 			}
 			if res.detailErr == "" {
@@ -682,9 +688,41 @@ func pluginPageItems(p Plugin, sc Scene, codes []string, page, searchURL string,
 	return res
 }
 
+// rateLimitNote / rateLimitErrText render the stop-now reason,
+// keeping Cloudflare bypass channel detail when present.
+func rateLimitNote(p Plugin, err error, page string, status int) string {
+	note := fmt.Sprintf("源站返回 HTTP %d，已立刻停止该源，不再试剩余关键词", status)
+	if err != nil && strings.Contains(err.Error(), "过墙失败") {
+		note += "（Cloudflare 拦截，" + err.Error() + "）"
+	} else if isBlocked(err, page) {
+		note += "（Cloudflare 拦截）"
+	}
+	if !p.UseBypass && isBlocked(err, page) {
+		note += "（插件未开 use_bypass，未走 trawl/FlareSolverr）"
+	}
+	return note
+}
+
+func rateLimitErrText(p Plugin, err error, page string, status int, paused *batchPausedError) string {
+	if paused != nil {
+		return fmt.Sprintf("%s: 源站暂停中（上次 HTTP %d），%s 后再试，已立刻停止", p.Name, status, paused.Until.Format("15:04"))
+	}
+	if isBlocked(err, page) {
+		return shortSourceError(p.Name, err) + "，已立刻停止该源并延长间隔"
+	}
+	return fmt.Sprintf("%s: 源站返回 HTTP %d，已立刻停止该源并延长间隔", p.Name, status)
+}
+
 // searchPlugin runs one plugin like a built-in source: every keyword
-// (max 4) tried, attempts recorded line by line, CF block stops it.
+// tried, attempts recorded line by line; a 403/429 (or CF block)
+// stops the source immediately instead of trying the next keyword.
 func searchPlugin(p Plugin, sc Scene, codes []string, fetch pageFetcher) sourceHit {
+	return searchPluginCaps(p, sc, codes, fetch, 0)
+}
+
+// searchPluginCaps additionally caps how many keywords are tried
+// (batch search uses a smaller cap to keep request volume low).
+func searchPluginCaps(p Plugin, sc Scene, codes []string, fetch pageFetcher, keywordCap int) sourceHit {
 	if fetch == nil {
 		if p.UseBypass {
 			fetch = cfBypassFetcher(p.Name, false, nil)
@@ -694,7 +732,11 @@ func searchPlugin(p Plugin, sc Scene, codes []string, fetch pageFetcher) sourceH
 	}
 	hit := sourceHit{}
 	firstErr := ""
-	for _, term := range pluginKeywords(p, sc, codes) {
+	keywords := pluginKeywords(p, sc, codes)
+	if keywordCap > 0 && len(keywords) > keywordCap {
+		keywords = keywords[:keywordCap]
+	}
+	for _, term := range keywords {
 		termStart := time.Now()
 		u := pluginSearchURL(p, term)
 		headers := map[string]string{}
@@ -703,13 +745,15 @@ func searchPlugin(p Plugin, sc Scene, codes []string, fetch pageFetcher) sourceH
 		}
 		page, via, err := fetch(u, headers)
 		if err != nil || isBlocked(err, page) {
-			if isBlocked(err, page) {
-				note := ""
-				if !p.UseBypass {
-					note = "插件未开 use_bypass（未走 trawl/FlareSolverr）"
+			if status, _, rateLimited := rateLimitInfo(err, page); rateLimited {
+				recordAttempt(&hit, p.Name, term, "blocked", rateLimitNote(p, err, page, status), 0, 0, err, via, time.Since(termStart))
+				hit.rateLimited = true
+				hit.pauseStatus = status
+				var paused *batchPausedError
+				if errors.As(err, &paused) {
+					hit.pauseUntil = paused.Until
 				}
-				recordAttempt(&hit, p.Name, term, "blocked", note, 0, 0, err, via, time.Since(termStart))
-				hit.errs = []string{shortSourceError(p.Name, err)}
+				hit.errs = []string{rateLimitErrText(p, err, page, status, paused)}
 				return hit
 			}
 			recordAttempt(&hit, p.Name, term, "error", "", 0, 0, err, via, time.Since(termStart))
@@ -730,17 +774,23 @@ func searchPlugin(p Plugin, sc Scene, codes []string, fetch pageFetcher) sourceH
 				detailNote = note
 			}
 		}
-		if pr.blockedErr != nil || isBlocked(pr.blockedErr, "") {
-			note := ""
-			if !p.UseBypass {
-				note = "插件未开 use_bypass（未走 trawl/FlareSolverr）"
+		if pr.blockedErr != nil {
+			status, _, _ := rateLimitInfo(pr.blockedErr, "")
+			if status == 0 {
+				status = 403
 			}
-			recordAttempt(&hit, p.Name, term, "blocked", note, 0, 0, pr.blockedErr, via, time.Since(termStart))
+			recordAttempt(&hit, p.Name, term, "blocked", rateLimitNote(p, pr.blockedErr, "", status), 0, 0, pr.blockedErr, via, time.Since(termStart))
 			if detailNote != "" && len(hit.attempts) > 0 {
 				hit.attempts[len(hit.attempts)-1].Reason += detailNote
 			}
 			hit.items = append(hit.items, items...)
-			hit.errs = []string{shortSourceError(p.Name, pr.blockedErr)}
+			hit.rateLimited = true
+			hit.pauseStatus = status
+			var paused *batchPausedError
+			if errors.As(pr.blockedErr, &paused) {
+				hit.pauseUntil = paused.Until
+			}
+			hit.errs = []string{rateLimitErrText(p, pr.blockedErr, "", status, paused)}
 			return hit
 		}
 		kept := keptCount(sc, codes, items)

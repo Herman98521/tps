@@ -64,7 +64,7 @@ var favicon192PNG []byte
 //go:embed assets/favicon.svg
 var faviconSVG []byte
 
-const version = "2026.12.30-1632"
+const version = "2026.12.30-1658"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -174,10 +174,35 @@ type httpError struct {
 	Status int
 	Body   string
 	URL    string
+	// RetryAfter is the parsed Retry-After response header
+	// (429/503), 0 when absent. Batch search honours it when
+	// pausing a rate-limited source.
+	RetryAfter time.Duration
 }
 
 func (e *httpError) Error() string {
 	return fmt.Sprintf("HTTP %d (%s): %s", e.Status, e.URL, truncate(e.Body, 160))
+}
+
+// parseRetryAfter parses a Retry-After header value: delta-seconds
+// or an HTTP date. Returns 0 when absent/unparseable/past.
+func parseRetryAfter(v string, now time.Time) time.Duration {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return 0
+	}
+	if secs, err := strconv.Atoi(v); err == nil {
+		if secs > 0 {
+			return time.Duration(secs) * time.Second
+		}
+		return 0
+	}
+	if t, err := http.ParseTime(v); err == nil {
+		if d := t.Sub(now); d > 0 {
+			return d
+		}
+	}
+	return 0
 }
 
 func truncate(s string, n int) string {
@@ -238,7 +263,7 @@ func httpJSONTimeoutH(method, rawurl string, body io.Reader, headers map[string]
 		return hdr, err
 	}
 	if status < 200 || status >= 300 {
-		return hdr, &httpError{Status: status, Body: string(b), URL: rawurl}
+		return hdr, &httpError{Status: status, Body: string(b), URL: rawurl, RetryAfter: parseRetryAfter(hdr.Get("Retry-After"), time.Now())}
 	}
 	if out != nil {
 		if err := json.Unmarshal(b, out); err != nil {
@@ -358,12 +383,12 @@ func httpText(rawurl string, headers map[string]string) (string, error) {
 }
 
 func httpTextTimeout(rawurl string, headers map[string]string, timeout time.Duration) (string, error) {
-	b, status, err := doHTTPTimeout("GET", rawurl, nil, headers, timeout)
+	b, status, hdr, err := doHTTPTimeoutH("GET", rawurl, nil, headers, timeout)
 	if err != nil {
 		return "", err
 	}
 	if status < 200 || status >= 300 {
-		return "", &httpError{Status: status, Body: string(b), URL: rawurl}
+		return "", &httpError{Status: status, Body: string(b), URL: rawurl, RetryAfter: parseRetryAfter(hdr.Get("Retry-After"), time.Now())}
 	}
 	return string(b), nil
 }
@@ -424,7 +449,7 @@ body{margin:0;background:radial-gradient(920px 560px at 85% -10%,rgba(124,58,237
 .card button:hover{filter:brightness(1.1)}
 @media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}
 </style></head><body>
-<form class="card" method="post" action="/login"><img src="/logo.png" alt="TPS"><h2>TPS</h2><div class="ver">2026.12.30-1632</div>
+<form class="card" method="post" action="/login"><img src="/logo.png" alt="TPS"><h2>TPS</h2><div class="ver">2026.12.30-1658</div>
 <input type="password" name="password" placeholder="访问密码" autocomplete="current-password">
 <button type="submit">登录</button></form></body></html>`
 

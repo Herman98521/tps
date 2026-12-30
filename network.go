@@ -447,7 +447,7 @@ func fetchWithClient(c *http.Client, target string, headers map[string]string, t
 			hasActualContent(string(b)) && !isChallengePage(string(b)) {
 			return string(b), nil
 		}
-		return "", &httpError{Status: resp.StatusCode, Body: string(b), URL: target}
+		return "", &httpError{Status: resp.StatusCode, Body: string(b), URL: target, RetryAfter: parseRetryAfter(resp.Header.Get("Retry-After"), time.Now())}
 	}
 	return string(b), nil
 }
