@@ -65,7 +65,7 @@ var favicon192PNG []byte
 //go:embed assets/favicon.svg
 var faviconSVG []byte
 
-const version = "2026.12.30-1941"
+const version = "2026.12.30-2004"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -150,7 +150,17 @@ ALTER TABLE preview_backlog ADD COLUMN IF NOT EXISTS scene_label TEXT NOT NULL D
 UPDATE preview_backlog SET not_before=0 WHERE not_before>0;
 CREATE TABLE IF NOT EXISTS marks(k TEXT PRIMARY KEY, favourite BOOLEAN NOT NULL DEFAULT FALSE, collected BOOLEAN NOT NULL DEFAULT FALSE);
 CREATE TABLE IF NOT EXISTS plugins(id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL UNIQUE, version TEXT NOT NULL DEFAULT '1.0.0', description TEXT NOT NULL DEFAULT '', data JSONB NOT NULL, enabled BOOLEAN NOT NULL DEFAULT TRUE, created BIGINT NOT NULL DEFAULT 0, updated BIGINT NOT NULL DEFAULT 0);`+crawlDDL+batchSearchDDL)
-	return err
+	if err != nil {
+		return err
+	}
+	// Card-mark counts look resource_cache rows up by their
+	// final ":<scene>" segment; without this expression index
+	// every list load and 3s mark poll seq-scanned the whole
+	// cache table (large JSONB rows included). Best-effort:
+	// if index creation ever fails the query still works.
+	_, _ = p.Exec(context.Background(),
+		`CREATE INDEX IF NOT EXISTS resource_cache_scene_seg_idx ON resource_cache ((substring(code from ':[^:]*$')))`)
+	return nil
 }
 
 // ---------- settings ----------
@@ -479,7 +489,7 @@ body{margin:0;background:radial-gradient(920px 560px at 85% -10%,rgba(124,58,237
 .card button:hover{filter:brightness(1.1)}
 @media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}
 </style></head><body>
-<form class="card" method="post" action="/login"><img src="/logo.png" alt="TPS"><h2>TPS</h2><div class="ver">2026.12.30-1941</div>
+<form class="card" method="post" action="/login"><img src="/logo.png" alt="TPS"><h2>TPS</h2><div class="ver">2026.12.30-2004</div>
 <input type="password" name="password" placeholder="访问密码" autocomplete="current-password">
 <button type="submit">登录</button></form></body></html>`
 
@@ -766,8 +776,12 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			sendErr(w, err)
 			return
 		}
-		counts := resourceCounts(d.Items)
+		var counts []int
+		var marksWG sync.WaitGroup
+		marksWG.Add(1)
+		go func() { defer marksWG.Done(); counts = resourceCounts(d.Items) }()
 		applyMarks(d.Items)
+		marksWG.Wait()
 		marks := make([][2]bool, len(d.Items))
 		for i, it := range d.Items {
 			marks[i] = [2]bool{it.Favourite, it.Collected}
@@ -1029,6 +1043,7 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			sendErr(w, err)
 			return
 		}
+		invalidateEnabledPluginsCache()
 		logInfo("插件已保存：%s v%s，当前%s；搜索地址 %s，关键词模板 %d 个，详情页上限 %d 个，过墙%s。保存后详情页搜索会按新配置执行", saved.Name, saved.Version, logOnOff(saved.Enabled), logHostPath(saved.SearchURL), len(saved.KeywordTemplates), saved.MaxDetailPages, logOnOff(saved.UseBypass))
 		sendJSON(w, 200, saved)
 	case path == "/api/plugins" && r.Method == "DELETE":
@@ -1039,6 +1054,7 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			sendErr(w, err)
 			return
 		}
+		invalidateEnabledPluginsCache()
 		if tag.RowsAffected() > 0 {
 			logInfo("插件已删除：%s v%s；已缓存的资源不会被删除，之后搜索不再使用这个插件", deletedPlugin.Name, deletedPlugin.Version)
 		} else {
@@ -1064,6 +1080,7 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			sendErr(w, err)
 			return
 		}
+		invalidateEnabledPluginsCache()
 		if p, ok := getPlugin(d.ID); ok && tag.RowsAffected() > 0 {
 			logInfo("插件%s：%s v%s；详情页和批量搜索%s使用它，自动获取仍按自动获取页的独立开关决定", map[bool]string{true: "已开启", false: "已关闭"}[d.Enabled], p.Name, p.Version, map[bool]string{true: "会", false: "不会"}[d.Enabled])
 		}

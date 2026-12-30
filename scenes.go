@@ -1000,8 +1000,11 @@ func listScenes(page, perPage int, f Filters, force bool) map[string]any {
 	if items == nil {
 		items = []Scene{}
 	}
+	var marksWG sync.WaitGroup
+	marksWG.Add(1)
+	go func() { defer marksWG.Done(); applyResourceCounts(items) }()
 	applyMarks(items)
-	applyResourceCounts(items)
+	marksWG.Wait()
 	filtered := applyFilters(items, f)
 	firstCreated := ""
 	if len(items) > 0 {

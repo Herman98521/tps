@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -243,10 +244,25 @@ func resolveEntityNames(f *Filters) {
 			}
 		}
 	}
-	resolve("site", f.Site, &f.SiteID)
-	resolve("performer", f.Performer, &f.PerformerID)
-	resolve("tag", f.Tag, &f.TagID)
-	resolve("director", f.Director, &f.DirectorID)
+	// The four name resolves are independent TPDB round
+	// trips; run them in parallel instead of one after another.
+	var wg sync.WaitGroup
+	for _, job := range []struct {
+		kind, name string
+		id         *int64
+	}{
+		{"site", f.Site, &f.SiteID},
+		{"performer", f.Performer, &f.PerformerID},
+		{"tag", f.Tag, &f.TagID},
+		{"director", f.Director, &f.DirectorID},
+	} {
+		wg.Add(1)
+		go func(kind, name string, id *int64) {
+			defer wg.Done()
+			resolve(kind, name, id)
+		}(job.kind, job.name, job.id)
+	}
+	wg.Wait()
 }
 
 // ---------- browse pages ----------

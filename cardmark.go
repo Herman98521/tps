@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"strings"
+	"sync"
+	"time"
 )
 
 // Scene-card resource marks: every scene card (scenes/filter page,
@@ -78,7 +80,7 @@ func applyResourceCounts(items []Scene) {
 	if len(items) == 0 || pool == nil {
 		return
 	}
-	plugins := listPlugins(true)
+	plugins := enabledPluginsCached()
 	type sceneKeys struct {
 		suffix     string
 		currentKey string
@@ -95,11 +97,11 @@ func applyResourceCounts(items []Scene) {
 		keys[i].suffix = suffix
 		keys[i].currentKey = resourceCacheKey(sc, codes, plugins)
 		keys[i].aliases = map[string]bool{}
-		// An empty scene segment would pattern-match every row
-		// ending in ":"; such a scene can only match by alias.
+		// An empty scene segment would match every row ending
+		// in ":"; such a scene can only match by alias.
 		if len(suffix) > 1 && !seenPattern[suffix] {
 			seenPattern[suffix] = true
-			patterns = append(patterns, "%"+suffix)
+			patterns = append(patterns, suffix)
 		}
 		for _, a := range sceneImportAliases(sc, codes) {
 			keys[i].aliases[a] = true
@@ -120,7 +122,7 @@ SELECT code, COALESCE(ARRAY(
          THEN data->'items' ELSE '[]'::jsonb END) AS elem WHERE elem->>'match_status' IS DISTINCT FROM 'mismatch'
 ), '{}'), CASE WHEN jsonb_typeof(data->'errors') = 'array'
          THEN jsonb_array_length(data->'errors') ELSE 0 END FROM resource_cache
-WHERE code LIKE ANY($1) OR code = ANY($2)
+WHERE substring(code from ':[^:]*$') = ANY($1) OR code = ANY($2)
 ORDER BY created DESC`, patterns, aliasList)
 	if err != nil {
 		return
@@ -160,4 +162,30 @@ func resourceCounts(items []Scene) []int {
 		counts[i] = items[i].ResourceCount
 	}
 	return counts
+}
+
+// enabledPluginsCached caches the enabled-plugin list for card
+// marks: the 3s mark poll used to re-query and re-unmarshal
+// every plugin on every tick just to compute the current
+// cache-key fingerprint. Invalidated on plugin save/delete/
+// toggle; the TTL is only a backstop.
+var enabledPluginsMu sync.Mutex
+var enabledPluginsAt time.Time
+var enabledPluginsList []Plugin
+
+func enabledPluginsCached() []Plugin {
+	enabledPluginsMu.Lock()
+	defer enabledPluginsMu.Unlock()
+	if enabledPluginsList != nil && time.Since(enabledPluginsAt) < time.Minute {
+		return enabledPluginsList
+	}
+	enabledPluginsList = listPlugins(true)
+	enabledPluginsAt = time.Now()
+	return enabledPluginsList
+}
+
+func invalidateEnabledPluginsCache() {
+	enabledPluginsMu.Lock()
+	enabledPluginsList = nil
+	enabledPluginsMu.Unlock()
 }

@@ -64,12 +64,11 @@ func stitchPages[T any](page, perPage int, key func(T) string,
 	}
 	offset := (page - 1) * perPage
 	next := offset
-	// Parallel chunk prefetch: a 50/100 page used to fetch its 2/4
-	// upstream chunks one after another, multiplying upstream
-	// latency. After the first chunk lands (so total is known and
-	// last-page/beyond-end pages don't waste requests), the
-	// remaining chunks this page needs are fetched concurrently;
-	// assembly below stays sequential and in order.
+	// Parallel chunk prefetch: every chunk this page needs
+	// starts at once (a 100 page used to wait for chunk 1
+	// before starting chunks 2-4, doubling the wait). Assembly
+	// below stays sequential and in order; a chunk past the
+	// end just returns empty.
 	type chunkResult struct {
 		rows []T
 		tot  int
@@ -88,26 +87,16 @@ func stitchPages[T any](page, perPage int, key func(T) string,
 		}
 		return fetch(up, upstreamPageSize)
 	}
-	prefetchRest := func(firstUp int) {
-		if total <= 0 || perPage <= upstreamPageSize {
-			return
-		}
-		end := offset + perPage
-		if end > total {
-			end = total
-		}
-		for p := firstUp + 1; (p-1)*upstreamPageSize < end; p++ {
-			ch := make(chan chunkResult, 1)
-			preMu.Lock()
-			prefetched[p] = ch
-			preMu.Unlock()
-			go func(p int, ch chan chunkResult) {
-				rows, tot, warn, ferr := fetch(p, upstreamPageSize)
-				ch <- chunkResult{rows, tot, warn, ferr}
-			}(p, ch)
-		}
+	firstUp := offset/upstreamPageSize + 1
+	lastUp := (offset+perPage-1)/upstreamPageSize + 1
+	for p := firstUp; p <= lastUp; p++ {
+		ch := make(chan chunkResult, 1)
+		prefetched[p] = ch
+		go func(p int, ch chan chunkResult) {
+			rows, tot, warn, ferr := fetch(p, upstreamPageSize)
+			ch <- chunkResult{rows, tot, warn, ferr}
+		}(p, ch)
 	}
-	firstChunk := true
 	for len(items) < perPage {
 		if total > 0 && next >= total {
 			break
@@ -115,15 +104,6 @@ func stitchPages[T any](page, perPage int, key func(T) string,
 		upstreamPage := next/upstreamPageSize + 1
 		skip := next % upstreamPageSize
 		rows, tot, warn, ferr := fetchPage(upstreamPage)
-		if firstChunk {
-			firstChunk = false
-			if ferr == nil {
-				if tot > 0 {
-					total = tot
-				}
-				prefetchRest(upstreamPage)
-			}
-		}
 		if ferr != nil {
 			if len(items) == 0 {
 				return nil, 1, 0, "", ferr

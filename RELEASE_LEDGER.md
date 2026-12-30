@@ -1,3 +1,13 @@
+# Release ledger — 2026.12.30-2004（筛选分页慢修复）
+
+追加：「筛选的时候加载太慢。点击下一页的时候切换也很慢。要等很久。」（2026-12-30 19:56）+「把优化前优化后对比给我。」（19:58）；1941 已发，本批在其上叠加，用户确认发版、版号改 2026.12.30-2004
+
+- [x] 根因（代码核对）：①列表页无缓存无预取，每次翻页/筛选全量重拉 TPDB，翻回上一页也重拉；②每页 50/100 分块是先等第 1 块（拿 total）才并行拉其余，2 个往返；③directScenes 渲染前串行等 applyNasMarksCounts 的 NAS 往返，load 后又立刻 refreshResourceMarks 重复查一遍；④applyResourceCounts 用 code LIKE '%:scene' 查 resource_cache，无索引整表扫描+JSONB 展开，列表加载和每 3 秒标记轮询都跑，缓存越多越慢，listPlugins(true) 每轮询也查库反序列化；⑤筛选联想 debounce 300ms、无缓存、无过期守卫，clientOrNas 每次成功还 POST 一条日志到 NAS；⑥resolveClientEntityNames/resolveEntityNames 名字解析逐个串行（最多 3-4 个往返）；⑦load/loadBrowse/loadPerfScenes 无序号守卫，连点时慢请求后到盖掉新页；⑧applyLang 每次 DOM 变化全页走文本节点重翻译
+- [x] 前端：listPageCache 内存缓存 2 分钟+在途去重（场景/浏览/演员页列表共用 cachedList，force 绕过并替换，失败不缓存，容量 40 页）；空闲预取下一页+前 8 张封面（prefetchList 只走手机直连，tpdbDirectDown 时跳过、不占 NAS 上传）；tpdbStitch 全部分块同时启动；directScenes 除收藏/已收集筛选外不再等 NAS 标记，先用 knownSceneMarks 已知标记渲染、refreshResourceMarks 后台补（load 仅在缓存页/标记未应用时立即刷，不再重复查）；联想 150ms+5 分钟缓存+序号守卫+silent 不发日志 POST；名字解析 Promise.all 并行；load/browse/perf 序号守卫+加载中变淡+翻页回顶部；trText 结果缓存
+- [x] 服务端：stitchPages 全部分块并行启动（末页多发一个空分块，TestStitchPagesPerPage 断言同步）；resolveEntityNames 四个名字 goroutine 并行；applyResourceCounts 改 substring(code from ':[^:]*$') = ANY 等值查 + initDB 建表达式索引 resource_cache_scene_seg_idx（best-effort，建失败查询仍可用）；enabledPluginsCached 内存缓存插件列表（保存/删除/开关时失效，TTL 1 分钟兜底）；listScenes 与 /api/resource-counts 的标记/计数两查询并行
+- [x] 同步 Wiki（浏览与筛选章加加速说明）/README（顶部简介+缓存段，改掉「影片数据不缓存」旧口径）/CHANGELOG 2004 条目；版本号改 2026.12.30-2004 三处（main.go const+登录页 / web/index.html / docker.yml），代码无 1941 残留（台账/CHANGELOG 历史除外）；新增 TestListPagingSpeed（前端缓存/预取/守卫/并行分块断言、索引查询断言、stitch 4 分块并行启动实测）
+- [x] 测试 gofmt 无输出、go vet/test/build 通过（新增 TestListPagingSpeed、TestStitchPagesPerPage 断言同步）、前端 2 个 script 块 node --check + JS harness（缓存命中/去重/force 绕过/失败不缓存/预取填充/直连不通不预取/分块并行/末页短页/联想缓存）通过；发版 2004；NAS 实机待拉新版看：100 条/页点下一页是否秒切、来回翻页、筛选应用、联想下拉、标记补上是否闪、索引是否建上（首次启动建索引耗时）
+
 # Release ledger — 2026.12.30-1941（批量重搜失败修复）
 
 追加：「并不是这个原因。新片可以搜索。只是批量搜索过一次再搜索就不行了。」（2026-12-30 19:38，附截图+日志 tps-log-20261230-193938：32 部 19:01/19:32/19:37/19:38 四次提交都在 1 秒内全部失败，AvGood-513 连接被中途关掉/ThePirateBay 请求超时；启动日志写明 NAS 代理未填写、trawl/FlareSolverr 已填写）；1840 已发，本批在其上叠加

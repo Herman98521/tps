@@ -326,6 +326,7 @@ body.filter-collapsed .fpanel{display:none}
 #batchbar{display:none;gap:10px;align-items:center;flex-wrap:wrap}
 body.multi #batchbar{display:flex}
 .grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;align-items:start}
+.grid.loading{opacity:.5;pointer-events:none;transition:opacity .15s}
 body.filter-collapsed .grid{grid-template-columns:repeat(6,minmax(0,1fr))}
 @media(max-width:1400px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}body.filter-collapsed .grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media(max-width:1100px){.grid,body.filter-collapsed .grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
@@ -944,7 +945,7 @@ document.documentElement.dataset.navpos=localStorage.getItem('tps_navpos')==='si
 document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_collapsed')==='1'?'1':'0';
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
-<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.30-1941</div></div></div>
+<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.30-2004</div></div></div>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
 <nav class="tabs" id="tabs"></nav>
@@ -1093,7 +1094,7 @@ document.addEventListener('click',e=>{const m=$('langmenu');
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeLangMenu()});
 addEventListener('resize',closeLangMenu);
 const _i18nOrig=new WeakMap(),_i18nAttr=new WeakMap();
-function trText(src){
+function trTextRaw(src){
  const t=src.trim();if(!t)return src;
  const e=I18N[t];
  if(e)return src.replace(t,e[LANGS.indexOf(curLang)]);
@@ -1117,6 +1118,10 @@ function trText(src){
  if(t==='↻ 刷新')return src.replace(t,curLang==='en'?'↻ Refresh':curLang==='ja'?'↻ 更新':t);
  if(t==='Sort ⌄')return src.replace(t,curLang==='zh'?'排序 ⌄':curLang==='ja'?'並び替え ⌄':t);
  return src}
+const _trCache=new Map();
+function trText(src){const k=curLang+'\x00'+src;let v=_trCache.get(k);
+ if(v===undefined){v=trTextRaw(src);
+  if(_trCache.size>4000)_trCache.clear();_trCache.set(k,v)}return v}
 let _i18nBusy=false;
 function applyLang(){
  if(_i18nBusy)return;_i18nBusy=true;
@@ -1293,17 +1298,18 @@ function sceneLogLabelJS(sc){if(!sc)return'';
  const date=String(sc.date||'').trim().slice(0,10);
  const title=String(sc.title||'').trim();
  return [site,date].filter(Boolean).join(' ')+(title?'《'+title+'》':'')}
-async function clientOrNas(direct,nas,force,labelOf){
- if(!force&&tpdbDirectDown()){reportClientLog('WARN','影片数据手机直连 TPDB 刚失败过，3 分钟内直接改 NAS 加载（NAS 流量），避免每页白等；点刷新可重新试手机直连');return nas()}
+async function clientOrNas(direct,nas,force,labelOf,opts){
+ const silent=!!(opts&&opts.silent);
+ if(!force&&tpdbDirectDown()){if(!silent)reportClientLog('WARN','影片数据手机直连 TPDB 刚失败过，3 分钟内直接改 NAS 加载（NAS 流量），避免每页白等；点刷新可重新试手机直连');return nas()}
  const started=Date.now();
  try{const d=await direct();
   const label=labelOf?(typeof labelOf==='function'?labelOf(d):labelOf):'';
   const count=Array.isArray(d)?d.length:(d&&(d.items||d.data)&&Array.isArray(d.items||d.data)?(d.items||d.data).length:null);
   const total=d&&typeof d.total==='number'?'，总共 '+d.total+' 条':'';
-  reportClientLog('INFO',(label?'影片数据 '+label+' ':'影片数据')+'由手机/浏览器网络直连 TPDB 加载成功'+(count==null?'':'：本页 '+count+' 条'+total)+'，耗时 '+((Date.now()-started)/1000).toFixed(1)+' 秒（客户端流量，没走 NAS 上传）');
+  if(!silent)reportClientLog('INFO',(label?'影片数据 '+label+' ':'影片数据')+'由手机/浏览器网络直连 TPDB 加载成功'+(count==null?'':'：本页 '+count+' 条'+total)+'，耗时 '+((Date.now()-started)/1000).toFixed(1)+' 秒（客户端流量，没走 NAS 上传）');
   return d}catch(e){
   const label=labelOf&&typeof labelOf!=='function'?labelOf:'';
-  reportClientLog('WARN',(label?'影片数据 '+label+' ':'')+'手机直连 TPDB 失败（耗时 '+((Date.now()-started)/1000).toFixed(1)+' 秒，原因：'+((e&&e.message)||e)+'），已改 NAS 加载（NAS 流量）。请检查手机代理是否开着；NAS 代理也确认一下');
+  if(!silent)reportClientLog('WARN',(label?'影片数据 '+label+' ':'')+'手机直连 TPDB 失败（耗时 '+((Date.now()-started)/1000).toFixed(1)+' 秒，原因：'+((e&&e.message)||e)+'），已改 NAS 加载（NAS 流量）。请检查手机代理是否开着；NAS 代理也确认一下');
   return nas()}}
 function cstr(v){return typeof v==='string'?v:''}
 function cnum(v){const n=typeof v==='number'?v:parseInt(v,10);return isNaN(n)?0:n}
@@ -1314,6 +1320,56 @@ function ageAtClient(birthday,date){
  if(!b||!d)return 0;
  let age=+d[1]-+b[1];if(+d[2]<+b[2]||(+d[2]===+b[2]&&+d[3]<+b[3]))age--;
  return age<0||age>120?0:age}
+// Known resource counts/marks by scene slug/id: a fresh list
+// renders at once with the last known marks, then the NAS
+// counts refresh updates them in the background — rendering no
+// longer waits on that extra NAS round trip after TPDB.
+const knownSceneMarks=new Map();
+function rememberSceneMarks(items){for(const sc of items||[]){
+ const k=sc&&(sc.slug||sc.id);if(!k)continue;
+ knownSceneMarks.set(k,{count:sc.resource_count||0,
+  favourite:!!sc.favourite,collected:!!sc.collected})}
+ if(knownSceneMarks.size>2000)knownSceneMarks.clear()}
+function applyKnownSceneMarks(items){for(const sc of items||[]){
+ const m=knownSceneMarks.get(sc&&(sc.slug||sc.id));
+ if(m){sc.resource_count=m.count;sc.favourite=m.favourite;
+  sc.collected=m.collected}}}
+// List page cache + in-flight dedupe + next-page prefetch:
+// paging back/forth or re-applying the same filter renders
+// instantly from memory (marks still refresh from the NAS),
+// double clicks share one request, and after a page loads the
+// next page is prefetched in idle time over the phone network
+// only (never NAS upload) so 下一页 is usually already here.
+// Force refresh bypasses and replaces the cached page.
+const listPageCache=new Map(),LIST_CACHE_TTL=120000;
+function listCacheKey(kind,params){const es=[...params.entries()]
+ .filter(([k])=>k!=='force').sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);
+ return kind+':'+new URLSearchParams(es).toString()}
+async function cachedList(key,force,fetcher){
+ if(!force){const hit=listPageCache.get(key);
+  if(hit&&hit.data&&Date.now()-hit.at<LIST_CACHE_TTL)
+   return{data:hit.data,fromCache:true};
+  if(hit&&hit.promise)return{data:await hit.promise,fromCache:true}}
+ const promise=(async()=>fetcher())();
+ listPageCache.set(key,{promise,at:Date.now()});
+ try{const data=await promise;
+  const cur=listPageCache.get(key);
+  if(cur&&cur.promise===promise){
+   listPageCache.set(key,{data,at:Date.now()});
+   if(listPageCache.size>40)for(const k of listPageCache.keys())
+    if(k!==key){listPageCache.delete(k);break}}
+  return{data,fromCache:false}}
+ catch(e){const cur=listPageCache.get(key);
+  if(cur&&cur.promise===promise)listPageCache.delete(key);throw e}}
+function prefetchList(key,fetcher){
+ if(tpdbDirectDown())return; // phone-direct only, no NAS upload
+ const hit=listPageCache.get(key);
+ if(hit&&(hit.promise||(hit.data&&Date.now()-hit.at<LIST_CACHE_TTL)))return;
+ const run=()=>{cachedList(key,false,fetcher).catch(()=>{})};
+ if(window.requestIdleCallback)requestIdleCallback(run,{timeout:1500});
+ else setTimeout(run,350)}
+function preloadPosters(items){for(const sc of (items||[]).slice(0,8))
+ if(sc.poster){const im=new Image();im.src=sc.poster}}
 // normScene mirrors the server normTPDB field-for-field, so the
 // rest of the UI cannot tell which network loaded the data.
 function normScene(s){
@@ -1424,7 +1480,7 @@ function normPerformerDetail(m){
    image:cfirst(cstr(sp.image),cfirst(cstr(sp.thumbnail),cstr(sp.face)))})}
  return pd}
 // tpdbStitch mirrors the server stitchPages: 25/50/100 UI pages
-// from upstream pages of 25, chunks after the first in parallel,
+// from upstream pages of 25, all chunks in parallel,
 // duplicates dropped, partial page kept with a warning.
 async function tpdbStitch(page,perPage,keyFn,fetchChunk){
  perPage=[25,50,100].includes(perPage)?perPage:25;
@@ -1432,10 +1488,18 @@ async function tpdbStitch(page,perPage,keyFn,fetchChunk){
  const items=[],seen=new Set(),warnings=[];
  const addWarning=w=>{if(w&&!warnings.includes(w))warnings.push(w)};
  let total=0;const offset=(page-1)*perPage;let next=offset;
+ // All chunks this page needs start in parallel at once (a
+ // 100 page used to wait for chunk 1 before starting 2-4,
+ // doubling the wait). Assembly stays in order; a chunk past
+ // the end just returns empty.
  const prefetched=new Map();
- const fetchPage=up=>prefetched.has(up)?prefetched.get(up)
-  :fetchChunk(up,25);
- let first=true;
+ const firstUp=Math.floor(offset/25)+1;
+ const lastUp=Math.floor((offset+perPage-1)/25)+1;
+ for(let p=firstUp;p<=lastUp;p++)
+  prefetched.set(p,fetchChunk(p,25).then(r=>({r}),e=>({e})));
+ const fetchPage=async up=>{if(prefetched.has(up)){
+   const x=await prefetched.get(up);if(x.e)throw x.e;return x.r}
+  return fetchChunk(up,25)};
  while(items.length<perPage){
   if(total>0&&next>=total)break;
   const up=Math.floor(next/25)+1,skip=next%25;
@@ -1445,11 +1509,6 @@ async function tpdbStitch(page,perPage,keyFn,fetchChunk){
    if(!items.length)throw e;
    addWarning('后续分页拉取失败，已显示先拉到的 '+items.length+' 条（'+e.message+'）');
    break}
-  if(first){first=false;
-   if(tot>0){total=tot;
-    if(perPage>25){const end=Math.min(offset+perPage,total);
-     for(let p=up+1;(p-1)*25<end;p++)
-      if(!prefetched.has(p))prefetched.set(p,fetchChunk(p,25))}}}
   addWarning(warn);
   if(tot>0)total=tot;
   if(skip>=rows.length)break;
@@ -1479,7 +1538,8 @@ async function applyNasMarksCounts(items,required){
    body:JSON.stringify({items:items.map(minimalSceneIdentity)})});
   items.forEach((sc,i)=>{sc.resource_count=(d.counts||[])[i]||0;
    const m=(d.marks||[])[i];
-   if(m){sc.favourite=!!m[0];sc.collected=!!m[1]}})}
+   if(m){sc.favourite=!!m[0];sc.collected=!!m[1]}});
+  rememberSceneMarks(items)}
  catch(e){if(required)throw e}}
 function timeNowClient(){const d=new Date(),p=n=>String(n).padStart(2,'0');
  return p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds())}
@@ -1558,13 +1618,23 @@ function buildClientTPDBParams(f,page,perPage){
    ['=','>=','<=','>','<'].includes(f.duration_operation)
     ?f.duration_operation:'>=')}
  return v}
+const suggestCache=new Map();
+function suggestCached(kind,q){const hit=suggestCache.get(
+  kind+'|'+String(q||'').trim().toLowerCase());
+ return hit&&Date.now()-hit.at<300000?hit.items:null}
+function suggestCachePut(kind,q,items){
+ if(suggestCache.size>200)suggestCache.clear();
+ suggestCache.set(kind+'|'+String(q||'').trim().toLowerCase(),
+  {at:Date.now(),items})}
 async function directSuggest(kind,q){
  const paths={site:'sites',performer:'performers',tag:'tags',
   director:'directors'};
  q=String(q||'').trim();if(!q||!paths[kind])return[];
+ const cached=suggestCached(kind,q);if(cached)return cached;
  const d=await tpdbFetch('/'+paths[kind],
   new URLSearchParams({q,per_page:20}),false);
- return (d.data||[]).map(m=>normIndex(kind,m)).filter(it=>it.name)}
+ const items=(d.data||[]).map(m=>normIndex(kind,m)).filter(it=>it.name);
+ suggestCachePut(kind,q,items);return items}
 async function resolveClientEntityNames(f){
  if(f.q&&f.search_type==='performer'&&!f.performerName)f.performerName=f.q;
  if(f.q&&f.search_type==='site'&&!f.site)f.site=f.q;
@@ -1578,12 +1648,14 @@ async function resolveClientEntityNames(f){
    it.name.toLowerCase()===name.trim().toLowerCase());
   if(exact)return apply(exact);
   if(items.length&&items[0].id&&f.search_type===kind)apply(items[0])};
- if(!f.site_id)await resolve('site',f.site,it=>{f.site_id=it.id});
- if(!f.performers.length&&f.performerName)
-  await resolve('performer',f.performerName,
-   it=>f.performers.push({id:it.id,name:it.name}));
- if(!f.tags.length&&f.tagName)
-  await resolve('tag',f.tagName,it=>f.tags.push({id:it.id,name:it.name}))}
+ // Name resolves run in parallel, not one TPDB round trip each.
+ await Promise.all([
+  !f.site_id?resolve('site',f.site,it=>{f.site_id=it.id}):null,
+  !f.performers.length&&f.performerName
+   ?resolve('performer',f.performerName,
+     it=>f.performers.push({id:it.id,name:it.name})):null,
+  !f.tags.length&&f.tagName
+   ?resolve('tag',f.tagName,it=>f.tags.push({id:it.id,name:it.name})):null])}
 async function directScenes(params){
  const p=new URLSearchParams(params);
  const page=Math.max(1,+p.get('page')||1);
@@ -1611,7 +1683,9 @@ async function directScenes(params){
  const r=await tpdbStitch(page,perPage,
   s=>s.id?'id:'+s.id:'slug:'+s.slug,chunk);
  const items=r.items;
- await applyNasMarksCounts(items,!!(f.favourite||f.collected));
+ const needMarks=!!(f.favourite||f.collected);
+ if(needMarks)await applyNasMarksCounts(items,true);
+ else applyKnownSceneMarks(items); // counts refresh after render
  const contains=(list,sub)=>list.some(x=>
   x.toLowerCase().includes(sub.toLowerCase()));
  const filtered=items.filter(sc=>{
@@ -1624,6 +1698,7 @@ async function directScenes(params){
   if(f.collected&&sc.collected!==(f.collected==='1'))return false;
   return true});
  return{items:filtered,last_page:r.lastPage,total:r.total,
+  _countsApplied:needMarks,
   errors:r.warning?[r.warning]:[],page,per_page:perPage,
   unfiltered:items.length,sort:f.sort,fetched_at:timeNowClient(),
   first_created:items.length?formatCreatedClient(items[0].created):''}}
@@ -2023,6 +2098,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / Wiki，点卡片进详情。</li>
  <li>左侧筛选可按关键词、标签、表演者、性别、日期、网站、导演、时长筛，选好点「应用」；演员性别颜色：女粉、男蓝、跨性别紫、非二元黄、间性青、未知灰。</li>
  <li>卡片/表格两种视图可切换；每页 25/50/100 条；排序跟 TPDB 一样。</li>
+ <li>翻页和筛选做了加速：看过的列表页在浏览器内存里缓存 2 分钟，来回翻页、重复同一筛选直接秒显（已有资源标记仍实时刷新）；一页加载完会在空闲时用手机网络预取下一页，点「下一页」通常已经准备好（手机没开代理直连不了时不预取、不占 NAS 上传）；每页 50/100 条时几个分块同时拉，不再等第一块回来才拉后面的；卡片先显示、已有资源标记随后补上，不再等 NAS 查完标记才出画面。点「刷新」仍是强制拉最新。</li>
  <li>卡片上有「已有资源」标记的，表示本地已缓存到匹配资源，标记会实时更新，返回列表也立即显示。</li>
  <li>标题或文件名太长显示不全时，点一下选中就会滚动显示完整名字，再点一下停。</li></ul></div>
  <div class="wikicard" id="wiki-res"><h2>资源与解包</h2><ul>
@@ -2157,6 +2233,9 @@ function restoreMulti(){if(!pickedScenes.size)return;
  document.body.classList.add('multi');const b=$('multibtn');
  if(b){b.classList.add('on');b.textContent='取消多选'}selInfo()}
 function updateSceneResourceCount(slug,count){
+ const known=knownSceneMarks.get(slug);
+ knownSceneMarks.set(slug,{count,favourite:!!(known&&known.favourite),
+  collected:!!(known&&known.collected)});
  for(const list of [scenes,listCache&&listCache.scenes,
   perfListCache&&perfListCache.scenes,cur&&cur.similar])
   for(const sc of (list||[]))if(sceneKeyOf(sc)===slug)sc.resource_count=count}
@@ -2184,6 +2263,7 @@ async function refreshResourceMarks(){
    targets[i].resource_count=c;changed=true}});
   (d.marks||[]).forEach((m,i)=>{if(targets[i]&&m){
    targets[i].favourite=!!m[0];targets[i].collected=!!m[1]}});
+  rememberSceneMarks(targets);
   if(changed){
    if($('grid'))renderGridPreservePicks('grid',
     cardView?scenes.map((sc,i)=>sceneCard(sc,i,true)).join(''):sceneTableHTML(scenes));
@@ -2505,15 +2585,19 @@ function removeChip(kind,i){if(kind==='site')selected.site=null;else selected[ki
 function addSelected(kind,item){if(kind==='site')selected.site=item;
  else if(!selected[kind].some(x=>(item.id&&x.id===item.id)||x.name===item.name))selected[kind].push(item);
  $('f_'+kind).value='';renderChips(kind);applyFilters()}
-function bindSuggest(){for(const kind of entityKinds){const inp=$('f_'+kind),drop=$('drop_'+kind);let timer=null;
- inp.addEventListener('input',()=>{clearTimeout(timer);const q=inp.value.trim();
+function bindSuggest(){for(const kind of entityKinds){const inp=$('f_'+kind),drop=$('drop_'+kind);let timer=null,seq=0;
+ const show=items=>{if(!items.length){drop.classList.remove('open');return}
+  drop.innerHTML=items.map((it,i)=>'<div data-i="'+i+'">'+esc(it.name)+(it.sub?' <small>'+esc(it.sub)+'</small>':'')+'</div>').join('');
+  drop.classList.add('open');
+  [...drop.children].forEach((el,i)=>el.onclick=()=>{drop.classList.remove('open');addSelected(kind,items[i])})};
+ inp.addEventListener('input',()=>{clearTimeout(timer);const q=inp.value.trim();const my=++seq;
   if(q.length<1){drop.classList.remove('open');return}
-  timer=setTimeout(async()=>{try{const items=await clientOrNas(()=>directSuggest(kind,q),()=>api('/api/suggest?type='+kind+'&q='+encodeURIComponent(q)),false);
-   if(!items.length){drop.classList.remove('open');return}
-   drop.innerHTML=items.map((it,i)=>'<div data-i="'+i+'">'+esc(it.name)+(it.sub?' <small>'+esc(it.sub)+'</small>':'')+'</div>').join('');
-   drop.classList.add('open');
-   [...drop.children].forEach((el,i)=>el.onclick=()=>{drop.classList.remove('open');addSelected(kind,items[i])});
-  }catch(e){drop.classList.remove('open')}},300)});
+  const cached=suggestCached(kind,q);
+  if(cached){show(cached);return}
+  timer=setTimeout(async()=>{try{const items=await clientOrNas(()=>directSuggest(kind,q),()=>api('/api/suggest?type='+kind+'&q='+encodeURIComponent(q)),false,null,{silent:true});
+   if(my!==seq)return; // a newer keystroke already superseded this
+   suggestCachePut(kind,q,items);show(items);
+  }catch(e){if(my===seq)drop.classList.remove('open')}},150)});
  inp.addEventListener('keydown',e=>{if(e.key==='Enter'){drop.classList.remove('open');
   const v=inp.value.trim();if(v&&kind==='director')addSelected(kind,{id:0,name:v})}});
  document.addEventListener('click',e=>{if(!inp.contains(e.target)&&!drop.contains(e.target))drop.classList.remove('open')})}}
@@ -2528,12 +2612,21 @@ function sceneCard(s,i,pick){const rc=s.resource_count||0;
  <span class="site" title="按片商筛选" onclick="sceneSiteClick(event,${s.site_id||0},'${encodeURIComponent(s.site||'')}',${pick?'true':'false'})">${(s.site_favicon||s.site_logo)?`<img src="${s.site_favicon||s.site_logo}" alt="" onerror="this.remove()">`:''}${esc(s.site)}</span></div></div>
  <div class="body"><h3 class="mq" title="${esc(s.title)}（太长时点标题滚动看全名）" onclick="sceneTitleClick(this,event,${i},${pick?'true':'false'})"><span class="mq-in">${rc?'<span class="resdot"></span>':''}${esc(s.title)}${rc?` <span class="restitlecount">· ${rc}条</span>`:''}</span></h3>
  <div class="divider"></div><div class="pills">${performerPills(s,pick)}</div></div></div>`}
-async function load(p,keepURL,force,silent){if(p<1||(p>lastPage&&p>1))return;page=p;
- if(!silent){$('err').style.color='var(--muted)';$('err').textContent='加载中…'}
+let loadSeq=0;
+async function load(p,keepURL,force,silent){if(p<1||(p>lastPage&&p>1))return;
+ const seq=++loadSeq,prevPage=page;page=p;
+ if(!silent){$('err').style.color='var(--muted)';$('err').textContent='加载中…';
+  const g=$('grid');if(g)g.classList.add('loading')}
  try{const params=filterParams();params.set('page',page);params.set('per_page',perPage);params.set('orderBy',sortVal);if(force)params.set('force','1');
-  const d=await clientOrNas(()=>directScenes(params),()=>api('/api/scenes?'+params.toString(),{timeout:35000}),force);
+  const key=listCacheKey('scenes',params);
+  const {data:d,fromCache}=await cachedList(key,force,()=>clientOrNas(
+   ()=>directScenes(params),
+   ()=>api('/api/scenes?'+params.toString(),{timeout:35000})
+    .then(x=>{x._countsApplied=true;return x}),force));
+  if(seq!==loadSeq)return; // a newer page/filter already won
   if(d.errors&&d.errors.length&&!(d.items||[]).length)throw new Error(d.errors.join('；'));
   scenes=d.items||[];lastPage=d.last_page||1;
+  if(d._countsApplied)rememberSceneMarks(scenes);
   $('err').style.color='var(--danger)';$('err').textContent=(d.errors||[]).join('；');
   const from=scenes.length?(page-1)*perPage+1:0,to=(page-1)*perPage+scenes.length;
   const txt=`Showing ${fmtNum(from)} to ${fmtNum(to)} of ${fmtNum(d.total||to)} results`;
@@ -2547,11 +2640,18 @@ async function load(p,keepURL,force,silent){if(p<1||(p>lastPage&&p>1))return;pag
    lastPage:lastPage,total:d.total||to,fetched_at:d.fetched_at||'',
    first_created:d.first_created||''};
   document.body.classList.toggle('listview',!cardView);renderSceneGrid();
-  refreshResourceMarks();
- }catch(e){if(silent&&scenes.length)return; // keep instant cached list
+  if(p!==prevPage&&!silent)window.scrollTo(0,0);
+  if(fromCache||!d._countsApplied)refreshResourceMarks();
+  if(page<lastPage){const np=new URLSearchParams(params);
+   np.set('page',page+1);np.delete('force');
+   prefetchList(listCacheKey('scenes',np),async()=>{
+    const nd=await directScenes(np);preloadPosters(nd.items);return nd})}
+ }catch(e){if(seq!==loadSeq)return;
+  if(silent&&scenes.length)return; // keep instant cached list
   $('err').style.color='var(--danger)';
   $('err').innerHTML='加载失败：'+esc(e.message)+' <button class="ghost" onclick="load(page,false,true)">重试</button>';
-  $('grid').innerHTML=''}}
+  $('grid').innerHTML=''}
+ finally{if(seq===loadSeq){const g=$('grid');if(g)g.classList.remove('loading')}}}
 function toggleMulti(){const on=document.body.classList.toggle('multi');
  $('multibtn').classList.toggle('on',on);$('multibtn').textContent=on?'取消多选':'多选';
  closePickMenu();
@@ -2670,11 +2770,18 @@ function browsePage(tab){curTab=tab;renderTabs(tab);document.title=tabTitles[tab
  <div class="showing" style="margin-top:14px"><span id="bshowing2"></span><span id="bpager2"></span></div></div></div>`;
  $('b_q').addEventListener('keydown',e=>{if(e.key==='Enter'){bq=e.target.value.trim();loadBrowse(1)}});
  loadBrowse(Math.max(1,+q.get('page')||1),true)}
-async function loadBrowse(p,keepURL,forceBrowse){if(p<1||(p>blast&&p>1))return;bpage=p;
+let browseSeq=0;
+async function loadBrowse(p,keepURL,forceBrowse){if(p<1||(p>blast&&p>1))return;
+ const seq=++browseSeq,prevPage=bpage;bpage=p;
  $('berr').style.color='var(--muted)';$('berr').textContent='加载中…';
+ const bg0=$('bgrid');if(bg0)bg0.classList.add('loading');
  try{const params=new URLSearchParams({type:curTab,page:bpage,per_page:perPage});
   if(bq)params.set('q',bq);if(bgender)params.set('gender',bgender);if(bletter)params.set('letter',bletter);if(bsort)params.set('sort',bsort);
-  const d=await clientOrNas(()=>directBrowse(params),()=>api('/api/browse?'+params.toString(),{timeout:35000}),forceBrowse);
+  const key=listCacheKey('browse',params);
+  const {data:d}=await cachedList(key,forceBrowse,()=>clientOrNas(
+   ()=>directBrowse(params),
+   ()=>api('/api/browse?'+params.toString(),{timeout:35000}),forceBrowse));
+  if(seq!==browseSeq)return;
   blast=d.last_page||1;bitems=d.items||[];
   $('berr').style.color='var(--danger)';$('berr').textContent=d.warning||'';
   const from=bitems.length?(bpage-1)*perPage+1:0,to=(bpage-1)*perPage+bitems.length;
@@ -2694,9 +2801,14 @@ async function loadBrowse(p,keepURL,forceBrowse){if(p<1||(p>blast&&p>1))return;b
     <div class="bthumb"><img loading="lazy" src="${it.image||placeholder}" onerror="imgErr(this)"></div>
     <div class="bbody"><div class="bname">${genderSym(it.gender)} ${esc(it.name)}</div>
     ${it.sub&&curTab!=='performers'?`<div class="bsub">${esc(it.sub)}</div>`:''}</div></div>`}).join('')||'No results';
- }catch(e){$('berr').style.color='var(--danger)';
+  if(p!==prevPage)window.scrollTo(0,0);
+  if(bpage<blast){const np=new URLSearchParams(params);np.set('page',bpage+1);
+   prefetchList(listCacheKey('browse',np),()=>directBrowse(np))}
+ }catch(e){if(seq!==browseSeq)return;
+  $('berr').style.color='var(--danger)';
   $('berr').innerHTML='加载失败：'+esc(e.message)+' <button class="ghost" onclick="loadBrowse(bpage,false,true)">重试</button>';
-  $('bgrid').innerHTML=''}}
+  $('bgrid').innerHTML=''}
+ finally{if(seq===browseSeq){const g=$('bgrid');if(g)g.classList.remove('loading')}}}
 function browsePick(i){const it=bitems[i];if(!it)return;
  if(curTab==='performers')return navTo('/performers/'+encodeURIComponent(it.slug||it.id));
  if(curTab==='performer-sites')
@@ -2776,14 +2888,23 @@ function renderPerformer(){const x=perf,ex=x.extras||{};
  <div class="err" id="perr"></div><div class="grid" id="pgrid">${skeletonHTML(10)}</div>
  <div class="showing" style="margin-top:14px"><span id="pshowing2"></span><span id="ppager2"></span></div>
  </div></div>`}
-async function loadPerfScenes(p,keepURL,force,silent){if(p<1||(p>plast&&p>1))return;ppage=p;
- if(!silent){$('perr').style.color='var(--muted)';$('perr').textContent='加载中…'}
+let perfSeq=0;
+async function loadPerfScenes(p,keepURL,force,silent){if(p<1||(p>plast&&p>1))return;
+ const seq=++perfSeq;ppage=p;
+ if(!silent){$('perr').style.color='var(--muted)';$('perr').textContent='加载中…';
+  const g=$('pgrid');if(g)g.classList.add('loading')}
  try{const params=new URLSearchParams({page:ppage,per_page:perPage,orderBy:psort});if(force)params.set('force','1');
   if(perf.id)params.set(`performers[${perf.id}]`,perf.name);
   else params.set('q',perf.name);
-  const d=await clientOrNas(()=>directScenes(params),()=>api('/api/scenes?'+params.toString(),{timeout:35000}),force);
+  const key=listCacheKey('perf:'+perfKey,params);
+  const {data:d,fromCache}=await cachedList(key,force,()=>clientOrNas(
+   ()=>directScenes(params),
+   ()=>api('/api/scenes?'+params.toString(),{timeout:35000})
+    .then(x=>{x._countsApplied=true;return x}),force));
+  if(seq!==perfSeq)return;
   if(d.errors&&d.errors.length&&!(d.items||[]).length)throw new Error(d.errors.join('；'));
   scenes=d.items||[];plast=d.last_page||1;
+  if(d._countsApplied)rememberSceneMarks(scenes);
   $('perr').style.color='var(--danger)';$('perr').textContent=(d.errors||[]).join('；');
   const from=scenes.length?(ppage-1)*perPage+1:0,to=(ppage-1)*perPage+scenes.length;
   const txt=`Showing ${fmtNum(from)} to ${fmtNum(to)} of ${fmtNum(d.total||to)} results`;
@@ -2800,11 +2921,18 @@ async function loadPerfScenes(p,keepURL,force,silent){if(p<1||(p>plast&&p>1))ret
   perfListCache={key:perfKey+'|'+ppage+'|'+psort+'|'+perPage,
    scenes:scenes.slice(),lastPage:plast,total:d.total||to};
   $('pgrid').innerHTML=scenes.map((sc,i)=>sceneCard(sc,i,true)).join('')||'No scenes';
-  selInfo();refreshResourceMarks();
- }catch(e){if(silent&&scenes.length)return;
+  selInfo();
+  if(fromCache||!d._countsApplied)refreshResourceMarks();
+  if(ppage<plast){const np=new URLSearchParams(params);
+   np.set('page',ppage+1);np.delete('force');
+   prefetchList(listCacheKey('perf:'+perfKey,np),async()=>{
+    const nd=await directScenes(np);preloadPosters(nd.items);return nd})}
+ }catch(e){if(seq!==perfSeq)return;
+  if(silent&&scenes.length)return;
   $('perr').style.color='var(--danger)';
   $('perr').innerHTML='加载失败：'+esc(e.message)+' <button class="ghost" onclick="loadPerfScenes(ppage,false,true)">重试</button>';
-  $('pgrid').innerHTML=''}}
+  $('pgrid').innerHTML=''}
+ finally{if(seq===perfSeq){const g=$('pgrid');if(g)g.classList.remove('loading')}}}
 
 // ---- detail page (TPDB layout) ----
 let cur=null,curRes=[],curCodes=[];
@@ -2883,6 +3011,7 @@ async function loadSimilar(){const box=$('similarbox');if(!box||!cur)return;
   cur.similar=d.items||[];
   const b=$('similarbox');if(b&&cur.similar.length)b.innerHTML='<h3>Similar Scenes</h3><div class="simgrid">'+
    cur.similar.map((x,i)=>sceneCard(x,i,false)).join('')+'</div>';
+  refreshResourceMarks();
  }catch(e){/* similar is decorative: stay silent */}}
 function dtab(k){for(const t of ['info','hashes','sugg']){
  $('tab-'+t).classList.toggle('on',t===k);
