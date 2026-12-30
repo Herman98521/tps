@@ -1,3 +1,41 @@
+# Release ledger — 2026.12.31-0044（长文件名只滚选中的资源）
+
+原话：「只有选中的资源才滚动，没有选中的资源不需要滚动。」（2026-12-31 00:40，看完 0035 滚动视频后）；0035 本地未上传，本批在其上叠加，本地版号 2026.12.31-0040，改版号 2026.12.31-0044 发版
+
+- [x] 改动（web/index.html）：去掉所有可见长名自动滚动（autoMarqueeScan/mqAutoStart/IntersectionObserver 全删）；新增选中状态 mqSelectedMagnet（按磁力记）——点资源行或展开预览选中该资源（.res.mq-selected 高亮边框），只有选中行的资源名 .resname 与解包文件名 .pvname 左右滚动；点选中的资源名再点取消选中停止，选中另一条时上一条停；按钮/链接点击不误选；MutationObserver/窗口尺寸变化只重扫选中行并停掉未选中行的滚动；后台解包轮询重渲染后按磁力恢复选中行继续滚，换场景清选中；场景卡片长标题仍点一下滚动；prefers-reduced-motion 不自动滚
+- [x] 同步 Wiki 浏览章/README 简介/CHANGELOG 0044 条目；版号改 2026.12.31-0044 三处（main.go const+登录页 / web/index.html / docker.yml），代码无 0035 残留（台账/CHANGELOG 历史除外）；TestLongTitleMarquee 断言同步选中滚动，旧版号断言同步
+- [x] 滚动效果视频：真实前端渲染录制（见汇报）
+- [ ] NAS/手机实机待验证：未选中资源不滚动、点选后只有该条滚动、展开预览解包长名滚动、再点取消、切换选中上一条停、轮询刷新后选中保留
+
+# Release ledger — 2026.12.31-0035（长文件名自动滚动 + 细框发光更明显）
+
+原话：「还是没有自动滚动。」（2026-12-31 00:35，附手机截图：0027 版展开预览后解包文件长名截断不动、红圈标出）；追加「录滚动视频。」「细框发光更明显。」；0032 本地未上传，本批在其上叠加，本地版号 2026.12.31-0035，未上传
+
+- [x] 根因：长名滚动以前只靠点击触发（toggleMarquee 单动画），展开预览/选中资源不会自动开始，解包文件长名就一直截断
+- [x] 修复（web/index.html）：资源名 .resname 与解包文件名 .pvname 可见即自动左右滚动（每元素独立 Web Animations 动画、多个同时滚），IntersectionObserver 停滚出屏幕的、滚回继续，MutationObserver 拾取重渲染/展开预览新出现的长名，后台解包轮询重渲染后自动接着滚；点一下暂停、再点继续；场景卡片长标题仍点一下滚动；prefers-reduced-motion 不自动滚；窗口尺寸变化重新测量
+- [x] 细框发光更明显：边框粗细不变（标记 A 1.5px、默认 F 1px），发光改三层（0 0 5/6px 主题色 + 0 0 18/22px focus + 0 0 28/34px accent-shadow）
+- [x] 同步 Wiki 浏览章/README 顶部简介/CHANGELOG 0035 条目；版号改 2026.12.31-0035 三处（main.go const+登录页 / web/index.html / docker.yml），代码无 0032 残留（台账/CHANGELOG 历史除外）；TestLongTitleMarquee/TestHasResCardRingThinnerSaturated 断言同步，旧版号断言同步
+- [x] 滚动效果视频：真实前端渲染录制（见汇报）
+- [ ] NAS/手机实机待验证：展开预览解包长名自动滚动、多个资源长名同时滚、点暂停/继续、滚出滚回、细框发光（各主题/昼夜）
+
+# Release ledger — 2026.12.31-0032（有资源卡片细框修复）
+
+原话：「还是没有细框啊。」（2026-12-31 00:32，附手机截图：0027 版有资源卡片带「12条」角标但看不到细框）；0030 本地未上传，本批在其上叠加，本地版号 2026.12.31-0032，未上传
+
+- [x] 根因：细框是卡片外侧 box-shadow 环 + @supports 相对颜色饱和写法，手机浏览器对 var() 相对颜色在计算时判定无效会整条丢弃 box-shadow（覆盖掉基础环），外侧环也可能被相邻卡片盖住
+- [x] 修复（web/index.html 样式末尾覆盖块）：去掉相对颜色/@supports，细框改卡片自身实线边框、纯主题色（标记 A 1.5px、默认标记 F 1px），保留外侧发光阴影，贴卡片边缘不被裁剪/盖住
+- [x] 同步 Wiki 浏览章/README 顶部简介/CHANGELOG 0032 条目；版号改 2026.12.31-0032 三处（main.go const+登录页 / web/index.html / docker.yml），代码无 0030 残留（台账/CHANGELOG 历史除外）；TestHasResCardRingThinnerSaturated 断言同步新边框写法，旧版号断言同步
+- [ ] NAS/手机实机待验证：有资源卡片细框一眼可区分、无资源卡片无框（各主题/昼夜、标记 A/F）
+
+# Release ledger — 2026.12.31-0030（按钮文字居中 + 目录下拉框同高不遮挡）
+
+原话：「这个的高度跟其他一样高。还有文字遮挡住了。所有按钮的文字要居中呀。有几个不居中。」（2026-12-31 00:30，附 iPad 多选栏截图：红圈「目录：默认」下拉框比旁边按钮矮、文字被挤压，页码 1 按钮偏高）；0027 已发，本批在其上叠加，本地版号 2026.12.31-0030，未上传
+
+- [x] 根因：目录 select 继承通用 select 的 8px 上下内边距，塞进工具栏调矮后的 28px 高度（border-box）只剩约 10px 内容高，文字被挤压遮挡；触屏 coarse-pointer 规则给 button/pager 按钮 min-height:40px，页码按钮的 .pager .pgnum 特异性高于 .toolbar button 的 28px 覆盖，页码/批量按钮被撑到 40px、比 28px 的目录下拉框高
+- [x] 修复（web/index.html 样式末尾覆盖块）：所有 button 改 inline-flex 上下左右居中（align/justify center + text-align:center + line-height:1.2，语言菜单/全选菜单/侧栏筛选等原本左对齐的菜单项由其更高特异性规则保留）；多选栏 #batchbar 按钮/目录 select/输入统一 height/min-height 28px（手机 ≤640px 27px）、上下内边距清零、line-height:1.2，目录 select 左内距 10px、右留 30px 箭头位，文字完整露出；已选计数同高居中；分页按钮/每页条数/页码输入显式 min-height 28px（手机 27px）覆盖触屏 40px，页码不再偏高
+- [x] 同步 Wiki 浏览章/README 顶部简介/CHANGELOG 0030 条目；版号改 2026.12.31-0030 三处（main.go const+登录页 / web/index.html / docker.yml），代码无 0027 残留（台账/CHANGELOG 历史除外）；新增 TestButtonTextCenteredBatchDirHeight，旧版号断言同步
+- [ ] NAS/iPad/手机实机待验证：多选栏目录下拉框与旁边按钮等高、文字不遮挡，页码按钮高度正常，各处按钮文字居中（顶栏/工具栏/分页/详情/设置）
+
 # Release ledger — 2026.12.31-0027（有资源卡片框恢复明显）
 
 原话：「要有框框区分呀。不是让你直接没掉。」（2026-12-31 00:26，针对 0021 有资源卡片框改细后几乎看不见）；0021 已发，本批在其上叠加，本地版号 2026.12.31-0026，改版号 2026.12.31-0027 发版

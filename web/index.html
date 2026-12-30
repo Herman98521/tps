@@ -485,6 +485,8 @@ label{font-size:13px;color:var(--text2)}
 .res{border:1px solid var(--border);border-radius:8px;padding:7px 10px;margin:5px 0;background:var(--card);transition:border-color .15s,box-shadow .15s,transform .18s}
 .res .resrow{display:flex;gap:9px;align-items:center}
 .res:hover,.res:focus-within{border-color:var(--accent);box-shadow:0 1px 6px var(--accent-shadow);transform:translateX(6px)}
+.res.mq-selected{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent-border),0 1px 8px var(--accent-shadow)}
+.res.mismatch.mq-selected{border-color:#a93226;box-shadow:0 0 0 1px rgba(169,50,38,.35),0 1px 8px rgba(169,50,38,.18)}
 .res:hover .resname,.res:focus-within .resname{color:var(--accent-dark)}
 .res .magicon{color:var(--accent);font-size:16px;font-weight:700;flex:none;line-height:1}
 .res .resmain{flex:1;min-width:0}
@@ -916,17 +918,18 @@ html{-webkit-tap-highlight-color:transparent}
 body,body *{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 img,a{-webkit-user-drag:none}
 input,textarea,[contenteditable="true"],pre,code,#logbody{-webkit-touch-callout:default;-webkit-user-select:text;user-select:text}
-/* long title/file name: one line with ellipsis; click to select
-   and it scrolls sideways so the full title can be read, click
-   again to stop. Short names are unaffected (click passes
-   through, e.g. card navigation still works). The scroll itself
+/* long title/file name: one line with ellipsis; only the
+   selected resource's long names scroll sideways (click a
+   resource to select it, click its name again to deselect),
+   card titles scroll on click. Short names are
+   unaffected (click passes through, e.g. card navigation).
+   The scroll itself
    is driven from JS (Web Animations): iOS Safari does not run
    @keyframes that reference CSS variables, so the old
    keyframes-with-variables animation never moved on iPhone. */
 .mq{cursor:pointer;touch-action:manipulation}
 .card h3.mq,.res .resname.mq,.preview .pvname.mq{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mq>.mq-in{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mq.mq-on{color:var(--accent-dark)}
 .mq.mq-on>.mq-in{display:inline-block;width:max-content;max-width:none;overflow:visible;text-overflow:clip;will-change:transform}
 @media (prefers-reduced-motion:reduce){.mq.mq-on{overflow-x:auto;-webkit-overflow-scrolling:touch}}
 /* top-bar decoration/nav clipping fix: the <=900px side-nav-to-top-bar
@@ -1369,17 +1372,36 @@ html[data-navpos="top"] #garland{display:none}
 
 /* ---- has-resource card ring (2026-12-31): keep an obvious
    frame so has-resource cards are distinguishable at a glance,
-   just thinner than the original 3px/2px (now 2px/1.5px) and
-   more saturated. The plain accent ring is the base rule; the
-   saturation-boosted relative colour only applies inside
-   @supports, because a browser without relative-colour support
-   would otherwise drop the whole box-shadow and the frame
-   would vanish entirely. ---- */
-html[data-cardmark="a"] .card.hasres{box-shadow:0 0 0 2px var(--accent),0 0 12px var(--focus),0 1px 3px rgba(0,0,0,.12)}
-html[data-cardmark="f"] .card.hasres{box-shadow:0 0 0 1.5px var(--accent),0 0 10px var(--focus),0 1px 3px rgba(0,0,0,.12)}
-@supports (color:hsl(from red h s l)){
-html[data-cardmark="a"] .card.hasres{--resring:hsl(from var(--accent) h min(100%,calc(s*1.45)) calc(l*.92));box-shadow:0 0 0 2px var(--resring),0 0 12px color-mix(in srgb,var(--resring) 60%,transparent),0 1px 3px rgba(0,0,0,.12)}
-html[data-cardmark="f"] .card.hasres{--resring:hsl(from var(--accent) h min(100%,calc(s*1.45)) calc(l*.92));box-shadow:0 0 0 1.5px var(--resring),0 0 10px color-mix(in srgb,var(--resring) 60%,transparent),0 1px 3px rgba(0,0,0,.12)}
+   but only a fine 1.5px/1px solid border; the retained accent
+   glow supplies the emphasis. The frame is the card's own
+   border in plain accent colour: an outer box-shadow ring with
+   relative-colour saturation boosting vanished on the phone
+   (invalid at computed-value time drops the whole box-shadow),
+   and an outer ring can be overpainted by neighbouring cards.
+   A real border cannot be clipped away. ---- */
+html[data-cardmark="a"] .card.hasres{border:1.5px solid var(--accent);box-shadow:0 0 6px var(--accent),0 0 22px var(--focus),0 0 34px var(--accent-shadow),0 1px 3px rgba(0,0,0,.12)}
+html[data-cardmark="f"] .card.hasres{border:1px solid var(--accent);box-shadow:0 0 5px var(--accent),0 0 18px var(--focus),0 0 28px var(--accent-shadow),0 1px 3px rgba(0,0,0,.12)}
+
+/* ---- button text centering + batch directory height
+   (2026-12-31): every button centres its label/icon both
+   ways. The multi-select bar's directory select keeps the
+   same 28px height as the buttons beside it; its inherited
+   8px top/bottom padding used to squeeze/clip 目录：默认
+   inside that height. Explicit pager/batch min-heights also
+   override the coarse-pointer 40px minimum, which used to
+   inflate page-number and batch buttons past the select. ---- */
+button{display:inline-flex;align-items:center;justify-content:center;text-align:center;line-height:1.2}
+.toolbar #batchbar{align-items:center}
+.toolbar #batchbar #selinfo{display:inline-flex;align-items:center;height:28px;line-height:1.2}
+.toolbar #batchbar button,.toolbar #batchbar select,.toolbar #batchbar input{height:28px;min-height:28px;padding-top:0;padding-bottom:0;line-height:1.2;vertical-align:middle}
+.toolbar #batchbar select{padding-left:10px;padding-right:30px}
+.toolbar .pager button,.toolbar-bottom .pager button{min-height:28px;padding-top:0;padding-bottom:0;line-height:1}
+.toolbar .pager .perpage,.toolbar-bottom .pager .perpage,.toolbar .pager .jumpwrap input,.toolbar-bottom .pager .jumpwrap input{min-height:28px;padding-top:0;padding-bottom:0;line-height:1.2}
+@media(max-width:640px){
+ .toolbar #batchbar #selinfo{height:27px}
+ .toolbar #batchbar button,.toolbar #batchbar select,.toolbar #batchbar input{height:27px;min-height:27px}
+ .toolbar .pager button,.toolbar-bottom .pager button{min-height:27px}
+ .toolbar .pager .perpage,.toolbar-bottom .pager .perpage,.toolbar .pager .jumpwrap input,.toolbar-bottom .pager .jumpwrap input{min-height:27px}
 }
 </style><script>try{var _t=localStorage.getItem('tps_theme')||'orange',_m=localStorage.getItem('tps_mode')||'auto';
 var _h=new Date().getHours();document.documentElement.dataset.theme=_t;
@@ -1388,7 +1410,7 @@ document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_coll
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
 <div id="topprogress" aria-hidden="true"></div>
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2026.12.31-0027</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2026.12.31-0044</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -1450,13 +1472,21 @@ function progressBackground(url,opt){const m=(opt&&opt.method)||'GET';
  return /\/api\/(resources\/batch-search|crawl\/(status|history)|preview\?job_id=|plugins\/test\?job_id=|resource-counts|marks|suggest|logs)(\?|&|$)/.test(url)}
 const placeholder='data:image/svg+xml;utf8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="100%" height="100%" fill="#d1d5db"/><text x="50%" y="52%" font-size="28" fill="#6b7280" text-anchor="middle" font-family="sans-serif">No Image</text></svg>');
 function imgErr(el){el.onerror=null;el.src=placeholder}
-// Click a too-long title/file name to select it: it scrolls
-// sideways (there and back, pausing at both ends) so the full
-// title can be read; click again to stop. Names that already
-// fit do nothing and let the click through (card navigation).
-let mqAnim=null;
-function stopMarquee(){document.querySelectorAll('.mq-on').forEach(x=>x.classList.remove('mq-on'));
- if(mqAnim){try{mqAnim.cancel()}catch(e){}mqAnim=null}}
+// Long file names: ONLY the selected resource scrolls.
+// Click a resource row (or expand its preview) to select it:
+// its long resource name and unpacked file names scroll
+// sideways there and back, pausing at both ends. Unselected
+// resources never scroll. Click the selected resource's name
+// again to deselect and stop; selecting another resource
+// stops the previous one. Scene-card titles keep
+// click-to-scroll. Short names do nothing. Selection is kept
+// by magnet across unpack-polling re-renders. The scroll is
+// driven by JS Web Animations (iOS Safari does not run
+// @keyframes that reference CSS variables).
+function mqReduced(){return !!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)}
+function stopMarqueeEl(el){el.classList.remove('mq-on');
+ if(el._mqAnim){try{el._mqAnim.cancel()}catch(e){}el._mqAnim=null}}
+function stopMarquee(){document.querySelectorAll('.mq-on').forEach(stopMarqueeEl)}
 // True overflow width. With text-overflow:ellipsis, iOS Safari
 // can report inner.scrollWidth == clientWidth, so measure the
 // inner at its natural max-content width instead of trusting
@@ -1469,11 +1499,12 @@ function marqueeOverflow(el,inner){
  inner.style.cssText=prev;
  return w-el.clientWidth}
 function startMarquee(el,inner,overflow){
+ if(el.classList.contains('mq-on')&&el._mqAnim)return;
  el.classList.add('mq-on');
- if(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ if(mqReduced())return;
  const dist=overflow+4,dur=Math.min(14000,Math.max(2500,overflow/55*1000));
  if(inner.animate){
-  mqAnim=inner.animate([{transform:'translateX(0)'},{transform:'translateX(0)',offset:.12},
+  el._mqAnim=inner.animate([{transform:'translateX(0)'},{transform:'translateX(0)',offset:.12},
    {transform:'translateX('+(-dist)+'px)',offset:.88},{transform:'translateX('+(-dist)+'px)'}],
    {duration:dur,iterations:Infinity,direction:'alternate',easing:'linear'});return}
  // Fallback for engines without Web Animations: transition ping-pong.
@@ -1482,16 +1513,75 @@ function startMarquee(el,inner,overflow){
   timer=setTimeout(step,dur)};
  inner.style.transition='transform '+(dur/1000)+'s linear';
  requestAnimationFrame(step);
- mqAnim={cancel(){clearTimeout(timer);inner.style.transition='';inner.style.transform=''}}}
+ el._mqAnim={cancel(){clearTimeout(timer);inner.style.transition='';inner.style.transform=''}}}
+let mqSelectedMagnet=null,mqSelectedSlug=null;
+function mqRowMagnet(row){
+ if(!row)return null;
+ const idx=parseInt(String(row.id||'').replace('resrow',''),10);
+ return (typeof curRes!=='undefined'&&curRes&&curRes[idx]&&curRes[idx].magnet)||row.dataset.mqMagnet||null}
+function mqStartRow(row){
+ if(!row||mqReduced())return;
+ row.querySelectorAll('.resname.mq,.pvname.mq').forEach(el=>{
+  if(el.classList.contains('mq-on'))return;
+  const inner=el.querySelector('.mq-in');if(!inner)return;
+  const overflow=marqueeOverflow(el,inner);
+  if(overflow>2)startMarquee(el,inner,overflow)})}
+function mqStopRow(row){
+ if(row)row.querySelectorAll('.mq-on').forEach(stopMarqueeEl)}
+function clearResourceMarquee(){
+ mqSelectedMagnet=null;
+ document.querySelectorAll('.res.mq-selected').forEach(row=>{
+  row.classList.remove('mq-selected');mqStopRow(row)})}
+function selectResourceMarquee(row,toggle){
+ const magnet=mqRowMagnet(row);if(!row||!magnet)return;
+ if(toggle&&mqSelectedMagnet===magnet){clearResourceMarquee();return}
+ document.querySelectorAll('.res.mq-selected').forEach(other=>{
+  if(other!==row){other.classList.remove('mq-selected');mqStopRow(other)}});
+ mqSelectedMagnet=magnet;
+ mqSelectedSlug=(typeof cur!=='undefined'&&cur&&(cur.slug||cur.id))||mqSelectedSlug;
+ row.classList.add('mq-selected');
+ mqStartRow(row)}
+function selectResourceRow(row,ev){
+ if(ev&&ev.target&&ev.target.closest&&ev.target.closest('button,a,select,input,textarea'))return;
+ if(ev&&ev.target&&ev.target.closest&&ev.target.closest('.resname.mq,.pvname.mq'))return;
+ selectResourceMarquee(row,false)}
+function restoreSelectedMarquee(){
+ if(!mqSelectedMagnet)return;
+ document.querySelectorAll('.res').forEach(row=>{
+  if(mqRowMagnet(row)===mqSelectedMagnet){
+   row.classList.add('mq-selected');mqStartRow(row)}
+  else{row.classList.remove('mq-selected');mqStopRow(row)}})}
+let mqScanTimer=null;
+function selectedMarqueeScan(){
+ // Only the selected resource may scroll: stop anything else
+ // (e.g. names added by a re-render), (re)start the selected
+ // row's names (e.g. preview files that just appeared).
+ document.querySelectorAll('.resname.mq.mq-on,.pvname.mq.mq-on').forEach(el=>{
+  const row=el.closest('.res');
+  if(!row||!row.classList.contains('mq-selected'))stopMarqueeEl(el)});
+ restoreSelectedMarquee()}
+function scheduleAutoMarquee(){clearTimeout(mqScanTimer);
+ mqScanTimer=setTimeout(selectedMarqueeScan,60)}
+if(window.MutationObserver){
+ new MutationObserver(ms=>{if(ms.some(m=>m.addedNodes&&m.addedNodes.length))scheduleAutoMarquee()})
+  .observe(document.documentElement,{childList:true,subtree:true})}
+let mqResizeTimer=null;
+window.addEventListener('resize',()=>{clearTimeout(mqResizeTimer);
+ mqResizeTimer=setTimeout(()=>{
+  document.querySelectorAll('.res.mq-selected').forEach(mqStopRow);
+  selectedMarqueeScan()},200)});
 function toggleMarquee(el,ev){
+ const row=el.closest?el.closest('.res'):null;
+ if(row){ // resource/preview name: click selects, again deselects
+  if(ev){ev.stopPropagation();ev.preventDefault()}
+  selectResourceMarquee(row,true);return}
  const inner=el.querySelector('.mq-in');if(!inner)return;
  const was=el.classList.contains('mq-on');
  const overflow=was?0:marqueeOverflow(el,inner);
  if(!was&&overflow<=2)return;
  if(ev){ev.stopPropagation();ev.preventDefault()}
- stopMarquee();
- if(was)return;
- startMarquee(el,inner,overflow)}
+ if(was){stopMarqueeEl(el);return}
+ stopMarquee();startMarquee(el,inner,overflow)}
 
 // ---- i18n: zh / en / ja whole-site switch (selector next to eye) ----
 // Source UI mixes Chinese and English (TPDB labels). Dictionary is
@@ -2773,12 +2863,12 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <p>TPS 是 ThePornDB 的镜像浏览站：场景、表演者、网站、标签跟官网一样看，另外能搜资源、后台解包看真实体积、下载到 115。下面按功能说明，点目录可跳到对应章节。</p>
  <div class="toc">${[['wiki-browse','浏览与筛选'],['wiki-res','资源与解包'],['wiki-net','客户端网络'],['wiki-plugin','插件'],['wiki-115','115 下载'],['wiki-auto','自动获取'],['wiki-db','数据库'],['wiki-ui','界面与主题'],['wiki-faq','常见问题']].map(([id,t])=>`<button onclick="wikiGo('${id}')">${t}</button>`).join('')}</div>
  <div class="wikicard" id="wiki-browse"><h2>浏览与筛选</h2><ul>
- <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / Wiki，点卡片进详情。左上角品牌是粉色 THEPornS 字标（透明底，登录页也是这个字标）。手机上顶栏只留字标和右上角菜单按钮，点开立刻全屏铺满显示（跟 TPDB 一样不淡入、不滑动，底下页面不会透出来）、无圆角的菜单（场景/表演者/表演者网站/网站/标签/Wiki 竖排、字号和间距跟 TPDB 一样，筛选在下面，头像/遮罩/语言/主题/日志/设置在最底下一排），点右上角 × 立刻关闭；头部跟 TPDB 一样是贴顶全宽的深蓝实色栏（无圆角、无悬浮边距）；页面加载时屏幕最顶部有一条粉色进度条（切页、翻页、筛选、进详情、搜资源时走动，加载完走满消失，后台轮询和提前备数据不触发，缓存秒显时不闪），详情/演员/设置页加载中还有转圈动画；菜单是原地展开的，打开时左上角字标和右上角按钮的位置都不动，只有按钮图标变成 ×。点左上角字标回首页（场景页），菜单打开时点字标也会先关菜单再回首页。导航栏高度和 TPDB 一样（64px）；在任何页面往下滚动导航栏会自动隐藏，往上滚动马上显示，不用滑回最上面（电脑版侧边导航的侧栏不隐藏）。从详情返回列表（包括返回第 2 页以后）会直接显示，不用再点「应用」筛选。界面会按设备宽度自适应：小屏手机、折叠屏、平板、电脑和超宽屏的卡片列数、边距和字号都会自动调整，横屏和刘海屏也不会被遮挡；平板上筛选框收窄成左侧一列、不挤压卡片，顶栏保持一行不换行；导航栏出现时在筛选框上方、不挡筛选框，隐藏时筛选框滑到顶部、不留空白；筛选框里的「应用」按钮和左边的下拉框一样高，列表工具栏的按钮调矮了、占的空间更少；有资源的卡片有明显边框区分、颜色更饱和。</li>
+ <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / Wiki，点卡片进详情。左上角品牌是粉色 THEPornS 字标（透明底，登录页也是这个字标）。手机上顶栏只留字标和右上角菜单按钮，点开立刻全屏铺满显示（跟 TPDB 一样不淡入、不滑动，底下页面不会透出来）、无圆角的菜单（场景/表演者/表演者网站/网站/标签/Wiki 竖排、字号和间距跟 TPDB 一样，筛选在下面，头像/遮罩/语言/主题/日志/设置在最底下一排），点右上角 × 立刻关闭；头部跟 TPDB 一样是贴顶全宽的深蓝实色栏（无圆角、无悬浮边距）；页面加载时屏幕最顶部有一条粉色进度条（切页、翻页、筛选、进详情、搜资源时走动，加载完走满消失，后台轮询和提前备数据不触发，缓存秒显时不闪），详情/演员/设置页加载中还有转圈动画；菜单是原地展开的，打开时左上角字标和右上角按钮的位置都不动，只有按钮图标变成 ×。点左上角字标回首页（场景页），菜单打开时点字标也会先关菜单再回首页。导航栏高度和 TPDB 一样（64px）；在任何页面往下滚动导航栏会自动隐藏，往上滚动马上显示，不用滑回最上面（电脑版侧边导航的侧栏不隐藏）。从详情返回列表（包括返回第 2 页以后）会直接显示，不用再点「应用」筛选。界面会按设备宽度自适应：小屏手机、折叠屏、平板、电脑和超宽屏的卡片列数、边距和字号都会自动调整，横屏和刘海屏也不会被遮挡；平板上筛选框收窄成左侧一列、不挤压卡片，顶栏保持一行不换行；导航栏出现时在筛选框上方、不挡筛选框，隐藏时筛选框滑到顶部、不留空白；筛选框里的「应用」按钮和左边的下拉框一样高，列表工具栏的按钮调矮了、占的空间更少；多选栏的「目录：默认」下拉框和旁边的按钮一样高、文字完整显示不被遮挡，所有按钮的文字都上下左右居中；有资源的卡片有明显细边框区分、发光更明显。</li>
  <li>左侧筛选可按关键词、标签、表演者、性别、日期、网站、导演、时长筛，选好点「应用」；演员性别颜色：女粉、男蓝、跨性别紫、非二元黄、间性青、未知灰。</li>
  <li>列表上方是紧凑的两行工具栏：第一行多选、条数和拉取时间、卡片/表格切换、排序和圆形刷新按钮，第二行整行分页（页码、每页条数、跳页都在一行，手机上页码自动收少保证不换行）；所有下拉箭头是同一种小箭头，每页条数的「页」字不会被箭头挡住。卡片/表格两种视图可切换；每页 25/50/100 条；排序跟 TPDB 一样，排序菜单打开时完整显示在卡片上方、不会被卡片遮挡。登录密码输错会回到登录页并提示密码错误，可直接重新输入。</li>
  <li>场景数据永久缓存到 NAS：看过的场景列表页和影片详情都存在 NAS 数据库里不过期，打开、翻页、筛选先读 NAS 秒显，不用现等 TPDB；NAS 每 5 分钟后台定时拉最新场景页（25/50/100 每页都备好），旧筛选页也会轮换刷新；打开旧场景先秒显缓存、后台拉 TPDB 最新详情换上，下次打开就是新的。手机网络加载到的场景也会存回 NAS。升级时旧数据库的场景缓存表会自动补齐新列，不用清库。看过的列表页另外还存在这台手机/浏览器的本地缓存里（最多留一天），重新打开 TPS、来回翻页、重复同一筛选都先秒显备好的页面，再在后台悄悄拉最新数据换上，不用干等（已有资源标记仍实时刷新）；打开 TPS 后空闲时还会用手机网络提前备好场景前两页和表演者/表演者网站/网站/标签的第一页，切换标签不用现等；一页加载完会提前备好后面 3 页和上一页（连封面一起），手指碰到页码按钮也会先备那一页，点「下一页」通常已经准备好。提前备数据只走手机网络，手机没开代理直连不了时不备、不占 NAS 上传流量；代价是会多用一点手机流量（备了没看的页）。每页 50/100 条时几个分块同时拉；卡片先显示、已有资源标记随后补上。点「刷新」仍是强制拉最新。</li>
  <li>卡片上有「已有资源」标记的，表示本地已缓存到匹配资源，标记会实时更新，返回列表也立即显示。</li>
- <li>标题或文件名太长显示不全时，点一下选中就会左右滚动显示完整名字，再点一下停；解包文件清单里的长文件名也一样（iPhone 上也能滚），后台解包刷新列表时正在滚动的名字不会被打断。</li></ul></div>
+ <li>资源名和解包文件清单里的文件名太长显示不全时，只有选中的资源才左右滚动显示完整名字（iPhone 上也能滚）：点一条资源选中它（展开预览也算选中），它的资源名和解包文件名开始滚动，没选中的资源不滚动；点选中的资源名再点一下取消选中、停止滚动，选中另一条时上一条自动停。后台解包刷新列表后选中状态保留、继续滚动。场景卡片的长标题点一下滚动、再点一下停。</li></ul></div>
  <div class="wikicard" id="wiki-res"><h2>资源与解包</h2><ul>
  <li>详情页资源只靠你上传启用的插件搜索，加上用户上传的资源一起显示；搜到的结果永久缓存进数据库，已有资源不重复搜索，点「重新搜索资源」才重搜。</li>
  <li>只解包匹配的上的资源：拉到匹配资源就自动后台解包，匹配真实体积和文件名；不匹配的红色资源不自动解包（想看可点「预览」手动解包）；已解包且内容匹配的排前面，无法解包的排后面，组内按 4K中字＞4K＞1080p中字＞1080p＞720p、同级体积大的在前，解包完成实时重新排序。</li>
@@ -3762,11 +3852,8 @@ async function loadRes(force,silent){const box=$('res');if(!box||!cur)return;
  // wrong resource after rows move.
  const openPreviews=new Map((curRes||[]).map((r,i)=>[r.magnet,$('pv'+i)])
   .filter(([,b])=>b&&!b.hidden).map(([m,b])=>[m,b.innerHTML]));
- const mqOn=box.querySelector('.mq-on');
- const mqState=(()=>{if(!mqOn)return null;const row=mqOn.closest('.res');
-  const idx=row?parseInt(row.id.replace('resrow',''),10):NaN;
-  const magnet=(curRes||[])[idx]&&curRes[idx].magnet;
-  return magnet?{magnet,pv:mqOn.classList.contains('pvname'),text:mqOn.textContent}:null})();
+ if(mqSelectedSlug&&mqSelectedSlug!==slug)clearResourceMarquee();
+ mqSelectedSlug=slug;
  try{const d=silent?await api(`/api/resources?id=${encodeURIComponent(slug)}&force=0`):await fetchResourcesClientFirst(force);
  if(seq!==resSeq||!cur||(cur.slug||cur.id)!==slug||!$('res'))return;
  curRes=d.items||[];curCodes=d.codes||[];
@@ -3776,8 +3863,8 @@ async function loadRes(force,silent){const box=$('res');if(!box||!cur)return;
  (curRes.length?(()=>{const mm=curRes.filter(r=>r.match_status==='mismatch').length;return `<div><small>共 ${curRes.length} 条资源${mm?`（匹配 ${curRes.length-mm} 条，不匹配 ${mm} 条已红色标记列在下方并说明原因）`:''}，匹配的抓到后自动后台解包并匹配真实体积，不匹配的不解包，已解包且内容匹配的优先排前、无法解包的排后，组内按优先级 4K中字＞4K＞1080p中字＞1080p＞720p、同级体积大的在前面，不匹配的沉底${(d.unpack_pending||d.unpack_failed)?`；已解包 ${d.unpacked||0} 条${d.unpack_pending?`，还有 ${d.unpack_pending} 条后台解包中，实时匹配、实时重新排序`:''}${d.unpack_failed?`，${d.unpack_failed} 条解包失败`:''}`:''}</small></div>`})():'')+
  ((!d.attempts||!d.attempts.length)&&(d.notes||[]).length?`<p>${esc(d.notes.join('；'))}</p>`:'')+
  (curRes.map((r,i)=>{const isMag=!r.link_type||r.link_type==='magnet';
-  return `<div class="res${r.match_status==='mismatch'?' mismatch':''}" id="resrow${i}"><div class="resrow">${r.uploaded?`<span class="uavatar" title="${esc(r.uploader||'随机用户')} 上传"><img src="${avatarSVG(r.uploader||'随机用户')}" alt=""></span>`:`<span class="magicon" title="磁力链接">🧲</span>`}
-  <div class="resmain"><div class="resname mq" title="${esc(r.name)}（太长时点文件名滚动看全名）" onclick="toggleMarquee(this,event)"><span class="mq-in">${highlightMatch(r.name)}</span></div>
+  return `<div class="res${r.match_status==='mismatch'?' mismatch':''}" id="resrow${i}" onclick="selectResourceRow(this,event)"><div class="resrow">${r.uploaded?`<span class="uavatar" title="${esc(r.uploader||'随机用户')} 上传"><img src="${avatarSVG(r.uploader||'随机用户')}" alt=""></span>`:`<span class="magicon" title="磁力链接">🧲</span>`}
+  <div class="resmain"><div class="resname mq" title="${esc(r.name)}（点一下选中，太长时滚动看全名；再点取消）" onclick="toggleMarquee(this,event)"><span class="mq-in">${highlightMatch(r.name)}</span></div>
   <div class="restags">${r.uploaded?`<span class="badge upload">用户上传 · ${esc(r.uploader||'随机用户')}${r.created?' · '+new Date(r.created*1000).toLocaleDateString():''}</span>`:''}
   ${r.link_type&&r.link_type!=='magnet'?`<span class="badge ltype">${esc(r.link_type.toUpperCase())}</span>`:''}
   ${r.size_bytes?`<span class="badge size">${fmtSize(r.size_bytes)}</span>`:''}
@@ -3796,17 +3883,11 @@ async function loadRes(force,silent){const box=$('res');if(!box||!cur)return;
   ${r.uploaded?`<button class="ghost" onclick="delUpload(${i})">删除</button>`:''}</div></div><div class="preview" id="pv${i}" hidden></div></div>`}).join('')||((d.attempts&&d.attempts.length)?'<p>没找到资源，失败原因见下方搜索记录，可稍后重新搜索，或点「我来分享」上传。</p>':''))+
  attemptsHTML(d);
  curRes.forEach((r,i)=>{if(!openPreviews.has(r.magnet))return;
-  if(pvCache[r.magnet])togglePreview(i);
+  if(pvCache[r.magnet])togglePreview(i,true);
   else{const b=$('pv'+i),btn=$('pvbtn'+i);
    if(b){b.hidden=false;b.innerHTML=openPreviews.get(r.magnet)}
    if(btn)btn.textContent='收起'}});
- if(mqState){const j=curRes.findIndex(r=>r.magnet===mqState.magnet);
-  const row=j>=0?$('resrow'+j):null;
-  const cand=row?[...row.querySelectorAll(mqState.pv?'.pvname.mq':'.resname.mq')]
-   .find(x=>x.textContent===mqState.text):null;
-  if(cand){const inner=cand.querySelector('.mq-in');
-   const o=inner?marqueeOverflow(cand,inner):0;
-   stopMarquee();if(inner&&o>2)startMarquee(cand,inner,o)}}
+ restoreSelectedMarquee();scheduleAutoMarquee();
  // The list page mark must already be right when the user goes
  // back: write the matched count into every in-memory list now.
  const matched=curRes.filter(r=>r.match_status!=='mismatch').length;
@@ -3825,7 +3906,7 @@ async function loadRes(force,silent){const box=$('res');if(!box||!cur)return;
 const pvCache={};
 function pvRender(i,d){const box=$('pv'+i);if(!box)return;const r=d.result||d;
  box.innerHTML=`<div class="pvhead">共 ${r.file_count} 个文件 · 总大小 ${fmtSize(r.total_size)}${r.cached?'（来自缓存）':''}${r.truncated?' · 文件太多，只显示前 '+r.files.length+' 个':''}</div>`+
- `<div class="pvlist">${(r.files||[]).map(f=>`<div class="pvrow"><span class="pvname mq" title="${esc(f.path)}（太长时点文件名滚动看全名）" onclick="toggleMarquee(this,event)"><span class="mq-in">${highlightMatch(f.path)}</span></span><span class="pvsize">${fmtSize(f.size)}</span></div>`).join('')}</div>`}
+ `<div class="pvlist">${(r.files||[]).map(f=>`<div class="pvrow"><span class="pvname mq" title="${esc(f.path)}（点一下选中，太长时滚动看全名；再点取消）" onclick="toggleMarquee(this,event)"><span class="mq-in">${highlightMatch(f.path)}</span></span><span class="pvsize">${fmtSize(f.size)}</span></div>`).join('')}</div>`;scheduleAutoMarquee()}
 function applyMatchMark(i,d){const r=(d&&d.result)||d;if(!r||!r.match_status)return;
  curRes[i].match_status=r.match_status;curRes[i].mismatch_reasons=r.mismatch_reasons||[];
  const row=$('resrow'+i);if(!row)return;
@@ -3835,9 +3916,10 @@ function applyMatchMark(i,d){const r=(d&&d.result)||d;if(!r||!r.match_status)ret
    row.querySelector('.restags').appendChild(b)}
   b.textContent='⚠ 与本片不一致：'+((r.mismatch_reasons||[]).join('、')||'未对上强组合')}
  else if(b)b.remove()}
-async function togglePreview(i){const box=$('pv'+i),btn=$('pvbtn'+i);if(!box)return;
+async function togglePreview(i,keepSelection){const box=$('pv'+i),btn=$('pvbtn'+i);if(!box)return;
  if(!box.hidden){box.hidden=true;if(btn)btn.textContent='预览';return}
  box.hidden=false;if(btn)btn.textContent='收起';
+ if(!keepSelection)selectResourceMarquee($('resrow'+i),false);
  const magnet=curRes[i].magnet;
  const vq='&v_title='+encodeURIComponent(cur.title||'')+'&v_site='+encodeURIComponent(cur.site_short||cur.site||'')+'&v_date='+encodeURIComponent(cur.date||'')+'&v_perf='+encodeURIComponent((cur.performers||[]).join('|'))+'&v_codes='+encodeURIComponent((window.curCodes||[]).join('|'))+'&v_name='+encodeURIComponent(curRes[i].name||'')+'&v_hashes='+encodeURIComponent((cur.hashes||[]).join('|'))+'&v_dur='+encodeURIComponent(cur.duration||'')+'&v_sku='+encodeURIComponent(cur.code||'')+'&v_ext='+encodeURIComponent(cur.external_id||'')+'&v_slug='+encodeURIComponent(cur.slug||'')+'&v_dir='+encodeURIComponent((cur.directors||[]).join('|'));
  if(pvCache[magnet]){pvRender(i,pvCache[magnet]);applyMatchMark(i,pvCache[magnet]);return}
