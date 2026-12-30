@@ -918,14 +918,31 @@ input,textarea,[contenteditable="true"],pre,code,#logbody{-webkit-touch-callout:
 /* long title/file name: one line with ellipsis; click to select
    and it scrolls sideways so the full title can be read, click
    again to stop. Short names are unaffected (click passes
-   through, e.g. card navigation still works). */
-.mq{cursor:pointer}
+   through, e.g. card navigation still works). The scroll itself
+   is driven from JS (Web Animations): iOS Safari does not run
+   @keyframes that reference CSS variables, so the old
+   keyframes-with-variables animation never moved on iPhone. */
+.mq{cursor:pointer;touch-action:manipulation}
 .card h3.mq,.res .resname.mq,.preview .pvname.mq{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mq>.mq-in{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mq.mq-on{color:var(--accent-dark)}
-.mq.mq-on>.mq-in{display:inline-block;overflow:visible;text-overflow:clip;animation:mqScroll var(--mq-dur,6s) linear infinite alternate}
-@keyframes mqScroll{0%,12%{transform:translateX(0)}88%,100%{transform:translateX(var(--mq-x,0px))}}
-@media (prefers-reduced-motion:reduce){.mq.mq-on{overflow-x:auto}.mq.mq-on>.mq-in{animation:none}}
+.mq.mq-on>.mq-in{display:inline-block;width:max-content;max-width:none;overflow:visible;text-overflow:clip;will-change:transform}
+@media (prefers-reduced-motion:reduce){.mq.mq-on{overflow-x:auto;-webkit-overflow-scrolling:touch}}
+/* top-bar decoration/nav clipping fix: the <=900px side-nav-to-top-bar
+   rules (padding:9px 14px / collapsed 8px 16px) outrank or tie-later
+   body.fest header{padding-top:42px}, so on phones with side nav saved
+   the garland strip lost its reserved space and overlapped/clipped the
+   brand+nav row. Restate the fest top padding last with higher
+   specificity for every nav mode; clip the garland to the header's
+   rounded top corners (it was square and spilled past the radius);
+   keep the header shine/border decoration under the nav (z-index:0,
+   children z-index:1) instead of painting over it; and give the
+   mobile horizontally-scrolling nav vertical room so the selected
+   pill's glow shadow is not cut off by overflow-y:hidden. */
+#garland{border-top-left-radius:inherit;border-top-right-radius:inherit}
+header::after{z-index:0}
+body.fest header,html[data-navpos="side"] body.fest header,html[data-navpos="side"][data-navcollapsed="1"] body.fest header{padding-top:42px}
+@media(max-width:900px){nav.tabs{padding-top:8px;padding-bottom:12px;margin-top:-6px;margin-bottom:-8px}}
 .wiki{max-width:920px;margin:0 auto;line-height:1.75;color:var(--text)}
 .wiki h2{font-size:20px;margin:26px 0 8px;color:var(--heading)}
 .wiki h3{font-size:16px;margin:18px 0 6px;color:var(--heading)}
@@ -945,7 +962,7 @@ document.documentElement.dataset.navpos=localStorage.getItem('tps_navpos')==='si
 document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_collapsed')==='1'?'1':'0';
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
-<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.30-2137</div></div></div>
+<header><div id="garland"></div><div class="brandrow"><span class="logowrap"><img src="/logo.png" alt="TPS" style="width:38px;height:38px;border-radius:9px"></span><div class="brand"><div class="logo">TP<span class="logo-s">S<span id="logodeco"></span></span></div><div class="version">2026.12.30-2204</div></div></div>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
 <nav class="tabs" id="tabs"></nav>
@@ -983,17 +1000,44 @@ function imgErr(el){el.onerror=null;el.src=placeholder}
 // sideways (there and back, pausing at both ends) so the full
 // title can be read; click again to stop. Names that already
 // fit do nothing and let the click through (card navigation).
+let mqAnim=null;
+function stopMarquee(){document.querySelectorAll('.mq-on').forEach(x=>x.classList.remove('mq-on'));
+ if(mqAnim){try{mqAnim.cancel()}catch(e){}mqAnim=null}}
+// True overflow width. With text-overflow:ellipsis, iOS Safari
+// can report inner.scrollWidth == clientWidth, so measure the
+// inner at its natural max-content width instead of trusting
+// scrollWidth alone.
+function marqueeOverflow(el,inner){
+ let w=Math.max(inner.scrollWidth||0,inner.getBoundingClientRect().width||0);
+ const prev=inner.style.cssText;
+ inner.style.width='max-content';inner.style.maxWidth='none';inner.style.overflow='visible';
+ w=Math.max(w,inner.scrollWidth||0,inner.getBoundingClientRect().width||0);
+ inner.style.cssText=prev;
+ return w-el.clientWidth}
+function startMarquee(el,inner,overflow){
+ el.classList.add('mq-on');
+ if(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ const dist=overflow+4,dur=Math.min(14000,Math.max(2500,overflow/55*1000));
+ if(inner.animate){
+  mqAnim=inner.animate([{transform:'translateX(0)'},{transform:'translateX(0)',offset:.12},
+   {transform:'translateX('+(-dist)+'px)',offset:.88},{transform:'translateX('+(-dist)+'px)'}],
+   {duration:dur,iterations:Infinity,direction:'alternate',easing:'linear'});return}
+ // Fallback for engines without Web Animations: transition ping-pong.
+ let left=false,timer=null;
+ const step=()=>{left=!left;inner.style.transform='translateX('+(left?-dist:0)+'px)';
+  timer=setTimeout(step,dur)};
+ inner.style.transition='transform '+(dur/1000)+'s linear';
+ requestAnimationFrame(step);
+ mqAnim={cancel(){clearTimeout(timer);inner.style.transition='';inner.style.transform=''}}}
 function toggleMarquee(el,ev){
  const inner=el.querySelector('.mq-in');if(!inner)return;
- const overflow=inner.scrollWidth-el.clientWidth;
- if(overflow<=2&&!el.classList.contains('mq-on'))return;
- if(ev){ev.stopPropagation();ev.preventDefault()}
  const was=el.classList.contains('mq-on');
- document.querySelectorAll('.mq-on').forEach(x=>x.classList.remove('mq-on'));
+ const overflow=was?0:marqueeOverflow(el,inner);
+ if(!was&&overflow<=2)return;
+ if(ev){ev.stopPropagation();ev.preventDefault()}
+ stopMarquee();
  if(was)return;
- el.style.setProperty('--mq-x',(-overflow-4)+'px');
- el.style.setProperty('--mq-dur',Math.min(14,Math.max(2.5,overflow/55))+'s');
- el.classList.add('mq-on')}
+ startMarquee(el,inner,overflow)}
 
 // ---- i18n: zh / en / ja whole-site switch (selector next to eye) ----
 // Source UI mixes Chinese and English (TPDB labels). Dictionary is
@@ -2100,7 +2144,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <li>卡片/表格两种视图可切换；每页 25/50/100 条；排序跟 TPDB 一样。</li>
  <li>翻页和筛选做了加速：看过的列表页在浏览器内存里缓存 2 分钟，来回翻页、重复同一筛选直接秒显（已有资源标记仍实时刷新）；一页加载完会在空闲时用手机网络预取下一页，点「下一页」通常已经准备好（手机没开代理直连不了时不预取、不占 NAS 上传）；每页 50/100 条时几个分块同时拉，不再等第一块回来才拉后面的；卡片先显示、已有资源标记随后补上，不再等 NAS 查完标记才出画面。点「刷新」仍是强制拉最新。</li>
  <li>卡片上有「已有资源」标记的，表示本地已缓存到匹配资源，标记会实时更新，返回列表也立即显示。</li>
- <li>标题或文件名太长显示不全时，点一下选中就会滚动显示完整名字，再点一下停。</li></ul></div>
+ <li>标题或文件名太长显示不全时，点一下选中就会左右滚动显示完整名字，再点一下停；解包文件清单里的长文件名也一样（iPhone 上也能滚），后台解包刷新列表时正在滚动的名字不会被打断。</li></ul></div>
  <div class="wikicard" id="wiki-res"><h2>资源与解包</h2><ul>
  <li>详情页资源只靠你上传启用的插件搜索，加上用户上传的资源一起显示；搜到的结果永久缓存进数据库，已有资源不重复搜索，点「重新搜索资源」才重搜。</li>
  <li>只解包匹配的上的资源：拉到匹配资源就自动后台解包，匹配真实体积和文件名；不匹配的红色资源不自动解包（想看可点「预览」手动解包）；已解包且内容匹配的排前面，无法解包的排后面，组内按 4K中字＞4K＞1080p中字＞1080p＞720p、同级体积大的在前，解包完成实时重新排序。</li>
@@ -3077,6 +3121,11 @@ async function loadRes(force,silent){const box=$('res');if(!box||!cur)return;
  // wrong resource after rows move.
  const openPreviews=new Map((curRes||[]).map((r,i)=>[r.magnet,$('pv'+i)])
   .filter(([,b])=>b&&!b.hidden).map(([m,b])=>[m,b.innerHTML]));
+ const mqOn=box.querySelector('.mq-on');
+ const mqState=(()=>{if(!mqOn)return null;const row=mqOn.closest('.res');
+  const idx=row?parseInt(row.id.replace('resrow',''),10):NaN;
+  const magnet=(curRes||[])[idx]&&curRes[idx].magnet;
+  return magnet?{magnet,pv:mqOn.classList.contains('pvname'),text:mqOn.textContent}:null})();
  try{const d=silent?await api(`/api/resources?id=${encodeURIComponent(slug)}&force=0`):await fetchResourcesClientFirst(force);
  if(seq!==resSeq||!cur||(cur.slug||cur.id)!==slug||!$('res'))return;
  curRes=d.items||[];curCodes=d.codes||[];
@@ -3110,6 +3159,13 @@ async function loadRes(force,silent){const box=$('res');if(!box||!cur)return;
   else{const b=$('pv'+i),btn=$('pvbtn'+i);
    if(b){b.hidden=false;b.innerHTML=openPreviews.get(r.magnet)}
    if(btn)btn.textContent='收起'}});
+ if(mqState){const j=curRes.findIndex(r=>r.magnet===mqState.magnet);
+  const row=j>=0?$('resrow'+j):null;
+  const cand=row?[...row.querySelectorAll(mqState.pv?'.pvname.mq':'.resname.mq')]
+   .find(x=>x.textContent===mqState.text):null;
+  if(cand){const inner=cand.querySelector('.mq-in');
+   const o=inner?marqueeOverflow(cand,inner):0;
+   stopMarquee();if(inner&&o>2)startMarquee(cand,inner,o)}}
  // The list page mark must already be right when the user goes
  // back: write the matched count into every in-memory list now.
  const matched=curRes.filter(r=>r.match_status!=='mismatch').length;
