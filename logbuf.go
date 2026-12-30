@@ -238,6 +238,9 @@ func networkHint(level, source, msg string) string {
 	if source == "客户端流量" {
 		return msg + "。先检查手机代理是否开着、节点能不能打开目标站"
 	}
+	if loadNetConfig().ProxyURL == "" {
+		return msg + "。NAS 代理未填写，这次是 NAS 直连被拦/超时；批量搜索和自动获取走 NAS 网络（单部详情走手机网络能搜不代表 NAS 能搜），请到设置→网络→代理填写代理地址（如 http://10.10.10.1:7890）后重新搜索"
+	}
 	return msg + "。先检查 NAS 代理（设置→网络→代理）是否开着、地址和节点是否正常"
 }
 

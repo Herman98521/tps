@@ -539,7 +539,7 @@ UPDATE batch_search_items SET status='error',message='场景数据损坏，已�
 	if pausedUntil > time.Now().Unix() {
 		// Paused by 403/429: only cache may complete scenes
 		// now — no source requests until the pause ends.
-		if cachedRes, ok := lookupCachedResources(sc, deriveCodes(sc), listPlugins(true), false, true); ok {
+		if cachedRes, ok := lookupCachedResources(sc, deriveCodes(sc), listPlugins(true), false, true, true); ok {
 			status, usable, cached, message := classifyBatchResult(cachedRes)
 			_, _ = pool.Exec(context.Background(), `
 UPDATE batch_search_items SET status=$2,resources=$3,cached=$4,message=$5,updated=$6 WHERE id=$1`,

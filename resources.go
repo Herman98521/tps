@@ -1194,7 +1194,8 @@ func legacyResourceCacheKeys(cacheKey string) []string {
 // cachedCandidate is one stored resource_cache row for a scene.
 type cachedCandidate struct {
 	key   string
-	items int
+	items int // usable (non-mismatch) resources
+	errs  int // stored search errors: an empty row WITH errors is a failed search, never a final answer
 }
 
 // pickCachedCandidate decides which stored row (if any) to serve
@@ -1203,8 +1204,12 @@ type cachedCandidate struct {
 // changes do not invalidate a non-empty result; only manual
 // 重新搜索资源 (force, handled by the caller) re-searches. An
 // empty result is served only under the exact current key (same
-// templates/sources); an empty result under any other key is
-// discarded so the scene re-searches once with the new terms.
+// templates/sources) AND only when that search actually completed
+// (no errors): an empty row stored with errors is a poisoned
+// failure (e.g. NAS had no proxy, every source EOF/timeout) and
+// must re-search, never replay the old errors forever. An empty
+// result under any other key is discarded so the scene
+// re-searches once with the new terms.
 // Candidates are newest first. Returns -1 to search.
 func pickCachedCandidate(cands []cachedCandidate, currentKey string) int {
 	// Exact current row with resources first; then external-import
@@ -1223,7 +1228,7 @@ func pickCachedCandidate(cands []cachedCandidate, currentKey string) int {
 		}
 	}
 	for i, c := range cands {
-		if c.key == currentKey {
+		if c.key == currentKey && c.errs == 0 {
 			return i
 		}
 	}
@@ -1322,7 +1327,7 @@ func fetchResourcesLimited(ctx context.Context, sc Scene, limiter *sourceLimiter
 // here, the caller's one completion line carries the same counts
 // (片商日期片名/共/匹配/不匹配/各站匹配/已排队解包). Detail-page
 // loads keep their cache-hit line.
-func lookupCachedResources(sc Scene, codes []string, plugins []Plugin, crawl, quiet bool) (resourceResult, bool) {
+func lookupCachedResources(sc Scene, codes []string, plugins []Plugin, crawl, quiet, recheckEmpty bool) (resourceResult, bool) {
 	notice := futureNotice(sc, time.Now())
 	cacheKey := resourceCacheKey(sc, codes, plugins)
 	// Serve stored rows without searching: exact current key
@@ -1358,10 +1363,10 @@ func lookupCachedResources(sc Scene, codes []string, plugins []Plugin, crawl, qu
 				continue
 			}
 			stored = append(stored, storedRow{k, d, created})
-			cands = append(cands, cachedCandidate{k, usableResourceCount(d.Items)})
+			cands = append(cands, cachedCandidate{key: k, items: usableResourceCount(d.Items), errs: len(d.Errors)})
 		}
 		rows.Close()
-		if idx := pickCachedCandidate(cands, cacheKey); idx >= 0 && !(crawl && usableResourceCount(stored[idx].data.Items) == 0) {
+		if idx := pickCachedCandidate(cands, cacheKey); idx >= 0 && !((crawl || recheckEmpty) && usableResourceCount(stored[idx].data.Items) == 0) {
 			hit := stored[idx]
 			d := hit.data
 			// Merge items from every non-empty row for this scene
@@ -1453,7 +1458,7 @@ func fetchResourcesModeOpts(ctx context.Context, sc Scene, force bool, limiter *
 	// and the completion line prints them.
 	quiet := opts.batch || crawl
 	if !force {
-		if d, ok := lookupCachedResources(sc, codes, plugins, crawl, quiet); ok {
+		if d, ok := lookupCachedResources(sc, codes, plugins, crawl, quiet, opts.batch); ok {
 			return d
 		}
 	}
@@ -1670,7 +1675,13 @@ func fetchResourcesModeOpts(ctx context.Context, sc Scene, force bool, limiter *
 	}
 	// Don't permanently cache an empty result for an unreleased scene:
 	// search again on next visit after it comes out.
-	if cacheKey != "" && !result.RateLimited && !(notice != "" && len(items) == 0) {
+	// A search that failed (errors, nothing usable found) is NOT
+	// cached as final: caching it made every later batch/detail
+	// load replay the same errors instantly without ever
+	// re-searching (32 scenes all "failed" in 1 second). Only a
+	// completed search (found something, or cleanly found
+	// nothing) is permanent.
+	if cacheKey != "" && !result.RateLimited && !(notice != "" && len(items) == 0) && !(len(errors) > 0 && usable == 0) {
 		b, _ := json.Marshal(result)
 		_, _ = pool.Exec(context.Background(),
 			`INSERT INTO resource_cache(code,data,created) VALUES($1,$2,$3)

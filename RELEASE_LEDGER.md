@@ -1,3 +1,13 @@
+# Release ledger — 2026.12.30-1941（批量重搜失败修复）
+
+追加：「并不是这个原因。新片可以搜索。只是批量搜索过一次再搜索就不行了。」（2026-12-30 19:38，附截图+日志 tps-log-20261230-193938：32 部 19:01/19:32/19:37/19:38 四次提交都在 1 秒内全部失败，AvGood-513 连接被中途关掉/ThePirateBay 请求超时；启动日志写明 NAS 代理未填写、trawl/FlareSolverr 已填写）；1840 已发，本批在其上叠加
+
+- [x] 根因（日志+代码核对）：失败空结果被永久缓存并回放。fetchResourcesModeOpts 以前只要不是限流/未上映就把结果写 resource_cache，包括 0 条+errors；lookupCachedResources/pickCachedCandidate 对 exact current key 的空行也直接回缓存。于是第一次 NAS 直连失败（代理未填写）后，同一批每次提交都秒回旧错误、零网络请求（32 部 1 秒全失败、间隔规则根本没机会生效），新片无缓存所以能搜、单部详情走手机网络也能搜
+- [x] 修复：①缓存写入跳过 len(errors)>0 && usable==0（失败/只有不匹配+错误不写永久缓存，干净没找到仍缓存、找到资源带单源错误仍缓存）；②cachedCandidate 加 errs，pickCachedCandidate exact 空行 errs>0 不回放（旧毒缓存自动作废、不用清库，legacy 有资源行仍优先）；③批量显式提交 recheckEmpty：lookupCachedResources 加参数，fetchResourcesModeOpts 传 opts.batch、暂停期 lookup 传 true，没资源/只有不匹配真的重搜，已有可用资源仍回缓存不重搜；自动获取原口径不变，详情页干净空结果仍回缓存
+- [x] 日志提示改准：networkHint 在 NAS 代理未填写时写明「NAS 代理未填写，这次是 NAS 直连被拦/超时；批量/自动获取走 NAS 网络（单部详情走手机网络能搜不代表 NAS 能搜），到设置→网络→代理填写后重新搜索」，不再只说检查节点
+- [x] 同步 Wiki（客户端网络章批量段）/README（顶部简介+缓存段）/CHANGELOG 1941 条目；版本号改 2026.12.30-1941 三处（main.go const+登录页 / web/index.html / docker.yml），代码无 1840 残留（台账/CHANGELOG 历史除外）；新增 TestBatchResearchAfterFailure（毒缓存不回放/干净空回放/legacy 优先/不缓存失败/批量 recheck/代理未填写提示/版号），cachedCandidate 旧字面量改具名字段
+- [x] 测试 gofmt 无输出、go vet/test/build 通过（新增 TestBatchResearchAfterFailure）、前端 2 个 script 块 node --check 通过；不上传；NAS 实机待拉新版看：填好 NAS 代理后同一批 32 部重新提交真的逐部重搜（不再 1 秒全失败）、已有资源的不重搜、代理未填时日志写明未填写
+
 # Release ledger — 2026.12.30-1840（日志减重复）
 
 追加（日志减重复）：1732 全部日志详细，但环形缓冲只有 1000 条，批量 191 部时每部资源汇总+批量完成+解包排队至少 3 条、解包每条至少 2 条，合计超 1000，早期任务/限流/失败日志被挤掉、导出也只有最后 1000 条。李总 18:40 批准发版，版号改 1840（本地准备版号 1835）；1833 已发，本批在其上叠加。详细口径不改：片商日期片名、共/匹配/不匹配、哪个站匹配几条、失败原因保留

@@ -1347,7 +1347,7 @@ func TestCacheKeyPluginFingerprint(t *testing.T) {
 	}
 	// Existing resources under any old key (incl. pre-removal keys
 	// with a builtin fingerprint) serve without re-searching.
-	if idx := pickCachedCandidate([]cachedCandidate{{"v14:builtin-000:" + normKey(codes[0]), 3}},
+	if idx := pickCachedCandidate([]cachedCandidate{{key: "v14:builtin-000:" + normKey(codes[0]), items: 3}},
 		resourceCacheKey(sc, codes, plugins)); idx != 0 {
 		t.Fatalf("existing resources after builtin removal: pick=%d, want 0", idx)
 	}
@@ -1371,12 +1371,12 @@ func TestBuiltinRemovalKeepsCachedResources(t *testing.T) {
 		"v13" + suffix,                  // older cache version
 		"v14:plugins-deadbeef" + suffix, // old plugin set
 	} {
-		if idx := pickCachedCandidate([]cachedCandidate{{oldKey, 4}}, current); idx != 0 {
+		if idx := pickCachedCandidate([]cachedCandidate{{key: oldKey, items: 4}}, current); idx != 0 {
 			t.Fatalf("cached resources under %q must be kept/shown, pick=%d", oldKey, idx)
 		}
 		// Empty old result: not served, re-searches with current plugins.
 		if oldKey != current {
-			if idx := pickCachedCandidate([]cachedCandidate{{oldKey, 0}}, current); idx != -1 {
+			if idx := pickCachedCandidate([]cachedCandidate{{key: oldKey, items: 0}}, current); idx != -1 {
 				t.Fatalf("empty cache under %q must re-search, pick=%d", oldKey, idx)
 			}
 		}
@@ -3118,7 +3118,7 @@ func TestWikiPage(t *testing.T) {
 	if !isSPAPath("/wiki") {
 		t.Fatal("/wiki must be an SPA path")
 	}
-	if version != "2026.12.30-1840" {
+	if version != "2026.12.30-1941" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -4061,19 +4061,19 @@ func TestTemplateChangeKeepsExistingResources(t *testing.T) {
 		t.Fatal("template change should change the cache fingerprint")
 	}
 	// Existing resources under the old-template key: serve, no search.
-	if idx := pickCachedCandidate([]cachedCandidate{{keyBefore, 3}}, keyAfter); idx != 0 {
+	if idx := pickCachedCandidate([]cachedCandidate{{key: keyBefore, items: 3}}, keyAfter); idx != 0 {
 		t.Fatalf("existing resources after template change: pick=%d, want 0", idx)
 	}
 	// Empty under old template: discard, re-search with new terms.
-	if idx := pickCachedCandidate([]cachedCandidate{{keyBefore, 0}}, keyAfter); idx != -1 {
+	if idx := pickCachedCandidate([]cachedCandidate{{key: keyBefore, items: 0}}, keyAfter); idx != -1 {
 		t.Fatalf("empty result after template change: pick=%d, want -1 (re-search)", idx)
 	}
 	// Empty under the exact current key: serve (no repeat searching).
-	if idx := pickCachedCandidate([]cachedCandidate{{keyAfter, 0}, {keyBefore, 3}}, keyAfter); idx != 0 {
+	if idx := pickCachedCandidate([]cachedCandidate{{key: keyAfter, items: 0}, {key: keyBefore, items: 3}}, keyAfter); idx != 0 {
 		t.Fatalf("exact-key empty: pick=%d, want 0", idx)
 	}
 	// Newest non-empty wins across fingerprints/versions.
-	if idx := pickCachedCandidate([]cachedCandidate{{"v13:brazzersexxtra201111", 2}, {keyBefore, 5}}, keyAfter); idx != 0 {
+	if idx := pickCachedCandidate([]cachedCandidate{{key: "v13:brazzersexxtra201111", items: 2}, {key: keyBefore, items: 5}}, keyAfter); idx != 0 {
 		t.Fatalf("newest non-empty: pick=%d, want 0", idx)
 	}
 	if sceneCacheSuffix(sc, codes) != ":brazzersexxtra201111" {
@@ -4451,7 +4451,7 @@ func TestExternalImport(t *testing.T) {
 		t.Fatalf("imported match status = %q", d.Items[0].MatchStatus)
 	}
 	// Empty current row must not hide non-empty imported/legacy rows.
-	cands := []cachedCandidate{{"cur", 0}, {"import:code:x", 3}}
+	cands := []cachedCandidate{{key: "cur", items: 0}, {key: "import:code:x", items: 3}}
 	if pickCachedCandidate(cands, "cur") != 1 {
 		t.Fatal("pickCachedCandidate hides imported resources behind empty current")
 	}
@@ -4564,7 +4564,7 @@ func TestRealtimeMatchSortMarks(t *testing.T) {
 // settings, shared sceneCard renders the mark pieces.
 func TestCardResourceMarkTemplates(t *testing.T) {
 	row := func(key string, hashes ...string) cachedHashRow {
-		return cachedHashRow{key, hashes}
+		return cachedHashRow{key: key, hashes: hashes}
 	}
 	cases := []struct {
 		name string
@@ -5034,7 +5034,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`animation:cardFloat 7s ease-in-out infinite`,
 		`<form class="card" method="post" action="/login">`,
 		`name="password"`,
-		`2026.12.30-1840`,
+		`2026.12.30-1941`,
 		`@media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}`,
 	} {
 		if !strings.Contains(loginHTML, want) {
@@ -5097,7 +5097,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`linear-gradient(158deg,#241055,#170a3d 55%,#1a0c3a)`,
 		`html[data-navpos="side"] .tools button,html[data-navpos="side"] #filterbtn`,
 		`@media(prefers-reduced-motion:reduce){header,.settabs,header::before,header::after,.settabs::before{animation:none}}`,
-		`2026.12.30-1840`,
+		`2026.12.30-1941`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5192,7 +5192,7 @@ func TestMobileScrollFix(t *testing.T) {
 		`if(_fc===null){document.body.classList.toggle('filter-collapsed',window.innerWidth<=900)}`,
 		`*{scrollbar-width:none;-ms-overflow-style:none}`,
 		`*::-webkit-scrollbar{display:none;width:0;height:0}`,
-		`2026.12.30-1840`,
+		`2026.12.30-1941`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5297,7 +5297,7 @@ func TestPerformerGenderColors(t *testing.T) {
 		`class="pill ${k}"`,
 		`${genderSym(g)} ${g}`, // filter checkboxes colored too
 		`<div class="pname">${genderSym(p.gender)}${esc(p.name)}</div>`,
-		`2026.12.30-1840`,
+		`2026.12.30-1941`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing gender color %q", want)
@@ -5324,7 +5324,7 @@ func TestMobileTapShadow(t *testing.T) {
 		`img,a{-webkit-user-drag:none}`,
 		// inputs/log stay selectable and copyable
 		`input,textarea,[contenteditable="true"],pre,code,#logbody{-webkit-touch-callout:default;-webkit-user-select:text;user-select:text}`,
-		`2026.12.30-1840`,
+		`2026.12.30-1941`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5354,7 +5354,7 @@ func TestSpeedOptimizations(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"2026.12.30-1840", `rel="preconnect" href="https://cdn.theporndb.net"`,
+		"2026.12.30-1941", `rel="preconnect" href="https://cdn.theporndb.net"`,
 		"skeletonHTML(10)", "class=\"skel\"", "{timeout:35000}",
 		"similar=0", "/api/similar?", "loadSimilar()", `id="similarbox"`,
 		"Promise.all([api('/api/settings')", "fetchpriority",
@@ -5365,7 +5365,7 @@ func TestSpeedOptimizations(t *testing.T) {
 			t.Errorf("index missing %q", want)
 		}
 	}
-	if version != "2026.12.30-1840" {
+	if version != "2026.12.30-1941" {
 		t.Errorf("version = %q", version)
 	}
 	// precompressed shell is much smaller and round-trips
@@ -5452,7 +5452,7 @@ func TestSpeedOptimizations(t *testing.T) {
 func TestClientDirectLoading(t *testing.T) {
 	h := indexHTML
 	for _, want := range []string{
-		"2026.12.30-1840", "/api/client-config", "clientOrNas",
+		"2026.12.30-1941", "/api/client-config", "clientOrNas",
 		"directScenes", "directBrowse", "directScene", "directPerformer",
 		"directSimilar", "directSuggest", "tpdbDirectDown",
 		"fetchResourcesClientFirst", "/api/resources/client-pages",
@@ -5465,7 +5465,7 @@ func TestClientDirectLoading(t *testing.T) {
 			t.Errorf("index missing %q", want)
 		}
 	}
-	if version != "2026.12.30-1840" {
+	if version != "2026.12.30-1941" {
 		t.Errorf("version = %q", version)
 	}
 	// client scene cache round-trip (resource polls need no TPDB)
@@ -5561,7 +5561,7 @@ func TestBatchSearchSelected(t *testing.T) {
 		"let batchSearchBusy=false",
 		// wiki documents it
 		"提交到 NAS 后台逐部搜索",
-		"2026.12.30-1840",
+		"2026.12.30-1941",
 	} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("frontend missing batch search %q", want)
@@ -5570,7 +5570,7 @@ func TestBatchSearchSelected(t *testing.T) {
 	if n := strings.Count(s, `id="batchsearchbtn"`); n != 2 {
 		t.Fatalf("batchsearchbtn count=%d want 2 (scenes + performer scenes)", n)
 	}
-	if version != "2026.12.30-1840" {
+	if version != "2026.12.30-1941" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5607,7 +5607,7 @@ func TestCrossPageSelection(t *testing.T) {
 		"先勾选影片（可跨页勾选）",
 		// wiki documents it
 		"可跨页勾选（翻页后已选不丢",
-		"2026.12.30-1840",
+		"2026.12.30-1941",
 	} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("frontend missing cross-page selection %q", want)
@@ -5619,7 +5619,7 @@ func TestCrossPageSelection(t *testing.T) {
 	if strings.Contains(s, "document.querySelectorAll('.pick:checked')") {
 		t.Fatal("selection must come from pickedScenes basket, not current-page DOM")
 	}
-	if version != "2026.12.30-1840" {
+	if version != "2026.12.30-1941" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5698,7 +5698,7 @@ func TestBackgroundBatchSearch(t *testing.T) {
 			"要停止后台搜索任务吗？",
 			"bindSuggest();restoreMulti();pollBatchSearch();",
 			"renderPerformer();restoreMulti();pollBatchSearch();",
-			"2026.12.30-1840",
+			"2026.12.30-1941",
 		},
 	} {
 		b, err := os.ReadFile(file)
@@ -5719,7 +5719,7 @@ func TestBackgroundBatchSearch(t *testing.T) {
 	if strings.Contains(string(html), "fetchResourcesClientFirst(false,sc)") {
 		t.Fatal("batch search must not run in the phone browser loop anymore")
 	}
-	if version != "2026.12.30-1840" {
+	if version != "2026.12.30-1941" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5762,7 +5762,7 @@ func TestPlainLogsAndBatchProgress(t *testing.T) {
 			"reportClientLog", "/api/logs/client", "客户端流量，没走 NAS 上传",
 			"请检查手机代理是否开着", ".logbadge.src-nas", "LOG_LEVEL",
 			`id="batchprogress"`, `id="bpfill"`, `id="bpstop"`, "停止任务",
-			"stopBatchSearch()", "后台搜索进度", "2026.12.30-1840",
+			"stopBatchSearch()", "后台搜索进度", "2026.12.30-1941",
 		},
 	} {
 		b, err := os.ReadFile(file)
@@ -5782,7 +5782,7 @@ func TestPlainLogsAndBatchProgress(t *testing.T) {
 	if n := strings.Count(string(html), `id="batchprogress"`); n != 2 {
 		t.Fatalf("batch progress bars=%d, want scenes+performer", n)
 	}
-	if version != "2026.12.30-1840" {
+	if version != "2026.12.30-1941" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5801,7 +5801,7 @@ func TestAllLogsDetailed(t *testing.T) {
 		t.Fatalf("settingNamesLog=%q", got)
 	}
 	for _, tc := range []struct{ msg, want string }{
-		{"系统启动完成：TPS 2026.12.30-1840", "NAS本机"},
+		{"系统启动完成：TPS 2026.12.30-1941", "NAS本机"},
 		{"设置已保存：本次更新 NAS 代理地址", "NAS本机"},
 		{"插件已导出：AvGood v1", "NAS本机"},
 		{"数据库缓存导入完成", "NAS本机"},
@@ -5834,7 +5834,7 @@ func TestAllLogsDetailed(t *testing.T) {
 		"extimport.go":   {"外部资源导入完成"},
 		"uploads.go":     {"用户上传资源完成", "上传资源已删除"},
 		"dbpreview.go":   {"数据库预览已打开", "数据库预览读取完成"},
-		"web/index.html": {"手机网络抓搜索页完成", "手机网络抓详情页完成", "耗时", "2026.12.30-1840"},
+		"web/index.html": {"手机网络抓搜索页完成", "手机网络抓详情页完成", "耗时", "2026.12.30-1941"},
 	} {
 		b, err := os.ReadFile(file)
 		if err != nil {
@@ -5846,7 +5846,7 @@ func TestAllLogsDetailed(t *testing.T) {
 			}
 		}
 	}
-	if version != "2026.12.30-1840" {
+	if version != "2026.12.30-1941" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5982,7 +5982,7 @@ func TestBatchRateLimit(t *testing.T) {
 		},
 		"web/index.html": {
 			"源站限流暂停中", "间隔已延长到", "单线程、低频率请求",
-			"2026.12.30-1840",
+			"2026.12.30-1941",
 		},
 	} {
 		b, err := os.ReadFile(file)
@@ -5995,7 +5995,7 @@ func TestBatchRateLimit(t *testing.T) {
 			}
 		}
 	}
-	if version != "2026.12.30-1840" {
+	if version != "2026.12.30-1941" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -6105,7 +6105,7 @@ func TestSourceConnClosedRetryAndLogs(t *testing.T) {
 	for file, wants := range map[string][]string{
 		"resources.go":   {"func isConnClosedError", "换新连接重试", "匹配 %d 条", "fetchPageOnce"},
 		"batchsearch.go": {"隔随机 1–5 秒低频间隔换新连接重试", "func batchItemLogLine"},
-		"web/index.html": {"连接被中途关掉", "2026.12.30-1840"},
+		"web/index.html": {"连接被中途关掉", "2026.12.30-1941"},
 	} {
 		b, err := os.ReadFile(file)
 		if err != nil {
@@ -6117,7 +6117,7 @@ func TestSourceConnClosedRetryAndLogs(t *testing.T) {
 			}
 		}
 	}
-	if version != "2026.12.30-1840" {
+	if version != "2026.12.30-1941" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -6164,7 +6164,7 @@ func TestLogSceneLabelAndMatchedBySource(t *testing.T) {
 		"main.go":        {"ADD COLUMN IF NOT EXISTS scene_label"},
 		"resources.go":   {"matchedBySourceLine(items)", "sceneLogLabel(sc)"},
 		"batchsearch.go": {"matchedBySourceLine(res.Items)"},
-		"web/index.html": {"sceneLogLabelJS", "影片数据 '+label+", "2026.12.30-1840"},
+		"web/index.html": {"sceneLogLabelJS", "影片数据 '+label+", "2026.12.30-1941"},
 	} {
 		b, err := os.ReadFile(file)
 		if err != nil {
@@ -6228,7 +6228,7 @@ func TestMultiSelectClickAndPickMenu(t *testing.T) {
 		// wiki documents it
 		"直接点影片卡片就是选中/取消选中，不会进详情页",
 		"可选全选本页、全选本页无资源、全选本页有资源",
-		"2026.12.30-1840",
+		"2026.12.30-1941",
 	} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("frontend missing multi-select click/menu %q", want)
@@ -6240,7 +6240,7 @@ func TestMultiSelectClickAndPickMenu(t *testing.T) {
 	if strings.Contains(s, "function toggleAll(c)") || strings.Contains(s, `id="all"`) {
 		t.Fatal("old 全选本页 checkbox must be replaced by the dropdown")
 	}
-	if version != "2026.12.30-1840" {
+	if version != "2026.12.30-1941" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -6380,7 +6380,59 @@ func TestLogDedupe(t *testing.T) {
 			t.Fatalf("preview.go still logs duplicate line %q", gone)
 		}
 	}
-	if version != "2026.12.30-1840" {
+	if version != "2026.12.30-1941" {
 		t.Fatalf("version=%q", version)
+	}
+}
+
+// TestBatchResearchAfterFailure: a batch search that failed
+// (NAS proxy unset, every source EOF/timeout, 0 items + errors)
+// was permanently cached, so re-submitting the same 32 scenes
+// replayed the old errors in 1 second without searching. Failed
+// empty results must never be cached/served as final, and an
+// explicit batch submit re-searches empty/mismatch-only scenes
+// while scenes with usable cached resources still return cache.
+func TestBatchResearchAfterFailure(t *testing.T) {
+	if version != "2026.12.30-1941" {
+		t.Fatalf("version = %s", version)
+	}
+	// Poisoned row: exact current key, 0 items, errors -> re-search.
+	if idx := pickCachedCandidate([]cachedCandidate{{key: "cur", items: 0, errs: 2}}, "cur"); idx != -1 {
+		t.Fatal("empty cached row with errors must not be served")
+	}
+	// Clean empty (search completed, found nothing) still served on detail load.
+	if idx := pickCachedCandidate([]cachedCandidate{{key: "cur", items: 0, errs: 0}}, "cur"); idx != 0 {
+		t.Fatal("clean empty cached row should be served")
+	}
+	// Poisoned current row must not hide legacy resources.
+	if idx := pickCachedCandidate([]cachedCandidate{{key: "cur", items: 0, errs: 2}, {key: "old", items: 3}}, "cur"); idx != 1 {
+		t.Fatal("legacy resources should win over poisoned empty row")
+	}
+	res, err := os.ReadFile("resources.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"!(len(errors) > 0 && usable == 0)",
+		"lookupCachedResources(sc, codes, plugins, crawl, quiet, opts.batch)",
+		"c.errs == 0",
+	} {
+		if !strings.Contains(string(res), want) {
+			t.Fatalf("resources.go missing %q", want)
+		}
+	}
+	bs, err := os.ReadFile("batchsearch.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(bs), "lookupCachedResources(sc, deriveCodes(sc), listPlugins(true), false, true, true)") {
+		t.Fatal("paused batch lookup must recheck empty scenes, not complete them from poisoned cache")
+	}
+	lb, err := os.ReadFile("logbuf.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(lb), "NAS 代理未填写") {
+		t.Fatal("network hint must say proxy is unset when it is")
 	}
 }

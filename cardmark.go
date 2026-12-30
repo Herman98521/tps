@@ -29,6 +29,7 @@ import (
 type cachedHashRow struct {
 	key    string
 	hashes []string
+	errs   int
 }
 
 // cachedResourceCount counts the unique resources the detail
@@ -36,7 +37,7 @@ type cachedHashRow struct {
 func cachedResourceCount(rows []cachedHashRow, currentKey string) int {
 	cands := make([]cachedCandidate, len(rows))
 	for i, r := range rows {
-		cands[i] = cachedCandidate{r.key, len(r.hashes)}
+		cands[i] = cachedCandidate{key: r.key, items: len(r.hashes), errs: r.errs}
 	}
 	idx := pickCachedCandidate(cands, currentKey)
 	if idx < 0 || len(rows[idx].hashes) == 0 {
@@ -44,7 +45,7 @@ func cachedResourceCount(rows []cachedHashRow, currentKey string) int {
 	}
 	exactEmpty := false
 	for _, c := range cands {
-		if c.key == currentKey && c.items == 0 {
+		if c.key == currentKey && c.items == 0 && c.errs == 0 {
 			exactEmpty = true
 		}
 	}
@@ -117,7 +118,8 @@ SELECT code, COALESCE(ARRAY(
   FROM jsonb_array_elements(
     CASE WHEN jsonb_typeof(data->'items') = 'array'
          THEN data->'items' ELSE '[]'::jsonb END) AS elem WHERE elem->>'match_status' IS DISTINCT FROM 'mismatch'
-), '{}') FROM resource_cache
+), '{}'), CASE WHEN jsonb_typeof(data->'errors') = 'array'
+         THEN jsonb_array_length(data->'errors') ELSE 0 END FROM resource_cache
 WHERE code LIKE ANY($1) OR code = ANY($2)
 ORDER BY created DESC`, patterns, aliasList)
 	if err != nil {
@@ -127,7 +129,7 @@ ORDER BY created DESC`, patterns, aliasList)
 	var stored []cachedHashRow
 	for rows.Next() {
 		var r cachedHashRow
-		if rows.Scan(&r.key, &r.hashes) == nil {
+		if rows.Scan(&r.key, &r.hashes, &r.errs) == nil {
 			stored = append(stored, r)
 		}
 	}
