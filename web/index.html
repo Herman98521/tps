@@ -1545,6 +1545,8 @@ body.masked .hrperf-img img,body.masked .hrsite img{filter:blur(14px) saturate(.
 .hredit-chip img{width:26px;height:26px;border-radius:50%;object-fit:cover;background:#334155}
 .hredit-chip.site img{border-radius:5px;width:40px}
 .hredit-chip button{border:0;background:none;cursor:pointer;color:var(--muted);font-size:15px;padding:0 3px}
+.hredit-chip .draghandle{cursor:grab;touch-action:none;color:var(--muted);padding:0 2px;user-select:none;-webkit-user-select:none}
+.hredit-chip.dragging{opacity:.45}
 .hredit-results div{padding:8px 10px;cursor:pointer;border-radius:8px;font-size:14px}
 .hredit-results div:hover{background:var(--muted-bg)}
 
@@ -1587,7 +1589,7 @@ document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_coll
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
 <div id="topprogress" aria-hidden="true"></div>
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2026.12.31-1131</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2026.12.31-1133</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -3582,15 +3584,35 @@ function openHomeRowEdit(kind){hrEditKind=kind;
  const d=homeRowsData||{performers:[],sites:[],show_performers:true,show_sites:true};
  hrEditItems=(kind==='performer'?d.performers:d.sites||[]).slice();
  $('hredit-title').textContent=kind==='performer'?'设置显示的演员':'设置显示的片商';
- $('hredit-note').textContent='点演员/片商直接筛选它的全部场景。默认名单是 TPDB 首页最佳表演者/本周热门网站前列；这里改完保存就按你的名单显示，恢复默认可还原。';
+ $('hredit-note').textContent='点演员/片商直接筛选它的全部场景。默认名单是 TPDB 首页最佳表演者/本周热门网站前列；已选的可以按住 ⠿ 拖动排序（手机也能拖），改完保存就按你的名单和顺序显示，恢复默认可还原。';
  $('hredit-show').checked=kind==='performer'?!!d.show_performers:!!d.show_sites;
  $('hredit-q').value='';$('hredit-drop').classList.remove('open');$('hredit-drop').innerHTML='';
  renderHomeRowEdit();$('homerowmodal').style.display='block';$('hredit-q').focus()}
 function closeHomeRowEdit(){$('homerowmodal').style.display='none'}
 function renderHomeRowEdit(){
  $('hredit-list').innerHTML=hrEditItems.length?hrEditItems.map((it,i)=>
-  `<span class="hredit-chip${hrEditKind==='site'?' site':''}">${it.image?`<img src="${esc(it.image)}" onerror="imgErr(this)" alt="">`:''}${esc(it.name)}<button type="button" title="移除" onclick="hrEditItems.splice(${i},1);renderHomeRowEdit()">×</button></span>`).join('')
+  `<span class="hredit-chip${hrEditKind==='site'?' site':''}" data-idx="${i}"><span class="draghandle" title="拖动排序" aria-label="拖动排序" onpointerdown="hrChipDragStart(event)">⠿</span>${it.image?`<img src="${esc(it.image)}" onerror="imgErr(this)" alt="">`:''}${esc(it.name)}<button type="button" title="移除" onclick="hrEditItems.splice(${i},1);renderHomeRowEdit()">×</button></span>`).join('')
   :'<small>这一行还没有内容，搜索添加，或恢复默认。</small>'}
+// Drag selected chips to reorder (mouse + touch via pointer events);
+// order syncs back into hrEditItems on release, Save persists it.
+let hrChipDrag=null;
+function hrChipDragStart(e){const chip=e.target.closest('.hredit-chip');if(!chip)return;
+ e.preventDefault();hrChipDrag=chip;chip.classList.add('dragging');
+ const move=ev=>{if(!hrChipDrag)return;
+  const over=document.elementFromPoint(ev.clientX,ev.clientY);
+  const target=over&&over.closest?over.closest('.hredit-chip'):null;
+  if(!target||target===hrChipDrag||target.parentNode!==hrChipDrag.parentNode)return;
+  const r=target.getBoundingClientRect();
+  const after=ev.clientY>r.top+r.height/2||(Math.abs(ev.clientY-(r.top+r.height/2))<=r.height/2&&ev.clientX>r.left+r.width/2);
+  target.parentNode.insertBefore(hrChipDrag,after?target.nextSibling:target)};
+ const up=()=>{document.removeEventListener('pointermove',move);
+  document.removeEventListener('pointerup',up);document.removeEventListener('pointercancel',up);
+  if(hrChipDrag){hrChipDrag.classList.remove('dragging');
+   const order=[...$('hredit-list').querySelectorAll('.hredit-chip')].map(c=>+c.dataset.idx);
+   hrEditItems=order.map(i=>hrEditItems[i]);hrChipDrag=null;renderHomeRowEdit()}};
+ document.addEventListener('pointermove',move);
+ document.addEventListener('pointerup',up);
+ document.addEventListener('pointercancel',up)}
 let hrEditTimer=null;
 document.addEventListener('input',e=>{if(e.target.id!=='hredit-q')return;
  clearTimeout(hrEditTimer);const q=e.target.value.trim(),drop=$('hredit-drop');
