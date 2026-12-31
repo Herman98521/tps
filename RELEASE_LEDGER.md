@@ -1,3 +1,33 @@
+# Release ledger — 2026.12.31-1145（只保留选中保持可见，回退 Dock/大头像）
+
+原话：「不改了。」「我点击最后一个或者后面几个的时候他会跳到最左边就不显示我选中的片商或者演员。改这个就行。」（2026-12-31 11:45）；1136 已发，本地 1139 Dock 放大与 1143 演员大头像网格均未上传，本批回退这两项、只保留选中保持可见，版号 2026.12.31-1145 发版
+
+- [x] 保留选中保持可见：homeRowSelected() 从 URL 解析 performers[id]/site_id 标记 .selected（主题色描边、演员名字加粗，不常驻放大），renderHomeRows 保留两行 scrollLeft 并 requestAnimationFrame 把选中项平滑滚到行中间（多选优先刚点的，sessionStorage tps_hr_last）
+- [x] 回退 Dock：删 pointermove/pointerout 邻近放大监听、--dock/--sel 变量与选中常驻放大，恢复原悬停放大（演员头像 1.14、片商方块 1.09），行 padding/齿轮 margin 恢复
+- [x] 回退大头像：演员设置弹窗恢复与片商相同的小 chip 标签+⠿ 手柄拖动（弹窗 620px、说明文案恢复），删大头像网格 CSS/JS；拖动元素 pointer-events:none 修复保留
+- [x] 同步 Wiki 浏览章/README 简介/CHANGELOG 1145 条目（删未发 1139/1143 条目）；版号改 2026.12.31-1145 三处，TestHomeRowDockMagnifySelectedVisible/TestHomeRowEditPerformerGridSiteChips 合并改 TestHomeRowSelectedVisible（含回退残留断言）
+- [ ] NAS/手机实机待验证：点最后一个/靠后演员或片商筛选后选中项自动滚到可见、不跳回最左边，鼠标经过原放大、设置弹窗小标签拖动排序
+
+# Release ledger — 2026.12.31-1143（演员设置大头像网格拖动，片商不变）
+
+原话：「设置弹窗大头像网格拖动。」（2026-12-31 11:42）；追加「片商不变，只有演员大头像。」（11:43）；1139 未上传，本批在其上叠加，本地版号 2026.12.31-1143，未上传，已于 1145 回退不发
+
+- [x] 演员设置弹窗（齿轮）：已选改大头像网格（72px 圆形头像+名字、弹窗加宽 780px），鼠标按住整块拖、手机按住左上角 ⠿ 拖，右上角 × 移除，悬停上浮描边，遮罩模式头像只在圆内模糊；拖到弹窗上下边缘自动滚动
+- [x] 片商设置不变：还是小 chip 标签+⠿ 手柄拖动、弹窗宽 620px、说明文案原样；拖动逻辑共用（拖动元素 pointer-events:none，elementFromPoint 能找到下面目标——旧 chip 拖动也有此隐患一并修）
+- [x] 同步 Wiki 浏览章/README 简介/CHANGELOG 1143 条目；版号改 2026.12.31-1143 三处，新增 TestHomeRowEditPerformerGridSiteChips
+- [x] 预览图 ~/workspace/tps-edit-grid-preview.jpg（真实前端渲染、示例名单，拖动后 Amber Faye 从第 1 位移到第 4 位实测顺序变化）+ ~/workspace/tps-edit-site-preview.jpg（片商小 chip 原样）；不上传（等确认）
+- [ ] NAS/手机实机待验证：演员大头像网格拖动排序保存、片商设置原样、手机 ⠿ 拖动
+
+# Release ledger — 2026.12.31-1139（演员/片商行 Dock 放大 + 选中保持可见）
+
+原话：「我点击最后一个或者后面几个的时候他会跳到最左边就不显示我选中的片商或者演员。加一个视觉效果，就是我鼠标经过这两行的时候可以像苹果dock栏一样放大的效果。选中的时候直接就是放大的效果，弄好了视频给我看。」（2026-12-31 11:39，附 1103 版场景页截图红框 VIXEN）；1136 已发，本批在其上叠加，本地版号 2026.12.31-1139，未上传，Dock 部分已于 1145 回退、只保留选中保持可见
+
+- [x] 根因：点演员/片商筛选后场景页整页重渲染，homeRowsHTML 重建两行、横向 scrollLeft 归零，靠后的选中项被挤出可视区右边看不见；修复：homeRowSelected() 从 URL 解析 performers[id]/site_id 标记 .selected，renderHomeRows 先保留两行 scrollLeft 再 requestAnimationFrame 把选中项平滑滚到行中间（多选时优先刚点的那个，sessionStorage tps_hr_last 记 kind:id）
+- [x] Dock 放大：pointermove 按光标到每个 item 中心的距离用高斯衰减设 --dock（演员最大 1.5、片商最大 1.3，邻居依次变小），移开清除；选中项 --sel 演员 1.34/片商 1.18 常驻放大+主题色描边+名字加粗，transform 取 max(--dock,--sel)，悬停时还能再放大；行上下 padding 加大防放大被裁，齿轮按钮 margin 同步
+- [x] 同步 Wiki 浏览章/README 简介/CHANGELOG 1139 条目；版号改 2026.12.31-1139 三处，新增 TestHomeRowDockMagnifySelectedVisible，旧 .hrperf:hover img 断言改 .hrperf:hover .hrperf-img
+- [x] 视频预览 ~/workspace/tps-dock-preview.mp4（真实前端 1440×540 渲染、示例名单：鼠标扫过演员行和片商行 Dock 邻近放大，滑到片商行末尾点 VIXEN 筛选后整页重渲染、选中项保持放大描边并自动滚到可视区，实测 sel=VIXEN、行 scrollLeft=1075 未归零）；不上传（等确认）
+- [ ] NAS/手机实机待验证：鼠标扫过两行 Dock 放大、点最后一个片商/演员筛选后选中项保持放大且在可视区、手机点选后同样滚到可见
+
 # Release ledger — 2026.12.31-1136（弹窗点空白关闭）
 
 原话：「弹窗点空白关闭。」（2026-12-31 11:36）；1133 已发，本批在其上叠加，版号 2026.12.31-1136 发版
