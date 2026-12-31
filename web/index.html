@@ -1139,12 +1139,16 @@ select{appearance:none;-webkit-appearance:none;background-image:url("data:image/
 .toolbar-row{display:flex;align-items:center;gap:7px;min-width:0}
 .toolbar-red{flex-wrap:wrap;row-gap:6px}
 .toolbar-green{flex-wrap:nowrap;border-top:.5px solid color-mix(in srgb,var(--glow) 18%,var(--border));margin-top:6px;padding-top:6px}
-.toolbar-meta{flex:1 1 0;min-width:0;display:flex;flex-direction:column;justify-content:center;line-height:1.25}
-.toolbar-meta .tcount{font-size:13.5px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.toolbar-meta .tfetched{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.toolbar-meta .tfetched small{font-size:11.5px}
+.toolbar-meta{flex:none;min-width:0;display:flex;flex-direction:row;align-items:baseline;gap:6px;line-height:1.25;opacity:.62}
+.toolbar-meta .tcount{font-size:12px;color:var(--muted);white-space:nowrap}
+.toolbar-meta .tfetched{font-size:11px;color:var(--muted);white-space:nowrap}
+.toolbar-meta .tfetched small{font-size:11px}
 .toolbar #multibtn{border-radius:999px;padding:7px 14px;flex:none}
-.toolbar #batchbar{flex:1 1 100%;order:5}
+.toolbar #batchbar{flex:1 1 auto;order:0;flex-wrap:nowrap;min-width:0;overflow-x:auto;gap:6px}
+.toolbar #batchbar>*{flex:none}
+.toolbar #batchdir{max-width:132px}
+body.multi .toolbar-red{flex-wrap:nowrap}
+.toolbar-red .sortwrap{margin-left:auto}
 .toolbar .sortwrap{gap:6px;flex:none}
 .toolbar .cardtoggle{width:84px;height:30px;border-radius:15px}
 .toolbar .cardtoggle .knob{top:5px;width:20px;height:20px;transform:translateX(55px)}
@@ -1154,6 +1158,7 @@ select{appearance:none;-webkit-appearance:none;background-image:url("data:image/
 .toolbar .sortbtn{font-size:14.5px;padding:6px 2px;white-space:nowrap}
 .refreshbtn{width:34px;height:34px;flex:none;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:17px;line-height:1}
 .toolbar-green>span,.toolbar-bottom>span:last-child{flex:1 1 auto;min-width:0}
+.toolbar-green>#pager1{flex:0 1 auto}.toolbar .pager{width:auto}
 .toolbar .pager,.toolbar-bottom .pager{display:flex;flex-wrap:nowrap;align-items:center;gap:3px;width:100%}
 .toolbar .pager .pgnav,.toolbar .pager .pgnum,.toolbar-bottom .pager .pgnav,.toolbar-bottom .pager .pgnum{border-radius:8px;height:32px;min-width:29px}
 .toolbar .pager .pgnum.cur,.toolbar-bottom .pager .pgnum.cur{background:color-mix(in srgb,var(--accent) 16%,transparent);border-color:color-mix(in srgb,var(--accent) 55%,transparent);color:var(--accent-dark)}
@@ -1180,8 +1185,8 @@ select{appearance:none;-webkit-appearance:none;background-image:url("data:image/
  .toolbar{padding:6px 7px;border-radius:16px}
  .toolbar-row{gap:5px}
  .toolbar #multibtn{padding:6px 11px;font-size:13.5px}
- .toolbar-meta .tcount{font-size:12.5px}
- .toolbar-meta .tfetched,.toolbar-meta .tfetched small{font-size:11px}
+ .toolbar-meta .tcount{font-size:11px}
+ .toolbar-meta .tfetched{display:none}
  .toolbar .cardtoggle{width:76px;height:28px}
  .toolbar .cardtoggle .knob{top:4px;transform:translateX(48px)}
  .toolbar .cardtoggle.off .knob{transform:translateX(0)}
@@ -1582,7 +1587,7 @@ document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_coll
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
 <div id="topprogress" aria-hidden="true"></div>
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2026.12.31-1056</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2026.12.31-1103</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -3122,7 +3127,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <div class="toc">${[['wiki-browse','浏览与筛选'],['wiki-res','资源与解包'],['wiki-net','客户端网络'],['wiki-plugin','插件'],['wiki-115','115 下载'],['wiki-auto','自动获取'],['wiki-db','数据库'],['wiki-ui','界面与主题'],['wiki-faq','常见问题']].map(([id,t])=>`<button onclick="wikiGo('${id}')">${t}</button>`).join('')}</div>
  <div class="wikicard" id="wiki-browse"><h2>浏览与筛选</h2><ul>
 <li>场景页工具栏上方有一行演员（圆形头像加名字）和一行片商（横方块只放 logo、不写名字），左右滑动看其余的（手机手指滑、电脑鼠标按住拖），演员默认 16 个填满整行，鼠标经过会放大；点演员筛选这个演员的全部场景，点片商筛选这个片商的全部场景。每行最右边同形状的齿轮按钮（演员圆形、片商方块）可设置显示谁：搜索添加、移除、隐藏整行，保存到 NAS 数据库；恢复默认还原 TPDB 首页最佳表演者/本周热门网站前列名单（TPDB 接口不开放首页榜单，默认名单按官网首页前列、头像和 logo 由 NAS 解析缓存，不会跟着官网每周自动变）。</li>
- <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / Wiki，点卡片进详情。左上角品牌是粉色 THEPornS 字标（透明底，登录页也是这个字标）。手机上顶栏只留字标和右上角菜单按钮，点开立刻全屏铺满显示（跟 TPDB 一样不淡入、不滑动，底下页面不会透出来）、无圆角的菜单（场景/表演者/表演者网站/网站/标签/Wiki 竖排、字号和间距跟 TPDB 一样，搜索在下面，头像/遮罩/语言/主题/日志/设置在最底下一排），点右上角 × 立刻关闭；头部跟 TPDB 一样是贴顶全宽的深蓝实色栏（无圆角、无悬浮边距）；页面加载时屏幕最顶部有一条粉色进度条（切页、翻页、筛选、进详情、搜资源时走动，加载完走满消失，后台轮询和提前备数据不触发，缓存秒显时不闪），详情/演员/设置页加载中是居中的粉色双环转圈加呼吸三点，列表骨架卡片有柔和扫光；顶部进度条是粉色流光渐变带发光；菜单是原地展开的，打开时左上角字标和右上角按钮的位置都不动，只有按钮图标变成 ×，菜单图标和「搜索」文字左对齐，底部一排图标按钮都是正圆/正方形不变形、不换行。在页面中间点右上角菜单按钮也能直接打开，不用滑回最上面，关闭后回到原来的位置。主题面板在导航栏下方留了间距、不会贴着顶栏，里面的主题色圆点是正圆不变形；手机菜单里点主题，面板会降到菜单底部工具行上方打开。点左上角字标回首页（场景页），菜单打开时点字标也会先关菜单再回首页。导航栏高度和 TPDB 一样（64px）；在任何页面往下滚动导航栏会自动隐藏，往上滚动马上显示，不用滑回最上面（电脑版侧边导航的侧栏不隐藏）；双击导航栏空白处可快速回到页面顶部（点左上角字标、菜单和工具按钮仍是各自原来的功能，不会误触发）。从详情从筛选页点进场景再返回，列表会按离开时的样子直接显示（包括返回第 2 页以后），不用再点「应用」筛选；后台刷新失败或返回空页时也不会把列表清空，会自动重试。界面会按设备宽度自适应：小屏手机、折叠屏、平板、电脑和超宽屏的卡片列数、边距和字号都会自动调整，横屏和刘海屏也不会被遮挡；平板上筛选框收窄成左侧一列、不挤压卡片，顶栏保持一行不换行；左侧筛选框滚动时距屏幕顶部和底部的距离固定（导航栏出现时在导航下方、丝滑变矮，隐藏时滑到顶部变高，底部始终留同样间距），不跳来跳去，筛选框顶部不再有单独的「筛选」标题行，导航栏的按钮改叫「搜索」；演员/片商行可以左右滑动（手机手指滑、电脑鼠标按住拖）看其余的，右边的设置按钮固定不动；筛选框里的「应用」按钮和左边的下拉框一样高，列表工具栏的按钮调矮了、占的空间更少；多选栏的「目录：默认」下拉框和旁边的按钮一样高、文字完整显示不被遮挡，所有按钮的文字都上下左右居中；有资源的卡片有明显细边框区分、发光更明显。</li>
+ <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / Wiki，点卡片进详情。左上角品牌是粉色 THEPornS 字标（透明底，登录页也是这个字标）。手机上顶栏只留字标和右上角菜单按钮，点开立刻全屏铺满显示（跟 TPDB 一样不淡入、不滑动，底下页面不会透出来）、无圆角的菜单（场景/表演者/表演者网站/网站/标签/Wiki 竖排、字号和间距跟 TPDB 一样，搜索在下面，头像/遮罩/语言/主题/日志/设置在最底下一排），点右上角 × 立刻关闭；头部跟 TPDB 一样是贴顶全宽的深蓝实色栏（无圆角、无悬浮边距）；页面加载时屏幕最顶部有一条粉色进度条（切页、翻页、筛选、进详情、搜资源时走动，加载完走满消失，后台轮询和提前备数据不触发，缓存秒显时不闪），详情/演员/设置页加载中是居中的粉色双环转圈加呼吸三点，列表骨架卡片有柔和扫光；顶部进度条是粉色流光渐变带发光；菜单是原地展开的，打开时左上角字标和右上角按钮的位置都不动，只有按钮图标变成 ×，菜单图标和「搜索」文字左对齐，底部一排图标按钮都是正圆/正方形不变形、不换行。在页面中间点右上角菜单按钮也能直接打开，不用滑回最上面，关闭后回到原来的位置。主题面板在导航栏下方留了间距、不会贴着顶栏，里面的主题色圆点是正圆不变形；手机菜单里点主题，面板会降到菜单底部工具行上方打开。点左上角字标回首页（场景页），菜单打开时点字标也会先关菜单再回首页。导航栏高度和 TPDB 一样（64px）；在任何页面往下滚动导航栏会自动隐藏，往上滚动马上显示，不用滑回最上面（电脑版侧边导航的侧栏不隐藏）；双击导航栏空白处可快速回到页面顶部（点左上角字标、菜单和工具按钮仍是各自原来的功能，不会误触发）。从详情从筛选页点进场景再返回，列表会按离开时的样子直接显示（包括返回第 2 页以后），不用再点「应用」筛选；后台刷新失败或返回空页时也不会把列表清空，会自动重试。界面会按设备宽度自适应：小屏手机、折叠屏、平板、电脑和超宽屏的卡片列数、边距和字号都会自动调整，横屏和刘海屏也不会被遮挡；平板上筛选框收窄成左侧一列、不挤压卡片，顶栏保持一行不换行；左侧筛选框滚动时距屏幕顶部和底部的距离固定（导航栏出现时在导航下方、丝滑变矮，隐藏时滑到顶部变高，底部始终留同样间距），不跳来跳去，筛选框顶部不再有单独的「筛选」标题行，导航栏的按钮改叫「搜索」；演员/片商行可以左右滑动（手机手指滑、电脑鼠标按住拖）看其余的，右边的设置按钮固定不动；筛选框里的「应用」按钮和左边的下拉框一样高，列表工具栏的按钮调矮了、占的空间更少，第一行是多选/卡片/排序/刷新（多选操作也在第一行、不多占一行），第二行整行分页，条数弱化显示在分页行 Go 后面；多选栏的「目录：默认」下拉框和旁边的按钮一样高、文字完整显示不被遮挡，所有按钮的文字都上下左右居中；有资源的卡片有明显细边框区分、发光更明显。</li>
  <li>左侧筛选可按关键词、标签、表演者、性别、日期、网站、导演、时长筛，选好点上面的「应用」（筛选框底部不再有「应用筛选」按钮）；日期是年、月、日三个框，填满年份自动跳到月份、填满月份自动跳到日期，也可以点开日历选；演员性别颜色：女粉、男蓝、跨性别紫、非二元黄、间性青、未知灰。</li>
  <li>列表上方是紧凑的两行工具栏：第一行多选、条数和拉取时间、卡片/表格切换、排序和圆形刷新按钮，第二行整行分页（页码、每页条数、跳页都在一行，手机上页码自动收少保证不换行）；所有下拉箭头是同一种小箭头，每页条数的「页」字不会被箭头挡住。卡片/表格两种视图可切换；每页 25/50/100 条；排序跟 TPDB 一样，排序菜单打开时完整显示在卡片上方、不会被卡片遮挡。登录密码输错会回到登录页并提示密码错误，可直接重新输入。</li>
  <li>场景数据永久缓存到 NAS：看过的场景列表页和影片详情都存在 NAS 数据库里不过期，打开、翻页、筛选先读 NAS 秒显，不用现等 TPDB；NAS 每 5 分钟后台定时拉最新场景页（25/50/100 每页都备好），旧筛选页也会轮换刷新；打开旧场景先秒显缓存、后台拉 TPDB 最新详情换上，下次打开就是新的。手机网络加载到的场景也会存回 NAS。升级时旧数据库的场景缓存表会自动补齐新列，不用清库。看过的列表页另外还存在这台手机/浏览器的本地缓存里（最多留一天），重新打开 TPS、来回翻页、重复同一筛选都先秒显备好的页面，再在后台悄悄拉最新数据换上，不用干等（已有资源标记仍实时刷新）；打开 TPS 后空闲时还会用手机网络提前备好场景前两页和表演者/表演者网站/网站/标签的第一页，切换标签不用现等；一页加载完会提前备好后面 3 页和上一页（连封面一起），手指碰到页码按钮也会先备那一页，点「下一页」通常已经准备好。提前备数据只走手机网络，手机没开代理直连不了时不备、不占 NAS 上传流量；代价是会多用一点手机流量（备了没看的页）。每页 50/100 条时几个分块同时拉；卡片先显示、已有资源标记随后补上。点「刷新」仍是强制拉最新。</li>
@@ -3614,9 +3619,8 @@ function scenesPage(){renderTabs('scenes');document.title='Scenes - TPS';$('filt
  <span id="selinfo">已选 0</span><button class="ghost" onclick="clearPicks()">清空选择</button><select id="batchdir"><option value="">目录：默认</option></select>
  <button id="batchsearchbtn" onclick="batchSearchResources()">搜索选中资源</button>
  <button onclick="batchDownload()">批量下载</button></span>
- <span class="toolbar-meta"><span class="tcount" id="showing">…</span><span class="tfetched" id="fetched"><small></small></span></span>
  ${sortHTML()}<button class="ghost refreshbtn" title="刷新" aria-label="刷新" onclick="load(page,false,true)">↻</button></div>
- <div class="toolbar-row toolbar-green"><span id="pager1"></span></div></div>
+ <div class="toolbar-row toolbar-green"><span id="pager1"></span><span class="toolbar-meta"><span class="tcount" id="showing">…</span><span class="tfetched" id="fetched"><small></small></span></span></div></div>
  <div id="batchprogress" class="batchprogress" hidden><div class="bptrack"><div class="bpfill" id="bpfill"></div></div><span class="bptext" id="bptext"></span><button class="bpstop" id="bpstop" onclick="stopBatchSearch()">停止任务</button></div>
  <div class="err" id="err"></div><div class="grid" id="grid">${skeletonHTML(10)}</div>
  <div class="showing toolbar-bottom" style="margin-top:14px"><span class="tcount" id="showing2"></span><span id="pager2"></span></div>
