@@ -1,3 +1,26 @@
+# Release ledger — 2026.12.31-1301（底部分页居中+页码框加长+去条数，含1254）
+
+原话：「居中，然后页码按钮长一点，跟他左边那个一样长。条数去掉。」（2026-12-31 13:00，附 1248 版场景页第 2 页截图红框底部分页条：「26–50 · 共 10,000 条 ‹ 1 2 3 … 400 › [25/页] [页码] [Go]」）；本地 1254 未上传，本批在其上叠加，本地版号 2026.12.31-1300，用户确认「就这样，发版」，改版号 2026.12.31-1301 发版（CHANGELOG 未发的 1300 条目改名 1301，含 1254 滚轮横滚）
+
+- [x] 底部分页居中（web/index.html）：.toolbar-bottom 改 justify-content:center，分页 span 不再 flex:1 撑满、.pager width:auto 并 justify-content:center，整条分页在底部条正中；场景/浏览/演员影片三处底部条同类一并生效，顶部工具栏分页行不变
+- [x] 去条数：删三处底部条的 tcount（showing2/bshowing2/pshowing2）及对应 JS 赋值，底部不再显示「26–50 · 共 10,000 条」；顶部 Go 后弱化条数保留（手机仍隐藏）
+- [x] 页码框加长：底部页码输入框与左边每页条数下拉框等宽——电脑两者都定宽 76px，手机 61px（≤380px 56px、≤340px 54px，与该宽度下每页下拉框同宽）；顶部页码框不变
+- [x] 同步 Wiki 浏览章/README 简介/CHANGELOG 1301 条目（1254/1300 未发条目合并改名）；版号改 2026.12.31-1301（main.go const+登录页 / web/index.html / docker.yml / main_test.go 版本断言），TestToolbarCountPagerRowMultiSameRow 补底部居中/等宽/Wiki 文案断言和 showing2 负断言，代码无 1254 残留（台账历史条目除外）
+- [x] 预览图 ~/workspace/tps-bottom-pager-preview.png（示意渲染、按真实 CSS 数值；本机无浏览器渲染）；不上传（等确认）
+- [x] 前端 2 个 script 块 node --check 通过；本机无 Go 工具链，gofmt/vet/test/build 未本地跑
+- [ ] NAS/手机实机待验证：底部分页居中、无条数、页码框与「25/页」等长、手机底部分页不溢出
+
+# Release ledger — 2026.12.31-1254（演员/片商行滚轮横滚）
+
+原话：「鼠标悬停在这两行上面的时候可以用滚轮滚动进行行的左右滚动。而不是页面的上下滚动。」（2026-12-31 12:54，附 1248 版场景页截图红框演员行+片商行）；1248 已发，本批在其上叠加，本地版号 2026.12.31-1254，未上传、等预览确认
+
+- [x] 滚轮横滚（web/index.html）：document wheel 监听（passive:false 才能 preventDefault），鼠标悬停在任一 .homerow（演员行/片商行，含箭头和齿轮区）上时把滚轮量写进该行 .homerow-scroll 的 scrollLeft 并 preventDefault，页面不上下动；移开两行不拦截、滚轮照常滚页面；向下滚行向右、向上滚行向左
+- [x] 细节：Ctrl+滚轮（浏览器缩放/触控板捏合）不拦截；行内容装得下（scrollWidth-clientWidth<=8）不拦滚轮；deltaMode 行模式（Firefox 鼠标滚轮）×32、页模式×行宽、像素模式原样，触控板横滑 deltaX 占优时用 deltaX；滚轮时临时关 scroll-behavior:smooth 直接写 scrollLeft（避免每格滚轮排队平滑动画发飘），停滚 140ms 后恢复、箭头点滑仍平滑；滚后 hrUpdateArrows 同步箭头显隐/重叠渐变；手指滑/鼠标拖/箭头点滑保留最后一个不变
+- [x] 同步 Wiki 浏览章/README 简介/CHANGELOG 1254 条目；版号改 2026.12.31-1254（main.go const+登录页 / web/index.html / docker.yml / main_test.go 版本断言），TestHomeRowArrowPaging 补 wheel 监听/passive:false/ctrlKey 放行/deltaMode/临时关 smooth/Wiki 文案断言，代码无 1248 残留（CHANGELOG/台账历史条目除外）
+- [x] 前端 2 个 script 块 node --check 通过；滚轮量公式数值模拟（像素 100→100、-100→-100、行模式 3→96、页模式 1→行宽、横滑 -40→-40）；本机无 Go 工具链，gofmt/vet/test/build 未本地跑
+- [x] 视频预览 ~/workspace/tps-homerow-wheel-preview.mp4（9 秒示意动画：悬停演员行滚滚轮演员行横滚且页面不动→悬停片商行同理→移开两行滚轮恢复滚页面；本机无浏览器渲染）；不上传（等确认）
+- [ ] NAS/电脑实机待验证：悬停演员行/片商行滚轮只横滚该行页面不动、移开恢复滚页面、Ctrl+滚轮缩放照常、到头后页面仍不动（移开才滚）
+
 # Release ledger — 2026.12.31-1248（箭头等高+低饱和主题色+重叠渐变，含1218/1219）
 
 原话：「箭头高度要和演员圆形头像和片商高度一样高。箭头颜色要符合主题曲。饱和度低一点。重叠的演员头像，名字，和片商的图标，名字。要从左到右或者从右到左从百分之100透明到不透明的渐变。」（2026-12-31 12:45，「主题曲」按主题色理解）；本地 1218/1219/1224/1230/1233/1238 未上传，本批在其上叠加，本地版号 2026.12.31-1245，用户确认视频预览「就这样，发版」，改版号 2026.12.31-1248 发版（CHANGELOG 未发的 1218/1219/1245 条目合并为 1248）

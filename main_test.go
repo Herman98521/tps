@@ -3154,7 +3154,7 @@ func TestWikiPage(t *testing.T) {
 	if !isSPAPath("/wiki") {
 		t.Fatal("/wiki must be an SPA path")
 	}
-	if version != "2026.12.31-1248" {
+	if version != "2026.12.31-1301" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -4123,7 +4123,7 @@ func TestMobileHamburgerNav(t *testing.T) {
 		`if(navMenuPrevW<=900&&w>900)closeNavMenu();navMenuPrevW=w;`,
 		// language menu flips up from the bottom tool row
 		`top=r.bottom+8+mh>innerHeight?r.top-mh-8:r.bottom+8`,
-		`2026.12.31-1248`,
+		`2026.12.31-1301`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -4175,7 +4175,7 @@ func TestNavBarHeightScrollHide(t *testing.T) {
 		`if(document.body)document.body.classList.remove('nav-hidden');`,
 		// wiki explains it
 		`导航栏高度和 TPDB 一样（64px）；在任何页面往下滚动导航栏会自动隐藏，往上滚动马上显示，不用滑回最上面`,
-		`2026.12.31-1248`,
+		`2026.12.31-1301`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -4199,7 +4199,7 @@ func TestNavBarHeightScrollHide(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(changelog), "## 2026.12.31-1248") ||
+	if !strings.Contains(string(changelog), "## 2026.12.31-1301") ||
 		!strings.Contains(string(changelog), "导航栏高度改成和 TPDB 一致（64px），并加滚动隐藏") {
 		t.Error("CHANGELOG.md missing 2303 nav entry")
 	}
@@ -4225,7 +4225,7 @@ func TestResponsiveAllDevices(t *testing.T) {
 		"@media(max-height:500px) and (orientation:landscape)",
 		"@media(pointer:coarse)",
 		"界面会按设备宽度自适应",
-		"2026.12.31-1248",
+		"2026.12.31-1301",
 		"double glowing chevron bands", ".hr-arrow:disabled{opacity:0;pointer-events:none", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 	} {
 		if !strings.Contains(h, want) {
@@ -4246,7 +4246,7 @@ func TestResponsiveAllDevices(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(changelog), "## 2026.12.31-1248") ||
+	if !strings.Contains(string(changelog), "## 2026.12.31-1301") ||
 		!strings.Contains(string(changelog), "UI 自适应各设备") {
 		t.Error("CHANGELOG.md missing 2308 responsive entry")
 	}
@@ -5312,7 +5312,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`animation:cardFloat 7s ease-in-out infinite`,
 		`<form class="card" method="post" action="/login">`,
 		`name="password"`,
-		`2026.12.31-1248`,
+		`2026.12.31-1301`,
 		`@media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}`,
 	} {
 		if !strings.Contains(loginHTML, want) {
@@ -5375,7 +5375,7 @@ func TestDeepPurpleGlass(t *testing.T) {
 		`linear-gradient(158deg,#241055,#170a3d 55%,#1a0c3a)`,
 		`html[data-navpos="side"] .tools button,html[data-navpos="side"] #filterbtn`,
 		`@media(prefers-reduced-motion:reduce){header,.settabs,header::before,.settabs::before{animation:none}}`,
-		`2026.12.31-1248`,
+		`2026.12.31-1301`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5470,7 +5470,7 @@ func TestMobileScrollFix(t *testing.T) {
 		`if(_fc===null){document.body.classList.toggle('filter-collapsed',window.innerWidth<=900)}`,
 		`*{scrollbar-width:none;-ms-overflow-style:none}`,
 		`*::-webkit-scrollbar{display:none;width:0;height:0}`,
-		`2026.12.31-1248`,
+		`2026.12.31-1301`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5575,7 +5575,7 @@ func TestPerformerGenderColors(t *testing.T) {
 		`class="pill ${k}"`,
 		`${genderSym(g)} ${g}`, // filter checkboxes colored too
 		`<div class="pname">${genderSym(p.gender)}${esc(p.name)}</div>`,
-		`2026.12.31-1248`,
+		`2026.12.31-1301`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing gender color %q", want)
@@ -5602,7 +5602,7 @@ func TestMobileTapShadow(t *testing.T) {
 		`img,a{-webkit-user-drag:none}`,
 		// inputs/log stay selectable and copyable
 		`input,textarea,[contenteditable="true"],pre,code,#logbody{-webkit-touch-callout:default;-webkit-user-select:text;user-select:text}`,
-		`2026.12.31-1248`,
+		`2026.12.31-1301`,
 	} {
 		if !strings.Contains(h, want) {
 			t.Errorf("web/index.html missing %q", want)
@@ -5632,7 +5632,7 @@ func TestSpeedOptimizations(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"2026.12.31-1248",
+		"2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}", `rel="preconnect" href="https://cdn.theporndb.net"`,
 		"skeletonHTML(10)", "class=\"skel\"", "{timeout:35000}",
@@ -5648,7 +5648,7 @@ func TestSpeedOptimizations(t *testing.T) {
 			t.Errorf("index missing %q", want)
 		}
 	}
-	if version != "2026.12.31-1248" {
+	if version != "2026.12.31-1301" {
 		t.Errorf("version = %q", version)
 	}
 	// precompressed shell is much smaller and round-trips
@@ -5735,7 +5735,7 @@ func TestSpeedOptimizations(t *testing.T) {
 func TestClientDirectLoading(t *testing.T) {
 	h := indexHTML
 	for _, want := range []string{
-		"2026.12.31-1248",
+		"2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}", "/api/client-config", "clientOrNas",
 		"directScenes", "directBrowse", "directScene", "directPerformer",
@@ -5750,7 +5750,7 @@ func TestClientDirectLoading(t *testing.T) {
 			t.Errorf("index missing %q", want)
 		}
 	}
-	if version != "2026.12.31-1248" {
+	if version != "2026.12.31-1301" {
 		t.Errorf("version = %q", version)
 	}
 	// client scene cache round-trip (resource polls need no TPDB)
@@ -5846,7 +5846,7 @@ func TestBatchSearchSelected(t *testing.T) {
 		"let batchSearchBusy=false",
 		// wiki documents it
 		"提交到 NAS 后台逐部搜索",
-		"2026.12.31-1248",
+		"2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}",
 	} {
@@ -5857,7 +5857,7 @@ func TestBatchSearchSelected(t *testing.T) {
 	if n := strings.Count(s, `id="batchsearchbtn"`); n != 2 {
 		t.Fatalf("batchsearchbtn count=%d want 2 (scenes + performer scenes)", n)
 	}
-	if version != "2026.12.31-1248" {
+	if version != "2026.12.31-1301" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5894,7 +5894,7 @@ func TestCrossPageSelection(t *testing.T) {
 		"先勾选影片（可跨页勾选）",
 		// wiki documents it
 		"可跨页勾选（翻页后已选不丢",
-		"2026.12.31-1248",
+		"2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}",
 	} {
@@ -5908,7 +5908,7 @@ func TestCrossPageSelection(t *testing.T) {
 	if strings.Contains(s, "document.querySelectorAll('.pick:checked')") {
 		t.Fatal("selection must come from pickedScenes basket, not current-page DOM")
 	}
-	if version != "2026.12.31-1248" {
+	if version != "2026.12.31-1301" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -5987,7 +5987,7 @@ func TestBackgroundBatchSearch(t *testing.T) {
 			"要停止后台搜索任务吗？",
 			"bindSuggest();restoreMulti();pollBatchSearch();",
 			"renderPerformer();restoreMulti();pollBatchSearch();",
-			"2026.12.31-1248",
+			"2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}",
 		},
@@ -6010,7 +6010,7 @@ func TestBackgroundBatchSearch(t *testing.T) {
 	if strings.Contains(string(html), "fetchResourcesClientFirst(false,sc)") {
 		t.Fatal("batch search must not run in the phone browser loop anymore")
 	}
-	if version != "2026.12.31-1248" {
+	if version != "2026.12.31-1301" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -6053,7 +6053,7 @@ func TestPlainLogsAndBatchProgress(t *testing.T) {
 			"reportClientLog", "/api/logs/client", "客户端流量，没走 NAS 上传",
 			"请检查手机代理是否开着", ".logbadge.src-nas", "LOG_LEVEL",
 			`id="batchprogress"`, `id="bpfill"`, `id="bpstop"`, "停止任务",
-			"stopBatchSearch()", "后台搜索进度", "2026.12.31-1248",
+			"stopBatchSearch()", "后台搜索进度", "2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}",
 		},
@@ -6075,7 +6075,7 @@ func TestPlainLogsAndBatchProgress(t *testing.T) {
 	if n := strings.Count(string(html), `id="batchprogress"`); n != 2 {
 		t.Fatalf("batch progress bars=%d, want scenes+performer", n)
 	}
-	if version != "2026.12.31-1248" {
+	if version != "2026.12.31-1301" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -6094,7 +6094,7 @@ func TestAllLogsDetailed(t *testing.T) {
 		t.Fatalf("settingNamesLog=%q", got)
 	}
 	for _, tc := range []struct{ msg, want string }{
-		{"系统启动完成：TPS 2026.12.31-1248", "NAS本机"},
+		{"系统启动完成：TPS 2026.12.31-1301", "NAS本机"},
 		{"设置已保存：本次更新 NAS 代理地址", "NAS本机"},
 		{"插件已导出：AvGood v1", "NAS本机"},
 		{"数据库缓存导入完成", "NAS本机"},
@@ -6127,7 +6127,7 @@ func TestAllLogsDetailed(t *testing.T) {
 		"extimport.go":   {"外部资源导入完成"},
 		"uploads.go":     {"用户上传资源完成", "上传资源已删除"},
 		"dbpreview.go":   {"数据库预览已打开", "数据库预览读取完成"},
-		"web/index.html": {"手机网络抓 ", "搜索页完成", "详情页完成", "耗时", "2026.12.31-1248"},
+		"web/index.html": {"手机网络抓 ", "搜索页完成", "详情页完成", "耗时", "2026.12.31-1301"},
 	} {
 		b, err := os.ReadFile(file)
 		if err != nil {
@@ -6139,7 +6139,7 @@ func TestAllLogsDetailed(t *testing.T) {
 			}
 		}
 	}
-	if version != "2026.12.31-1248" {
+	if version != "2026.12.31-1301" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -6275,7 +6275,7 @@ func TestBatchRateLimit(t *testing.T) {
 		},
 		"web/index.html": {
 			"源站限流暂停中", "间隔已延长到", "单线程、低频率请求",
-			"2026.12.31-1248",
+			"2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}",
 		},
@@ -6290,7 +6290,7 @@ func TestBatchRateLimit(t *testing.T) {
 			}
 		}
 	}
-	if version != "2026.12.31-1248" {
+	if version != "2026.12.31-1301" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -6400,7 +6400,7 @@ func TestSourceConnClosedRetryAndLogs(t *testing.T) {
 	for file, wants := range map[string][]string{
 		"resources.go":   {"func isConnClosedError", "换新连接重试", "匹配 %d 条", "fetchPageOnce"},
 		"batchsearch.go": {"隔随机 1–5 秒低频间隔换新连接重试", "func batchItemLogLine"},
-		"web/index.html": {"连接被中途关掉", "2026.12.31-1248"},
+		"web/index.html": {"连接被中途关掉", "2026.12.31-1301"},
 	} {
 		b, err := os.ReadFile(file)
 		if err != nil {
@@ -6412,7 +6412,7 @@ func TestSourceConnClosedRetryAndLogs(t *testing.T) {
 			}
 		}
 	}
-	if version != "2026.12.31-1248" {
+	if version != "2026.12.31-1301" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -6459,7 +6459,7 @@ func TestLogSceneLabelAndMatchedBySource(t *testing.T) {
 		"main.go":        {"ADD COLUMN IF NOT EXISTS scene_label"},
 		"resources.go":   {"matchedBySourceLine(items)", "sceneLogLabel(sc)"},
 		"batchsearch.go": {"matchedBySourceLine(res.Items)"},
-		"web/index.html": {"sceneLogLabelJS", "影片数据 '+label+", "2026.12.31-1248"},
+		"web/index.html": {"sceneLogLabelJS", "影片数据 '+label+", "2026.12.31-1301"},
 	} {
 		b, err := os.ReadFile(file)
 		if err != nil {
@@ -6523,7 +6523,7 @@ func TestMultiSelectClickAndPickMenu(t *testing.T) {
 		// wiki documents it
 		"直接点影片卡片就是选中/取消选中，不会进详情页",
 		"可选全选本页、全选本页无资源、全选本页有资源",
-		"2026.12.31-1248",
+		"2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}",
 	} {
@@ -6537,7 +6537,7 @@ func TestMultiSelectClickAndPickMenu(t *testing.T) {
 	if strings.Contains(s, "function toggleAll(c)") || strings.Contains(s, `id="all"`) {
 		t.Fatal("old 全选本页 checkbox must be replaced by the dropdown")
 	}
-	if version != "2026.12.31-1248" {
+	if version != "2026.12.31-1301" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -6677,7 +6677,7 @@ func TestLogDedupe(t *testing.T) {
 			t.Fatalf("preview.go still logs duplicate line %q", gone)
 		}
 	}
-	if version != "2026.12.31-1248" {
+	if version != "2026.12.31-1301" {
 		t.Fatalf("version=%q", version)
 	}
 }
@@ -6690,7 +6690,7 @@ func TestLogDedupe(t *testing.T) {
 // explicit batch submit re-searches empty/mismatch-only scenes
 // while scenes with usable cached resources still return cache.
 func TestBatchResearchAfterFailure(t *testing.T) {
-	if version != "2026.12.31-1248" {
+	if version != "2026.12.31-1301" {
 		t.Fatalf("version = %s", version)
 	}
 	// Poisoned row: exact current key, 0 items, errors -> re-search.
@@ -6741,12 +6741,12 @@ func TestBatchResearchAfterFailure(t *testing.T) {
 // suggest cache/debounce/stale guard, and the indexed
 // resource_cache scene-segment lookup for card marks.
 func TestListPagingSpeed(t *testing.T) {
-	if version != "2026.12.31-1248" {
+	if version != "2026.12.31-1301" {
 		t.Errorf("version = %q", version)
 	}
 	h := indexHTML
 	for _, want := range []string{
-		"2026.12.31-1248",
+		"2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}", "listPageCache", "cachedList", "prefetchList",
 		"LIST_CACHE_TTL=120000", "knownSceneMarks", "applyKnownSceneMarks",
@@ -6822,12 +6822,12 @@ func TestListPagingSpeed(t *testing.T) {
 // Unpack failure rows stay one short phrase; the long DHT/cache/qB
 // chain remains available in logs and the badge title.
 func TestUnpackErrorShortWording(t *testing.T) {
-	if version != "2026.12.31-1248" {
+	if version != "2026.12.31-1301" {
 		t.Errorf("version = %q", version)
 	}
 	h := indexHTML
 	for _, want := range []string{
-		"2026.12.31-1248",
+		"2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}", "function unpackErrorShort(e)",
 		"return '无人做种'", "return '连接中断'", "return '获取超时'",
@@ -6857,7 +6857,7 @@ func TestUnpackErrorShortWording(t *testing.T) {
 // unknown / imported / uploaded (the UI's 匹配 N 条口径） queue
 // as before, and a manual 预览 click still works on a mismatch.
 func TestUnpackMatchedOnly(t *testing.T) {
-	if version != "2026.12.31-1248" {
+	if version != "2026.12.31-1301" {
 		t.Errorf("version = %q", version)
 	}
 	oldPut, oldFail := previewBacklogPut, previewFailureGetMany
@@ -6931,7 +6931,7 @@ func TestUnpackMatchedOnly(t *testing.T) {
 	for file, wants := range map[string][]string{
 		"preview.go": {`if r.MatchStatus == "mismatch"`, "只解包匹配的上的资源"},
 		"main.go":    {"unpack_matched_only_purge", "match_status' IS DISTINCT FROM 'mismatch'"},
-		"web/index.html": {"2026.12.31-1248",
+		"web/index.html": {"2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}", "只解包匹配的上的资源",
 			"暗淡弱化的不匹配资源不自动解包", "不匹配 <b>${mm}</b>"},
@@ -6959,12 +6959,12 @@ func TestUnpackMatchedOnly(t *testing.T) {
 // pager/nav hover or touch prefetches the target — all
 // phone-direct only, never NAS upload.
 func TestPrewarmAndStaleListCache(t *testing.T) {
-	if version != "2026.12.31-1248" {
+	if version != "2026.12.31-1301" {
 		t.Errorf("version = %q", version)
 	}
 	h := indexHTML
 	for _, want := range []string{
-		"2026.12.31-1248",
+		"2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}", "LIST_STALE_MAX=86400000",
 		"tps_list_cache_v1", "persistListCache", "hydrateListCache",
@@ -7014,7 +7014,7 @@ func TestPrewarmAndStaleListCache(t *testing.T) {
 // and rotates stale filter pages, and opening a stale list or
 // old scene serves the cache at once with a background refresh.
 func TestNasScenePermanentCache(t *testing.T) {
-	if version != "2026.12.31-1248" {
+	if version != "2026.12.31-1301" {
 		t.Errorf("version = %q", version)
 	}
 	// cache keys: local-only marks don't split entries, slice
@@ -7045,7 +7045,7 @@ func TestNasScenePermanentCache(t *testing.T) {
 		"main.go": {"sceneCacheDDL", "go sceneCacheScheduler()",
 			`"/api/scenes/cache"`, "sceneDetailMode"},
 		"dbpreview.go": {`"scene_cache"`, `"scene_list_cache"`},
-		"web/index.html": {"2026.12.31-1248",
+		"web/index.html": {"2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}", "场景数据永久缓存到 NAS",
 			"storeClientScenes", "sceneListFetch", "nasScenes",
@@ -7053,7 +7053,7 @@ func TestNasScenePermanentCache(t *testing.T) {
 			"打开旧场景先秒显缓存、后台拉 TPDB 最新详情换上"},
 		"README.md": {"场景列表和详情永久缓存到 NAS",
 			"每 5 分钟后台定时拉最新场景页", "scene_list_cache"},
-		"CHANGELOG.md": {"## 2026.12.31-1248", "场景数据永久缓存到 NAS，后台定时拉新"},
+		"CHANGELOG.md": {"## 2026.12.31-1301", "场景数据永久缓存到 NAS，后台定时拉新"},
 	} {
 		src, err := os.ReadFile(file)
 		if err != nil {
@@ -7077,7 +7077,7 @@ func TestNasScenePermanentCache(t *testing.T) {
 // and a schema failure must not be logged as "database not
 // ready" (ping had already succeeded).
 func TestSceneCacheLegacyTableMigration(t *testing.T) {
-	if version != "2026.12.31-1248" {
+	if version != "2026.12.31-1301" {
 		t.Errorf("version = %q", version)
 	}
 	for _, want := range []string{
@@ -7114,11 +7114,11 @@ func TestSceneCacheLegacyTableMigration(t *testing.T) {
 		}
 	}
 	for file, wants := range map[string][]string{
-		"web/index.html": {"2026.12.31-1248",
+		"web/index.html": {"2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}", "旧数据库的场景缓存表会自动补齐新列，不用清库"},
 		"README.md":      {"旧数据库的场景缓存表会自动补齐新列，不用清库"},
-		"CHANGELOG.md":   {"## 2026.12.31-1248", "column \"scene_id\" does not exist"},
+		"CHANGELOG.md":   {"## 2026.12.31-1301", "column \"scene_id\" does not exist"},
 	} {
 		b, err := os.ReadFile(file)
 		if err != nil {
@@ -7133,7 +7133,7 @@ func TestSceneCacheLegacyTableMigration(t *testing.T) {
 }
 
 func TestSortMenuNotOccludedAndLoginErrorReturns(t *testing.T) {
-	if version != "2026.12.31-1248" {
+	if version != "2026.12.31-1301" {
 		t.Fatalf("version=%s", version)
 	}
 	html, err := os.ReadFile("web/index.html")
@@ -7146,7 +7146,7 @@ func TestSortMenuNotOccludedAndLoginErrorReturns(t *testing.T) {
 		".sortwrap{position:relative;z-index:20;",
 		"排序菜单打开时完整显示在卡片上方、不会被卡片遮挡",
 		"登录密码输错会回到登录页并提示密码错误",
-		"2026.12.31-1248",
+		"2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}",
 	} {
@@ -7175,7 +7175,7 @@ func TestSortMenuNotOccludedAndLoginErrorReturns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(changelog), "## 2026.12.31-1248") {
+	if !strings.Contains(string(changelog), "## 2026.12.31-1301") {
 		t.Error("CHANGELOG missing 2313")
 	}
 }
@@ -7188,7 +7188,7 @@ func TestSortMenuNotOccludedAndLoginErrorReturns(t *testing.T) {
 // Every dropdown arrow is the same 14px chevron and the per-page
 // select reserves arrow space so 页 is never covered.
 func TestCompactTwoRowToolbar(t *testing.T) {
-	if version != "2026.12.31-1248" {
+	if version != "2026.12.31-1301" {
 		t.Fatalf("version=%s", version)
 	}
 	html, err := os.ReadFile("web/index.html")
@@ -7228,7 +7228,7 @@ func TestCompactTwoRowToolbar(t *testing.T) {
 		// wiki explains it
 		"列表上方是紧凑的两行工具栏",
 		"所有下拉箭头是同一种小箭头，每页条数的「页」字不会被箭头挡住",
-		"2026.12.31-1248",
+		"2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}",
 	} {
@@ -7258,7 +7258,7 @@ func TestCompactTwoRowToolbar(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(changelog), "## 2026.12.31-1248") ||
+	if !strings.Contains(string(changelog), "## 2026.12.31-1301") ||
 		!strings.Contains(string(changelog), "列表工具栏改成紧凑柔和的两行") {
 		t.Error("CHANGELOG.md missing 2328 toolbar entry")
 	}
@@ -7268,7 +7268,7 @@ func TestCompactTwoRowToolbar(t *testing.T) {
 // the login page; the square logo stays favicon/container icon
 // and the collapsed-sidebar mark.
 func TestWordmarkBrand(t *testing.T) {
-	if version != "2026.12.31-1248" {
+	if version != "2026.12.31-1301" {
 		t.Fatalf("version=%s", version)
 	}
 	img, err := png.Decode(bytes.NewReader(wordmarkPNG))
@@ -7312,7 +7312,7 @@ func TestWordmarkBrand(t *testing.T) {
 		}
 	}
 	if !strings.Contains(loginHTML, `<img class="wordmark" src="/wordmark.png" alt="THEPornS">`) ||
-		!strings.Contains(loginHTML, "2026.12.31-1248") {
+		!strings.Contains(loginHTML, "2026.12.31-1301") {
 		t.Error("login page missing THEPornS wordmark / version")
 	}
 	html, err := os.ReadFile("web/index.html")
@@ -7327,7 +7327,7 @@ func TestWordmarkBrand(t *testing.T) {
 		`header .logowrap img.wordmark{width:auto!important;height:34px!important;`,
 		`html[data-navpos="side"][data-navcollapsed="1"] .brandicon{display:block}`,
 		"左上角品牌是粉色 THEPornS 字标（透明底，登录页也是这个字标）",
-		"2026.12.31-1248",
+		"2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}",
 	} {
@@ -7354,7 +7354,7 @@ func TestWordmarkBrand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(changelog), "## 2026.12.31-1248") ||
+	if !strings.Contains(string(changelog), "## 2026.12.31-1301") ||
 		!strings.Contains(string(changelog), "左上角品牌换成 THEPornS 字标") {
 		t.Error("CHANGELOG.md missing 2346 wordmark entry")
 	}
@@ -7385,7 +7385,7 @@ func TestTopProgressLoading(t *testing.T) {
 		`@keyframes tpsspin`,
 		`const loadingHTML=()=>'<div class="loadspin">加载中…</div>';`,
 		`屏幕最顶部有一条粉色进度条`,
-		"2026.12.31-1248",
+		"2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}",
 	} {
@@ -7393,14 +7393,14 @@ func TestTopProgressLoading(t *testing.T) {
 			t.Errorf("web/index.html missing %q", want)
 		}
 	}
-	if version != "2026.12.31-1248" {
+	if version != "2026.12.31-1301" {
 		t.Errorf("version = %s", version)
 	}
 	changelog, err := os.ReadFile("CHANGELOG.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(changelog), "## 2026.12.31-1248") ||
+	if !strings.Contains(string(changelog), "## 2026.12.31-1301") ||
 		!strings.Contains(string(changelog), "顶部进度条") {
 		t.Error("CHANGELOG.md missing 0002 top-progress entry")
 	}
@@ -7426,7 +7426,7 @@ func TestTabletFilterAdaptation(t *testing.T) {
 		`@media(min-width:641px) and (max-width:900px)`,
 		`.fpanel{width:242px;flex:none;position:sticky;top:76px;`,
 		`平板上筛选框收窄成左侧一列`,
-		"2026.12.31-1248",
+		"2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}",
 	} {
@@ -7434,7 +7434,7 @@ func TestTabletFilterAdaptation(t *testing.T) {
 			t.Errorf("web/index.html missing %q", want)
 		}
 	}
-	if version != "2026.12.31-1248" {
+	if version != "2026.12.31-1301" {
 		t.Errorf("version = %s", version)
 	}
 }
@@ -7471,7 +7471,7 @@ func TestFilterPanelFixedGapsSearchButtonHomeRowDrag(t *testing.T) {
 		`<div class="fspacer" aria-hidden="true"></div><aside class="fpanel">`,
 		`筛选框顶部不再有单独的「筛选」标题行，导航栏的按钮改叫「搜索」`,
 		`演员/片商行可以左右滑动（手机手指滑、电脑鼠标按住拖）看其余的`,
-		"2026.12.31-1248",
+		"2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}",
 	} {
@@ -7507,7 +7507,7 @@ func TestButtonHeightsCompact(t *testing.T) {
 		`.toolbar button,.toolbar-bottom button{min-height:27px}`,
 		`.toolbar .pager .jumpgo,.toolbar-bottom .pager .jumpgo{height:27px}`,
 		`筛选框里的「应用」按钮和左边的下拉框一样高，列表工具栏的按钮调矮了`,
-		"2026.12.31-1248",
+		"2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}",
 	} {
@@ -7526,11 +7526,11 @@ func TestButtonHeightsCompact(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(changelog), "## 2026.12.31-1248") ||
+	if !strings.Contains(string(changelog), "## 2026.12.31-1301") ||
 		!strings.Contains(string(changelog), "两者统一成一样高") {
 		t.Error("CHANGELOG missing 0019 button-height entry")
 	}
-	if version != "2026.12.31-1248" {
+	if version != "2026.12.31-1301" {
 		t.Errorf("version = %s", version)
 	}
 }
@@ -7561,7 +7561,7 @@ func TestHasResCardRingThinnerSaturated(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(changelog), "## 2026.12.31-1248") ||
+	if !strings.Contains(string(changelog), "## 2026.12.31-1301") ||
 		!strings.Contains(string(changelog), "细框改成卡片自身的实线边框") {
 		t.Error("CHANGELOG missing has-resource ring entry")
 	}
@@ -7581,7 +7581,7 @@ func TestButtonTextCenteredBatchDirHeight(t *testing.T) {
 		`.toolbar #batchbar button,.toolbar #batchbar select,.toolbar #batchbar input{height:27px;min-height:27px}`,
 		`.toolbar .pager button,.toolbar-bottom .pager button{min-height:27px}`,
 		`多选栏的「目录：默认」下拉框和旁边的按钮一样高、文字完整显示不被遮挡，所有按钮的文字都上下左右居中`,
-		"2026.12.31-1248",
+		"2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}",
 	} {
@@ -7600,11 +7600,11 @@ func TestButtonTextCenteredBatchDirHeight(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(changelog), "## 2026.12.31-1248") ||
+	if !strings.Contains(string(changelog), "## 2026.12.31-1301") ||
 		!strings.Contains(string(changelog), "所有按钮的文字（带图标的连图标一起）都上下左右居中") {
 		t.Error("CHANGELOG missing 0030 button-centering entry")
 	}
-	if version != "2026.12.31-1248" {
+	if version != "2026.12.31-1301" {
 		t.Errorf("version = %s", version)
 	}
 }
@@ -7621,7 +7621,7 @@ func TestMismatchResourceDimmed(t *testing.T) {
 		`.res.mismatch.mq-selected{border-color:var(--accent-border);box-shadow:0 0 0 1px var(--accent-border);opacity:.92;filter:saturate(.8)}`,
 		`.badge.mismatch{background:var(--muted-bg);border-color:var(--border);color:var(--muted);font-size:11px;font-weight:400`,
 		`不匹配的资源整行暗淡弱化`,
-		"2026.12.31-1248",
+		"2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}",
 	} {
@@ -7645,11 +7645,11 @@ func TestMismatchResourceDimmed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(changelog), "## 2026.12.31-1248") ||
+	if !strings.Contains(string(changelog), "## 2026.12.31-1301") ||
 		!strings.Contains(string(changelog), "不匹配资源暗淡弱化") {
 		t.Error("CHANGELOG missing mismatch-dimmed entry")
 	}
-	if version != "2026.12.31-1248" {
+	if version != "2026.12.31-1301" {
 		t.Errorf("version = %s", version)
 	}
 }
@@ -7672,7 +7672,7 @@ func TestReturnToFilterListNotEmpty(t *testing.T) {
 		"const stillDetail=()=>location.pathname.startsWith('/scenes/')&&",
 		"if(!stillDetail())return; // backed out while loading: keep list",
 		"从筛选页点进场景再返回，列表会按离开时的样子直接显示",
-		"2026.12.31-1248",
+		"2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}",
 	} {
@@ -7698,11 +7698,11 @@ func TestReturnToFilterListNotEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(changelog), "## 2026.12.31-1248") ||
+	if !strings.Contains(string(changelog), "## 2026.12.31-1301") ||
 		!strings.Contains(string(changelog), "返回筛选页不再是空的") {
 		t.Error("CHANGELOG missing return-to-filter entry")
 	}
-	if version != "2026.12.31-1248" {
+	if version != "2026.12.31-1301" {
 		t.Errorf("version = %s", version)
 	}
 }
@@ -7722,7 +7722,7 @@ func TestMenuIconDisplacementBottomDeform(t *testing.T) {
 		"body.nav-open header .tools #maskbtn,body.nav-open header .tools #themebtn{width:44px;padding:0}",
 		"body.nav-open header .tools svg,body.nav-open header .tools img{flex:none}",
 		"菜单图标和「搜索」文字左对齐，底部一排图标按钮都是正圆/正方形不变形、不换行",
-		"2026.12.31-1248",
+		"2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}",
 	} {
@@ -7755,7 +7755,7 @@ func TestAttemptsRecordStaysOpen(t *testing.T) {
 		`<summary onclick="rememberAttemptsClick(this)">搜索记录`,
 		"attemptsHTML(d,slug);",
 		"资源下方「搜索记录」点开后不会因后台解包刷新自动折叠",
-		"2026.12.31-1248",
+		"2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}",
 	} {
@@ -7777,11 +7777,11 @@ func TestAttemptsRecordStaysOpen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(changelog), "## 2026.12.31-1248") ||
+	if !strings.Contains(string(changelog), "## 2026.12.31-1301") ||
 		!strings.Contains(string(changelog), "修搜索记录点开后自动折叠") {
 		t.Error("CHANGELOG missing attempts-record entry")
 	}
-	if version != "2026.12.31-1248" {
+	if version != "2026.12.31-1301" {
 		t.Errorf("version = %s", version)
 	}
 }
@@ -7807,7 +7807,7 @@ func TestNavMenuOpensMidPage(t *testing.T) {
 		"if(now-navMenuToggleAt<350)return;navMenuToggleAt=now;",
 		"if(navMenuPrevW<=900&&w>900)closeNavMenu();navMenuPrevW=w;",
 		"在页面中间点右上角菜单按钮也能直接打开，不用滑回最上面，关闭后回到原来的位置",
-		"2026.12.31-1248",
+		"2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}",
 	} {
@@ -7826,11 +7826,11 @@ func TestNavMenuOpensMidPage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(changelog), "## 2026.12.31-1248") ||
+	if !strings.Contains(string(changelog), "## 2026.12.31-1301") ||
 		!strings.Contains(string(changelog), "页面中间点菜单直接打开") {
 		t.Error("CHANGELOG missing mid-page menu entry")
 	}
-	if version != "2026.12.31-1248" {
+	if version != "2026.12.31-1301" {
 		t.Errorf("version = %s", version)
 	}
 }
@@ -7847,7 +7847,7 @@ func TestThemePanelMovedDownNoDeform(t *testing.T) {
 		"#themepanel .dots button{flex:none;width:34px;height:34px;min-width:34px;min-height:34px;aspect-ratio:1}",
 		"body.nav-open #themepanel{top:auto;bottom:calc(76px + env(safe-area-inset-bottom));z-index:320;",
 		"主题面板在导航栏下方留了间距",
-		"2026.12.31-1248",
+		"2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}",
 	} {
@@ -7855,8 +7855,8 @@ func TestThemePanelMovedDownNoDeform(t *testing.T) {
 			t.Errorf("web/index.html missing %q", want)
 		}
 	}
-	if version != "2026.12.31-1248" {
-		t.Errorf("version = %q, want 2026.12.31-1248", version)
+	if version != "2026.12.31-1301" {
+		t.Errorf("version = %q, want 2026.12.31-1301", version)
 	}
 }
 
@@ -8006,7 +8006,7 @@ func TestManualSearchPartialAndBudget(t *testing.T) {
 		"pluginPipeline", "partial:true,plugin:p.name",
 		"onPartial(d.result)", "d.searching", "search_pending",
 		"后台继续搜", "ressummary", "search_elapsed_ms", "用时 <b>",
-		"2026.12.31-1248",
+		"2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}",
 	} {
@@ -8017,8 +8017,8 @@ func TestManualSearchPartialAndBudget(t *testing.T) {
 	if strings.Contains(h, "只靠上传插件搜索 + 用户上传的资源一起显示") {
 		t.Error("resource description paragraph should be deleted")
 	}
-	if version != "2026.12.31-1248" {
-		t.Errorf("version = %q, want 2026.12.31-1248", version)
+	if version != "2026.12.31-1301" {
+		t.Errorf("version = %q, want 2026.12.31-1301", version)
 	}
 }
 
@@ -8037,7 +8037,7 @@ func TestPluginDragSort(t *testing.T) {
 		"touch-action:none", "setPointerCapture",
 		"/api/plugins/reorder", "插件顺序已保存",
 		"拖动插件左边的 ⠿ 手柄可排序（手机按住手柄上下拖）",
-		"2026.12.31-1248",
+		"2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}",
 	} {
@@ -8059,8 +8059,8 @@ func TestPluginDragSort(t *testing.T) {
 			}
 		}
 	}
-	if version != "2026.12.31-1248" {
-		t.Errorf("version = %q, want 2026.12.31-1248", version)
+	if version != "2026.12.31-1301" {
+		t.Errorf("version = %q, want 2026.12.31-1301", version)
 	}
 }
 
@@ -8084,7 +8084,7 @@ func TestNavBlankDoubleTapTop(t *testing.T) {
 		"now-navBlankTap.at<=450",
 		"Math.hypot(x-navBlankTap.x,y-navBlankTap.y)<=48",
 		"双击导航栏空白处可快速回到页面顶部",
-		"2026.12.31-1248",
+		"2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}",
 	} {
@@ -8094,7 +8094,7 @@ func TestNavBlankDoubleTapTop(t *testing.T) {
 	}
 	for file, want := range map[string]string{
 		"README.md":    "双击导航栏空白处快速回顶部",
-		"CHANGELOG.md": "## 2026.12.31-1248",
+		"CHANGELOG.md": "## 2026.12.31-1301",
 	} {
 		raw, err := os.ReadFile(file)
 		if err != nil {
@@ -8104,8 +8104,8 @@ func TestNavBlankDoubleTapTop(t *testing.T) {
 			t.Errorf("%s missing %q", file, want)
 		}
 	}
-	if version != "2026.12.31-1248" {
-		t.Errorf("version = %q, want 2026.12.31-1248", version)
+	if version != "2026.12.31-1301" {
+		t.Errorf("version = %q, want 2026.12.31-1301", version)
 	}
 }
 
@@ -8127,7 +8127,7 @@ func TestLoadingAnimationPretty(t *testing.T) {
 		".skel::before{",
 		"animation:tpsskelshine 1.4s ease-in-out infinite",
 		"居中的粉色双环转圈加呼吸三点",
-		"2026.12.31-1248",
+		"2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}",
 	} {
@@ -8147,8 +8147,8 @@ func TestLoadingAnimationPretty(t *testing.T) {
 			t.Errorf("%s missing %q", file, want)
 		}
 	}
-	if version != "2026.12.31-1248" {
-		t.Errorf("version = %q, want 2026.12.31-1248", version)
+	if version != "2026.12.31-1301" {
+		t.Errorf("version = %q, want 2026.12.31-1301", version)
 	}
 }
 
@@ -8318,8 +8318,8 @@ func TestDateBoxesAutoJumpNoBottomApply(t *testing.T) {
 	if strings.Contains(html, ">Apply Filters</button>") {
 		t.Error("bottom Apply Filters button still present")
 	}
-	if version != "2026.12.31-1248" {
-		t.Errorf("version = %q, want 2026.12.31-1248", version)
+	if version != "2026.12.31-1301" {
+		t.Errorf("version = %q, want 2026.12.31-1301", version)
 	}
 }
 
@@ -8338,16 +8338,28 @@ func TestToolbarCountPagerRowMultiSameRow(t *testing.T) {
 		".toolbar #batchbar{flex:1 1 auto;order:0;flex-wrap:nowrap",
 		"body.multi .toolbar-red{flex-wrap:nowrap}",
 		".toolbar-meta{display:none}",
+		".toolbar-bottom{justify-content:center}",
+		".toolbar-bottom>span{flex:0 1 auto;min-width:0}",
+		".toolbar-bottom .pager{width:auto;justify-content:center}",
+		".toolbar-bottom .pager .perpage{width:76px}",
+		".toolbar-bottom .pager .jumpwrap input{width:76px}",
+		".toolbar-bottom .pager .jumpwrap input{width:61px}",
+		"列表底部的分页条居中显示、不再显示条数，页码输入框和左边的每页条数下拉框一样长",
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("web/index.html missing %q", want)
 		}
 	}
+	for _, banned := range []string{"showing2", "bshowing2", "pshowing2"} {
+		if strings.Contains(html, banned) {
+			t.Errorf("web/index.html still contains bottom count %q", banned)
+		}
+	}
 	if strings.Contains(html, ".toolbar #batchbar{flex:1 1 100%") {
 		t.Error("batchbar still takes its own row")
 	}
-	if version != "2026.12.31-1248" {
-		t.Errorf("version = %q, want 2026.12.31-1248", version)
+	if version != "2026.12.31-1301" {
+		t.Errorf("version = %q, want 2026.12.31-1301", version)
 	}
 }
 
@@ -8361,7 +8373,7 @@ func TestHomeRowMaskBlurClipped(t *testing.T) {
 		`.hrperf-img{width:64px;height:64px;border-radius:50%;overflow:hidden`,
 		`body.masked .hrperf-img img,body.masked .hrsite img{filter:blur(14px) saturate(.85);transform:scale(1.18)}`,
 		`<span class="hrperf-img"><img`,
-		`2026.12.31-1248`,
+		`2026.12.31-1301`,
 	} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("missing %q", want)
@@ -8393,7 +8405,7 @@ func TestHomeRowSelectedVisible(t *testing.T) {
 		"tps_hr_last", "data-hrkind=",
 		".hredit-list{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}",
 		`class="hredit-chip${hrEditKind==='site'?' site':''}" data-idx=`,
-		"2026.12.31-1248",
+		"2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}",
 	} {
@@ -8406,8 +8418,8 @@ func TestHomeRowSelectedVisible(t *testing.T) {
 			t.Errorf("web/index.html still contains reverted %q", banned)
 		}
 	}
-	if version != "2026.12.31-1248" {
-		t.Errorf("version = %q, want 2026.12.31-1248", version)
+	if version != "2026.12.31-1301" {
+		t.Errorf("version = %q, want 2026.12.31-1301", version)
 	}
 }
 
@@ -8440,7 +8452,7 @@ func TestHomeRowHeroTransitionBack(t *testing.T) {
 		".homerows{position:relative;height:188px", "hr-noanim",
 		"el.dataset.hrSig===sig", "sc.scrollLeft=Math.max(0,left)",
 		"loadHrHeroDetail(chosen.kind,chosen.item)",
-		"2026.12.31-1248",
+		"2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}",
 	} {
@@ -8453,15 +8465,15 @@ func TestHomeRowHeroTransitionBack(t *testing.T) {
 			t.Errorf("web/index.html still has janky %q", bad)
 		}
 	}
-	if version != "2026.12.31-1248" {
-		t.Errorf("version = %q, want 2026.12.31-1248", version)
+	if version != "2026.12.31-1301" {
+		t.Errorf("version = %q, want 2026.12.31-1301", version)
 	}
 	changelog, err := os.ReadFile("CHANGELOG.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(changelog), "## 2026.12.31-1248") {
-		t.Error("CHANGELOG.md missing 2026.12.31-1248")
+	if !strings.Contains(string(changelog), "## 2026.12.31-1301") {
+		t.Error("CHANGELOG.md missing 2026.12.31-1301")
 	}
 	if strings.Contains(html, ".hr-arrow{position:absolute;top:50%;transform:translateY(-50%);z-index:3;width:32px;height:32px;border-radius:50%") {
 		t.Error("home row arrows must not be circular buttons")
@@ -8490,7 +8502,7 @@ func TestHomeRowMultiDeviceSync(t *testing.T) {
 		"async function openHomeRowEdit(kind)",
 		"api('/api/home-rows',{timeout:8000})",
 		"手机电脑多端同步", "已保存，其他设备几秒内同步",
-		"2026.12.31-1248",
+		"2026.12.31-1301",
 		"double glowing chevron bands", "viewBox=\"0 0 52 72\"", "width:52px;height:80px",
 		"hr-arrow-rear{opacity:.38}", "stop-color:var(--glow,var(--accent))", "homerow-wrap-perf .hr-arrow{top:40px}",
 	} {
@@ -8513,15 +8525,15 @@ func TestHomeRowMultiDeviceSync(t *testing.T) {
 	if !strings.Contains(string(backend), `setSetting("home_rows_custom"`) {
 		t.Error("homerows.go no longer saves order to NAS settings")
 	}
-	if version != "2026.12.31-1248" {
-		t.Errorf("version = %q, want 2026.12.31-1248", version)
+	if version != "2026.12.31-1301" {
+		t.Errorf("version = %q, want 2026.12.31-1301", version)
 	}
 	changelog, err := os.ReadFile("CHANGELOG.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(changelog), "## 2026.12.31-1248") {
-		t.Error("CHANGELOG.md missing 2026.12.31-1248")
+	if !strings.Contains(string(changelog), "## 2026.12.31-1301") {
+		t.Error("CHANGELOG.md missing 2026.12.31-1301")
 	}
 }
 
@@ -8541,7 +8553,7 @@ func TestHomeRowArrowPaging(t *testing.T) {
 		"R.disabled=sc.scrollLeft>=max-4",
 		"behavior:reduced?'auto':'smooth'",
 		"保留上一页的最后一个",
-		"2026.12.31-1248",
+		"2026.12.31-1301",
 		"double chevron bands", "viewBox=\"0 0 52 72\"",
 		"Arrow height equals the row item height",
 		"homerow-wrap-perf .hr-arrow{top:40px;height:64px}",
@@ -8558,19 +8570,23 @@ func TestHomeRowArrowPaging(t *testing.T) {
 		"mask-image:linear-gradient(to right,transparent 0,rgba(0,0,0,.3) 28px,rgba(0,0,0,.72) 52px,#000 76px)",
 		"mask-image:linear-gradient(to left,transparent 0,rgba(0,0,0,.3) 28px,rgba(0,0,0,.72) 52px,#000 76px)",
 		"hr-fade-l.hr-fade-r", "wrap.classList.toggle('hr-fade-l'",
+		"document.addEventListener('wheel'", "{passive:false}",
+		"e.target.closest('.homerow')", "if(e.ctrlKey)return",
+		"e.deltaMode===1?raw*32", "sc.style.scrollBehavior='auto'",
+		"鼠标悬停在这两行上滚滚轮是左右滚这一行且页面不上下动",
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("web/index.html missing %q", want)
 		}
 	}
-	if version != "2026.12.31-1248" {
-		t.Errorf("version = %q, want 2026.12.31-1248", version)
+	if version != "2026.12.31-1301" {
+		t.Errorf("version = %q, want 2026.12.31-1301", version)
 	}
 	changelog, err := os.ReadFile("CHANGELOG.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(changelog), "## 2026.12.31-1248") {
-		t.Error("CHANGELOG.md missing 2026.12.31-1248")
+	if !strings.Contains(string(changelog), "## 2026.12.31-1301") {
+		t.Error("CHANGELOG.md missing 2026.12.31-1301")
 	}
 }
