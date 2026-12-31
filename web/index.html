@@ -1185,8 +1185,7 @@ body.multi .toolbar-red{flex-wrap:nowrap}
  .toolbar{padding:6px 7px;border-radius:16px}
  .toolbar-row{gap:5px}
  .toolbar #multibtn{padding:6px 11px;font-size:13.5px}
- .toolbar-meta .tcount{font-size:11px}
- .toolbar-meta .tfetched{display:none}
+ .toolbar-meta{display:none}
  .toolbar .cardtoggle{width:76px;height:28px}
  .toolbar .cardtoggle .knob{top:4px;transform:translateX(48px)}
  .toolbar .cardtoggle.off .knob{transform:translateX(0)}
@@ -1593,10 +1592,11 @@ body.masked .hrperf-img img,body.masked .hrsite img{filter:blur(14px) saturate(.
    clicked avatar/logo flies to the upper-left and grows, details
    fade/slide in on its right, and Back reverses the same motion
    into the restored rows. */
-.homerows{position:relative}
-.homerow{transition:opacity .42s ease,transform .42s cubic-bezier(.22,1,.36,1)}
+.homerows{position:relative;height:188px;overflow-anchor:none}
+.homerow{transition:opacity .32s ease,transform .32s cubic-bezier(.22,1,.36,1);will-change:opacity,transform}
 .homerows.hr-leaving .homerow{opacity:0;transform:translateY(-10px) scale(.985);pointer-events:none}
-.hrhero{display:flex;align-items:center;gap:24px;padding:16px 6px 20px;animation:hrhero-in .58s cubic-bezier(.22,1,.36,1) both}
+.hrhero{display:flex;align-items:center;gap:24px;height:188px;padding:16px 6px 20px;animation:hrhero-in .42s cubic-bezier(.22,1,.36,1) both}
+.homerows.hr-noanim .hrhero,.homerows.hr-noanim .hrhero-details{animation:none}
 @keyframes hrhero-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 .homerows.hr-returning .hrhero{opacity:0;transform:translateY(8px) scale(.99);transition:opacity .4s ease,transform .4s cubic-bezier(.22,1,.36,1)}
 .hrhero-visual{flex:none;display:flex;align-items:center;justify-content:center;overflow:hidden;background:var(--card);box-shadow:0 18px 44px rgba(0,0,0,.38)}
@@ -1607,7 +1607,7 @@ body.masked .hrperf-img img,body.masked .hrsite img{filter:blur(14px) saturate(.
 .hrhero-visual.site img{object-fit:contain}
 .hrhero-visual .hrsitename{color:#fff;font-weight:800;font-size:28px;text-align:center;line-height:1.2;word-break:break-word}
 body.masked .hrhero-visual img{filter:blur(16px) saturate(.85);transform:scale(1.18)}
-.hrhero-details{flex:1;min-width:0;animation:hrdetails-in .62s .08s cubic-bezier(.22,1,.36,1) both}
+.hrhero-details{flex:1;min-width:0;max-height:156px;overflow:hidden;display:flex;flex-direction:column;align-items:flex-start;animation:hrdetails-in .45s .04s cubic-bezier(.22,1,.36,1) both}
 @keyframes hrdetails-in{from{opacity:0;transform:translateX(22px)}to{opacity:1;transform:none}}
 .hrback{display:inline-flex;align-items:center;gap:6px;margin:0 0 12px;padding:7px 13px;border-radius:999px;border:1px solid var(--border);background:var(--card);color:var(--text);cursor:pointer;font-size:14px;transition:transform .18s ease,border-color .18s ease}
 .hrback:hover{transform:translateX(-2px);border-color:var(--accent)}
@@ -1615,18 +1615,19 @@ body.masked .hrhero-visual img{filter:blur(16px) saturate(.85);transform:scale(1
 .hrhero-details h2{margin:4px 0 10px;font-size:36px;line-height:1.12;overflow-wrap:anywhere}
 .hrhero-meta{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
 .hrhero-meta span{padding:5px 10px;border:1px solid var(--border);border-radius:999px;background:color-mix(in srgb,var(--card) 82%,transparent);color:var(--text2);font-size:13px}
-.hrhero-detail{color:var(--muted);line-height:1.65;font-size:14.5px;max-width:900px}
+.hrhero-detail{color:var(--muted);line-height:1.55;font-size:14.5px;max-width:900px;flex:1;min-height:0;width:100%;overflow-y:auto;scrollbar-width:none;transition:opacity .25s ease}
+.hrhero-detail::-webkit-scrollbar{display:none}
 .hrhero-detail p{margin:0 0 8px}
 .hrhero-detail .hrfacts{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:8px}
 .hrhero-detail .hrfacts b{color:var(--text2);font-weight:600}
-.hrfly{position:fixed;z-index:999;pointer-events:none;overflow:hidden;display:flex;align-items:center;justify-content:center;background:var(--card);box-shadow:0 20px 48px rgba(0,0,0,.45);will-change:left,top,width,height,opacity,border-radius}
+.hrfly{position:fixed;z-index:999;pointer-events:none;overflow:hidden;display:flex;align-items:center;justify-content:center;background:var(--card);box-shadow:0 20px 48px rgba(0,0,0,.45);transform-origin:0 0;will-change:transform,opacity;backface-visibility:hidden}
 .hrfly.site{background:#334155;padding:10px 14px}
 .hrfly img{width:100%;height:100%;display:block}
 .hrfly.performer img{object-fit:cover}
 .hrfly.site img{object-fit:contain}
 .hrfly .hrsitename{color:#fff;font-weight:800;text-align:center;line-height:1.2;word-break:break-word}
 body.masked .hrfly img{filter:blur(14px) saturate(.85);transform:scale(1.18)}
-@media(max-width:640px){.hrhero{gap:15px;padding:12px 2px 16px;align-items:flex-start}.hrhero-visual.performer{width:104px;height:104px}.hrhero-visual.site{width:142px;height:96px;border-radius:14px;padding:12px}.hrhero-details h2{font-size:25px}.hrhero-detail{font-size:13.5px}.hrback{margin-bottom:9px}}
+@media(max-width:640px){.homerows{height:164px}.hrhero{gap:15px;height:164px;padding:12px 2px 16px;align-items:center}.hrhero-details{max-height:142px}.hrback{margin-bottom:6px;padding:5px 11px}.hrhero-meta{margin-bottom:7px}.hrhero-visual.performer{width:104px;height:104px}.hrhero-visual.site{width:142px;height:96px;border-radius:14px;padding:12px}.hrhero-details h2{font-size:22px}.hrhero-meta span{padding:3px 8px;font-size:12px}.hrhero-detail{font-size:13.5px}.hrback{margin-bottom:9px}}
 @media(prefers-reduced-motion:reduce){.hrhero,.hrhero-details{animation:none}.homerow,.homerows.hr-returning .hrhero{transition:none}}
 </style><script>try{var _t=localStorage.getItem('tps_theme')||'orange',_m=localStorage.getItem('tps_mode')||'auto';
 var _h=new Date().getHours();document.documentElement.dataset.theme=_t;
@@ -1635,7 +1636,7 @@ document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_coll
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
 <div id="topprogress" aria-hidden="true"></div>
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2026.12.31-1153</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2026.12.31-1207</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -3175,7 +3176,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <div class="toc">${[['wiki-browse','浏览与筛选'],['wiki-res','资源与解包'],['wiki-net','客户端网络'],['wiki-plugin','插件'],['wiki-115','115 下载'],['wiki-auto','自动获取'],['wiki-db','数据库'],['wiki-ui','界面与主题'],['wiki-faq','常见问题']].map(([id,t])=>`<button onclick="wikiGo('${id}')">${t}</button>`).join('')}</div>
  <div class="wikicard" id="wiki-browse"><h2>浏览与筛选</h2><ul>
 <li>场景页工具栏上方有一行演员（圆形头像加名字）和一行片商（横方块只放 logo、不写名字），左右滑动看其余的（手机手指滑、电脑鼠标按住拖），演员默认 16 个填满整行，鼠标经过会放大，点演员/片商后两行会丝滑收起，选中的头像/logo 放大移到左上方，右侧显示名称、全部场景数和详情，下面就是筛选后的全部场景；点「返回」会动画回到原来的两行和位置。每行最右边同形状的齿轮按钮（演员圆形、片商方块）可设置显示谁：设置里已选的演员/片商都是小标签、按住 ⠿ 拖动排序（手机也能拖）；搜索添加、移除、隐藏整行，保存到 NAS 数据库；恢复默认还原 TPDB 首页最佳表演者/本周热门网站前列名单（TPDB 接口不开放首页榜单，默认名单按官网首页前列、头像和 logo 由 NAS 解析缓存，不会跟着官网每周自动变）。</li>
- <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / Wiki，点卡片进详情。左上角品牌是粉色 THEPornS 字标（透明底，登录页也是这个字标）。手机上顶栏只留字标和右上角菜单按钮，点开立刻全屏铺满显示（跟 TPDB 一样不淡入、不滑动，底下页面不会透出来）、无圆角的菜单（场景/表演者/表演者网站/网站/标签/Wiki 竖排、字号和间距跟 TPDB 一样，搜索在下面，头像/遮罩/语言/主题/日志/设置在最底下一排），点右上角 × 立刻关闭；头部跟 TPDB 一样是贴顶全宽的深蓝实色栏（无圆角、无悬浮边距）；页面加载时屏幕最顶部有一条粉色进度条（切页、翻页、筛选、进详情、搜资源时走动，加载完走满消失，后台轮询和提前备数据不触发，缓存秒显时不闪），详情/演员/设置页加载中是居中的粉色双环转圈加呼吸三点，列表骨架卡片有柔和扫光；顶部进度条是粉色流光渐变带发光；菜单是原地展开的，打开时左上角字标和右上角按钮的位置都不动，只有按钮图标变成 ×，菜单图标和「搜索」文字左对齐，底部一排图标按钮都是正圆/正方形不变形、不换行。在页面中间点右上角菜单按钮也能直接打开，不用滑回最上面，关闭后回到原来的位置。主题面板在导航栏下方留了间距、不会贴着顶栏，里面的主题色圆点是正圆不变形；手机菜单里点主题，面板会降到菜单底部工具行上方打开。点左上角字标回首页（场景页），菜单打开时点字标也会先关菜单再回首页。导航栏高度和 TPDB 一样（64px）；在任何页面往下滚动导航栏会自动隐藏，往上滚动马上显示，不用滑回最上面（电脑版侧边导航的侧栏不隐藏）；双击导航栏空白处可快速回到页面顶部（点左上角字标、菜单和工具按钮仍是各自原来的功能，不会误触发）。从详情从筛选页点进场景再返回，列表会按离开时的样子直接显示（包括返回第 2 页以后），不用再点「应用」筛选；后台刷新失败或返回空页时也不会把列表清空，会自动重试。界面会按设备宽度自适应：小屏手机、折叠屏、平板、电脑和超宽屏的卡片列数、边距和字号都会自动调整，横屏和刘海屏也不会被遮挡；平板上筛选框收窄成左侧一列、不挤压卡片，顶栏保持一行不换行；左侧筛选框滚动时距屏幕顶部和底部的距离固定（导航栏出现时在导航下方、丝滑变矮，隐藏时滑到顶部变高，底部始终留同样间距），不跳来跳去，筛选框顶部不再有单独的「筛选」标题行，导航栏的按钮改叫「搜索」；演员/片商行可以左右滑动（手机手指滑、电脑鼠标按住拖）看其余的，鼠标经过会放大；选中后两行收起、头像/logo 放大到左上方并在右侧显示详情，点返回动画恢复两行，右边的设置按钮固定不动，遮罩模式下演员头像只在圆形内部模糊、片商 logo 只在方块内部模糊，不会溢到外面；筛选框里的「应用」按钮和左边的下拉框一样高，列表工具栏的按钮调矮了、占的空间更少，第一行是多选/卡片/排序/刷新（多选操作也在第一行、不多占一行），第二行整行分页，条数弱化显示在分页行 Go 后面；多选栏的「目录：默认」下拉框和旁边的按钮一样高、文字完整显示不被遮挡，所有按钮的文字都上下左右居中；有资源的卡片有明显细边框区分、发光更明显。</li>
+ <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / Wiki，点卡片进详情。左上角品牌是粉色 THEPornS 字标（透明底，登录页也是这个字标）。手机上顶栏只留字标和右上角菜单按钮，点开立刻全屏铺满显示（跟 TPDB 一样不淡入、不滑动，底下页面不会透出来）、无圆角的菜单（场景/表演者/表演者网站/网站/标签/Wiki 竖排、字号和间距跟 TPDB 一样，搜索在下面，头像/遮罩/语言/主题/日志/设置在最底下一排），点右上角 × 立刻关闭；头部跟 TPDB 一样是贴顶全宽的深蓝实色栏（无圆角、无悬浮边距）；页面加载时屏幕最顶部有一条粉色进度条（切页、翻页、筛选、进详情、搜资源时走动，加载完走满消失，后台轮询和提前备数据不触发，缓存秒显时不闪），详情/演员/设置页加载中是居中的粉色双环转圈加呼吸三点，列表骨架卡片有柔和扫光；顶部进度条是粉色流光渐变带发光；菜单是原地展开的，打开时左上角字标和右上角按钮的位置都不动，只有按钮图标变成 ×，菜单图标和「搜索」文字左对齐，底部一排图标按钮都是正圆/正方形不变形、不换行。在页面中间点右上角菜单按钮也能直接打开，不用滑回最上面，关闭后回到原来的位置。主题面板在导航栏下方留了间距、不会贴着顶栏，里面的主题色圆点是正圆不变形；手机菜单里点主题，面板会降到菜单底部工具行上方打开。点左上角字标回首页（场景页），菜单打开时点字标也会先关菜单再回首页。导航栏高度和 TPDB 一样（64px）；在任何页面往下滚动导航栏会自动隐藏，往上滚动马上显示，不用滑回最上面（电脑版侧边导航的侧栏不隐藏）；双击导航栏空白处可快速回到页面顶部（点左上角字标、菜单和工具按钮仍是各自原来的功能，不会误触发）。从详情从筛选页点进场景再返回，列表会按离开时的样子直接显示（包括返回第 2 页以后），不用再点「应用」筛选；后台刷新失败或返回空页时也不会把列表清空，会自动重试。界面会按设备宽度自适应：小屏手机、折叠屏、平板、电脑和超宽屏的卡片列数、边距和字号都会自动调整，横屏和刘海屏也不会被遮挡；平板上筛选框收窄成左侧一列、不挤压卡片，顶栏保持一行不换行；左侧筛选框滚动时距屏幕顶部和底部的距离固定（导航栏出现时在导航下方、丝滑变矮，隐藏时滑到顶部变高，底部始终留同样间距），不跳来跳去，筛选框顶部不再有单独的「筛选」标题行，导航栏的按钮改叫「搜索」；演员/片商行可以左右滑动（手机手指滑、电脑鼠标按住拖）看其余的，鼠标经过会放大；选中后两行收起、头像/logo 放大到左上方并在右侧显示详情（固定高度不乱跳），点返回动画恢复两行原位置，右边的设置按钮固定不动，遮罩模式下演员头像只在圆形内部模糊、片商 logo 只在方块内部模糊，不会溢到外面；筛选框里的「应用」按钮和左边的下拉框一样高，列表工具栏的按钮调矮了、占的空间更少，第一行是多选/卡片/排序/刷新（多选操作也在第一行、不多占一行），第二行整行分页，条数弱化显示在分页行 Go 后面（手机上不显示条数，避免挤出分页行）；多选栏的「目录：默认」下拉框和旁边的按钮一样高、文字完整显示不被遮挡，所有按钮的文字都上下左右居中；有资源的卡片有明显细边框区分、发光更明显。</li>
  <li>左侧筛选可按关键词、标签、表演者、性别、日期、网站、导演、时长筛，选好点上面的「应用」（筛选框底部不再有「应用筛选」按钮）；日期是年、月、日三个框，填满年份自动跳到月份、填满月份自动跳到日期，月和日都能输两位数，月只输一位时按回车或右方向键跳到日框，日框按回车直接应用，也可以点开日历选；演员性别颜色：女粉、男蓝、跨性别紫、非二元黄、间性青、未知灰。</li>
  <li>列表上方是紧凑的两行工具栏：第一行多选、条数和拉取时间、卡片/表格切换、排序和圆形刷新按钮，第二行整行分页（页码、每页条数、跳页都在一行，手机上页码自动收少保证不换行）；所有下拉箭头是同一种小箭头，每页条数的「页」字不会被箭头挡住。卡片/表格两种视图可切换；每页 25/50/100 条；排序跟 TPDB 一样，排序菜单打开时完整显示在卡片上方、不会被卡片遮挡。登录密码输错会回到登录页并提示密码错误，可直接重新输入。</li>
  <li>场景数据永久缓存到 NAS：看过的场景列表页和影片详情都存在 NAS 数据库里不过期，打开、翻页、筛选先读 NAS 秒显，不用现等 TPDB；NAS 每 5 分钟后台定时拉最新场景页（25/50/100 每页都备好），旧筛选页也会轮换刷新；打开旧场景先秒显缓存、后台拉 TPDB 最新详情换上，下次打开就是新的。手机网络加载到的场景也会存回 NAS。升级时旧数据库的场景缓存表会自动补齐新列，不用清库。看过的列表页另外还存在这台手机/浏览器的本地缓存里（最多留一天），重新打开 TPS、来回翻页、重复同一筛选都先秒显备好的页面，再在后台悄悄拉最新数据换上，不用干等（已有资源标记仍实时刷新）；打开 TPS 后空闲时还会用手机网络提前备好场景前两页和表演者/表演者网站/网站/标签的第一页，切换标签不用现等；一页加载完会提前备好后面 3 页和上一页（连封面一起），手指碰到页码按钮也会先备那一页，点「下一页」通常已经准备好。提前备数据只走手机网络，手机没开代理直连不了时不备、不占 NAS 上传流量；代价是会多用一点手机流量（备了没看的页）。每页 50/100 条时几个分块同时拉；卡片先显示、已有资源标记随后补上。点「刷新」仍是强制拉最新。</li>
@@ -3643,7 +3644,7 @@ function hrSetHeroCount(total){
 async function loadHrHeroDetail(kind,it){
  const box=$('hrhero-detail');if(!box)return;
  const key=kind+':'+(it.id||it.slug||it.name);
- if(hrHeroDetailCache.has(key)){box.innerHTML=hrHeroDetailCache.get(key);return}
+ if(hrHeroDetailCache.has(key)){box.innerHTML=hrHeroDetailCache.get(key);box.style.opacity='1';return}
  let html='';
  try{
   if(kind==='performer'&&it.slug){
@@ -3676,7 +3677,7 @@ async function loadHrHeroDetail(kind,it){
   :'<p>下面是这个片商的全部场景，可以继续用左侧搜索、排序和多选。</p>';
  hrHeroDetailCache.set(key,html);
  const cur=$('hrhero-detail');
- if(cur&&document.querySelector('.hrhero')?.dataset.hrid==String(it.id||0))cur.innerHTML=html}
+ if(cur&&document.querySelector('.hrhero')?.dataset.hrid==String(it.id||0)){cur.style.opacity='0';cur.innerHTML=html;requestAnimationFrame(()=>{cur.style.opacity='1'})}}
 function hrMakeFly(kind,it,rect){
  document.querySelectorAll('.hrfly').forEach(x=>x.remove());
  const fly=document.createElement('div');
@@ -3684,15 +3685,23 @@ function hrMakeFly(kind,it,rect){
  fly.innerHTML=it.image?`<img src="${esc(it.image)}" alt="">`:`<span class="hrsitename">${esc(it.name)}</span>`;
  Object.assign(fly.style,{left:rect.left+'px',top:rect.top+'px',
   width:rect.width+'px',height:rect.height+'px',
-  borderRadius:kind==='performer'?'50%':'10px'});
+  borderRadius:kind==='performer'?'50%':'10px',
+  transform:'translate3d(0,0,0) scale(1,1)'});
+ fly._hrBase={left:rect.left,top:rect.top,width:rect.width,height:rect.height};
+ fly._hrState={x:0,y:0,sx:1,sy:1,opacity:1};
  document.body.appendChild(fly);return fly}
 function hrAnimateFly(fly,to,dur){
  if(!fly||!fly.animate)return Promise.resolve();
- const from=fly.getBoundingClientRect();
+ const base=fly._hrBase,from=fly._hrState||{x:0,y:0,sx:1,sy:1,opacity:1};
+ const next={x:to.left-base.left,y:to.top-base.top,
+  sx:to.width/base.width,sy:to.height/base.height,
+  opacity:to.opacity==null?1:to.opacity};
+ const tf=v=>`translate3d(${v.x}px,${v.y}px,0) scale(${v.sx},${v.sy})`;
  const a=fly.animate([
-  {left:from.left+'px',top:from.top+'px',width:from.width+'px',height:from.height+'px',borderRadius:getComputedStyle(fly).borderRadius,opacity:1},
-  {left:to.left+'px',top:to.top+'px',width:to.width+'px',height:to.height+'px',borderRadius:to.radius,opacity:to.opacity==null?1:to.opacity}
- ],{duration:dur||620,easing:'cubic-bezier(.22,1,.36,1)',fill:'forwards'});
+  {transform:tf(from),opacity:from.opacity},
+  {transform:tf(next),opacity:next.opacity}
+ ],{duration:dur||480,easing:'cubic-bezier(.22,1,.36,1)',fill:'forwards'});
+ fly._hrState=next;
  return a.finished.catch(()=>{})}
 function hrFinishFly(){
  if(!hrPendingFly)return;
@@ -3708,10 +3717,12 @@ function hrFinishFly(){
    if(visual)target=visual.getBoundingClientRect();
   }
   if(target&&pending.fly.isConnected){
-   await hrAnimateFly(pending.fly,{left:target.left,top:target.top,
-    width:target.width,height:target.height,
-    radius:pending.kind==='performer'?'50%':'10px'},190);
-   await pending.fly.animate([{opacity:1},{opacity:0}],{duration:150,easing:'ease',fill:'forwards'}).finished.catch(()=>{});
+   const cur=pending.fly.getBoundingClientRect();
+   const delta=Math.max(Math.abs(cur.left-target.left),Math.abs(cur.top-target.top),
+    Math.abs(cur.width-target.width),Math.abs(cur.height-target.height));
+   if(delta>2)await hrAnimateFly(pending.fly,{left:target.left,top:target.top,
+    width:target.width,height:target.height},160);
+   await pending.fly.animate([{opacity:1},{opacity:0}],{duration:110,easing:'ease',fill:'forwards'}).finished.catch(()=>{});
   }
   pending.fly.remove();
   if(hrPendingFly===pending)hrPendingFly=null;
@@ -3735,6 +3746,13 @@ function renderHomeRows(){const el=$('homerows');if(!el||!homeRowsData)return;
  // enlarged visual upper-left, details on the right, Back button.
  const keep=[...el.querySelectorAll('.homerow-scroll')].map(sc=>sc.scrollLeft);
  const chosen=hrSelectedItem(homeRowsData);
+ const sig=chosen?('hero:'+chosen.kind+':'+(chosen.item.id||chosen.item.name))
+  :('rows:'+(homeRowsData.show_performers?1:0)+(homeRowsData.show_sites?1:0)+':'
+   +(homeRowsData.performers||[]).map(x=>x.id||x.name).join(',')
+   +'|'+(homeRowsData.sites||[]).map(x=>x.id||x.name).join(','));
+ if(el.dataset.hrSig===sig&&el.children.length){hrFinishFly();return}
+ el.dataset.hrSig=sig;
+ el.classList.toggle('hr-noanim',!!(chosen&&hrPendingFly&&hrPendingFly.mode==='in'));
  el.innerHTML=homeRowsHTML(homeRowsData);
  if(chosen){
   loadHrHeroDetail(chosen.kind,chosen.item);
@@ -3745,13 +3763,14 @@ function renderHomeRows(){const el=$('homerows');if(!el||!homeRowsData)return;
   const saved=returning&&returning.rows?returning.rows[i]:keep[i];
   if(saved)sc.scrollLeft=saved});
  if(returning&&returning.scrollY)window.scrollTo(0,returning.scrollY);
- requestAnimationFrame(()=>{for(const sc of rows){
+ if(!returning)for(const sc of rows){
   const items=[...sc.querySelectorAll('.selected')];if(!items.length)continue;
   const last=sessionStorage.getItem('tps_hr_last')||'';
   const target=items.find(x=>last&&last===x.dataset.hrkind+':'+x.dataset.hrid)||items[0];
   const tr=target.getBoundingClientRect(),sr=sc.getBoundingClientRect();
-  const left=sc.scrollLeft+(tr.left-sr.left)-(sc.clientWidth-target.offsetWidth)/2;
-  sc.scrollTo({left:Math.max(0,left),behavior:'smooth'})}});
+  if(tr.left<sr.left||tr.right>sr.right){
+   const left=sc.scrollLeft+(tr.left-sr.left)-(sc.clientWidth-target.offsetWidth)/2;
+   sc.scrollLeft=Math.max(0,left)}}
  hrFinishFly()}
 async function loadHomeRows(){renderHomeRows();
  try{homeRowsData=await api('/api/home-rows');renderHomeRows()}catch(e){}}
@@ -3781,10 +3800,8 @@ async function homeRowClick(kind,id,name,event){
  const tw=kind==='performer'?(mobile?104:150):(mobile?142:240);
  const th=kind==='performer'?tw:(mobile?96:150);
  box.classList.add('hr-leaving');
- if(box.animate)box.animate([{height:br.height+'px'},{height:(th+36)+'px'}],
-  {duration:620,easing:'cubic-bezier(.22,1,.36,1)',fill:'forwards'});
- await hrAnimateFly(fly,{left:br.left+(mobile?2:6),top:br.top+(mobile?12:16),
-  width:tw,height:th,radius:kind==='performer'?'50%':'18px'},620);
+ await hrAnimateFly(fly,{left:br.left+(mobile?2:6),top:br.top+(mobile?30:19),
+  width:tw,height:th},480);
  navTo(target);
  // If home-row data was not ready, do not strand the clone.
  setTimeout(()=>{if(hrPendingFly&&hrPendingFly.fly===fly&&!document.querySelector('.hrhero')){
@@ -3813,9 +3830,7 @@ async function homeRowBack(event){
  const to=saved?{left:saved.left,top:saved.top,width:saved.width,height:saved.height}
   :{left:br.left+6,top:br.top+8,width:tw,height:th};
  box.classList.add('hr-returning');
- if(box.animate)box.animate([{height:br.height+'px'},{height:'190px'}],
-  {duration:620,easing:'cubic-bezier(.22,1,.36,1)',fill:'forwards'});
- await hrAnimateFly(fly,{...to,radius:kind==='performer'?'50%':'10px'},620);
+ await hrAnimateFly(fly,to,480);
  navTo(target);
  setTimeout(()=>{if(hrPendingFly&&hrPendingFly.fly===fly&&!document.querySelector('.homerow-scroll')){
   fly.remove();hrPendingFly=null;hrTransitioning=false}},2500)}
