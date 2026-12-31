@@ -1589,7 +1589,7 @@ document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_coll
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
 <div id="topprogress" aria-hidden="true"></div>
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2026.12.31-1133</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2026.12.31-1136</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -1612,13 +1612,13 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
  <div id="logbody">加载中…</div>
 </div></div>
 
-<div class="modal" id="sharemodal"><div class="sheet" style="max-width:760px">
+<div class="modal" id="sharemodal" onclick="if(event.target===this)closeShare()"><div class="sheet" style="max-width:760px">
  <h3 style="margin:0 0 6px">我来分享</h3>
  <small>不用注册账号，填好链接保存就行；每次上传都会随机生成一个头像和昵称。分享与本片无关的链接会被删除。</small>
  <div class="shareform" id="shareform"></div>
 </div></div>
 
-<div class="modal" id="homerowmodal"><div class="sheet" style="max-width:620px">
+<div class="modal" id="homerowmodal" onclick="if(event.target===this)closeHomeRowEdit()"><div class="sheet" style="max-width:620px">
  <h3 style="margin:0 0 6px" id="hredit-title">自定义</h3>
  <small id="hredit-note"></small>
  <div style="margin:12px 0"><label style="display:inline-flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="hredit-show"> 显示这一行</label></div>
