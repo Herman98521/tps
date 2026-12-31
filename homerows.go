@@ -213,6 +213,27 @@ func effectiveHomeRows() homeRows {
 	return out
 }
 
+
+// prependHomeRow puts item at the very front of list (the most
+// recently added performer/site shows first), dropping any older
+// copy of the same id/name and capping the row at 40.
+func prependHomeRow(list []homeRowItem, item homeRowItem) []homeRowItem {
+	out := []homeRowItem{item}
+	for _, it := range list {
+		if len(out) >= 40 {
+			break
+		}
+		if item.ID != 0 && it.ID == item.ID {
+			continue
+		}
+		if strings.EqualFold(it.Name, item.Name) {
+			continue
+		}
+		out = append(out, it)
+	}
+	return out
+}
+
 func handleHomeRows(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost {
 		var in struct {
@@ -221,12 +242,46 @@ func handleHomeRows(w http.ResponseWriter, r *http.Request) {
 			Sites          *[]homeRowItem `json:"sites"`
 			ShowPerformers *bool          `json:"show_performers"`
 			ShowSites      *bool          `json:"show_sites"`
+			// Add is the detail-page "加入首页" button: prepend one
+			// performer/site to its home row, most recent first.
+			// Merged here on the NAS against the effective list so
+			// a stale page on another device cannot overwrite the
+			// order, and adding to one row does not freeze the
+			// other row's default list.
+			Add *struct {
+				Kind string      `json:"kind"`
+				Item homeRowItem `json:"item"`
+			} `json:"add"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in); err != nil {
 			sendErr(w, err)
 			return
 		}
-		if in.Reset {
+		if in.Add != nil && (in.Add.Kind == "performer" || in.Add.Kind == "site") &&
+			strings.TrimSpace(in.Add.Item.Name) != "" {
+			item := in.Add.Item
+			item.Name = strings.TrimSpace(item.Name)
+			eff := effectiveHomeRows()
+			hr := homeRows{ShowPerformers: true, ShowSites: true}
+			if c := customHomeRows(); c != nil {
+				hr = *c
+			}
+			hr.Custom = false
+			if in.Add.Kind == "performer" {
+				hr.Performers = prependHomeRow(eff.Performers, item)
+				hr.PerfCustom = true
+				hr.ShowPerformers = true
+			} else {
+				hr.Sites = prependHomeRow(eff.Sites, item)
+				hr.SiteCustom = true
+				hr.ShowSites = true
+			}
+			b, _ := json.Marshal(hr)
+			setSetting("home_rows_custom", string(b))
+			logInfo("已把%s「%s」加入首页%s行最前面（最后添加的排最前），其他设备几秒内同步",
+				map[string]string{"performer": "演员", "site": "片商"}[in.Add.Kind], item.Name,
+				map[string]string{"performer": "演员", "site": "片商"}[in.Add.Kind])
+		} else if in.Reset {
 			setSetting("home_rows_custom", "")
 			logInfo("首页演员/片商行已恢复默认（TPDB 首页名单）")
 		} else {

@@ -1,3 +1,27 @@
+# Release ledger — 2026.12.31-1308（加入首页按钮放名字右边）
+
+原话：「加入首页按钮都放演员名和片商名的右边。」（2026-12-31 13:08）；1305 未发，本项合并改版号 2026.12.31-1308，未上传、等预览确认
+
+- [x] 演员详情页（renderPerformer）：「＋ 加入首页」从名字/星级下方移到演员名右边同一行（.dtitle.perfnamerow，紧挨名字、垂直居中，长名字/手机自动换行），星级回到名字正下方
+- [x] 选中演员/片商详情区（hrHeroHTML）：「＋ 加入首页」从「返回」旁边移到演员名/片商名右边同一行（.hrhero-namerow），「返回」单独一行不变；详情区固定高度不变、按钮不占新行
+- [x] 同步 Wiki 浏览章/README 简介/CHANGELOG（1305 未发条目合并改名 1308 并注明按钮在名字右边）；版号改 2026.12.31-1308（main.go const+登录页 / web/index.html / docker.yml / main_test.go 版本断言），TestHomeRowAddToFront 补 namerow 断言，代码无 1305 残留（台账历史除外）
+- [x] 前端 2 个 script 块 node --check 通过；本机无 Go 工具链，gofmt/vet/test/build 未本地跑
+- [x] 预览图 ~/workspace/tps-add-home-nameright-preview.png（示意渲染：演员详情页名字右边按钮/片商详情区名字右边按钮；本机无浏览器渲染）；不上传（等确认）
+- [ ] NAS/手机实机待验证：两处按钮都在名字右边、长名字换行不挤、手机按钮不溢出、点击加入置顶照常
+
+# Release ledger — 2026.12.31-1305（演员/片商详情页加入首页置顶）
+
+原话：「https://tps.0521.uk:555/performers/ines-s-darkbrown-c2015-2016-metart 像这种演员页或者片商页，都加一个按钮，加入首页。这样就自动添加到首页的演员和片商那行上面了，最后添加的放最前面。」（2026-12-31 13:05）；1303 已发，本批在其上叠加，本地版号 2026.12.31-1305，未上传、等预览确认
+
+- [x] 演员详情页按钮（web/index.html renderPerformer）：名字/星级下方「＋ 加入首页」主题色胶囊按钮（.hraddbtn），用 perf 的 id/name/face（无 face 用 image）/slug 加入；点击变「加入中…」→「✓ 已加入首页最前」+ toast，失败恢复按钮
+- [x] 片商/演员详情区按钮（hrHeroHTML）：「返回」旁边同款「＋ 加入首页」；hrHeroItem 记住当前详情项避免名字转义问题
+- [x] 没在首页行里的也能加：hrSelectedItem 在 URL 选中演员（performers[id]=名字）/片商（site_id+site）但不在行里时合成详情 hero（以前只显示两行、没地方加，如从网站列表/场景点进片商），loadHrHeroDetail 用 /api/suggest 补 logo/头像和 slug，加入前 addToHomeRow 也会补图；homeRowBack 对合成项用 hrHeroItem 做返回飞行
+- [x] 后端置顶合并（homerows.go）：POST /api/home-rows 新增 add{kind,item}，服务端按 effectiveHomeRows 现行名单 prependHomeRow 置顶（最后添加排最前、已在行里移到最前不重复、同名也去重、上限 40），只把该行标 custom 并自动显示，另一行不冻结默认名单；多端旧页面不会覆盖顺序，日志白话写明加入哪行最前面
+- [x] 同步 Wiki 浏览章/README 简介/CHANGELOG 1305 条目；版号改 2026.12.31-1305（main.go const+登录页 / web/index.html / docker.yml / main_test.go 版本断言，CHANGELOG 历史 ##1303 检查保留），新增 TestHomeRowAddToFront（置顶/已有移到最前/同名去重 + 前后端断言），代码无 1303 残留（CHANGELOG/台账历史除外）
+- [x] 前端 2 个 script 块 node --check 通过；本机无 Go 工具链，gofmt/vet/test/build 未本地跑
+- [x] 预览图 ~/workspace/tps-add-home-preview.png（示意渲染：演员详情页按钮/片商详情区返回旁按钮/回首页新加入在行最前面；本机无浏览器渲染）；不上传（等确认）
+- [ ] NAS/手机实机待验证：演员详情页点加入后回首页演员行最前面、片商详情区点加入后片商行最前面、已在行里的移到最前不重复、没在行里的片商点进去有详情区可加入、其他设备几秒内同步
+
 # Release ledger — 2026.12.31-1303（顶部计数左、分页右+顶部页码同长）
 
 原话：「合并：顶部计数左、分页右。」（2026-12-31 13:03）；1301 已上传（commit f93a75d，GHCR latest 已更新），本项叠加为本地 2026.12.31-1303，未上传、等确认
