@@ -1587,6 +1587,45 @@ body.masked .hrperf-img img,body.masked .hrsite img{filter:blur(14px) saturate(.
 .homerow-scroll.dragging{cursor:grabbing;scroll-behavior:auto}
 .homerow-scroll img{-webkit-user-drag:none;user-select:none}
 
+/* home rows: <> arrows pinned to both edges; click pages one
+   screen keeping the previous page's last item as the first of
+   the next (and vice versa), faded at the ends. */
+.homerow-wrap{flex:1 1 auto;min-width:0;position:relative;display:flex}
+/* small padding on purpose: items slide UNDER the arrows, and
+   whatever overlaps an arrow (avatar + name, site logo + name)
+   fades out across the overlap: 100% transparent at the very
+   edge -> fully opaque past the arrow, left-to-right on the
+   left, right-to-left on the right, via a multi-stop mask on
+   the scroll box, only on the side(s) whose arrow is shown. */
+.homerow-wrap .homerow-scroll{flex:1 1 auto;padding-left:8px;padding-right:8px}
+.homerow-wrap.hr-fade-l .homerow-scroll{-webkit-mask-image:linear-gradient(to right,transparent 0,rgba(0,0,0,.3) 28px,rgba(0,0,0,.72) 52px,#000 76px);mask-image:linear-gradient(to right,transparent 0,rgba(0,0,0,.3) 28px,rgba(0,0,0,.72) 52px,#000 76px)}
+.homerow-wrap.hr-fade-r .homerow-scroll{-webkit-mask-image:linear-gradient(to left,transparent 0,rgba(0,0,0,.3) 28px,rgba(0,0,0,.72) 52px,#000 76px);mask-image:linear-gradient(to left,transparent 0,rgba(0,0,0,.3) 28px,rgba(0,0,0,.72) 52px,#000 76px)}
+.homerow-wrap.hr-fade-l.hr-fade-r .homerow-scroll{-webkit-mask-image:linear-gradient(to right,transparent 0,rgba(0,0,0,.3) 28px,rgba(0,0,0,.72) 52px,#000 76px,#000 calc(100% - 76px),rgba(0,0,0,.72) calc(100% - 52px),rgba(0,0,0,.3) calc(100% - 28px),transparent 100%);mask-image:linear-gradient(to right,transparent 0,rgba(0,0,0,.3) 28px,rgba(0,0,0,.72) 52px,#000 76px,#000 calc(100% - 76px),rgba(0,0,0,.72) calc(100% - 52px),rgba(0,0,0,.3) calc(100% - 28px),transparent 100%)}
+/* double chevron bands (like the reference): two thick filled
+   chevrons, trailing dim, leading bright, no circle/background.
+   Arrow height equals the row item height: performer arrow =
+   round avatar height (64px, phone 54px), site arrow = site
+   block height (74px, phone 60px), centred on the item itself.
+   Colour follows the theme but desaturated (mixed toward grey)
+   with a soft low-saturation glow. */
+.hr-arrow{position:absolute;transform:translateY(-50%);z-index:3;width:52px;border:0;border-radius:0;background:transparent;color:var(--accent);cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;opacity:.95;filter:saturate(.55) drop-shadow(0 0 5px color-mix(in srgb,var(--accent) 45%,transparent)) drop-shadow(0 0 13px color-mix(in srgb,var(--accent-shadow) 55%,transparent));transition:opacity .2s ease,transform .18s ease,filter .18s ease}
+.homerow-wrap-perf .hr-arrow{top:40px;height:64px}
+.homerow-wrap-site .hr-arrow{top:45px;height:74px}
+.hr-arrow svg{width:46px;height:100%;overflow:visible}
+.homerow-wrap-perf .hr-arrow svg{height:64px}
+.homerow-wrap-site .hr-arrow svg{height:74px}
+.hr-arrow .hr-arrow-rear{opacity:.34}
+.hr-arrow .hr-arrow-front{opacity:.92}
+.hr-arrow.left{left:2px}.hr-arrow.right{right:2px}
+.hr-arrow.left:hover:not(:disabled){transform:translateY(-50%) translateX(-3px) scale(1.07);opacity:1;filter:saturate(.7) drop-shadow(0 0 7px color-mix(in srgb,var(--accent) 55%,transparent)) drop-shadow(0 0 18px color-mix(in srgb,var(--accent-shadow) 65%,transparent))}
+.hr-arrow.right:hover:not(:disabled){transform:translateY(-50%) translateX(3px) scale(1.07);opacity:1;filter:saturate(.7) drop-shadow(0 0 7px color-mix(in srgb,var(--accent) 55%,transparent)) drop-shadow(0 0 18px color-mix(in srgb,var(--accent-shadow) 65%,transparent))}
+.hr-arrow:active:not(:disabled){transform:translateY(-50%) scale(.94)}
+.hr-arrow:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
+.hr-arrow:disabled{opacity:0;pointer-events:none;cursor:default;filter:none}
+.hr-arrow.hr-hidden{opacity:0;pointer-events:none}
+@media(max-width:640px){.hr-arrow{width:40px}.hr-arrow svg{width:36px}.homerow-wrap-perf .hr-arrow{top:35px;height:54px}.homerow-wrap-site .hr-arrow{top:38px;height:60px}.homerow-wrap-perf .hr-arrow svg{height:54px}.homerow-wrap-site .hr-arrow svg{height:60px}.hr-arrow.left{left:0}.hr-arrow.right{right:0}.homerow-wrap.hr-fade-l .homerow-scroll{-webkit-mask-image:linear-gradient(to right,transparent 0,rgba(0,0,0,.3) 20px,rgba(0,0,0,.72) 38px,#000 56px);mask-image:linear-gradient(to right,transparent 0,rgba(0,0,0,.3) 20px,rgba(0,0,0,.72) 38px,#000 56px)}.homerow-wrap.hr-fade-r .homerow-scroll{-webkit-mask-image:linear-gradient(to left,transparent 0,rgba(0,0,0,.3) 20px,rgba(0,0,0,.72) 38px,#000 56px);mask-image:linear-gradient(to left,transparent 0,rgba(0,0,0,.3) 20px,rgba(0,0,0,.72) 38px,#000 56px)}.homerow-wrap.hr-fade-l.hr-fade-r .homerow-scroll{-webkit-mask-image:linear-gradient(to right,transparent 0,rgba(0,0,0,.3) 20px,rgba(0,0,0,.72) 38px,#000 56px,#000 calc(100% - 56px),rgba(0,0,0,.72) calc(100% - 38px),rgba(0,0,0,.3) calc(100% - 20px),transparent 100%);mask-image:linear-gradient(to right,transparent 0,rgba(0,0,0,.3) 20px,rgba(0,0,0,.72) 38px,#000 56px,#000 calc(100% - 56px),rgba(0,0,0,.72) calc(100% - 38px),rgba(0,0,0,.3) calc(100% - 20px),transparent 100%)}}
+@media(prefers-reduced-motion:reduce){.hr-arrow{transition:opacity .2s ease}}
+
 /* ---- selected performer/site hero transition (2026-12-31) ----
    Clicking a home-row item removes both rows: a FLIP clone of the
    clicked avatar/logo flies to the upper-left and grows, details
@@ -1600,14 +1639,15 @@ body.masked .hrperf-img img,body.masked .hrsite img{filter:blur(14px) saturate(.
 @keyframes hrhero-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 .homerows.hr-returning .hrhero{opacity:0;transform:translateY(8px) scale(.99);transition:opacity .4s ease,transform .4s cubic-bezier(.22,1,.36,1)}
 .hrhero-visual{flex:none;display:flex;align-items:center;justify-content:center;overflow:hidden;background:var(--card);box-shadow:0 18px 44px rgba(0,0,0,.38)}
-.hrhero-visual.performer{width:150px;height:150px;border-radius:50%;border:3px solid color-mix(in srgb,var(--glow) 55%,var(--border))}
+.hrhero-visual.performer{width:150px;height:150px;border-radius:50%;border:3px solid color-mix(in srgb,var(--glow) 55%,var(--border));position:relative;z-index:2;transition:transform .25s cubic-bezier(.22,1,.36,1),box-shadow .25s ease}
+.hrhero-visual.performer:hover{transform:scale(1.14);box-shadow:0 24px 54px rgba(0,0,0,.48)}
 .hrhero-visual.site{width:240px;height:150px;border-radius:18px;border:1px solid var(--border);background:#334155;padding:18px 22px}
 .hrhero-visual img{width:100%;height:100%;display:block}
 .hrhero-visual.performer img{object-fit:cover}
 .hrhero-visual.site img{object-fit:contain}
 .hrhero-visual .hrsitename{color:#fff;font-weight:800;font-size:28px;text-align:center;line-height:1.2;word-break:break-word}
 body.masked .hrhero-visual img{filter:blur(16px) saturate(.85);transform:scale(1.18)}
-.hrhero-details{flex:1;min-width:0;max-height:156px;overflow:hidden;display:flex;flex-direction:column;align-items:flex-start;animation:hrdetails-in .45s .04s cubic-bezier(.22,1,.36,1) both}
+.hrhero-details{flex:1;min-width:0;max-height:156px;overflow:visible;padding:4px 0 0 6px;display:flex;flex-direction:column;align-items:flex-start;animation:hrdetails-in .45s .04s cubic-bezier(.22,1,.36,1) both}
 @keyframes hrdetails-in{from{opacity:0;transform:translateX(22px)}to{opacity:1;transform:none}}
 .hrback{display:inline-flex;align-items:center;gap:6px;margin:0 0 12px;padding:7px 13px;border-radius:999px;border:1px solid var(--border);background:var(--card);color:var(--text);cursor:pointer;font-size:14px;transition:transform .18s ease,border-color .18s ease}
 .hrback:hover{transform:translateX(-2px);border-color:var(--accent)}
@@ -1627,7 +1667,7 @@ body.masked .hrhero-visual img{filter:blur(16px) saturate(.85);transform:scale(1
 .hrfly.site img{object-fit:contain}
 .hrfly .hrsitename{color:#fff;font-weight:800;text-align:center;line-height:1.2;word-break:break-word}
 body.masked .hrfly img{filter:blur(14px) saturate(.85);transform:scale(1.18)}
-@media(max-width:640px){.homerows{height:164px}.hrhero{gap:15px;height:164px;padding:12px 2px 16px;align-items:center}.hrhero-details{max-height:142px}.hrback{margin-bottom:6px;padding:5px 11px}.hrhero-meta{margin-bottom:7px}.hrhero-visual.performer{width:104px;height:104px}.hrhero-visual.site{width:142px;height:96px;border-radius:14px;padding:12px}.hrhero-details h2{font-size:22px}.hrhero-meta span{padding:3px 8px;font-size:12px}.hrhero-detail{font-size:13.5px}.hrback{margin-bottom:9px}}
+@media(max-width:640px){.homerows{height:164px}.hrhero{gap:15px;height:164px;padding:12px 2px 16px;align-items:center}.hrhero-details{max-height:142px;padding:3px 0 0 5px}.hrback{margin-bottom:6px;padding:5px 11px}.hrhero-meta{margin-bottom:7px}.hrhero-visual.performer{width:104px;height:104px}.hrhero-visual.site{width:142px;height:96px;border-radius:14px;padding:12px}.hrhero-details h2{font-size:22px}.hrhero-meta span{padding:3px 8px;font-size:12px}.hrhero-detail{font-size:13.5px}.hrback{margin-bottom:9px}}
 @media(prefers-reduced-motion:reduce){.hrhero,.hrhero-details{animation:none}.homerow,.homerows.hr-returning .hrhero{transition:none}}
 </style><script>try{var _t=localStorage.getItem('tps_theme')||'orange',_m=localStorage.getItem('tps_mode')||'auto';
 var _h=new Date().getHours();document.documentElement.dataset.theme=_t;
@@ -1636,7 +1676,7 @@ document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_coll
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
 <div id="topprogress" aria-hidden="true"></div>
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2026.12.31-1207</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2026.12.31-1248</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -3175,7 +3215,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <p>TPS 是 ThePornDB 的镜像浏览站：场景、表演者、网站、标签跟官网一样看，另外能搜资源、后台解包看真实体积、下载到 115。下面按功能说明，点目录可跳到对应章节。</p>
  <div class="toc">${[['wiki-browse','浏览与筛选'],['wiki-res','资源与解包'],['wiki-net','客户端网络'],['wiki-plugin','插件'],['wiki-115','115 下载'],['wiki-auto','自动获取'],['wiki-db','数据库'],['wiki-ui','界面与主题'],['wiki-faq','常见问题']].map(([id,t])=>`<button onclick="wikiGo('${id}')">${t}</button>`).join('')}</div>
  <div class="wikicard" id="wiki-browse"><h2>浏览与筛选</h2><ul>
-<li>场景页工具栏上方有一行演员（圆形头像加名字）和一行片商（横方块只放 logo、不写名字），左右滑动看其余的（手机手指滑、电脑鼠标按住拖），演员默认 16 个填满整行，鼠标经过会放大，点演员/片商后两行会丝滑收起，选中的头像/logo 放大移到左上方，右侧显示名称、全部场景数和详情，下面就是筛选后的全部场景；点「返回」会动画回到原来的两行和位置。每行最右边同形状的齿轮按钮（演员圆形、片商方块）可设置显示谁：设置里已选的演员/片商都是小标签、按住 ⠿ 拖动排序（手机也能拖）；搜索添加、移除、隐藏整行，保存到 NAS 数据库；恢复默认还原 TPDB 首页最佳表演者/本周热门网站前列名单（TPDB 接口不开放首页榜单，默认名单按官网首页前列、头像和 logo 由 NAS 解析缓存，不会跟着官网每周自动变）。</li>
+<li>场景页工具栏上方有一行演员（圆形头像加名字）和一行片商（横方块只放 logo、不写名字），左右滑动看其余的（手机手指滑、电脑鼠标按住拖，也可以点两边与头像/片商等高的低饱和主题色双重 ‹‹ ›› 箭头滑一屏，演员头像和名字、片商图标和名字滑到箭头底下重叠时从贴边全透明渐变到不透明，滑动后会保留上一页的最后一个在边上、不会跳过，滑到头箭头隐藏），演员默认 16 个填满整行，鼠标经过会放大，点演员/片商后两行会丝滑收起，选中的头像/logo 放大移到左上方，右侧显示名称、全部场景数和详情，下面就是筛选后的全部场景；点「返回」会动画回到原来的两行和位置，返回按钮鼠标经过不会被裁剪，左侧大头像鼠标经过会放大显示。每行最右边同形状的齿轮按钮（演员圆形、片商方块）可设置显示谁：设置里已选的演员/片商都是小标签、按住 ⠿ 拖动排序（手机也能拖）；搜索添加、移除、隐藏整行，保存到 NAS 数据库、手机电脑多端同步（顺序存在 NAS 不存在本机，手机上改完保存，电脑上已经打开的页面几秒内自动变成新顺序不用刷新，切回页面也会立刻同步；打开设置时会先拉最新顺序再编辑，不会拿旧顺序覆盖别的设备）；恢复默认还原 TPDB 首页最佳表演者/本周热门网站前列名单（TPDB 接口不开放首页榜单，默认名单按官网首页前列、头像和 logo 由 NAS 解析缓存，不会跟着官网每周自动变）。</li>
  <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / Wiki，点卡片进详情。左上角品牌是粉色 THEPornS 字标（透明底，登录页也是这个字标）。手机上顶栏只留字标和右上角菜单按钮，点开立刻全屏铺满显示（跟 TPDB 一样不淡入、不滑动，底下页面不会透出来）、无圆角的菜单（场景/表演者/表演者网站/网站/标签/Wiki 竖排、字号和间距跟 TPDB 一样，搜索在下面，头像/遮罩/语言/主题/日志/设置在最底下一排），点右上角 × 立刻关闭；头部跟 TPDB 一样是贴顶全宽的深蓝实色栏（无圆角、无悬浮边距）；页面加载时屏幕最顶部有一条粉色进度条（切页、翻页、筛选、进详情、搜资源时走动，加载完走满消失，后台轮询和提前备数据不触发，缓存秒显时不闪），详情/演员/设置页加载中是居中的粉色双环转圈加呼吸三点，列表骨架卡片有柔和扫光；顶部进度条是粉色流光渐变带发光；菜单是原地展开的，打开时左上角字标和右上角按钮的位置都不动，只有按钮图标变成 ×，菜单图标和「搜索」文字左对齐，底部一排图标按钮都是正圆/正方形不变形、不换行。在页面中间点右上角菜单按钮也能直接打开，不用滑回最上面，关闭后回到原来的位置。主题面板在导航栏下方留了间距、不会贴着顶栏，里面的主题色圆点是正圆不变形；手机菜单里点主题，面板会降到菜单底部工具行上方打开。点左上角字标回首页（场景页），菜单打开时点字标也会先关菜单再回首页。导航栏高度和 TPDB 一样（64px）；在任何页面往下滚动导航栏会自动隐藏，往上滚动马上显示，不用滑回最上面（电脑版侧边导航的侧栏不隐藏）；双击导航栏空白处可快速回到页面顶部（点左上角字标、菜单和工具按钮仍是各自原来的功能，不会误触发）。从详情从筛选页点进场景再返回，列表会按离开时的样子直接显示（包括返回第 2 页以后），不用再点「应用」筛选；后台刷新失败或返回空页时也不会把列表清空，会自动重试。界面会按设备宽度自适应：小屏手机、折叠屏、平板、电脑和超宽屏的卡片列数、边距和字号都会自动调整，横屏和刘海屏也不会被遮挡；平板上筛选框收窄成左侧一列、不挤压卡片，顶栏保持一行不换行；左侧筛选框滚动时距屏幕顶部和底部的距离固定（导航栏出现时在导航下方、丝滑变矮，隐藏时滑到顶部变高，底部始终留同样间距），不跳来跳去，筛选框顶部不再有单独的「筛选」标题行，导航栏的按钮改叫「搜索」；演员/片商行可以左右滑动（手机手指滑、电脑鼠标按住拖）看其余的，鼠标经过会放大；选中后两行收起、头像/logo 放大到左上方并在右侧显示详情（固定高度不乱跳），点返回动画恢复两行原位置，右边的设置按钮固定不动，遮罩模式下演员头像只在圆形内部模糊、片商 logo 只在方块内部模糊，不会溢到外面；筛选框里的「应用」按钮和左边的下拉框一样高，列表工具栏的按钮调矮了、占的空间更少，第一行是多选/卡片/排序/刷新（多选操作也在第一行、不多占一行），第二行整行分页，条数弱化显示在分页行 Go 后面（手机上不显示条数，避免挤出分页行）；多选栏的「目录：默认」下拉框和旁边的按钮一样高、文字完整显示不被遮挡，所有按钮的文字都上下左右居中；有资源的卡片有明显细边框区分、发光更明显。</li>
  <li>左侧筛选可按关键词、标签、表演者、性别、日期、网站、导演、时长筛，选好点上面的「应用」（筛选框底部不再有「应用筛选」按钮）；日期是年、月、日三个框，填满年份自动跳到月份、填满月份自动跳到日期，月和日都能输两位数，月只输一位时按回车或右方向键跳到日框，日框按回车直接应用，也可以点开日历选；演员性别颜色：女粉、男蓝、跨性别紫、非二元黄、间性青、未知灰。</li>
  <li>列表上方是紧凑的两行工具栏：第一行多选、条数和拉取时间、卡片/表格切换、排序和圆形刷新按钮，第二行整行分页（页码、每页条数、跳页都在一行，手机上页码自动收少保证不换行）；所有下拉箭头是同一种小箭头，每页条数的「页」字不会被箭头挡住。卡片/表格两种视图可切换；每页 25/50/100 条；排序跟 TPDB 一样，排序菜单打开时完整显示在卡片上方、不会被卡片遮挡。登录密码输错会回到登录页并提示密码错误，可直接重新输入。</li>
@@ -3738,8 +3778,62 @@ function homeRowsHTML(d){
   return `<button type="button" class="hrsite${on?' selected':''}" data-hrkind="site" data-hrid="${it.id||0}" title="${esc(it.name)}" onclick="homeRowClick('site',${it.id||0},'${esc(it.name).replace(/'/g,"\\'")}',event)">${it.image?`<img loading="lazy" src="${esc(it.image)}" onerror="this.outerHTML='<span class=hrsitename>${esc(it.name).replace(/'/g,"\\'")}</span>'" alt="">`:`<span class="hrsitename">${esc(it.name)}</span>`}</button>`}).join('');
  // A hidden row keeps its settings button (rightmost, same
  // shape) so it can be turned back on.
- return `<div class="homerow"><div class="homerow-scroll">${d.show_performers?perf:''}</div><button type="button" class="hrset hrset-perf" title="设置显示的演员" aria-label="设置显示的演员" onclick="openHomeRowEdit('performer')">${hrGear}</button></div>`
-  +`<div class="homerow"><div class="homerow-scroll">${d.show_sites?site:''}</div><button type="button" class="hrset hrset-site" title="设置显示的片商" aria-label="设置显示的片商" onclick="openHomeRowEdit('site')">${hrGear}</button></div>`}
+ const arrow=(dir,label,kind)=>{const gid=`hrg-${kind}-${dir<0?'l':'r'}`;
+  const rear=dir<0?'M48 8L32 36l16 28H35L19 36 35 8z':'M4 8l16 28L4 64h13l16-28L17 8z';
+  const front=dir<0?'M33 8L17 36l16 28H20L4 36 20 8z':'M19 8l16 28L19 64h13l16-28L32 8z';
+  return `<button type="button" class="hr-arrow ${dir<0?'left':'right'} hr-hidden" aria-label="${label}" title="${label}" onclick="hrArrowScroll(this,${dir})"><svg viewBox="0 0 52 72" aria-hidden="true"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:color-mix(in srgb,var(--glow,var(--accent)) 55%,#9aa0a8)"/><stop offset="1" style="stop-color:color-mix(in srgb,var(--accent) 55%,#9aa0a8)"/></linearGradient></defs><path class="hr-arrow-rear" d="${rear}" fill="url(#${gid})"/><path class="hr-arrow-front" d="${front}" fill="url(#${gid})"/></svg></button>`};
+ const row=(inner,kind,label)=>`<div class="homerow"><div class="homerow-wrap homerow-wrap-${kind}">${arrow(-1,'向左滑动',kind)}<div class="homerow-scroll">${inner}</div>${arrow(1,'向右滑动',kind)}</div><button type="button" class="hrset hrset-${kind}" title="设置显示的${label}" aria-label="设置显示的${label}" onclick="openHomeRowEdit('${kind==='perf'?'performer':'site'}')">${hrGear}</button></div>`;
+ return row(d.show_performers?perf:'','perf','演员')+row(d.show_sites?site:'','site','片商')}
+
+// <> arrows on both edges of each home row. Clicking pages one
+// screen, but the previous page's last fully-visible item stays
+// as the first item of the next page (scrolling back keeps the
+// first fully-visible item as the last of the previous page),
+// so nothing is skipped or lost between pages. Arrows fade out
+// (disabled) at the ends and hide when the row fits.
+function hrUpdateArrows(sc){
+ const wrap=sc&&sc.closest('.homerow-wrap');if(!wrap)return;
+ const max=sc.scrollWidth-sc.clientWidth,over=max>8;
+ const L=wrap.querySelector('.hr-arrow.left'),R=wrap.querySelector('.hr-arrow.right');
+ if(L){L.classList.toggle('hr-hidden',!over);L.disabled=sc.scrollLeft<=4}
+ if(R){R.classList.toggle('hr-hidden',!over);R.disabled=sc.scrollLeft>=max-4}
+ wrap.classList.toggle('hr-fade-l',over&&sc.scrollLeft>4);
+ wrap.classList.toggle('hr-fade-r',over&&sc.scrollLeft<max-4)}
+function hrUpdateAllArrows(){
+ document.querySelectorAll('.homerow-scroll').forEach(hrUpdateArrows)}
+function hrArrowScroll(btn,dir){
+ const wrap=btn.closest('.homerow-wrap'),sc=wrap&&wrap.querySelector('.homerow-scroll');
+ if(!sc)return;
+ const items=[...sc.children];if(!items.length)return;
+ const sr=sc.getBoundingClientRect(),pad=parseFloat(getComputedStyle(sc).paddingLeft)||6;
+ const pos=items.map(it=>{const r=it.getBoundingClientRect();
+  return{left:sc.scrollLeft+(r.left-sr.left),width:r.width}});
+ const viewL=sc.scrollLeft,viewR=viewL+sc.clientWidth;
+ let target;
+ if(dir>0){
+  // Last item fully inside the current page becomes the first
+  // item of the next page.
+  const full=pos.filter(x=>x.left>=viewL-2&&x.left+x.width<=viewR+2);
+  const keep=full.length?full[full.length-1]:pos[pos.length-1];
+  target=keep.left-pad;
+  if(target<=viewL+10)target=viewL+Math.max(120,sc.clientWidth-keep.width);
+ }else{
+  const full=pos.filter(x=>x.left>=viewL-2&&x.left+x.width<=viewR+2);
+  const keep=full.length?full[0]:pos[0];
+  target=keep.left+keep.width-sc.clientWidth+pad;
+  if(target>=viewL-10)target=viewL-Math.max(120,sc.clientWidth-keep.width);
+ }
+ const max=Math.max(0,sc.scrollWidth-sc.clientWidth);
+ target=Math.max(0,Math.min(max,target));
+ const reduced=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+ sc.scrollTo({left:target,behavior:reduced?'auto':'smooth'});
+ // scroll events update the arrows during the glide; also
+ // settle them once it lands.
+ setTimeout(()=>hrUpdateArrows(sc),520)}
+document.addEventListener('scroll',e=>{
+ if(e.target&&e.target.classList&&e.target.classList.contains('homerow-scroll'))
+  hrUpdateArrows(e.target)},true);
+window.addEventListener('resize',()=>requestAnimationFrame(hrUpdateAllArrows));
 function renderHomeRows(){const el=$('homerows');if(!el||!homeRowsData)return;
  // Preserve each row's horizontal scroll across re-renders. When a
  // performer/site is selected the rows are replaced by the hero:
@@ -3748,9 +3842,9 @@ function renderHomeRows(){const el=$('homerows');if(!el||!homeRowsData)return;
  const chosen=hrSelectedItem(homeRowsData);
  const sig=chosen?('hero:'+chosen.kind+':'+(chosen.item.id||chosen.item.name))
   :('rows:'+(homeRowsData.show_performers?1:0)+(homeRowsData.show_sites?1:0)+':'
-   +(homeRowsData.performers||[]).map(x=>x.id||x.name).join(',')
-   +'|'+(homeRowsData.sites||[]).map(x=>x.id||x.name).join(','));
- if(el.dataset.hrSig===sig&&el.children.length){hrFinishFly();return}
+   +(homeRowsData.performers||[]).map(x=>(x.id||'')+':'+x.name+':'+(x.image||'')).join(',')
+   +'|'+(homeRowsData.sites||[]).map(x=>(x.id||'')+':'+x.name+':'+(x.image||'')).join(','));
+ if(el.dataset.hrSig===sig&&el.children.length){hrFinishFly();requestAnimationFrame(hrUpdateAllArrows);return}
  el.dataset.hrSig=sig;
  el.classList.toggle('hr-noanim',!!(chosen&&hrPendingFly&&hrPendingFly.mode==='in'));
  el.innerHTML=homeRowsHTML(homeRowsData);
@@ -3771,9 +3865,30 @@ function renderHomeRows(){const el=$('homerows');if(!el||!homeRowsData)return;
   if(tr.left<sr.left||tr.right>sr.right){
    const left=sc.scrollLeft+(tr.left-sr.left)-(sc.clientWidth-target.offsetWidth)/2;
    sc.scrollLeft=Math.max(0,left)}}
+ requestAnimationFrame(hrUpdateAllArrows);
  hrFinishFly()}
+let hrSyncBusy=false;
 async function loadHomeRows(){renderHomeRows();
- try{homeRowsData=await api('/api/home-rows');renderHomeRows()}catch(e){}}
+ if(hrSyncBusy)return;hrSyncBusy=true;
+ try{homeRowsData=await api('/api/home-rows');renderHomeRows()}catch(e){}
+ finally{hrSyncBusy=false}}
+// Multi-device sync: the performer/site order is saved in the NAS
+// database (home_rows_custom), never in this device's storage, so
+// every device reads the same list. An already-open page used to
+// keep showing its old copy until reload — now it re-reads the NAS
+// list every 5s and whenever the tab/app regains focus, and
+// renderHomeRows only rebuilds when the order actually changed
+// (signature check), keeping each row's horizontal scroll. While
+// the settings modal is open or a hero transition is running the
+// sync waits, so it never swaps the list under an edit/animation.
+function syncHomeRows(){
+ if(document.hidden||hrTransitioning||!$('homerows'))return;
+ const m=$('homerowmodal');if(m&&m.style.display==='block')return;
+ loadHomeRows()}
+setInterval(syncHomeRows,5000);
+window.addEventListener('focus',syncHomeRows);
+window.addEventListener('pageshow',syncHomeRows);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncHomeRows()});
 async function homeRowClick(kind,id,name,event){
  if(hrTransitioning)return;
  try{sessionStorage.setItem('tps_hr_last',kind+':'+(id||''))}catch(e){}
@@ -3853,13 +3968,17 @@ document.addEventListener('pointerup',()=>{
 document.addEventListener('click',e=>{
  if(hrDragMoved&&e.target.closest&&e.target.closest('.homerow-scroll')){
   e.preventDefault();e.stopPropagation();hrDragMoved=false}},true);
-function openHomeRowEdit(kind){hrEditKind=kind;
+async function openHomeRowEdit(kind){hrEditKind=kind;
+ // Pull the latest NAS order first: another device may have
+ // reordered since this page loaded, and editing (then saving) a
+ // stale copy would overwrite that device's order.
+ try{homeRowsData=await api('/api/home-rows',{timeout:8000});renderHomeRows()}catch(e){}
  const d=homeRowsData||{performers:[],sites:[],show_performers:true,show_sites:true};
  hrEditItems=(kind==='performer'?d.performers:d.sites||[]).slice();
  $('hredit-title').textContent=kind==='performer'?'设置显示的演员':'设置显示的片商';
  $('hredit-note').textContent=kind==='performer'
-  ?'点演员直接筛选她的全部场景。默认名单是 TPDB 首页最佳表演者前列；已选的可以按住 ⠿ 拖动排序（手机也能拖），改完保存就按你的名单和顺序显示，恢复默认可还原。'
-  :'点片商直接筛选它的全部场景。默认名单是 TPDB 首页本周热门网站前列；已选的可以按住 ⠿ 拖动排序（手机也能拖），改完保存就按你的名单和顺序显示，恢复默认可还原。';
+  ?'点演员直接筛选她的全部场景。默认名单是 TPDB 首页最佳表演者前列；已选的可以按住 ⠿ 拖动排序（手机也能拖），改完保存就按你的名单和顺序显示，保存到 NAS、手机电脑多端同步，恢复默认可还原。'
+  :'点片商直接筛选它的全部场景。默认名单是 TPDB 首页本周热门网站前列；已选的可以按住 ⠿ 拖动排序（手机也能拖），改完保存就按你的名单和顺序显示，保存到 NAS、手机电脑多端同步，恢复默认可还原。';
  $('hredit-show').checked=kind==='performer'?!!d.show_performers:!!d.show_sites;
  $('hredit-q').value='';$('hredit-drop').classList.remove('open');$('hredit-drop').innerHTML='';
  renderHomeRowEdit();$('homerowmodal').style.display='block';$('hredit-q').focus()}
@@ -3916,7 +4035,7 @@ async function saveHomeRowEdit(){
   :{sites:hrEditItems,show_sites:$('hredit-show').checked};
  try{homeRowsData=await api('/api/home-rows',{method:'POST',
   headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  renderHomeRows();closeHomeRowEdit();toast('已保存')}catch(e){toast(e.message)}}
+  renderHomeRows();closeHomeRowEdit();toast('已保存，其他设备几秒内同步')}catch(e){toast(e.message)}}
 async function resetHomeRows(){
  try{homeRowsData=await api('/api/home-rows',{method:'POST',
   headers:{'Content-Type':'application/json'},body:JSON.stringify({reset:true})});
