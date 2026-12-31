@@ -1526,20 +1526,20 @@ header{touch-action:manipulation}
 .homerow-scroll{flex:1 1 auto;min-width:0;display:flex;gap:16px;justify-content:space-between;overflow-x:auto;padding:12px 6px 10px;scrollbar-width:none}
 .homerow-scroll::-webkit-scrollbar{display:none}
 .hrperf{flex:none;width:88px;background:none;border:0;padding:0;cursor:pointer;color:var(--text2);display:flex;flex-direction:column;align-items:center;gap:6px}
-.hrperf img{width:64px;height:64px;border-radius:50%;object-fit:cover;border:2px solid color-mix(in srgb,var(--glow) 45%,var(--border));transition:transform .18s ease,box-shadow .18s ease;background:var(--card)}
+.hrperf-img{width:64px;height:64px;border-radius:50%;overflow:hidden;flex:none;border:2px solid color-mix(in srgb,var(--glow) 45%,var(--border));background:var(--card);transition:transform .18s ease,box-shadow .18s ease}.hrperf-img img{width:100%;height:100%;display:block;object-fit:cover}
 .hrperf span{font-size:12.5px;line-height:1.25;max-width:88px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hrperf:hover img,.hrperf:focus-visible img{transform:scale(1.14);box-shadow:0 8px 22px rgba(0,0,0,.35)}
-.hrsite{flex:none;width:118px;height:74px;border-radius:10px;border:1px solid var(--border);background:#334155;cursor:pointer;padding:8px 10px;display:flex;align-items:center;justify-content:center;transition:transform .18s ease,box-shadow .18s ease}
+.hrperf:hover .hrperf-img,.hrperf:focus-visible .hrperf-img{transform:scale(1.14);box-shadow:0 8px 22px rgba(0,0,0,.35)}
+.hrsite{flex:none;width:118px;height:74px;border-radius:10px;overflow:hidden;border:1px solid var(--border);background:#334155;cursor:pointer;padding:8px 10px;display:flex;align-items:center;justify-content:center;transition:transform .18s ease,box-shadow .18s ease}
 .hrsite img{max-width:100%;max-height:100%;object-fit:contain}
 .hrsite .hrsitename{color:#fff;font-weight:700;font-size:14px;text-align:center;line-height:1.25;word-break:break-word}
 .hrsite:hover,.hrsite:focus-visible{transform:scale(1.09);box-shadow:0 10px 24px rgba(0,0,0,.38);position:relative;z-index:2}
-body.masked .hrperf img,body.masked .hrsite img{filter:blur(14px) saturate(.85)}
+body.masked .hrperf-img img,body.masked .hrsite img{filter:blur(14px) saturate(.85);transform:scale(1.18)}
 .hrset{flex:none;margin-top:12px;background:transparent;border:1.5px dashed color-mix(in srgb,var(--glow) 55%,var(--border));color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:transform .18s ease,color .18s ease}
 .hrset:hover{transform:scale(1.09);color:var(--text2)}
 .hrset-perf{width:64px;height:64px;border-radius:50%}
 .hrset-site{width:118px;height:74px;border-radius:10px}
 .hrset svg{width:22px;height:22px}
-@media(max-width:640px){.hrperf{width:66px}.hrperf img{width:54px;height:54px}.hrset-perf{width:54px;height:54px}.hrsite,.hrset-site{width:96px;height:60px}.homerow-scroll{gap:12px}}
+@media(max-width:640px){.hrperf{width:66px}.hrperf-img{width:54px;height:54px}.hrset-perf{width:54px;height:54px}.hrsite,.hrset-site{width:96px;height:60px}.homerow-scroll{gap:12px}}
 .hredit-list{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 .hredit-chip{display:inline-flex;align-items:center;gap:7px;padding:4px 6px 4px 4px;border:1px solid var(--border);border-radius:999px;font-size:13px}
 .hredit-chip img{width:26px;height:26px;border-radius:50%;object-fit:cover;background:#334155}
@@ -1587,7 +1587,7 @@ document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_coll
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
 <div id="topprogress" aria-hidden="true"></div>
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2026.12.31-1103</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2026.12.31-1129</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -3127,8 +3127,8 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <div class="toc">${[['wiki-browse','浏览与筛选'],['wiki-res','资源与解包'],['wiki-net','客户端网络'],['wiki-plugin','插件'],['wiki-115','115 下载'],['wiki-auto','自动获取'],['wiki-db','数据库'],['wiki-ui','界面与主题'],['wiki-faq','常见问题']].map(([id,t])=>`<button onclick="wikiGo('${id}')">${t}</button>`).join('')}</div>
  <div class="wikicard" id="wiki-browse"><h2>浏览与筛选</h2><ul>
 <li>场景页工具栏上方有一行演员（圆形头像加名字）和一行片商（横方块只放 logo、不写名字），左右滑动看其余的（手机手指滑、电脑鼠标按住拖），演员默认 16 个填满整行，鼠标经过会放大；点演员筛选这个演员的全部场景，点片商筛选这个片商的全部场景。每行最右边同形状的齿轮按钮（演员圆形、片商方块）可设置显示谁：搜索添加、移除、隐藏整行，保存到 NAS 数据库；恢复默认还原 TPDB 首页最佳表演者/本周热门网站前列名单（TPDB 接口不开放首页榜单，默认名单按官网首页前列、头像和 logo 由 NAS 解析缓存，不会跟着官网每周自动变）。</li>
- <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / Wiki，点卡片进详情。左上角品牌是粉色 THEPornS 字标（透明底，登录页也是这个字标）。手机上顶栏只留字标和右上角菜单按钮，点开立刻全屏铺满显示（跟 TPDB 一样不淡入、不滑动，底下页面不会透出来）、无圆角的菜单（场景/表演者/表演者网站/网站/标签/Wiki 竖排、字号和间距跟 TPDB 一样，搜索在下面，头像/遮罩/语言/主题/日志/设置在最底下一排），点右上角 × 立刻关闭；头部跟 TPDB 一样是贴顶全宽的深蓝实色栏（无圆角、无悬浮边距）；页面加载时屏幕最顶部有一条粉色进度条（切页、翻页、筛选、进详情、搜资源时走动，加载完走满消失，后台轮询和提前备数据不触发，缓存秒显时不闪），详情/演员/设置页加载中是居中的粉色双环转圈加呼吸三点，列表骨架卡片有柔和扫光；顶部进度条是粉色流光渐变带发光；菜单是原地展开的，打开时左上角字标和右上角按钮的位置都不动，只有按钮图标变成 ×，菜单图标和「搜索」文字左对齐，底部一排图标按钮都是正圆/正方形不变形、不换行。在页面中间点右上角菜单按钮也能直接打开，不用滑回最上面，关闭后回到原来的位置。主题面板在导航栏下方留了间距、不会贴着顶栏，里面的主题色圆点是正圆不变形；手机菜单里点主题，面板会降到菜单底部工具行上方打开。点左上角字标回首页（场景页），菜单打开时点字标也会先关菜单再回首页。导航栏高度和 TPDB 一样（64px）；在任何页面往下滚动导航栏会自动隐藏，往上滚动马上显示，不用滑回最上面（电脑版侧边导航的侧栏不隐藏）；双击导航栏空白处可快速回到页面顶部（点左上角字标、菜单和工具按钮仍是各自原来的功能，不会误触发）。从详情从筛选页点进场景再返回，列表会按离开时的样子直接显示（包括返回第 2 页以后），不用再点「应用」筛选；后台刷新失败或返回空页时也不会把列表清空，会自动重试。界面会按设备宽度自适应：小屏手机、折叠屏、平板、电脑和超宽屏的卡片列数、边距和字号都会自动调整，横屏和刘海屏也不会被遮挡；平板上筛选框收窄成左侧一列、不挤压卡片，顶栏保持一行不换行；左侧筛选框滚动时距屏幕顶部和底部的距离固定（导航栏出现时在导航下方、丝滑变矮，隐藏时滑到顶部变高，底部始终留同样间距），不跳来跳去，筛选框顶部不再有单独的「筛选」标题行，导航栏的按钮改叫「搜索」；演员/片商行可以左右滑动（手机手指滑、电脑鼠标按住拖）看其余的，右边的设置按钮固定不动；筛选框里的「应用」按钮和左边的下拉框一样高，列表工具栏的按钮调矮了、占的空间更少，第一行是多选/卡片/排序/刷新（多选操作也在第一行、不多占一行），第二行整行分页，条数弱化显示在分页行 Go 后面；多选栏的「目录：默认」下拉框和旁边的按钮一样高、文字完整显示不被遮挡，所有按钮的文字都上下左右居中；有资源的卡片有明显细边框区分、发光更明显。</li>
- <li>左侧筛选可按关键词、标签、表演者、性别、日期、网站、导演、时长筛，选好点上面的「应用」（筛选框底部不再有「应用筛选」按钮）；日期是年、月、日三个框，填满年份自动跳到月份、填满月份自动跳到日期，也可以点开日历选；演员性别颜色：女粉、男蓝、跨性别紫、非二元黄、间性青、未知灰。</li>
+ <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / Wiki，点卡片进详情。左上角品牌是粉色 THEPornS 字标（透明底，登录页也是这个字标）。手机上顶栏只留字标和右上角菜单按钮，点开立刻全屏铺满显示（跟 TPDB 一样不淡入、不滑动，底下页面不会透出来）、无圆角的菜单（场景/表演者/表演者网站/网站/标签/Wiki 竖排、字号和间距跟 TPDB 一样，搜索在下面，头像/遮罩/语言/主题/日志/设置在最底下一排），点右上角 × 立刻关闭；头部跟 TPDB 一样是贴顶全宽的深蓝实色栏（无圆角、无悬浮边距）；页面加载时屏幕最顶部有一条粉色进度条（切页、翻页、筛选、进详情、搜资源时走动，加载完走满消失，后台轮询和提前备数据不触发，缓存秒显时不闪），详情/演员/设置页加载中是居中的粉色双环转圈加呼吸三点，列表骨架卡片有柔和扫光；顶部进度条是粉色流光渐变带发光；菜单是原地展开的，打开时左上角字标和右上角按钮的位置都不动，只有按钮图标变成 ×，菜单图标和「搜索」文字左对齐，底部一排图标按钮都是正圆/正方形不变形、不换行。在页面中间点右上角菜单按钮也能直接打开，不用滑回最上面，关闭后回到原来的位置。主题面板在导航栏下方留了间距、不会贴着顶栏，里面的主题色圆点是正圆不变形；手机菜单里点主题，面板会降到菜单底部工具行上方打开。点左上角字标回首页（场景页），菜单打开时点字标也会先关菜单再回首页。导航栏高度和 TPDB 一样（64px）；在任何页面往下滚动导航栏会自动隐藏，往上滚动马上显示，不用滑回最上面（电脑版侧边导航的侧栏不隐藏）；双击导航栏空白处可快速回到页面顶部（点左上角字标、菜单和工具按钮仍是各自原来的功能，不会误触发）。从详情从筛选页点进场景再返回，列表会按离开时的样子直接显示（包括返回第 2 页以后），不用再点「应用」筛选；后台刷新失败或返回空页时也不会把列表清空，会自动重试。界面会按设备宽度自适应：小屏手机、折叠屏、平板、电脑和超宽屏的卡片列数、边距和字号都会自动调整，横屏和刘海屏也不会被遮挡；平板上筛选框收窄成左侧一列、不挤压卡片，顶栏保持一行不换行；左侧筛选框滚动时距屏幕顶部和底部的距离固定（导航栏出现时在导航下方、丝滑变矮，隐藏时滑到顶部变高，底部始终留同样间距），不跳来跳去，筛选框顶部不再有单独的「筛选」标题行，导航栏的按钮改叫「搜索」；演员/片商行可以左右滑动（手机手指滑、电脑鼠标按住拖）看其余的，右边的设置按钮固定不动，遮罩模式下演员头像只在圆形内部模糊、片商 logo 只在方块内部模糊，不会溢到外面；筛选框里的「应用」按钮和左边的下拉框一样高，列表工具栏的按钮调矮了、占的空间更少，第一行是多选/卡片/排序/刷新（多选操作也在第一行、不多占一行），第二行整行分页，条数弱化显示在分页行 Go 后面；多选栏的「目录：默认」下拉框和旁边的按钮一样高、文字完整显示不被遮挡，所有按钮的文字都上下左右居中；有资源的卡片有明显细边框区分、发光更明显。</li>
+ <li>左侧筛选可按关键词、标签、表演者、性别、日期、网站、导演、时长筛，选好点上面的「应用」（筛选框底部不再有「应用筛选」按钮）；日期是年、月、日三个框，填满年份自动跳到月份、填满月份自动跳到日期，月和日都能输两位数，也可以点开日历选；演员性别颜色：女粉、男蓝、跨性别紫、非二元黄、间性青、未知灰。</li>
  <li>列表上方是紧凑的两行工具栏：第一行多选、条数和拉取时间、卡片/表格切换、排序和圆形刷新按钮，第二行整行分页（页码、每页条数、跳页都在一行，手机上页码自动收少保证不换行）；所有下拉箭头是同一种小箭头，每页条数的「页」字不会被箭头挡住。卡片/表格两种视图可切换；每页 25/50/100 条；排序跟 TPDB 一样，排序菜单打开时完整显示在卡片上方、不会被卡片遮挡。登录密码输错会回到登录页并提示密码错误，可直接重新输入。</li>
  <li>场景数据永久缓存到 NAS：看过的场景列表页和影片详情都存在 NAS 数据库里不过期，打开、翻页、筛选先读 NAS 秒显，不用现等 TPDB；NAS 每 5 分钟后台定时拉最新场景页（25/50/100 每页都备好），旧筛选页也会轮换刷新；打开旧场景先秒显缓存、后台拉 TPDB 最新详情换上，下次打开就是新的。手机网络加载到的场景也会存回 NAS。升级时旧数据库的场景缓存表会自动补齐新列，不用清库。看过的列表页另外还存在这台手机/浏览器的本地缓存里（最多留一天），重新打开 TPS、来回翻页、重复同一筛选都先秒显备好的页面，再在后台悄悄拉最新数据换上，不用干等（已有资源标记仍实时刷新）；打开 TPS 后空闲时还会用手机网络提前备好场景前两页和表演者/表演者网站/网站/标签的第一页，切换标签不用现等；一页加载完会提前备好后面 3 页和上一页（连封面一起），手指碰到页码按钮也会先备那一页，点「下一页」通常已经准备好。提前备数据只走手机网络，手机没开代理直连不了时不备、不占 NAS 上传流量；代价是会多用一点手机流量（备了没看的页）。每页 50/100 条时几个分块同时拉；卡片先显示、已有资源标记随后补上。点「刷新」仍是强制拉最新。</li>
  <li>卡片上有「已有资源」标记的，表示本地已缓存到匹配资源，标记会实时更新，返回列表也立即显示。</li>
@@ -3452,7 +3452,11 @@ function syncDateUI(){const inp=$('f_date'),wrap=$('datewrap');if(!inp||!wrap)re
 // applyFilters asks for the missing box instead of filtering wrong.
 function dateBoxesToHidden(){const b=dateBoxEls(),inp=$('f_date');if(!inp)return'';
  const[y,m,d]=b.map(x=>x?x.value.trim():'');
- inp.value=(y.length===4&&m&&d)?`${y}-${m.padStart(2,'0')}-${d.padStart(2,'0')}`:'';
+ // Only a complete yyyy/mm/dd feeds the hidden value. Padding a
+ // half-typed month/day here would write e.g. day "4" back as "04"
+ // (syncDateUI), filling maxlength=2 so the second digit could
+ // never be typed.
+ inp.value=(y.length===4&&m.length===2&&d.length===2)?`${y}-${m}-${d}`:'';
  syncDateUI();return inp.value}
 function clearDate(e){if(e)e.stopPropagation();const inp=$('f_date');if(!inp)return;
  inp.value='';dateBoxEls().forEach(b=>{if(b)b.value=''});syncDateUI();closeCal();
@@ -3538,7 +3542,7 @@ function setSort(v){sortVal=v;page=1;syncScenesURL();load(1)}
 let homeRowsData=null,hrEditKind='performer',hrEditItems=[];
 const hrGear='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
 function homeRowsHTML(d){
- const perf=(d.performers||[]).map(it=>`<button type="button" class="hrperf" title="${esc(it.name)}" onclick="homeRowClick('performer',${it.id||0},'${esc(it.name).replace(/'/g,"\\'")}')"><img loading="lazy" src="${esc(it.image||placeholder)}" onerror="imgErr(this)" alt=""><span>${esc(it.name)}</span></button>`).join('');
+ const perf=(d.performers||[]).map(it=>`<button type="button" class="hrperf" title="${esc(it.name)}" onclick="homeRowClick('performer',${it.id||0},'${esc(it.name).replace(/'/g,"\\'")}')"><span class="hrperf-img"><img loading="lazy" src="${esc(it.image||placeholder)}" onerror="imgErr(this)" alt=""></span><span>${esc(it.name)}</span></button>`).join('');
  const site=(d.sites||[]).map(it=>`<button type="button" class="hrsite" title="${esc(it.name)}" onclick="homeRowClick('site',${it.id||0},'${esc(it.name).replace(/'/g,"\\'")}')">${it.image?`<img loading="lazy" src="${esc(it.image)}" onerror="this.outerHTML='<span class=hrsitename>${esc(it.name).replace(/'/g,"\\'")}</span>'" alt="">`:`<span class="hrsitename">${esc(it.name)}</span>`}</button>`).join('');
  // A hidden row keeps its settings button (rightmost, same
  // shape) so it can be turned back on.
@@ -3726,7 +3730,12 @@ function filterParams(){const p=new URLSearchParams();
 function tpdbQuery(p){return p.toString().replace(/%5B/g,'[').replace(/%5D/g,']')}
 function syncScenesURL(){const p=filterParams();if(page>1)p.set('page',page);if(perPage!==25)p.set('per_page',perPage);
  history.replaceState(null,'','/scenes'+(p.toString()?'?'+tpdbQuery(p):''))}
-function applyFilters(){dateBoxesToHidden();
+function applyFilters(){const _db=dateBoxEls();
+ // A single-digit month/day is fine on Apply: pad it now (not while
+ // typing, or the padded value would block the second digit).
+ if(_db[1]&&_db[1].value.trim().length===1)_db[1].value=_db[1].value.trim().padStart(2,'0');
+ if(_db[2]&&_db[2].value.trim().length===1)_db[2].value=_db[2].value.trim().padStart(2,'0');
+ dateBoxesToHidden();
  const boxes=dateBoxEls(),vals=boxes.map(b=>b?b.value.trim():'');
  const dv=$('f_date')?$('f_date').value.trim():'';
  if(vals.some(Boolean)&&!validDateStr(dv)){
