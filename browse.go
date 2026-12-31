@@ -24,6 +24,10 @@ type IndexItem struct {
 	Sub        string `json:"sub,omitempty"`
 	Gender     string `json:"gender,omitempty"`
 	ParentID   int64  `json:"parent_id,omitempty"`
+	// Logo/Face: home-row custom picker prefers the site logo
+	// and performer face crop over the browse-card poster/image.
+	Logo string `json:"logo,omitempty"`
+	Face string `json:"face,omitempty"`
 }
 
 var suggestPaths = map[string]string{
@@ -133,6 +137,7 @@ func normIndexItem(kind string, m map[string]any) IndexItem {
 			it.ID = numID(m["id"])
 		}
 		it.Image = strField(m, "image", "thumbnail", "face")
+		it.Face = strField(m, "face", "thumbnail")
 		it.Gender = genderOf(m)
 		it.Sub = it.Gender
 	case "performer-site":
@@ -158,6 +163,7 @@ func normIndexItem(kind string, m map[string]any) IndexItem {
 			it.ID = numID(m["_id"])
 		}
 		it.Image = strField(m, "poster", "logo", "image", "icon", "favicon")
+		it.Logo = strField(m, "logo", "favicon")
 		if it.Image == "" {
 			for _, k := range []string{"parent", "network"} {
 				if pm, ok := m[k].(map[string]any); ok {

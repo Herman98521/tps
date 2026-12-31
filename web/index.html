@@ -589,9 +589,12 @@ html[data-mode="night"] .badge.sub{background:#0d3f3a;border-color:#14524b;color
 .chip button{background:transparent;color:var(--muted);padding:0 4px;font-size:15px;line-height:1}
 .suggest input:focus{border-color:var(--accent);outline:2px solid var(--focus)}
 .datewrap{position:relative}
-.datewrap input{padding-right:38px}
-.datewrap.has input{border-color:var(--accent)}
-.dateclear{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:20px;height:20px;padding:0;border-radius:50%;background:var(--faint);color:#fff;font-size:13px;line-height:1;display:none;align-items:center;justify-content:center;z-index:2}
+.dateboxes{display:flex;gap:6px;align-items:center}
+.dateboxes input{text-align:center;padding-left:4px;padding-right:4px;min-width:0}
+.dateboxes #f_date_y{flex:1.5}.dateboxes #f_date_m,.dateboxes #f_date_d{flex:1}
+.dateboxes .datesep{color:var(--muted);flex:none}
+.datewrap.has .dateboxes input{border-color:var(--accent)}
+.dateclear{flex:none;width:20px;height:20px;padding:0;border-radius:50%;background:var(--faint);color:#fff;font-size:13px;line-height:1;display:none;align-items:center;justify-content:center}
 .datewrap.has .dateclear{display:inline-flex}
 .dateclear:hover{background:var(--muted)}
 .cal{position:absolute;left:0;top:calc(100% + 6px);width:100%;min-width:252px;background:var(--card);border:1px solid var(--border);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.18);z-index:46;padding:12px;display:none}
@@ -1511,6 +1514,67 @@ header{touch-action:manipulation}
 .skel::before{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.14) 50%,transparent 65%);transform:translateX(-100%);animation:tpsskelshine 1.4s ease-in-out infinite}
 @keyframes tpsskelshine{to{transform:translateX(100%)}}
 @media (prefers-reduced-motion:reduce){#topprogress,.loadspin::after,.skel::before{animation:none}.loadspin::before{animation-duration:1.6s}}
+
+/* ---- home rows: performers + sites above scenes toolbar (2026-12-31) ---- */
+.homerows{margin:0 0 4px}
+.homerow{display:flex;align-items:flex-start;gap:10px}
+.homerow-scroll{flex:1 1 auto;min-width:0;display:flex;gap:16px;justify-content:space-between;overflow-x:auto;padding:12px 6px 10px;scrollbar-width:none}
+.homerow-scroll::-webkit-scrollbar{display:none}
+.hrperf{flex:none;width:88px;background:none;border:0;padding:0;cursor:pointer;color:var(--text2);display:flex;flex-direction:column;align-items:center;gap:6px}
+.hrperf img{width:64px;height:64px;border-radius:50%;object-fit:cover;border:2px solid color-mix(in srgb,var(--glow) 45%,var(--border));transition:transform .18s ease,box-shadow .18s ease;background:var(--card)}
+.hrperf span{font-size:12.5px;line-height:1.25;max-width:88px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hrperf:hover img,.hrperf:focus-visible img{transform:scale(1.14);box-shadow:0 8px 22px rgba(0,0,0,.35)}
+.hrsite{flex:none;width:118px;height:74px;border-radius:10px;border:1px solid var(--border);background:#334155;cursor:pointer;padding:8px 10px;display:flex;align-items:center;justify-content:center;transition:transform .18s ease,box-shadow .18s ease}
+.hrsite img{max-width:100%;max-height:100%;object-fit:contain}
+.hrsite .hrsitename{color:#fff;font-weight:700;font-size:14px;text-align:center;line-height:1.25;word-break:break-word}
+.hrsite:hover,.hrsite:focus-visible{transform:scale(1.09);box-shadow:0 10px 24px rgba(0,0,0,.38);position:relative;z-index:2}
+body.masked .hrperf img,body.masked .hrsite img{filter:blur(14px) saturate(.85)}
+.hrset{flex:none;margin-top:12px;background:transparent;border:1.5px dashed color-mix(in srgb,var(--glow) 55%,var(--border));color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:transform .18s ease,color .18s ease}
+.hrset:hover{transform:scale(1.09);color:var(--text2)}
+.hrset-perf{width:64px;height:64px;border-radius:50%}
+.hrset-site{width:118px;height:74px;border-radius:10px}
+.hrset svg{width:22px;height:22px}
+@media(max-width:640px){.hrperf{width:66px}.hrperf img{width:54px;height:54px}.hrset-perf{width:54px;height:54px}.hrsite,.hrset-site{width:96px;height:60px}.homerow-scroll{gap:12px}}
+.hredit-list{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.hredit-chip{display:inline-flex;align-items:center;gap:7px;padding:4px 6px 4px 4px;border:1px solid var(--border);border-radius:999px;font-size:13px}
+.hredit-chip img{width:26px;height:26px;border-radius:50%;object-fit:cover;background:#334155}
+.hredit-chip.site img{border-radius:5px;width:40px}
+.hredit-chip button{border:0;background:none;cursor:pointer;color:var(--muted);font-size:15px;padding:0 3px}
+.hredit-results div{padding:8px 10px;cursor:pointer;border-radius:8px;font-size:14px}
+.hredit-results div:hover{background:var(--muted-bg)}
+
+/* ---- filter panel fixed top/bottom gaps + home rows drag-scroll (2026-12-31) ----
+   The filter panel used max-height, so its bottom gap changed with
+   content/nav state and it jumped while scrolling. Give it an exact
+   height: top gap is 12px under the 64px nav (76px) or 12px from the
+   viewport top when the nav hides, bottom gap is always 12px, and
+   top+height transition in sync with the nav transform (.28s), so
+   scrolling up (nav returns) smoothly shortens the panel instead of
+   jumping. Internal overflow scrolls the filter list. */
+@media(min-width:641px){
+ /* fixed (not sticky): sticky releases at the layout bottom and the
+    panel jumps; fixed keeps the top/bottom gaps at every scroll
+    position, with .fspacer reserving the column in the layout and
+    JS syncing left/width to the spacer. */
+ html[data-navpos] .fpanel,html[data-navpos] body.fest .fpanel{position:fixed;z-index:15;top:76px;bottom:12px;height:auto;max-height:none;transition:top .28s ease}
+ html[data-navpos="top"] body.nav-hidden .fpanel{top:12px;bottom:12px}
+ html[data-navpos="side"] .fpanel{top:12px;bottom:12px}
+ .fspacer{flex:none;width:clamp(260px,22vw,320px)}
+ body.filter-collapsed .fspacer{display:none}
+}
+@media(max-width:1200px){.fspacer{width:270px}}
+@media(min-width:901px) and (max-width:1200px){.fspacer{width:248px}}
+@media(min-width:641px) and (max-width:900px){.fspacer{width:242px}}
+@media(max-width:640px){.fspacer{display:none}}
+@media(min-width:641px) and (max-width:900px){
+ body.nav-hidden:not(.nav-open) .fpanel{top:12px;bottom:12px}
+}
+@media(prefers-reduced-motion:reduce){.fpanel{transition:none}}
+/* home rows: swipe/drag left-right to reveal the rest; the settings
+   button stays pinned at the right end outside the scroll area. */
+.homerow-scroll{cursor:grab;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y;scroll-behavior:smooth}
+.homerow-scroll.dragging{cursor:grabbing;scroll-behavior:auto}
+.homerow-scroll img{-webkit-user-drag:none;user-select:none}
 </style><script>try{var _t=localStorage.getItem('tps_theme')||'orange',_m=localStorage.getItem('tps_mode')||'auto';
 var _h=new Date().getHours();document.documentElement.dataset.theme=_t;
 document.documentElement.dataset.navpos=localStorage.getItem('tps_navpos')==='side'?'side':'top';
@@ -1518,12 +1582,12 @@ document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_coll
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
 <div id="topprogress" aria-hidden="true"></div>
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2026.12.31-0817</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2026.12.31-1056</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
 <nav class="tabs" id="tabs"></nav>
-<button class="ghost" id="filterbtn" onclick="toggleFilter();closeNavMenu()" title="Filters 筛选">Filters</button>
+<button class="ghost" id="filterbtn" onclick="toggleFilter();closeNavMenu()" title="Search">Search</button>
 <button id="navcollapse" title="折叠侧栏" onclick="toggleNavCollapse()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg><span class="toolabel">折叠</span></button>
 <span class="headspacer" style="flex:1"></span>
 <div class="navgroup toolgroup">工具</div>
@@ -1545,6 +1609,19 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
  <h3 style="margin:0 0 6px">我来分享</h3>
  <small>不用注册账号，填好链接保存就行；每次上传都会随机生成一个头像和昵称。分享与本片无关的链接会被删除。</small>
  <div class="shareform" id="shareform"></div>
+</div></div>
+
+<div class="modal" id="homerowmodal"><div class="sheet" style="max-width:620px">
+ <h3 style="margin:0 0 6px" id="hredit-title">自定义</h3>
+ <small id="hredit-note"></small>
+ <div style="margin:12px 0"><label style="display:inline-flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="hredit-show"> 显示这一行</label></div>
+ <div class="hredit-list" id="hredit-list"></div>
+ <div class="suggest"><input id="hredit-q" autocomplete="off" placeholder="搜索添加…" style="width:100%"><div class="drop hredit-results" id="hredit-drop"></div></div>
+ <div class="row" style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap">
+  <button onclick="saveHomeRowEdit()">保存</button>
+  <button class="ghost" onclick="resetHomeRows()">恢复默认（TPDB 首页名单）</button>
+  <button class="ghost" onclick="closeHomeRowEdit()">关闭</button>
+ </div>
 </div></div>
 <div id="toast"></div>
 <script>
@@ -1577,7 +1654,7 @@ function progressDone(){if(_progSuppress>0||_progPending===0)return;
 function progressBackground(url,opt){const m=(opt&&opt.method)||'GET';
  if(opt&&opt.noProgress)return true;
  if(m!=='GET')return false;
- return /\/api\/(resources\/batch-search|crawl\/(status|history)|preview\?job_id=|plugins\/test\?job_id=|resource-counts|marks|suggest|logs)(\?|&|$)/.test(url)}
+ return /\/api\/(resources\/batch-search|crawl\/(status|history)|preview\?job_id=|plugins\/test\?job_id=|resource-counts|marks|suggest|logs|home-rows)(\?|&|$)/.test(url)}
 const placeholder='data:image/svg+xml;utf8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="100%" height="100%" fill="#d1d5db"/><text x="50%" y="52%" font-size="28" fill="#6b7280" text-anchor="middle" font-family="sans-serif">No Image</text></svg>');
 function imgErr(el){el.onerror=null;el.src=placeholder}
 // Long file names: ONLY the selected resource scrolls.
@@ -1706,7 +1783,6 @@ const I18N={
 'Site':['网站','Site','サイト'],'Directors':['导演','Directors','監督'],
 'Duration':['持续时间','Duration','再生時間'],'Favourite':['收藏','Favourite','お気に入り'],
 'Collected':['已收集','Collected','収集済み'],'Apply':['应用','Apply','適用'],
-'Apply Filters':['应用筛选','Apply Filters','フィルターを適用'],
 'Clear Filters':['清除筛选','Clear Filters','フィルターをクリア'],
 'Please Select':['请选择','Please Select','選択してください'],
 'Title':['标题','Title','タイトル'],'Performer':['表演者','Performer','出演者'],
@@ -2792,7 +2868,8 @@ function modePref(){try{return localStorage.getItem('tps_mode')||'auto'}catch(e)
 function festPref(){try{return localStorage.getItem('tps_festival')!=='0'}catch(e){return true}}
 function navPref(){try{return localStorage.getItem('tps_navpos')==='side'?'side':'top'}catch(e){return 'top'}}
 function applyNav(){document.documentElement.dataset.navpos=navPref();
- if(document.body)document.body.classList.remove('nav-hidden')}
+ if(document.body)document.body.classList.remove('nav-hidden');
+ requestAnimationFrame(()=>{if(window.syncFilterPanel)syncFilterPanel()})}
 function setNavPos(v){try{localStorage.setItem('tps_navpos',v==='side'?'side':'top')}catch(e){}applyNav();
  if(setTab==='system')renderSettings()}
 function navCollapsed(){try{return localStorage.getItem('tps_nav_collapsed')==='1'}catch(e){return false}}
@@ -2998,7 +3075,15 @@ function toggleMask(){setMask(!document.body.classList.contains('masked'))}
 // ---- filter collapse ----
 function setFilterCollapsed(on){document.body.classList.toggle('filter-collapsed',on);
  try{localStorage.setItem('tps_filter_collapsed',on?'1':'0')}catch(e){}}
-function toggleFilter(){setFilterCollapsed(!document.body.classList.contains('filter-collapsed'))}
+function toggleFilter(){setFilterCollapsed(!document.body.classList.contains('filter-collapsed'));syncFilterPanel()}
+// The fixed filter panel takes its left/width from the layout spacer
+// so it always sits in the left column at any window size/nav mode.
+function syncFilterPanel(){const sp=document.querySelector('.fspacer'),fp=document.querySelector('.fpanel');
+ if(!sp||!fp)return;
+ if(window.innerWidth<641){fp.style.left='';fp.style.width='';return}
+ const r=sp.getBoundingClientRect();
+ if(r.width>0){fp.style.left=r.left+'px';fp.style.width=r.width+'px'}}
+window.addEventListener('resize',()=>requestAnimationFrame(syncFilterPanel));
 // ---- router ----
 const NAVICONS={
  scenes:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M7 5v14M17 5v14"/>',
@@ -3036,8 +3121,9 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <p>TPS 是 ThePornDB 的镜像浏览站：场景、表演者、网站、标签跟官网一样看，另外能搜资源、后台解包看真实体积、下载到 115。下面按功能说明，点目录可跳到对应章节。</p>
  <div class="toc">${[['wiki-browse','浏览与筛选'],['wiki-res','资源与解包'],['wiki-net','客户端网络'],['wiki-plugin','插件'],['wiki-115','115 下载'],['wiki-auto','自动获取'],['wiki-db','数据库'],['wiki-ui','界面与主题'],['wiki-faq','常见问题']].map(([id,t])=>`<button onclick="wikiGo('${id}')">${t}</button>`).join('')}</div>
  <div class="wikicard" id="wiki-browse"><h2>浏览与筛选</h2><ul>
- <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / Wiki，点卡片进详情。左上角品牌是粉色 THEPornS 字标（透明底，登录页也是这个字标）。手机上顶栏只留字标和右上角菜单按钮，点开立刻全屏铺满显示（跟 TPDB 一样不淡入、不滑动，底下页面不会透出来）、无圆角的菜单（场景/表演者/表演者网站/网站/标签/Wiki 竖排、字号和间距跟 TPDB 一样，筛选在下面，头像/遮罩/语言/主题/日志/设置在最底下一排），点右上角 × 立刻关闭；头部跟 TPDB 一样是贴顶全宽的深蓝实色栏（无圆角、无悬浮边距）；页面加载时屏幕最顶部有一条粉色进度条（切页、翻页、筛选、进详情、搜资源时走动，加载完走满消失，后台轮询和提前备数据不触发，缓存秒显时不闪），详情/演员/设置页加载中是居中的粉色双环转圈加呼吸三点，列表骨架卡片有柔和扫光；顶部进度条是粉色流光渐变带发光；菜单是原地展开的，打开时左上角字标和右上角按钮的位置都不动，只有按钮图标变成 ×，菜单图标和「筛选」文字左对齐，底部一排图标按钮都是正圆/正方形不变形、不换行。在页面中间点右上角菜单按钮也能直接打开，不用滑回最上面，关闭后回到原来的位置。主题面板在导航栏下方留了间距、不会贴着顶栏，里面的主题色圆点是正圆不变形；手机菜单里点主题，面板会降到菜单底部工具行上方打开。点左上角字标回首页（场景页），菜单打开时点字标也会先关菜单再回首页。导航栏高度和 TPDB 一样（64px）；在任何页面往下滚动导航栏会自动隐藏，往上滚动马上显示，不用滑回最上面（电脑版侧边导航的侧栏不隐藏）；双击导航栏空白处可快速回到页面顶部（点左上角字标、菜单和工具按钮仍是各自原来的功能，不会误触发）。从详情从筛选页点进场景再返回，列表会按离开时的样子直接显示（包括返回第 2 页以后），不用再点「应用」筛选；后台刷新失败或返回空页时也不会把列表清空，会自动重试。界面会按设备宽度自适应：小屏手机、折叠屏、平板、电脑和超宽屏的卡片列数、边距和字号都会自动调整，横屏和刘海屏也不会被遮挡；平板上筛选框收窄成左侧一列、不挤压卡片，顶栏保持一行不换行；导航栏出现时在筛选框上方、不挡筛选框，隐藏时筛选框滑到顶部、不留空白；筛选框里的「应用」按钮和左边的下拉框一样高，列表工具栏的按钮调矮了、占的空间更少；多选栏的「目录：默认」下拉框和旁边的按钮一样高、文字完整显示不被遮挡，所有按钮的文字都上下左右居中；有资源的卡片有明显细边框区分、发光更明显。</li>
- <li>左侧筛选可按关键词、标签、表演者、性别、日期、网站、导演、时长筛，选好点「应用」；演员性别颜色：女粉、男蓝、跨性别紫、非二元黄、间性青、未知灰。</li>
+<li>场景页工具栏上方有一行演员（圆形头像加名字）和一行片商（横方块只放 logo、不写名字），左右滑动看其余的（手机手指滑、电脑鼠标按住拖），演员默认 16 个填满整行，鼠标经过会放大；点演员筛选这个演员的全部场景，点片商筛选这个片商的全部场景。每行最右边同形状的齿轮按钮（演员圆形、片商方块）可设置显示谁：搜索添加、移除、隐藏整行，保存到 NAS 数据库；恢复默认还原 TPDB 首页最佳表演者/本周热门网站前列名单（TPDB 接口不开放首页榜单，默认名单按官网首页前列、头像和 logo 由 NAS 解析缓存，不会跟着官网每周自动变）。</li>
+ <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / Wiki，点卡片进详情。左上角品牌是粉色 THEPornS 字标（透明底，登录页也是这个字标）。手机上顶栏只留字标和右上角菜单按钮，点开立刻全屏铺满显示（跟 TPDB 一样不淡入、不滑动，底下页面不会透出来）、无圆角的菜单（场景/表演者/表演者网站/网站/标签/Wiki 竖排、字号和间距跟 TPDB 一样，搜索在下面，头像/遮罩/语言/主题/日志/设置在最底下一排），点右上角 × 立刻关闭；头部跟 TPDB 一样是贴顶全宽的深蓝实色栏（无圆角、无悬浮边距）；页面加载时屏幕最顶部有一条粉色进度条（切页、翻页、筛选、进详情、搜资源时走动，加载完走满消失，后台轮询和提前备数据不触发，缓存秒显时不闪），详情/演员/设置页加载中是居中的粉色双环转圈加呼吸三点，列表骨架卡片有柔和扫光；顶部进度条是粉色流光渐变带发光；菜单是原地展开的，打开时左上角字标和右上角按钮的位置都不动，只有按钮图标变成 ×，菜单图标和「搜索」文字左对齐，底部一排图标按钮都是正圆/正方形不变形、不换行。在页面中间点右上角菜单按钮也能直接打开，不用滑回最上面，关闭后回到原来的位置。主题面板在导航栏下方留了间距、不会贴着顶栏，里面的主题色圆点是正圆不变形；手机菜单里点主题，面板会降到菜单底部工具行上方打开。点左上角字标回首页（场景页），菜单打开时点字标也会先关菜单再回首页。导航栏高度和 TPDB 一样（64px）；在任何页面往下滚动导航栏会自动隐藏，往上滚动马上显示，不用滑回最上面（电脑版侧边导航的侧栏不隐藏）；双击导航栏空白处可快速回到页面顶部（点左上角字标、菜单和工具按钮仍是各自原来的功能，不会误触发）。从详情从筛选页点进场景再返回，列表会按离开时的样子直接显示（包括返回第 2 页以后），不用再点「应用」筛选；后台刷新失败或返回空页时也不会把列表清空，会自动重试。界面会按设备宽度自适应：小屏手机、折叠屏、平板、电脑和超宽屏的卡片列数、边距和字号都会自动调整，横屏和刘海屏也不会被遮挡；平板上筛选框收窄成左侧一列、不挤压卡片，顶栏保持一行不换行；左侧筛选框滚动时距屏幕顶部和底部的距离固定（导航栏出现时在导航下方、丝滑变矮，隐藏时滑到顶部变高，底部始终留同样间距），不跳来跳去，筛选框顶部不再有单独的「筛选」标题行，导航栏的按钮改叫「搜索」；演员/片商行可以左右滑动（手机手指滑、电脑鼠标按住拖）看其余的，右边的设置按钮固定不动；筛选框里的「应用」按钮和左边的下拉框一样高，列表工具栏的按钮调矮了、占的空间更少；多选栏的「目录：默认」下拉框和旁边的按钮一样高、文字完整显示不被遮挡，所有按钮的文字都上下左右居中；有资源的卡片有明显细边框区分、发光更明显。</li>
+ <li>左侧筛选可按关键词、标签、表演者、性别、日期、网站、导演、时长筛，选好点上面的「应用」（筛选框底部不再有「应用筛选」按钮）；日期是年、月、日三个框，填满年份自动跳到月份、填满月份自动跳到日期，也可以点开日历选；演员性别颜色：女粉、男蓝、跨性别紫、非二元黄、间性青、未知灰。</li>
  <li>列表上方是紧凑的两行工具栏：第一行多选、条数和拉取时间、卡片/表格切换、排序和圆形刷新按钮，第二行整行分页（页码、每页条数、跳页都在一行，手机上页码自动收少保证不换行）；所有下拉箭头是同一种小箭头，每页条数的「页」字不会被箭头挡住。卡片/表格两种视图可切换；每页 25/50/100 条；排序跟 TPDB 一样，排序菜单打开时完整显示在卡片上方、不会被卡片遮挡。登录密码输错会回到登录页并提示密码错误，可直接重新输入。</li>
  <li>场景数据永久缓存到 NAS：看过的场景列表页和影片详情都存在 NAS 数据库里不过期，打开、翻页、筛选先读 NAS 秒显，不用现等 TPDB；NAS 每 5 分钟后台定时拉最新场景页（25/50/100 每页都备好），旧筛选页也会轮换刷新；打开旧场景先秒显缓存、后台拉 TPDB 最新详情换上，下次打开就是新的。手机网络加载到的场景也会存回 NAS。升级时旧数据库的场景缓存表会自动补齐新列，不用清库。看过的列表页另外还存在这台手机/浏览器的本地缓存里（最多留一天），重新打开 TPS、来回翻页、重复同一筛选都先秒显备好的页面，再在后台悄悄拉最新数据换上，不用干等（已有资源标记仍实时刷新）；打开 TPS 后空闲时还会用手机网络提前备好场景前两页和表演者/表演者网站/网站/标签的第一页，切换标签不用现等；一页加载完会提前备好后面 3 页和上一页（连封面一起），手指碰到页码按钮也会先备那一页，点「下一页」通常已经准备好。提前备数据只走手机网络，手机没开代理直连不了时不备、不占 NAS 上传流量；代价是会多用一点手机流量（备了没看的页）。每页 50/100 条时几个分块同时拉；卡片先显示、已有资源标记随后补上。点「刷新」仍是强制拉最新。</li>
  <li>卡片上有「已有资源」标记的，表示本地已缓存到匹配资源，标记会实时更新，返回列表也立即显示。</li>
@@ -3265,8 +3351,7 @@ function entityBody(kind){const [sel,add]=entityMeta[kind];
 function toggleAnd(kind){andFlags[kind]=!andFlags[kind];
  $('and_'+kind).classList.toggle('on',andFlags[kind])}
 function filterPanelHTML(){const genders=['Female','Male','Transgender Female','Transgender Male','Intersex','Non-Binary'];
- return `<aside class="fpanel">
- <div class="row" style="margin:10px 0 0"><b>Filters</b></div>
+ return `<div class="fspacer" aria-hidden="true"></div><aside class="fpanel">
  ${fitem('Search',`<input id="f_q" placeholder="Search...">
  <div style="display:flex;gap:8px"><select id="f_search_type" style="flex:1">
  <option value="">Please Select</option><option value="title">Title</option>
@@ -3279,9 +3364,12 @@ function filterPanelHTML(){const genders=['Female','Male','Transgender Female','
  ${fitem('Performers',entityBody('performer'))}
  ${fitem('Performer Genders','<div class="gchecks">'+genders.map(g=>
   `<label><input type="checkbox" class="gcheck" value="${g}" style="width:auto"> ${genderSym(g)} ${g}</label>`).join('')+'</div>')}
- ${fitem('Date',`<div class="datewrap" id="datewrap">
- <input type="text" id="f_date" placeholder="Select Date" autocomplete="off" inputmode="numeric" spellcheck="false">
- <button type="button" class="dateclear" id="f_date_clear" title="清除日期" onclick="clearDate(event)">×</button>
+ ${fitem('Date',`<div class="datewrap" id="datewrap"><div class="dateboxes">
+ <input type="text" id="f_date_y" placeholder="年" maxlength="4" autocomplete="off" inputmode="numeric" spellcheck="false" aria-label="年"><span class="datesep">-</span>
+ <input type="text" id="f_date_m" placeholder="月" maxlength="2" autocomplete="off" inputmode="numeric" spellcheck="false" aria-label="月"><span class="datesep">-</span>
+ <input type="text" id="f_date_d" placeholder="日" maxlength="2" autocomplete="off" inputmode="numeric" spellcheck="false" aria-label="日">
+ <input type="hidden" id="f_date">
+ <button type="button" class="dateclear" id="f_date_clear" title="清除日期" onclick="clearDate(event)">×</button></div>
  <div class="cal" id="f_date_cal"></div></div>
  <div style="display:flex;gap:8px;align-items:center"><select id="f_date_operation" style="flex:1">
  <option value="">Please Select</option>
@@ -3297,7 +3385,6 @@ function filterPanelHTML(){const genders=['Female','Male','Transgender Female','
  <button class="applybtn" onclick="applyFilters()">Apply</button></div>`)}
  ${fitem('Favourite','<select id="f_favourite"><option value="">All</option><option value="1">Favourite only</option><option value="0">Not favourite</option></select><small>本地标记，过滤当前页</small>')}
  ${fitem('Collected','<select id="f_collected"><option value="">All</option><option value="1">Collected only</option><option value="0">Not collected</option></select><small>本地标记，过滤当前页</small>')}
- <button onclick="applyFilters()" style="width:100%;margin-top:14px">Apply Filters</button>
  <button id="clearFilters" onclick="clearFilters()">Clear Filters</button></aside>`}
 // Page size: 25 (TPDB single-request max, default) / 50 / 100,
 // remembered in localStorage and carried in the URL as per_page
@@ -3349,10 +3436,22 @@ function validDateStr(s){const m=String(s||'').match(/^(\d{4})-(\d{2})-(\d{2})$/
  const dt=new Date(Date.UTC(y,mo-1,d));
  return dt.getUTCFullYear()===y&&dt.getUTCMonth()===mo-1&&dt.getUTCDate()===d}
 let calY=0,calM=0;
+function dateBoxEls(){return [$('f_date_y'),$('f_date_m'),$('f_date_d')]}
 function syncDateUI(){const inp=$('f_date'),wrap=$('datewrap');if(!inp||!wrap)return;
- wrap.classList.toggle('has',!!inp.value.trim())}
+ const v=inp.value.trim();
+ if(validDateStr(v)){const[y,m,d]=v.split('-'),b=dateBoxEls();
+  if(b[0])b[0].value=y;if(b[1])b[1].value=m;if(b[2])b[2].value=d}
+ wrap.classList.toggle('has',!!v||dateBoxEls().some(b=>b&&b.value.trim()))}
+// Year/month/day boxes feed the hidden f_date (yyyy-mm-dd) that the
+// rest of the filter logic reads; a partial date leaves it empty and
+// applyFilters asks for the missing box instead of filtering wrong.
+function dateBoxesToHidden(){const b=dateBoxEls(),inp=$('f_date');if(!inp)return'';
+ const[y,m,d]=b.map(x=>x?x.value.trim():'');
+ inp.value=(y.length===4&&m&&d)?`${y}-${m.padStart(2,'0')}-${d.padStart(2,'0')}`:'';
+ syncDateUI();return inp.value}
 function clearDate(e){if(e)e.stopPropagation();const inp=$('f_date');if(!inp)return;
- inp.value='';syncDateUI();closeCal();inp.focus()}
+ inp.value='';dateBoxEls().forEach(b=>{if(b)b.value=''});syncDateUI();closeCal();
+ const y=$('f_date_y');if(y)y.focus()}
 function closeCal(){const c=$('f_date_cal');if(c)c.classList.remove('open')}
 function renderCal(){const cal=$('f_date_cal');if(!cal)return;
  const months=['January','February','March','April','May','June','July',
@@ -3378,13 +3477,25 @@ function openCal(){const inp=$('f_date'),cal=$('f_date_cal');if(!inp||!cal)retur
  if(validDateStr(v)){calY=+v.slice(0,4);calM=+v.slice(5,7)-1}
  else{const now=new Date();calY=now.getFullYear();calM=now.getMonth()}
  renderCal();cal.classList.add('open')}
-function bindDatePicker(){const inp=$('f_date');if(!inp)return;
- inp.addEventListener('click',openCal);
- inp.addEventListener('focus',openCal);
- inp.addEventListener('input',()=>{syncDateUI();
-  if(validDateStr(inp.value.trim())){calY=+inp.value.slice(0,4);calM=+inp.value.slice(5,7)-1;renderCal()}});
- inp.addEventListener('keydown',e=>{if(e.key==='Enter'){closeCal();applyFilters()}
-  if(e.key==='Escape')closeCal()});
+function bindDatePicker(){const boxes=dateBoxEls();if(!boxes[0])return;
+ const max=[4,2,2];
+ boxes.forEach((inp,i)=>{
+  inp.addEventListener('click',openCal);
+  inp.addEventListener('focus',openCal);
+  inp.addEventListener('paste',e=>{const t=(e.clipboardData||window.clipboardData).getData('text').trim();
+   const m=t.match(/(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);
+   if(m){e.preventDefault();boxes[0].value=m[1];boxes[1].value=m[2].padStart(2,'0');
+    boxes[2].value=m[3].padStart(2,'0');dateBoxesToHidden();boxes[2].focus()}});
+  inp.addEventListener('input',()=>{
+   inp.value=inp.value.replace(/\D/g,'').slice(0,max[i]);
+   const v=dateBoxesToHidden();
+   if(validDateStr(v)){calY=+v.slice(0,4);calM=+v.slice(5,7)-1;renderCal()}
+   // Auto-jump: year full -> month, month full -> day.
+   if(inp.value.length>=max[i]&&i<2)boxes[i+1].focus()});
+  inp.addEventListener('keydown',e=>{
+   if(e.key==='Enter'){closeCal();applyFilters()}
+   if(e.key==='Escape')closeCal();
+   if(e.key==='Backspace'&&!inp.value&&i>0){e.preventDefault();boxes[i-1].focus()}})});
  if(!window._calOutsideBound){window._calOutsideBound=true;
   document.addEventListener('click',e=>{const w=$('datewrap');
    if(w&&!w.contains(e.target))closeCal()})}
@@ -3417,12 +3528,87 @@ function renderSceneGrid(){
  $('grid').innerHTML=scenes.length?(cardView?scenes.map((s,i)=>sceneCard(s,i,true)).join(''):sceneTableHTML(scenes))
   :'No results (clear filters or try another page)';selInfo()}
 function setSort(v){sortVal=v;page=1;syncScenesURL();load(1)}
+
+// ---- home rows (performers / sites above the scenes toolbar) ----
+let homeRowsData=null,hrEditKind='performer',hrEditItems=[];
+const hrGear='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
+function homeRowsHTML(d){
+ const perf=(d.performers||[]).map(it=>`<button type="button" class="hrperf" title="${esc(it.name)}" onclick="homeRowClick('performer',${it.id||0},'${esc(it.name).replace(/'/g,"\\'")}')"><img loading="lazy" src="${esc(it.image||placeholder)}" onerror="imgErr(this)" alt=""><span>${esc(it.name)}</span></button>`).join('');
+ const site=(d.sites||[]).map(it=>`<button type="button" class="hrsite" title="${esc(it.name)}" onclick="homeRowClick('site',${it.id||0},'${esc(it.name).replace(/'/g,"\\'")}')">${it.image?`<img loading="lazy" src="${esc(it.image)}" onerror="this.outerHTML='<span class=hrsitename>${esc(it.name).replace(/'/g,"\\'")}</span>'" alt="">`:`<span class="hrsitename">${esc(it.name)}</span>`}</button>`).join('');
+ // A hidden row keeps its settings button (rightmost, same
+ // shape) so it can be turned back on.
+ return `<div class="homerow"><div class="homerow-scroll">${d.show_performers?perf:''}</div><button type="button" class="hrset hrset-perf" title="设置显示的演员" aria-label="设置显示的演员" onclick="openHomeRowEdit('performer')">${hrGear}</button></div>`
+  +`<div class="homerow"><div class="homerow-scroll">${d.show_sites?site:''}</div><button type="button" class="hrset hrset-site" title="设置显示的片商" aria-label="设置显示的片商" onclick="openHomeRowEdit('site')">${hrGear}</button></div>`}
+function renderHomeRows(){const el=$('homerows');if(el&&homeRowsData)el.innerHTML=homeRowsHTML(homeRowsData)}
+async function loadHomeRows(){renderHomeRows();
+ try{homeRowsData=await api('/api/home-rows');renderHomeRows()}catch(e){}}
+function homeRowClick(kind,id,name){
+ if(kind==='performer')navTo(id?`/scenes?performers[${id}]=${encodeURIComponent(name)}`:`/scenes?q=${encodeURIComponent(name)}&search_type=performer`);
+ else navTo(id?`/scenes?site_id=${id}&site=${encodeURIComponent(name)}`:`/scenes?q=${encodeURIComponent(name)}&search_type=site`)}
+
+// Home rows scroll left/right to reveal the rest: touch/trackpad use
+// native horizontal scrolling; a mouse can press and drag the row.
+// A drag past a few px suppresses the click so it does not filter.
+let hrDrag=null,hrDragMoved=false;
+document.addEventListener('pointerdown',e=>{
+ const sc=e.target.closest&&e.target.closest('.homerow-scroll');
+ if(!sc||e.pointerType!=='mouse'||e.button!==0)return;
+ hrDrag={sc,x:e.clientX,left:sc.scrollLeft};hrDragMoved=false});
+document.addEventListener('pointermove',e=>{
+ if(!hrDrag)return;const dx=e.clientX-hrDrag.x;
+ if(Math.abs(dx)>6){hrDragMoved=true;hrDrag.sc.classList.add('dragging')}
+ if(hrDragMoved)hrDrag.sc.scrollLeft=hrDrag.left-dx});
+document.addEventListener('pointerup',()=>{
+ if(hrDrag)hrDrag.sc.classList.remove('dragging');hrDrag=null;
+ if(hrDragMoved)setTimeout(()=>hrDragMoved=false,0)});
+document.addEventListener('click',e=>{
+ if(hrDragMoved&&e.target.closest&&e.target.closest('.homerow-scroll')){
+  e.preventDefault();e.stopPropagation();hrDragMoved=false}},true);
+function openHomeRowEdit(kind){hrEditKind=kind;
+ const d=homeRowsData||{performers:[],sites:[],show_performers:true,show_sites:true};
+ hrEditItems=(kind==='performer'?d.performers:d.sites||[]).slice();
+ $('hredit-title').textContent=kind==='performer'?'设置显示的演员':'设置显示的片商';
+ $('hredit-note').textContent='点演员/片商直接筛选它的全部场景。默认名单是 TPDB 首页最佳表演者/本周热门网站前列；这里改完保存就按你的名单显示，恢复默认可还原。';
+ $('hredit-show').checked=kind==='performer'?!!d.show_performers:!!d.show_sites;
+ $('hredit-q').value='';$('hredit-drop').classList.remove('open');$('hredit-drop').innerHTML='';
+ renderHomeRowEdit();$('homerowmodal').style.display='block';$('hredit-q').focus()}
+function closeHomeRowEdit(){$('homerowmodal').style.display='none'}
+function renderHomeRowEdit(){
+ $('hredit-list').innerHTML=hrEditItems.length?hrEditItems.map((it,i)=>
+  `<span class="hredit-chip${hrEditKind==='site'?' site':''}">${it.image?`<img src="${esc(it.image)}" onerror="imgErr(this)" alt="">`:''}${esc(it.name)}<button type="button" title="移除" onclick="hrEditItems.splice(${i},1);renderHomeRowEdit()">×</button></span>`).join('')
+  :'<small>这一行还没有内容，搜索添加，或恢复默认。</small>'}
+let hrEditTimer=null;
+document.addEventListener('input',e=>{if(e.target.id!=='hredit-q')return;
+ clearTimeout(hrEditTimer);const q=e.target.value.trim(),drop=$('hredit-drop');
+ if(!q){drop.classList.remove('open');return}
+ hrEditTimer=setTimeout(async()=>{try{
+  const items=await api('/api/suggest?type='+hrEditKind+'&q='+encodeURIComponent(q));
+  drop.innerHTML=items.slice(0,12).map(it=>
+   `<div onclick="addHomeRowEdit(${it.id||0},'${esc(it.name).replace(/'/g,"\\'")}','${esc(it.logo||it.face||it.image||'').replace(/'/g,"\\'")}','${esc(it.slug||'').replace(/'/g,"\\'")}')">${esc(it.name)}${it.sub?' <small>'+esc(it.sub)+'</small>':''}</div>`).join('');
+  drop.classList.toggle('open',items.length>0)}catch(err){}},300)});
+function addHomeRowEdit(id,name,image,slug){
+ if(!hrEditItems.some(x=>(id&&x.id===id)||x.name===name))
+  hrEditItems.push({id,name,image,slug});
+ $('hredit-q').value='';$('hredit-drop').classList.remove('open');renderHomeRowEdit()}
+async function saveHomeRowEdit(){
+ const body=hrEditKind==='performer'
+  ?{performers:hrEditItems,show_performers:$('hredit-show').checked}
+  :{sites:hrEditItems,show_sites:$('hredit-show').checked};
+ try{homeRowsData=await api('/api/home-rows',{method:'POST',
+  headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  renderHomeRows();closeHomeRowEdit();toast('已保存')}catch(e){toast(e.message)}}
+async function resetHomeRows(){
+ try{homeRowsData=await api('/api/home-rows',{method:'POST',
+  headers:{'Content-Type':'application/json'},body:JSON.stringify({reset:true})});
+  renderHomeRows();closeHomeRowEdit();toast('已恢复默认')}catch(e){toast(e.message)}}
+
 function scenesPage(){renderTabs('scenes');document.title='Scenes - TPS';$('filterbtn').style.display='';
  const q=new URLSearchParams(location.search);initPerPage(q);
  const _sv=q.get('orderBy')||q.get('sort');
  sortVal=SORTS.some(([v])=>v===_sv)?_sv:'most_relevant';
  $('app').innerHTML=`<div class="layout">${filterPanelHTML()}
  <div class="content">
+ <div class="homerows" id="homerows"></div>
  <div class="toolbar"><div class="toolbar-row toolbar-red"><button class="ghost" id="multibtn" onclick="toggleMulti()">多选</button>
  <span id="batchbar"><span class="pickmenu-wrap"><button type="button" class="ghost" id="pickmenubtn" aria-haspopup="menu" aria-expanded="false" onclick="togglePickMenu(event)">全选本页 <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><span class="pickmenu" id="pickmenu" role="menu"></span></span>
  <span id="selinfo">已选 0</span><button class="ghost" onclick="clearPicks()">清空选择</button><select id="batchdir"><option value="">目录：默认</option></select>
@@ -3435,7 +3621,7 @@ function scenesPage(){renderTabs('scenes');document.title='Scenes - TPS';$('filt
  <div class="err" id="err"></div><div class="grid" id="grid">${skeletonHTML(10)}</div>
  <div class="showing toolbar-bottom" style="margin-top:14px"><span class="tcount" id="showing2"></span><span id="pager2"></span></div>
  </div></div>`;
- bindSuggest();restoreMulti();pollBatchSearch();
+ bindSuggest();restoreMulti();pollBatchSearch();loadHomeRows();syncFilterPanel();requestAnimationFrame(syncFilterPanel);
  for(const k of filterIds)if(q.get(k))$('f_'+k).value=q.get(k);
  // legacy date_from/date_to -> single date
  if(!q.get('date')&&(q.get('date_from')||q.get('date_to'))){
@@ -3536,12 +3722,15 @@ function filterParams(){const p=new URLSearchParams();
 function tpdbQuery(p){return p.toString().replace(/%5B/g,'[').replace(/%5D/g,']')}
 function syncScenesURL(){const p=filterParams();if(page>1)p.set('page',page);if(perPage!==25)p.set('per_page',perPage);
  history.replaceState(null,'','/scenes'+(p.toString()?'?'+tpdbQuery(p):''))}
-function applyFilters(){const dv=$('f_date')?$('f_date').value.trim():'';
- if(dv&&!validDateStr(dv)){toast('日期格式不对，请用 yyyy-mm-dd，如 2026-12-28');
-  $('f_date').focus();return}
+function applyFilters(){dateBoxesToHidden();
+ const boxes=dateBoxEls(),vals=boxes.map(b=>b?b.value.trim():'');
+ const dv=$('f_date')?$('f_date').value.trim():'';
+ if(vals.some(Boolean)&&!validDateStr(dv)){
+  toast('日期年月日填完整，如 2026-12-28');
+  const bad=boxes[vals[0].length<4?0:!vals[1]?1:2];if(bad)bad.focus();return}
  closeCal();page=1;syncScenesURL();load(1)}
 function clearFilters(){for(const k of filterIds)$('f_'+k).value='';
- syncDateUI();closeCal();
+ dateBoxEls().forEach(b=>{if(b)b.value=''});syncDateUI();closeCal();
  document.querySelectorAll('.gcheck').forEach(c=>c.checked=false);
  selected={tag:[],performer:[],site:null,director:[]};
  andFlags={tag:false,performer:false,director:false};
@@ -3748,7 +3937,7 @@ const tabTitles={performers:'Performers','performer-sites':'Performer-Sites',sit
 function browsePage(tab){curTab=tab;renderTabs(tab);document.title=tabTitles[tab]+' - TPS';$('filterbtn').style.display='';
  const q=new URLSearchParams(location.search);initPerPage(q);
  bq=q.get('q')||'';bgender=q.get('gender')||'';bletter=q.get('letter')||'';bsort=q.get('sort')||'';
- let panel=`<aside class="fpanel"><div class="row" style="margin:10px 0 0"><b>Filters</b></div>
+ let panel=`<div class="fspacer" aria-hidden="true"></div><aside class="fpanel">
  ${fitem('Search',`<input id="b_q" placeholder="Search…" value="${esc(bq)}">
  <button onclick="bq=document.getElementById('b_q').value.trim();loadBrowse(1)" style="width:100%;margin-top:6px">Search</button>`,true)}`;
  if(tab==='performers'){
@@ -3768,6 +3957,7 @@ function browsePage(tab){curTab=tab;renderTabs(tab);document.title=tabTitles[tab
  <div class="toolbar-row toolbar-green"><span id="bpager1"></span></div></div>
  <div class="err" id="berr"></div><div class="grid" id="bgrid">${skeletonHTML(10)}</div>
  <div class="showing toolbar-bottom" style="margin-top:14px"><span class="tcount" id="bshowing2"></span><span id="bpager2"></span></div></div></div>`;
+ syncFilterPanel();requestAnimationFrame(syncFilterPanel);
  $('b_q').addEventListener('keydown',e=>{if(e.key==='Enter'){bq=e.target.value.trim();loadBrowse(1)}});
  const bInitPage=Math.max(1,+q.get('page')||1);blast=Math.max(blast,bInitPage);
  loadBrowse(bInitPage,true)}
