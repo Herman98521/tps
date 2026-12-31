@@ -933,6 +933,7 @@ func searchPluginOpts(p Plugin, sc Scene, codes []string, fetch pageFetcher, opt
 				return hit
 			}
 			recordAttempt(&hit, p.Name, term, "error", "", 0, 0, err, via, time.Since(termStart))
+			hit.incomplete = true
 			if firstErr == "" {
 				firstErr = shortSourceError(p.Name, err)
 			}
@@ -941,6 +942,12 @@ func searchPluginOpts(p Plugin, sc Scene, codes []string, fetch pageFetcher, opt
 		}
 		pr := pluginPageItemsOpts(p, sc, codes, page, u, headers, fetch,
 			opts.detailConcurrency, seenDetail)
+		if pr.detailErr != "" {
+			// An exact-match detail page could not be opened: its
+			// magnets are missing from this hit even when the
+			// search page itself had some.
+			hit.incomplete = true
+		}
 		items := pr.items
 		if pr.via != "" {
 			via = pr.via

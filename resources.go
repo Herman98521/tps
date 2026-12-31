@@ -602,6 +602,15 @@ type resourceResult struct {
 	// Transient: a partial result is never written to resource_cache.
 	Searching     bool     `json:"searching,omitempty"`
 	SearchPending []string `json:"search_pending,omitempty"`
+	// SearchIncomplete: sources that failed partway (a keyword
+	// page or an exact-match detail page could not be fetched)
+	// while other sources/keywords still found resources. The
+	// found resources ARE cached (card marks must not be lost),
+	// but the cached row carries this marker so the next detail
+	// open background-completes only those sources, seeded with
+	// the cached items, instead of serving a silently incomplete
+	// result as final forever. Persisted in resource_cache.
+	SearchIncomplete []string `json:"search_incomplete,omitempty"`
 	// SearchElapsedMs is how long this search has taken so far
 	// (partial snapshot) or took in total (final), shown in the
 	// resource summary box. Transient; cached results omit it.
@@ -626,6 +635,13 @@ type sourceHit struct {
 	rateLimited bool
 	pauseUntil  time.Time
 	pauseStatus int
+	// incomplete: part of this source could not be searched (a
+	// keyword page failed, or an exact-match detail page failed
+	// to open) even though other keywords/sources may have found
+	// resources. Without this flag those failures were swallowed
+	// whenever any resource was found, and the incomplete result
+	// was permanently cached as if complete.
+	incomplete bool
 }
 
 // keptCount counts magnets from one try that match this scene.
@@ -1564,7 +1580,7 @@ func fetchResourcesModeOpts(ctx context.Context, sc Scene, force bool, limiter *
 			if limiter != nil {
 				release, err := limiter.acquire(ctx, job.name)
 				if err != nil {
-					hits[i] = sourceHit{errs: []string{job.name + ": 已停止"}}
+					hits[i] = sourceHit{errs: []string{job.name + ": 已停止"}, incomplete: true}
 					return
 				}
 				hits[i] = job.run()
@@ -1597,12 +1613,29 @@ func buildResourceResult(sc Scene, codes []string, plugins []Plugin,
 	hitsByName map[string]sourceHit, resolved map[string]bool,
 	clientNotes []string, notice, cacheKey string, searchStart time.Time,
 	quiet, crawl, final bool) resourceResult {
+	return buildResourceResultSeeded(sc, codes, plugins, hitsByName, resolved,
+		clientNotes, notice, cacheKey, searchStart, quiet, crawl, final, nil, nil)
+}
+
+// buildResourceResultSeeded additionally merges seed items/attempts
+// from a cached incomplete result while only its failed sources are
+// re-searched in the background: cached resources stay visible (and
+// are never lost if the retry also fails), fresh hits win per hash.
+func buildResourceResultSeeded(sc Scene, codes []string, plugins []Plugin,
+	hitsByName map[string]sourceHit, resolved map[string]bool,
+	clientNotes []string, notice, cacheKey string, searchStart time.Time,
+	quiet, crawl, final bool, seedItems []Resource,
+	seedAttempts []searchAttempt) resourceResult {
 	hits := make([]sourceHit, 0, len(plugins))
 	pending := []string{}
+	incomplete := []string{}
 	for _, p := range plugins {
 		if h, ok := hitsByName[p.Name]; ok {
 			h = cloneSourceHit(h)
-			if p.Name == "JavDB" && resolved[p.Name] && len(h.items) == 0 && len(h.errs) == 0 {
+			if h.incomplete && resolved[p.Name] && !h.rateLimited {
+				incomplete = append(incomplete, p.Name)
+			}
+			if p.Name == "JavDB" && resolved[p.Name] && len(h.items) == 0 && len(h.errs) == 0 && !h.incomplete {
 				if isWesternScene(sc, codes) {
 					h.notes = []string{"JavDB: 无结果（欧美番号通常不在 JavDB）"}
 				} else {
@@ -1618,7 +1651,7 @@ func buildResourceResult(sc Scene, codes []string, plugins []Plugin,
 	found := map[string]Resource{}
 	errors := []string{}
 	notes := append([]string{}, clientNotes...)
-	attempts := []searchAttempt{}
+	attempts := append([]searchAttempt{}, seedAttempts...)
 	for _, h := range hits {
 		errors = append(errors, h.errs...)
 		notes = append(notes, h.notes...)
@@ -1669,6 +1702,28 @@ func buildResourceResult(sc Scene, codes []string, plugins []Plugin,
 			}
 		}
 	}
+	for _, seed := range seedItems {
+		// Transient unpack state is recomputed by enrich below;
+		// do not persist a stale copy into the cache row.
+		seed.Unpacked, seed.FileCount = false, 0
+		seed.UnpackError, seed.UnpackAttempts, seed.UnpackRetrying = "", 0, false
+		seed.Score = scoreResource(sc, codes, seed)
+		if old, ok := found[seed.Hash]; ok {
+			if seed.Uploaded && !old.Uploaded {
+				old.Uploaded, old.Uploader = true, seed.Uploader
+				old.Note, old.Created, old.LinkType = seed.Note, seed.Created, seed.LinkType
+			}
+			if seed.Imported {
+				old.Imported = true
+			}
+			found[seed.Hash] = old
+			continue
+		}
+		if len(seed.Sources) == 0 && seed.Source != "" {
+			seed.Sources = []string{seed.Source}
+		}
+		found[seed.Hash] = seed
+	}
 	order := map[string]int{}
 	for i, p := range plugins {
 		order[p.Name] = i
@@ -1717,10 +1772,14 @@ func buildResourceResult(sc Scene, codes []string, plugins []Plugin,
 	if len(items) > usable {
 		summary += fmt.Sprintf("，不匹配 %d 条", len(items)-usable)
 	}
+	if len(incomplete) > 0 {
+		summary += fmt.Sprintf("；%s 没搜完（部分搜索页/详情页打开失败），已有资源先保留，下次打开详情页后台补搜这几个源", strings.Join(incomplete, "、"))
+	}
 	result := resourceResult{Codes: codes, Items: items, Errors: errors,
 		Notes: notes, Notice: notice, Cached: false, Attempts: attempts,
 		Searching: !final && len(pending) > 0, SearchPending: pending,
-		SearchElapsedMs: time.Since(searchStart).Milliseconds()}
+		SearchIncomplete: incomplete,
+		SearchElapsedMs:  time.Since(searchStart).Milliseconds()}
 	for _, p := range plugins {
 		if h, ok := hitsByName[p.Name]; ok && h.rateLimited {
 			result.RateLimited = true
@@ -1755,6 +1814,8 @@ func buildResourceResult(sc Scene, codes []string, plugins []Plugin,
 		}
 		if len(errors) > 0 {
 			logWarn("%s；%s", summary, strings.Join(errors, "；"))
+		} else if len(incomplete) > 0 {
+			logWarn("%s", summary)
 		} else if len(notes) > 0 {
 			logInfo("%s（%s）", summary, strings.Join(notes, "；"))
 		} else {
@@ -1787,10 +1848,16 @@ type manualSearchRun struct {
 	resolved    map[string]bool
 	startedJobs map[string]bool
 	clientNotes []string
-	result      resourceResult
-	done        bool
-	doneAt      time.Time
-	loggedEarly bool
+	// seedItems/seedAttempts: cached incomplete result being
+	// completed — only its failed sources are re-searched, the
+	// rest are pre-resolved and their cached resources/attempts
+	// carry over so nothing already found is lost or hidden.
+	seedItems    []Resource
+	seedAttempts []searchAttempt
+	result       resourceResult
+	done         bool
+	doneAt       time.Time
+	loggedEarly  bool
 }
 
 var (
@@ -1813,6 +1880,33 @@ func manualRunKey(sc Scene) string {
 // search; an explicit force replaces a finished run.
 func getManualRun(sc Scene, codes []string, plugins []Plugin,
 	cacheKey, notice string, force bool) (*manualSearchRun, bool) {
+	return getManualRunSeeded(sc, codes, plugins, cacheKey, notice, force, nil, nil, nil)
+}
+
+// incompleteEnabledSources filters a cached result's failed-source
+// marker to sources still enabled: a disabled/deleted plugin is
+// never re-searched just because an old cache row names it.
+func incompleteEnabledSources(d resourceResult, plugins []Plugin) []string {
+	enabled := map[string]bool{}
+	for _, p := range plugins {
+		enabled[p.Name] = true
+	}
+	out := []string{}
+	for _, name := range d.SearchIncomplete {
+		if enabled[name] {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// getManualRunSeeded is getManualRun for completing a cached
+// incomplete result: onlySources (the failed sources) are left
+// unresolved, every other plugin is pre-resolved, and the cached
+// items/attempts seed the merge. onlySources=nil is a full search.
+func getManualRunSeeded(sc Scene, codes []string, plugins []Plugin,
+	cacheKey, notice string, force bool, seedItems []Resource,
+	seedAttempts []searchAttempt, onlySources []string) (*manualSearchRun, bool) {
 	key := manualRunKey(sc)
 	manualSearchMu.Lock()
 	defer manualSearchMu.Unlock()
@@ -1842,15 +1936,36 @@ func getManualRun(sc Scene, codes []string, plugins []Plugin,
 		key: key, sc: sc, codes: codes, plugins: plugins,
 		cacheKey: cacheKey, notice: notice, started: time.Now(),
 		hits: map[string]sourceHit{}, resolved: map[string]bool{},
-		startedJobs: map[string]bool{},
+		startedJobs: map[string]bool{}, seedItems: seedItems,
+	}
+	if onlySources != nil {
+		only := map[string]bool{}
+		for _, name := range onlySources {
+			only[name] = true
+		}
+		for _, p := range plugins {
+			if !only[p.Name] {
+				run.resolved[p.Name] = true
+			}
+		}
+		// Keep the search record of sources not being re-searched;
+		// re-searched sources get fresh attempt rows.
+		for _, a := range seedAttempts {
+			if !only[a.Source] {
+				run.seedAttempts = append(run.seedAttempts, a)
+			}
+		}
 	}
 	run.result = run.buildLocked(false)
 	manualSearchRuns[key] = run
+	if onlySources != nil && len(onlySources) > 0 {
+		logInfo("资源搜索 %s 上次 %s 没搜完，这次只后台补搜这几个源，已有 %d 条资源先显示，补完自动更新并永久缓存", sceneLogLabel(sc), strings.Join(onlySources, "、"), len(seedItems))
+	}
 	// Slow-source budget: anything still unresolved then (a phone
 	// fetch that never landed, a bypass source still solving) is
 	// searched / finished by the NAS in the background.
 	time.AfterFunc(manualSearchBudget, func() { run.startUnresolvedNAS() })
-	if len(plugins) == 0 {
+	if len(plugins) == 0 || (onlySources != nil && len(onlySources) == 0) {
 		run.mu.Lock()
 		run.finishLocked()
 		run.mu.Unlock()
@@ -1859,9 +1974,9 @@ func getManualRun(sc Scene, codes []string, plugins []Plugin,
 }
 
 func (run *manualSearchRun) buildLocked(final bool) resourceResult {
-	return buildResourceResult(run.sc, run.codes, run.plugins, run.hits,
+	return buildResourceResultSeeded(run.sc, run.codes, run.plugins, run.hits,
 		run.resolved, run.clientNotes, run.notice, run.cacheKey,
-		run.started, false, false, final)
+		run.started, false, false, final, run.seedItems, run.seedAttempts)
 }
 
 func (run *manualSearchRun) finishLocked() {
@@ -2011,6 +2126,18 @@ func fetchResourcesManual(sc Scene, codes []string, plugins []Plugin,
 		manualSearchMu.Unlock()
 		if !hasRun {
 			if d, ok := lookupCachedResources(sc, codes, plugins, false, false, false); ok {
+				if inc := incompleteEnabledSources(d, plugins); len(inc) > 0 && wait {
+					// Cached but incomplete: show what was found
+					// and background-complete only the failed
+					// sources instead of serving it as final.
+					// Polls (wait=false) never start completion, so
+					// a still-failing source is not retried every
+					// poll cycle while unpacking drains.
+					run, _ := getManualRunSeeded(sc, codes, plugins, cacheKey,
+						notice, false, d.Items, d.Attempts, inc)
+					run.startUnresolvedNAS()
+					return run.waitEarly()
+				}
 				return d
 			}
 		}

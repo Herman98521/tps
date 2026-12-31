@@ -151,23 +151,42 @@ func handleResources(w http.ResponseWriter, r *http.Request) {
 func clientSearchPlan(sc Scene, force bool) any {
 	codes := deriveCodes(sc)
 	plugins := listPlugins(true)
+	var seed *resourceResult
+	var onlySources []string
 	if !force {
 		if d, ok := lookupCachedResources(sc, codes, plugins, false, false, false); ok {
-			return d
+			inc := incompleteEnabledSources(d, plugins)
+			if len(inc) == 0 {
+				return d
+			}
+			// Cached but incomplete: the phone re-fetches only the
+			// failed sources (NAS watchdog completes any it cannot),
+			// seeded with the cached resources shown immediately.
+			if result, _, exists := manualRunSnapshot(sc); exists {
+				return result
+			}
+			seed, onlySources = &d, inc
 		}
 	}
 	if len(plugins) == 0 {
 		return fetchResourcesDetail(sc, force)
 	}
-	if result, done, exists := manualRunSnapshot(sc); exists && done && !force {
+	if result, done, exists := manualRunSnapshot(sc); exists && done && !force && seed == nil {
 		return result
 	}
 	// Start the run (and its 25s slow-source watchdog) now: plugins
 	// the phone has not finished by then are searched by the NAS in
 	// the background, and each plugin the phone finishes first is
 	// submitted and shown first.
-	getManualRun(sc, codes, plugins, resourceCacheKey(sc, codes, plugins),
-		futureNotice(sc, time.Now()), force)
+	var run *manualSearchRun
+	if seed != nil {
+		run, _ = getManualRunSeeded(sc, codes, plugins,
+			resourceCacheKey(sc, codes, plugins), futureNotice(sc, time.Now()),
+			false, seed.Items, seed.Attempts, onlySources)
+	} else {
+		run, _ = getManualRun(sc, codes, plugins, resourceCacheKey(sc, codes, plugins),
+			futureNotice(sc, time.Now()), force)
+	}
 	type planPlugin struct {
 		Name      string   `json:"name"`
 		SearchURL string   `json:"search_url"`
@@ -176,6 +195,17 @@ func clientSearchPlan(sc Scene, force bool) any {
 	}
 	plan := []planPlugin{}
 	for _, p := range plugins {
+		if onlySources != nil {
+			wanted := false
+			for _, name := range onlySources {
+				if name == p.Name {
+					wanted = true
+				}
+			}
+			if !wanted {
+				continue
+			}
+		}
 		host := ""
 		if u, err := url.Parse(strings.ReplaceAll(p.SearchURL, "{keyword}", "x")); err == nil {
 			host = u.Host
@@ -183,11 +213,16 @@ func clientSearchPlan(sc Scene, force bool) any {
 		plan = append(plan, planPlugin{p.Name, p.SearchURL,
 			pluginKeywords(p, sc, codes), host})
 	}
-	return map[string]any{
+	out := map[string]any{
 		"need_client_search": true,
 		"codes":              codes,
 		"plugins":            plan,
 	}
+	if seed != nil {
+		result, _ := run.snapshot()
+		out["result"] = result
+	}
+	return out
 }
 
 // ---------- client-fetched search/detail pages ----------

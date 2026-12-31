@@ -1518,7 +1518,7 @@ document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_coll
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
 <div id="topprogress" aria-hidden="true"></div>
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2026.12.31-0134</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2026.12.31-0817</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -2644,6 +2644,7 @@ async function fetchResourcesClientFirst(force,sceneObj,onPartial){
   headers:{'Content-Type':'application/json'},
   body:JSON.stringify({scene,force:!!force,plan_only:true})});
  if(!plan.need_client_search)return plan; // cached on NAS
+ if(plan.result&&onPartial)onPartial(plan.result); // cached-but-incomplete: show found resources while failed sources complete
  const nasSearch=()=>api('/api/resources',{method:'POST',
   headers:{'Content-Type':'application/json'},
   body:JSON.stringify({scene,force:!!force})});
@@ -3042,7 +3043,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <li>卡片上有「已有资源」标记的，表示本地已缓存到匹配资源，标记会实时更新，返回列表也立即显示。</li>
  <li>资源名和解包文件清单里的文件名太长显示不全时，只有选中的资源才左右滚动显示完整名字（iPhone 上也能滚）：点一条资源选中它（展开预览也算选中），它的资源名和解包文件名开始滚动，没选中的资源不滚动；点选中的资源名再点一下取消选中、停止滚动，选中另一条时上一条自动停。后台解包刷新列表后选中状态保留、继续滚动。场景卡片的长标题点一下滚动、再点一下停。</li></ul></div>
  <div class="wikicard" id="wiki-res"><h2>资源与解包</h2><ul>
- <li>详情页资源只靠你上传启用的插件搜索，加上用户上传的资源一起显示；搜到的结果永久缓存进数据库，已有资源不重复搜索，点「重新搜索资源」才重搜。单部搜索已加速：详情页 4 个同时抓、同一详情页只抓一次，搜到匹配资源先显示、其余源后台继续搜完自动更新，慢源最多等 25 秒先返回已搜到的；批量搜索和自动获取的低频限速不变。</li>
+ <li>详情页资源只靠你上传启用的插件搜索，加上用户上传的资源一起显示；搜到的结果永久缓存进数据库，已有资源不重复搜索，点「重新搜索资源」才重搜。单部搜索已加速：详情页 4 个同时抓、同一详情页只抓一次，搜到匹配资源先显示、其余源后台继续搜完自动更新；某个源没搜完（搜索页/详情页打开失败）会被标记，下次打开详情页已有资源先显示、只后台补搜没搜完的源，补完清标记，已有资源不丢；慢源最多等 25 秒先返回已搜到的；批量搜索和自动获取的低频限速不变。</li>
  <li>只解包匹配的上的资源：拉到匹配资源就自动后台解包，匹配真实体积和文件名；暗淡弱化的不匹配资源不自动解包（想看可点「预览」手动解包）；已解包且内容匹配的排前面，无法解包的排后面，组内按 4K中字＞4K＞1080p中字＞1080p＞720p、同级体积大的在前，解包完成实时重新排序。</li>
  <li>解包失败时资源行只显示一句短提示（如「解包失败 · 无人做种 · 正在重试」），不再把找种、缓存源、qB 的整串失败过程铺满页面；完整原因保留在日志里。失败后几秒自动重试，最多重试 3 次，还不行就停下不再自动重试，想再试点「预览」手动重试。</li>
  <li>不匹配的资源整行暗淡弱化（降饱和、细边框、灰色警告标），列在下方并说明原因；悬停或选中时恢复清晰，方便查看和下载，不计入「已有资源」。</li>
@@ -4106,7 +4107,8 @@ async function loadRes(force,silent){const box=$('res');if(!box||!cur)return;
   d.unpack_pending?`<span class="resstat">解包中 <b>${d.unpack_pending}</b></span>`:'',
   d.unpack_failed?`<span class="resstat">解包失败 <b>${d.unpack_failed}</b></span>`:'',
   elapsed,
-  d.searching?`<span class="resstat searching">后台继续搜 ${esc((d.search_pending||[]).join('、'))}，搜完自动更新</span>`:''].filter(Boolean).join('');
+  d.searching?`<span class="resstat searching">后台继续搜 ${esc((d.search_pending||[]).join('、'))}，搜完自动更新</span>`:'',
+  (!d.searching&&(d.search_incomplete||[]).length)?`<span class="resstat searching">⚠ ${esc(d.search_incomplete.join('、'))} 没搜完，下次打开详情页后台补搜</span>`:''].filter(Boolean).join('');
  return stats?`<div class="ressummary">${stats}</div>`:''})()+
  ((!d.attempts||!d.attempts.length)&&(d.notes||[]).length?`<p>${esc(d.notes.join('；'))}</p>`:'')+
  (curRes.map((r,i)=>{const isMag=!r.link_type||r.link_type==='magnet';
