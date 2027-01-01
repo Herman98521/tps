@@ -21,6 +21,10 @@ func TestLatestCollectedPage(t *testing.T) {
 		"function latestPage(){renderTabs('latest')",
 		"api('/api/latest?page='+p+'&per_page='+perPage)",
 		"sceneCard(sc,i,false)",
+		// Covers: one batched GraphQL request for the whole
+		// page (aliases), posters stored back into snapshots.
+		"findScene(id:", "images{url}", "'/graphql'",
+		"collected_posters:got", "一次批量请求直连 TPDB 取回整页封面",
 		"sc.collect_source",
 		"收录</span>",
 		"还没有收录记录",
@@ -54,7 +58,8 @@ func TestLatestCollectedPage(t *testing.T) {
 				// upgrade rebuild from local cache; no runtime
 				// poster repair, no NAS-side TPDB cover pull.
 				"rebuildCollectedSnapshotsOnce", "collected_snapshot_v3",
-				"updateCollectedSnapshot"} {
+				"updateCollectedSnapshot", "updateCollectedPosters",
+				"collectedPoster"} {
 				if !strings.Contains(src, want) {
 					t.Fatalf("latest.go missing %q", want)
 				}
@@ -107,6 +112,14 @@ func TestLatestCollectedPage(t *testing.T) {
 	}
 	// No DB: record is a no-op, list is an empty page.
 	recordCollectedScene(Scene{Slug: "x", Title: "X"}, "手动搜索")
+	if b, err := os.ReadFile("scenecache.go"); err != nil ||
+		!strings.Contains(string(b), "collected_posters") ||
+		!strings.Contains(string(b), "updateCollectedPosters(d.CollectedPosters)") {
+		t.Fatal("scenecache.go must accept collected_posters post-back")
+	}
+	if updateCollectedPosters(nil) != 0 {
+		t.Fatal("updateCollectedPosters without DB must be a no-op")
+	}
 	out := latestCollectedScenes(1, 25)
 	if out["total"] != 0 || out["last_page"] != 1 {
 		t.Fatalf("empty latest page = %v", out)

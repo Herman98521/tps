@@ -425,16 +425,22 @@ func sceneCacheScheduler() {
 // become NAS-prepared for the next open / other devices.
 func handleStoreClientScenes(w http.ResponseWriter, r *http.Request) {
 	var d struct {
-		Params   string  `json:"params"`
-		Page     int     `json:"page"`
-		PerPage  int     `json:"per_page"`
-		Items    []Scene `json:"items"`
-		LastPage int     `json:"last_page"`
-		Total    int     `json:"total"`
-		Scene    *Scene  `json:"scene"`
+		Params           string            `json:"params"`
+		Page             int               `json:"page"`
+		PerPage          int               `json:"per_page"`
+		Items            []Scene           `json:"items"`
+		LastPage         int               `json:"last_page"`
+		Total            int               `json:"total"`
+		Scene            *Scene            `json:"scene"`
+		CollectedPosters []collectedPoster `json:"collected_posters"`
 	}
 	if err := bodyJSON(r, &d); err != nil {
 		sendErr(w, err)
+		return
+	}
+	if len(d.CollectedPosters) > 0 {
+		sendJSON(w, 200, map[string]any{"ok": true,
+			"stored": updateCollectedPosters(d.CollectedPosters)})
 		return
 	}
 	if d.Scene != nil && d.Scene.Slug != "" {

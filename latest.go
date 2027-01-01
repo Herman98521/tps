@@ -394,6 +394,43 @@ UPDATE collected_scenes SET scene=$2
 WHERE slug=$1 AND COALESCE(scene->>'poster','')=''`, slug, b)
 }
 
+// collectedPoster is one cover the browser fetched itself
+// in the batched 最近-page request, posted back to complete
+// a bare collected snapshot. Only the poster (and scene id
+// when missing) is written — never the whole scene, so a
+// bare snapshot can never poison the scene detail cache.
+type collectedPoster struct {
+	Slug   string `json:"slug"`
+	ID     string `json:"id"`
+	Poster string `json:"poster"`
+}
+
+func updateCollectedPosters(list []collectedPoster) int {
+	if pool == nil {
+		return 0
+	}
+	n := 0
+	for _, cp := range list {
+		slug := strings.TrimSpace(cp.Slug)
+		poster := strings.TrimSpace(cp.Poster)
+		if slug == "" || poster == "" {
+			continue
+		}
+		tag, err := pool.Exec(context.Background(), `
+UPDATE collected_scenes
+SET scene=jsonb_set(
+      CASE WHEN COALESCE(scene->>'id','')='' AND $3<>''
+           THEN jsonb_set(scene,'{id}',to_jsonb($3::text))
+           ELSE scene END,
+      '{poster}',to_jsonb($2::text))
+WHERE slug=$1 AND COALESCE(scene->>'poster','')=''`, slug, poster, strings.TrimSpace(cp.ID))
+		if err == nil && tag.RowsAffected() > 0 {
+			n++
+		}
+	}
+	return n
+}
+
 // latestCollectedScenes returns one page of the 最近 list,
 // newest collection first, with card resource counts and marks.
 func latestCollectedScenes(page, perPage int) map[string]any {

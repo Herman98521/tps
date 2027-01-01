@@ -1,3 +1,14 @@
+# Release ledger — 2027.01.02-0232（最近页封面一次批量请求，用户报障直接发版）
+
+原话：「还是不能像场景页一样快速cdn加载封面」（2027-01-02 02:25，附 0214 手机截图：最近页卡片仍 No Image）。0214 已发，本批在其上叠加，版号实际 2027.01.02-0232。
+
+- [x] 根因：0214 无封面旧收录由浏览器逐部请求 TPDB 场景详情取封面（loadLatestPosters mapLimitClient 并发 4、一页 25 部=25 个详情请求），不像场景列表页一次列表请求带回整页 poster；REST /scenes 实测无 ids/slugs 批量参数（ids/slugs 被忽略、q 多个 slug 匹配 0）
+- [x] 修复：整页无封面卡片一次 GraphQL 别名批量请求（findScene 按 slug/uuid、images{url}）浏览器直连 TPDB 取回全部封面、CDN 直连显示；真实 TPDB 实测 25 别名一次请求 25 张封面全回（约 1 秒）；本地 harness 实测 22 张无封面恰好 1 个请求、0 个详情请求
+- [x] 封面存回快照：collected_posters 回存只写 poster/id（updateCollectedPosters），不写整场景、不污染详情缓存；下次打开直接显示。GraphQL 不可用（只读 Token 401）时才回退浏览器并行详情取封面并存回，正常路径单请求
+- [x] 同步 Wiki/README/CHANGELOG 2027.01.02-0232；版号全处改 2027.01.02-0232；TestLatestCollectedPage 加批量断言；前端 script node --check 通过
+- [x] 追加（02:31 视频）：资源卡片框会跳一下——根因 .res:hover{transform:translateX(6px)} 悬停整行右移 6px、移开跳回；去掉位移与 transform 过渡，悬停只变边框/阴影，TestResourceRowHoverNoShift 禁止 translateX(6px) 回归
+- [ ] NAS/手机实机待验证：拉 latest 重建打开「最近」封面整页快速出现、再次打开直接显示、资源行悬停框不跳
+
 # Release ledger — 2027.01.02-0214（最近页封面不要补、客户端直连，直接发版）
 
 原话：「不是，不要用补的啊。」（2027-01-02 02:12）「跟打开场景页一样啊。最近页封面加载方式与场景列表页完全一致（客户端直连TPDB CDN），不要后台补、不要NAS拉。」0205 已发，本批在其上叠加，版号实际 2027.01.02-0214。
