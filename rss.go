@@ -440,54 +440,244 @@ func guessRSSIdentity(name string) rssIdentity {
 
 var rssQualityRe = regexp.MustCompile(`(?i)\b(2160p?|1080p?|720p?|480p?|4k|uhd|fhd|hd|sd|x264|x265|h\.?264|h\.?265|hevc|avc|mp4|mkv|web-?dl|webrip|bluray|xxx|中字|字幕|无码|有码)\b`)
 
+// Release-group tags glued to the end of scene names (pornrips
+// names end in PRT). They are not part of the title or the
+// performer name, and leaving them in poisons title searches.
+var rssReleaseTags = map[string]bool{
+	"prt": true, "rarbg": true, "yts": true, "yify": true,
+	"galaxyrg": true, "tgx": true, "ettv": true, "fgt": true,
+	"cmrg": true, "ntg": true, "qxr": true, "evo": true,
+	"psa": true, "pornrips": true, "xpost": true, "vxt": true,
+}
+
 func cleanRSSTitle(s string) string {
 	s = rssQualityRe.ReplaceAllString(s, " ")
 	s = strings.NewReplacer(".", " ", "_", " ", "[", " ", "]", " ", "(", " ", ")", " ").Replace(s)
 	s = spaceRe.ReplaceAllString(s, " ")
-	return strings.Trim(s, " -|·")
+	words := strings.Fields(strings.Trim(s, " -|·"))
+	for len(words) > 1 && rssReleaseTags[strings.ToLower(words[len(words)-1])] {
+		words = words[:len(words)-1]
+	}
+	return strings.Join(words, " ")
+}
+
+// ---------- structured candidate search ----------
+//
+// pornrips-style names are "Site.YY.MM.DD.Performer[.Title]":
+// there is often no real title at all. Searching TPDB with the
+// plain string "Site YY.MM.DD" or with the performer name as a
+// title returns nothing useful, so candidates are searched
+// structurally instead: resolve the site name to a TPDB site
+// and filter that exact date, resolve the performer segment to
+// a TPDB performer and filter by performer, and only then fall
+// back to title / plain keyword searches.
+
+var rssEntityCache sync.Map // kind|normkey -> IndexItem (ID 0 = unresolved)
+
+// rssCamelSplit turns a glued site name into spaced words:
+// GirlsOutWest -> Girls Out West, LegalPorno -> Legal Porno.
+func rssCamelSplit(s string) string {
+	var b strings.Builder
+	runes := []rune(s)
+	for i, r := range runes {
+		if i > 0 && r >= 'A' && r <= 'Z' {
+			prev := runes[i-1]
+			nextLower := i+1 < len(runes) && runes[i+1] >= 'a' && runes[i+1] <= 'z'
+			if (prev >= 'a' && prev <= 'z') || (prev >= '0' && prev <= '9') ||
+				(prev >= 'A' && prev <= 'Z' && nextLower) {
+				b.WriteRune(' ')
+			}
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+// rssResolveEntity resolves a guessed site/performer name to a
+// TPDB entity by exact normalized-name match (separator/case
+// insensitive, site short_name counts too). Results, including
+// misses, are cached for the process lifetime: a feed repeats
+// the same sites constantly. A search error is not cached.
+func rssResolveEntity(kind, name string) (IndexItem, bool) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return IndexItem{}, false
+	}
+	cacheKey := kind + "|" + normKey(name)
+	if v, ok := rssEntityCache.Load(cacheKey); ok {
+		it := v.(IndexItem)
+		return it, it.ID != 0
+	}
+	variants := []string{name}
+	if split := rssCamelSplit(name); split != name {
+		variants = append(variants, split)
+	}
+	var found IndexItem
+	hadErr := false
+	for _, q := range variants {
+		items, err := tpdbIndexSearch(kind, q)
+		if err != nil {
+			hadErr = true
+			continue
+		}
+		for _, it := range items {
+			if it.ID == 0 {
+				continue
+			}
+			if normKey(it.Name) == normKey(name) ||
+				(kind == "site" && it.Sub != "" && normKey(it.Sub) == normKey(name)) {
+				found = it
+				break
+			}
+		}
+		if found.ID != 0 {
+			break
+		}
+	}
+	if !hadErr || found.ID != 0 {
+		rssEntityCache.Store(cacheKey, found)
+	}
+	return found, found.ID != 0
+}
+
+// rssPerformerSegment tries to read the start of a cleaned
+// remainder as performer name(s): "Eden Creed" (rest ""),
+// "Lula Stocch And Leya Desantis A Horny Christmas Surprise"
+// (two performers, rest is the real title). Only exact TPDB
+// performer matches count, so a plain title is left alone.
+func rssPerformerSegment(title string) (performers []IndexItem, rest string) {
+	words := strings.Fields(title)
+	tryPrefix := func(ws []string) (IndexItem, int, bool) {
+		for _, n := range []int{2, 3, 1} {
+			if len(ws) < n {
+				continue
+			}
+			name := strings.Join(ws[:n], " ")
+			if it, ok := rssResolveEntity("performer", name); ok {
+				return it, n, true
+			}
+		}
+		return IndexItem{}, 0, false
+	}
+	it, n, ok := tryPrefix(words)
+	if !ok {
+		return nil, title
+	}
+	performers = append(performers, it)
+	words = words[n:]
+	// Optional second performer joined by And/&.
+	if len(words) > 2 && (strings.EqualFold(words[0], "and") || words[0] == "&") {
+		if it2, n2, ok2 := tryPrefix(words[1:]); ok2 {
+			performers = append(performers, it2)
+			words = words[1+n2:]
+		}
+	}
+	return performers, strings.Join(words, " ")
 }
 
 // matchRSSScene searches TPDB for candidate scenes and keeps the
 // one whose strong combination verifies against the magnets (or
 // the item title). Returns the scene and the magnets that match.
+//
+// Candidate queries run most-precise first and every query gets
+// its turn: a query returning 25 unrelated scenes no longer
+// fills the pool and blocks the rest. Verification runs after
+// each query and stops early once every magnet matched.
 func matchRSSScene(entry rssEntry, magnets []Resource) (Scene, []Resource, string) {
 	names := []string{entry.Title}
-	ids := []rssIdentity{guessRSSIdentity(entry.Title)}
+	ids := []rssIdentity{}
+	seenID := map[string]bool{}
+	addID := func(name string) {
+		id := guessRSSIdentity(name)
+		k := id.Code + "|" + id.Site + "|" + id.Date + "|" + id.Title
+		if !seenID[k] {
+			seenID[k] = true
+			ids = append(ids, id)
+		}
+	}
+	addID(entry.Title)
 	for _, r := range magnets {
 		names = append(names, r.Name)
-		ids = append(ids, guessRSSIdentity(r.Name))
+		addID(r.Name)
 	}
 	queries := []Filters{}
 	seenQ := map[string]bool{}
 	addQ := func(f Filters) {
-		k := f.Q + "|" + f.SearchType
-		if strings.TrimSpace(f.Q) != "" && !seenQ[k] {
+		perfIDs := []string{}
+		for _, p := range f.Performers {
+			perfIDs = append(perfIDs, strconv.FormatInt(p.ID, 10))
+		}
+		k := strings.Join([]string{f.Q, f.SearchType,
+			strconv.FormatInt(f.SiteID, 10), f.Date, strings.Join(perfIDs, ",")}, "|")
+		if (strings.TrimSpace(f.Q) != "" || f.SiteID != 0 || len(f.Performers) > 0) && !seenQ[k] {
 			seenQ[k] = true
 			queries = append(queries, f)
 		}
 	}
+	// Tier 1: exact code.
 	for _, id := range ids {
 		if id.Code != "" {
 			addQ(Filters{Q: id.Code, SearchType: "code"})
 		}
 	}
+	// Tier 2/3: structured site+date and performer(+date) filters.
+	// The performer segment is only read off western
+	// Site.Date.Performer names, where the remainder really does
+	// start with the performer; the leftover rest is the title.
+	restTitles := []string{}
 	for _, id := range ids {
-		if id.Site != "" && id.Date != "" {
-			addQ(Filters{Q: id.Site + " " + strings.ReplaceAll(id.Date[2:], "-", "."), SearchType: ""})
+		if id.Site == "" || id.Date == "" {
+			continue
 		}
+		site, siteOK := rssResolveEntity("site", id.Site)
+		if siteOK {
+			addQ(Filters{Site: site.Name, SiteID: site.ID, Date: id.Date, DateOp: "="})
+		}
+		performers, rest := rssPerformerSegment(id.Title)
+		if len(performers) > 0 {
+			refs := []TagRef{}
+			for _, p := range performers {
+				refs = append(refs, TagRef{ID: p.ID, Name: p.Name})
+			}
+			addQ(Filters{Performers: refs, Date: id.Date, DateOp: "="})
+			if siteOK {
+				addQ(Filters{Site: site.Name, SiteID: site.ID, Performers: refs})
+			}
+			if rest != "" && rest != id.Title {
+				restTitles = append(restTitles, rest)
+			}
+		}
+	}
+	// Tier 4: real title left after the performer segment, then
+	// the whole cleaned remainder as a title.
+	for _, t := range restTitles {
+		addQ(Filters{Q: t, SearchType: "title"})
+	}
+	for _, id := range ids {
 		if id.Title != "" {
 			addQ(Filters{Q: id.Title, SearchType: "title"})
+		}
+	}
+	// Tier 5: legacy plain keyword fallback (site + dotted date),
+	// for sites/performers TPDB index search cannot resolve.
+	for _, id := range ids {
+		if id.Site != "" && id.Date != "" {
+			addQ(Filters{Q: id.Site + " " + strings.ReplaceAll(id.Date[2:], "-", ".")})
 		}
 	}
 	if len(queries) == 0 {
 		addQ(Filters{Q: cleanRSSTitle(entry.Title)})
 	}
-	if len(queries) > 4 {
-		queries = queries[:4]
+	if len(queries) > 8 {
+		queries = queries[:8]
 	}
-	candidates := []Scene{}
 	seenScene := map[string]bool{}
+	candidateCount := 0
 	var searchErr error
+	bestScore := -1
+	var bestScene Scene
+	var bestMatched []Resource
+	bestReason := ""
 	for _, q := range queries {
 		items, _, _, err := tpdbScenesChunk(q, 1, 25, false)
 		if err != nil {
@@ -496,44 +686,39 @@ func matchRSSScene(entry rssEntry, magnets []Resource) (Scene, []Resource, strin
 		}
 		for _, sc := range items {
 			k := sc.ID + "|" + sc.Slug
-			if !seenScene[k] {
-				seenScene[k] = true
-				candidates = append(candidates, sc)
+			if seenScene[k] || candidateCount >= 100 {
+				continue
+			}
+			seenScene[k] = true
+			candidateCount++
+			codes := deriveCodes(sc)
+			matched := []Resource{}
+			for _, r := range magnets {
+				status, _ := verifyMatch(sc, codes, []string{r.Name, entry.Title})
+				if status == "ok" {
+					matched = append(matched, r)
+				}
+			}
+			score := len(matched)*1000 + scoreMatch(sc, codes, strings.Join(names, " "), "")
+			if len(matched) > 0 && score > bestScore {
+				bestScore, bestScene, bestMatched = score, sc, matched
+			}
+			if bestReason == "" {
+				_, reasons := verifyMatch(sc, codes, names)
+				if len(reasons) > 0 {
+					bestReason = strings.Join(reasons, "、")
+				}
 			}
 		}
-		if len(candidates) >= 25 {
-			break
+		if len(bestMatched) == len(magnets) && len(magnets) > 0 {
+			break // every magnet matched; later queries cannot beat it
 		}
 	}
-	if len(candidates) == 0 {
+	if candidateCount == 0 {
 		if searchErr != nil {
 			return Scene{}, nil, "TPDB 搜索失败：" + searchErr.Error()
 		}
-		return Scene{}, nil, "TPDB 没搜到对应场景（片名/番号/片商+日期都对不上）"
-	}
-	bestScore := -1
-	var bestScene Scene
-	var bestMatched []Resource
-	bestReason := ""
-	for _, sc := range candidates {
-		codes := deriveCodes(sc)
-		matched := []Resource{}
-		for _, r := range magnets {
-			status, _ := verifyMatch(sc, codes, []string{r.Name, entry.Title})
-			if status == "ok" {
-				matched = append(matched, r)
-			}
-		}
-		score := len(matched)*1000 + scoreMatch(sc, codes, strings.Join(names, " "), "")
-		if len(matched) > 0 && score > bestScore {
-			bestScore, bestScene, bestMatched = score, sc, matched
-		}
-		if bestReason == "" {
-			_, reasons := verifyMatch(sc, codes, names)
-			if len(reasons) > 0 {
-				bestReason = strings.Join(reasons, "、")
-			}
-		}
+		return Scene{}, nil, "TPDB 没搜到对应场景（片商+日期/演员/片名/番号都对不上，太新的片 TPDB 可能还没收录）"
 	}
 	if len(bestMatched) == 0 {
 		reason := "搜到候选场景但强组合没对上"

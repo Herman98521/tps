@@ -50,6 +50,25 @@ func TestGuessRSSIdentity(t *testing.T) {
 	if id.Code != "ABC-123" {
 		t.Fatalf("code identity = %+v", id)
 	}
+	// pornrips naming: Site.YY.MM.DD.Performer...PRT — the
+	// release-group tag must not survive into the title segment.
+	id = guessRSSIdentity("GirlsOutWest.26.12.29.Eden.Creed.XXX.720p.HEVC.x265.PRT")
+	if id.Site != "GirlsOutWest" || id.Date != "2026-12-29" || id.Title != "Eden Creed" {
+		t.Fatalf("pornrips identity = %+v", id)
+	}
+	id = guessRSSIdentity("LegalPorno.26.10.30.Kitty.Li.XXX.1080p.HEVC.x265.PRT")
+	if id.Site != "LegalPorno" || id.Date != "2026-10-30" || id.Title != "Kitty Li" {
+		t.Fatalf("pornrips identity = %+v", id)
+	}
+	if got := rssCamelSplit("GirlsOutWest"); got != "Girls Out West" {
+		t.Fatalf("camel split = %q", got)
+	}
+	if got := rssCamelSplit("LegalPorno"); got != "Legal Porno" {
+		t.Fatalf("camel split = %q", got)
+	}
+	if got := rssCamelSplit("X-Art"); got != "X-Art" {
+		t.Fatalf("camel split = %q", got)
+	}
 }
 
 func TestNotifyTemplatesDefaultAndRender(t *testing.T) {
@@ -101,6 +120,10 @@ func TestRSSNotifyFrontend(t *testing.T) {
 		`onclick="toggleRSSEdit(${id},this)">编辑</button>`,
 		`<div id="rssedit-${id}" style="display:none">`,
 		"function toggleRSSEdit", "function toggleRSSEnabled",
+		// RSS 行手机整齐两行：名称开关一组、三按钮一组，长文件名换行不溢出
+		`class="rssmain"`, `class="rssbtns"`,
+		".rssfeed .rsshead{flex-direction:column;align-items:stretch",
+		".rssprogmsg{display:block;overflow-wrap:anywhere",
 	} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("frontend missing %q", want)
