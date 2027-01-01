@@ -1,3 +1,16 @@
+# Release ledger — 2027.01.01-1906（修加入首页被旧设置保存冲掉+同片并发搜索覆盖缓存）
+
+来源：2026-12-31 晚主动审计 1308「加入首页置顶」与既有首页行逻辑交互发现的真漏（非用户原话）；本地版号 2026.12.31-1900，2027-01-01 晚追加同片并发搜索覆盖修复合并一版，用户 2027-01-01 19:06 确认「就这样，发版」，改版号 2027.01.01-1906 发版
+
+- [x] 漏：电脑开着演员/片商设置弹窗（同步暂停、名单是打开时的）时，手机点「＋ 加入首页」加到行最前面并显示✓；电脑再保存，saveHomeRowEdit 整行替换，刚加入的人被冲掉；行隐藏时加入自动显示，也会被旧弹窗未勾选的显示框重新隐藏。两台同时加入同理：handleHomeRows 读-改-写无锁，后写覆盖先写，两边都显示✓
+- [x] 后端（homerows.go）：POST 全部读-改-写加 homeRowsWriteMu 串行；设置保存带 base_performers/base_sites/base_show_*（弹窗打开时名单），mergeHomeRowSave 三方合并——当前有、打开时没有、保存里也没有的（别的设备刚加入的）留行最前面，本机排序/移除/搜索添加照常，别的设备已移除的不复活，上限 40 不变；显示框没动过不改当前显示状态，动过才应用。无 base 的旧缓存页面保持整行替换
+- [x] 前端（web/index.html）：openHomeRowEdit 深拷贝 hrEditBase/hrEditBaseShow，saveHomeRowEdit 带上 base_*；Wiki 浏览章同步说明
+- [x] 同步 CHANGELOG 1900 条目/README 简介；版号改 2027.01.01-1906（main.go const+登录页 / web/index.html / docker.yml / main_test.go 版本断言），新增 TestHomeRowStaleSettingsSaveKeepsJoin（合并三例 + handler 旧弹窗保存保加入/保显示 + 20 并发加入不丢 + 前后端断言）
+- [ ] NAS/手机实机待验证：电脑开演员设置弹窗不关、手机加入一位新演员、电脑拖一下顺序保存后新演员仍在行最前面；隐藏演员行后手机加入自动显示、电脑旧弹窗保存不重新隐藏；两台同时加入不同演员都在行里
+- [x] 2027-01-01 晚主动复核追加（合并进本版、版号不动）：同片并发搜索整行无条件覆盖——批量慢搜（关键词/详情页 cap 子集）与详情页同时搜同一部，详情页先缓存 10 条，批量后搜完 4 条/干净空结果整行覆盖，已有资源不自动重搜使丢失成终局。修：final 写缓存改 CAS（resourceCacheFinalWriteSQL，WHERE resource_cache.created < 本次 searchStart，同秒算并发保留），被挡时白话日志写明哪部/这次几条不覆盖；新增 TestFinalCacheWriteKeepsConcurrentNewerRow；同步 CHANGELOG 1900 第二条/README/Wiki 资源章。本机无 Go 工具链，gofmt/vet/test 未本地跑（静态检查+node --check 前端）
+- [ ] NAS 实机待验证（追加项）：批量搜索某部进行中时手机打开详情页先搜到资源，批量搜完后卡片标记/详情资源数不减少，日志出现「不覆盖更新的那份」
+- [x] 同轮审计查出 1900 合并逻辑自身一漏并已修：电脑开设置弹窗时手机「恢复默认」，旧弹窗保存会把默认 16 人当「另一台刚加入」塞到自定义名单最前、截断尾部。修：仅当前行 custom 时才三方合并（真加入会标 custom；非 custom 时 effective 是默认名单，直接存弹窗所见）；TestHomeRowStaleSettingsSaveKeepsJoin 加 reset 后旧弹窗保存用例。残留：恢复默认后又立刻加入、再旧弹窗保存，默认名单仍可能混入（需 generation 计数才能全分清，概率极低未做）
+
 # Release ledger — 2026.12.31-1308（加入首页按钮放名字右边）
 
 原话：「加入首页按钮都放演员名和片商名的右边。」（2026-12-31 13:08）；1305 未发，本项合并改版号 2026.12.31-1308，未上传、等预览确认

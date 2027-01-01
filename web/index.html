@@ -1733,7 +1733,7 @@ document.documentElement.dataset.navcollapsed=localStorage.getItem('tps_nav_coll
 var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.cardmark=['a','b','c','d','e','f'].includes(_cm)?_cm:'f';
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
 <div id="topprogress" aria-hidden="true"></div>
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2026.12.31-1308</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.01-1906</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -3272,7 +3272,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <p>TPS 是 ThePornDB 的镜像浏览站：场景、表演者、网站、标签跟官网一样看，另外能搜资源、后台解包看真实体积、下载到 115。下面按功能说明，点目录可跳到对应章节。</p>
  <div class="toc">${[['wiki-browse','浏览与筛选'],['wiki-res','资源与解包'],['wiki-net','客户端网络'],['wiki-plugin','插件'],['wiki-115','115 下载'],['wiki-auto','自动获取'],['wiki-db','数据库'],['wiki-ui','界面与主题'],['wiki-faq','常见问题']].map(([id,t])=>`<button onclick="wikiGo('${id}')">${t}</button>`).join('')}</div>
  <div class="wikicard" id="wiki-browse"><h2>浏览与筛选</h2><ul>
-<li>场景页工具栏上方有一行演员（圆形头像加名字）和一行片商（横方块只放 logo、不写名字），左右滑动看其余的（手机手指滑、电脑鼠标按住拖、电脑鼠标悬停在这两行上滚滚轮是左右滚这一行且页面不上下动（移开滚轮恢复滚页面，Ctrl+滚轮缩放照常），也可以点两边与头像/片商等高的低饱和主题色双重 ‹‹ ›› 箭头滑一屏，演员头像和名字、片商图标和名字滑到箭头底下重叠时从贴边全透明渐变到不透明，滑动后会保留上一页的最后一个在边上、不会跳过，滑到头箭头隐藏），演员默认 16 个填满整行，鼠标经过会放大，点演员/片商后两行会丝滑收起，选中的头像/logo 放大移到左上方，右侧显示名称、全部场景数和详情，下面就是筛选后的全部场景；点「返回」会动画回到原来的两行和位置，返回按钮鼠标经过不会被裁剪，左侧大头像鼠标经过会放大显示。每行最右边同形状的齿轮按钮（演员圆形、片商方块）可设置显示谁：设置里已选的演员/片商都是小标签、按住 ⠿ 拖动排序（手机也能拖）；搜索添加、移除、隐藏整行，保存到 NAS 数据库、手机电脑多端同步（顺序存在 NAS 不存在本机，手机上改完保存，电脑上已经打开的页面几秒内自动变成新顺序不用刷新，切回页面也会立刻同步；打开设置时会先拉最新顺序再编辑，不会拿旧顺序覆盖别的设备）；演员详情页和选中演员/片商后的详情区都有「＋ 加入首页」按钮（按钮放在演员名/片商名的右边），点一下就把这位演员/这个片商加到首页对应行的最前面（最后添加的排最前，已经在行里的会移到最前、不会重复），保存到 NAS、其他设备几秒内同步；从网站列表或场景点进还没在首页行里的片商/演员，也会显示详情区可以加入。恢复默认还原 TPDB 首页最佳表演者/本周热门网站前列名单（TPDB 接口不开放首页榜单，默认名单按官网首页前列、头像和 logo 由 NAS 解析缓存，不会跟着官网每周自动变）。</li>
+<li>场景页工具栏上方有一行演员（圆形头像加名字）和一行片商（横方块只放 logo、不写名字），左右滑动看其余的（手机手指滑、电脑鼠标按住拖、电脑鼠标悬停在这两行上滚滚轮是左右滚这一行且页面不上下动（移开滚轮恢复滚页面，Ctrl+滚轮缩放照常），也可以点两边与头像/片商等高的低饱和主题色双重 ‹‹ ›› 箭头滑一屏，演员头像和名字、片商图标和名字滑到箭头底下重叠时从贴边全透明渐变到不透明，滑动后会保留上一页的最后一个在边上、不会跳过，滑到头箭头隐藏），演员默认 16 个填满整行，鼠标经过会放大，点演员/片商后两行会丝滑收起，选中的头像/logo 放大移到左上方，右侧显示名称、全部场景数和详情，下面就是筛选后的全部场景；点「返回」会动画回到原来的两行和位置，返回按钮鼠标经过不会被裁剪，左侧大头像鼠标经过会放大显示。每行最右边同形状的齿轮按钮（演员圆形、片商方块）可设置显示谁：设置里已选的演员/片商都是小标签、按住 ⠿ 拖动排序（手机也能拖）；搜索添加、移除、隐藏整行，保存到 NAS 数据库、手机电脑多端同步（顺序存在 NAS 不存在本机，手机上改完保存，电脑上已经打开的页面几秒内自动变成新顺序不用刷新，切回页面也会立刻同步；打开设置时会先拉最新顺序再编辑，不会拿旧顺序覆盖别的设备）；演员详情页和选中演员/片商后的详情区都有「＋ 加入首页」按钮（按钮放在演员名/片商名的右边），点一下就把这位演员/这个片商加到首页对应行的最前面（最后添加的排最前，已经在行里的会移到最前、不会重复），保存到 NAS、其他设备几秒内同步；从网站列表或场景点进还没在首页行里的片商/演员，也会显示详情区可以加入；一台设备开着演员/片商设置弹窗时，另一台设备刚加入首页的人不会被这台的旧名单保存冲掉（加入的人留在行最前面，这台的排序/移除照常生效，隐藏的行被加入自动显示后也不会被旧弹窗重新隐藏），两台设备同时加入也不会互相覆盖。恢复默认还原 TPDB 首页最佳表演者/本周热门网站前列名单（TPDB 接口不开放首页榜单，默认名单按官网首页前列、头像和 logo 由 NAS 解析缓存，不会跟着官网每周自动变）。</li>
  <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / Wiki，点卡片进详情。左上角品牌是粉色 THEPornS 字标（透明底，登录页也是这个字标）。手机上顶栏只留字标和右上角菜单按钮，点开立刻全屏铺满显示（跟 TPDB 一样不淡入、不滑动，底下页面不会透出来）、无圆角的菜单（场景/表演者/表演者网站/网站/标签/Wiki 竖排、字号和间距跟 TPDB 一样，搜索在下面，头像/遮罩/语言/主题/日志/设置在最底下一排），点右上角 × 立刻关闭；头部跟 TPDB 一样是贴顶全宽的深蓝实色栏（无圆角、无悬浮边距）；页面加载时屏幕最顶部有一条粉色进度条（切页、翻页、筛选、进详情、搜资源时走动，加载完走满消失，后台轮询和提前备数据不触发，缓存秒显时不闪），详情/演员/设置页加载中是居中的粉色双环转圈加呼吸三点，列表骨架卡片有柔和扫光；顶部进度条是粉色流光渐变带发光；菜单是原地展开的，打开时左上角字标和右上角按钮的位置都不动，只有按钮图标变成 ×，菜单图标和「搜索」文字左对齐，底部一排图标按钮都是正圆/正方形不变形、不换行。在页面中间点右上角菜单按钮也能直接打开，不用滑回最上面，关闭后回到原来的位置。主题面板在导航栏下方留了间距、不会贴着顶栏，里面的主题色圆点是正圆不变形；手机菜单里点主题，面板会降到菜单底部工具行上方打开。点左上角字标回首页（场景页），菜单打开时点字标也会先关菜单再回首页。导航栏高度和 TPDB 一样（64px）；在任何页面往下滚动导航栏会自动隐藏，往上滚动马上显示，不用滑回最上面（电脑版侧边导航的侧栏不隐藏）；双击导航栏空白处可快速回到页面顶部（点左上角字标、菜单和工具按钮仍是各自原来的功能，不会误触发）。从详情从筛选页点进场景再返回，列表会按离开时的样子直接显示（包括返回第 2 页以后），不用再点「应用」筛选；后台刷新失败或返回空页时也不会把列表清空，会自动重试。界面会按设备宽度自适应：小屏手机、折叠屏、平板、电脑和超宽屏的卡片列数、边距和字号都会自动调整，横屏和刘海屏也不会被遮挡；平板上筛选框收窄成左侧一列、不挤压卡片，顶栏保持一行不换行；左侧筛选框滚动时距屏幕顶部和底部的距离固定（导航栏出现时在导航下方、丝滑变矮，隐藏时滑到顶部变高，底部始终留同样间距），不跳来跳去，筛选框顶部不再有单独的「筛选」标题行，导航栏的按钮改叫「搜索」；演员/片商行可以左右滑动（手机手指滑、电脑鼠标按住拖）看其余的，鼠标经过会放大；选中后两行收起、头像/logo 放大到左上方并在右侧显示详情（固定高度不乱跳），点返回动画恢复两行原位置，右边的设置按钮固定不动，遮罩模式下演员头像只在圆形内部模糊、片商 logo 只在方块内部模糊，不会溢到外面；筛选框里的「应用」按钮和左边的下拉框一样高，列表工具栏的按钮调矮了、占的空间更少，第一行是多选/卡片/排序/刷新（多选操作也在第一行、不多占一行），第二行左边弱化显示条数和拉取时间、右边是分页（手机上不显示条数，分页靠左不挤出）；列表底部的分页条居中显示、不再显示条数，顶部和底部的页码输入框都和左边的每页条数下拉框一样长；多选栏的「目录：默认」下拉框和旁边的按钮一样高、文字完整显示不被遮挡，所有按钮的文字都上下左右居中；有资源的卡片有明显细边框区分、发光更明显。</li>
  <li>左侧筛选可按关键词、标签、表演者、性别、日期、网站、导演、时长筛，选好点上面的「应用」（筛选框底部不再有「应用筛选」按钮）；日期是年、月、日三个框，填满年份自动跳到月份、填满月份自动跳到日期，月和日都能输两位数，月只输一位时按回车或右方向键跳到日框，日框按回车直接应用，也可以点开日历选；演员性别颜色：女粉、男蓝、跨性别紫、非二元黄、间性青、未知灰。</li>
  <li>列表上方是紧凑的两行工具栏：第一行多选、卡片/表格切换、排序和圆形刷新按钮，第二行左边弱化显示条数和拉取时间、右边分页（页码、每页条数、跳页都在一行，手机上不显示条数、页码自动收少保证不换行）；所有下拉箭头是同一种小箭头，每页条数的「页」字不会被箭头挡住。卡片/表格两种视图可切换；每页 25/50/100 条；排序跟 TPDB 一样，排序菜单打开时完整显示在卡片上方、不会被卡片遮挡。登录密码输错会回到登录页并提示密码错误，可直接重新输入。</li>
@@ -3280,7 +3280,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <li>卡片上有「已有资源」标记的，表示本地已缓存到匹配资源，标记会实时更新，返回列表也立即显示。</li>
  <li>资源名和解包文件清单里的文件名太长显示不全时，只有选中的资源才左右滚动显示完整名字（iPhone 上也能滚）：点一条资源选中它（展开预览也算选中），它的资源名和解包文件名开始滚动，没选中的资源不滚动；点选中的资源名再点一下取消选中、停止滚动，选中另一条时上一条自动停。后台解包刷新列表后选中状态保留、继续滚动。场景卡片的长标题点一下滚动、再点一下停。</li></ul></div>
  <div class="wikicard" id="wiki-res"><h2>资源与解包</h2><ul>
- <li>详情页资源只靠你上传启用的插件搜索，加上用户上传的资源一起显示；搜到的结果永久缓存进数据库，已有资源不重复搜索，点「重新搜索资源」才重搜。单部搜索已加速：详情页 4 个同时抓、同一详情页只抓一次，搜到匹配资源先显示、其余源后台继续搜完自动更新；某个源没搜完（搜索页/详情页打开失败）会被标记，下次打开详情页已有资源先显示、只后台补搜没搜完的源，补完清标记，已有资源不丢；慢源最多等 25 秒先返回已搜到的；批量搜索和自动获取的低频限速不变。</li>
+ <li>详情页资源只靠你上传启用的插件搜索，加上用户上传的资源一起显示；搜到的结果永久缓存进数据库，已有资源不重复搜索，点「重新搜索资源」才重搜。单部搜索已加速：详情页 4 个同时抓、同一详情页只抓一次，搜到匹配资源先显示、其余源后台继续搜完自动更新；某个源没搜完（搜索页/详情页打开失败）会被标记，下次打开详情页已有资源先显示、只后台补搜没搜完的源，补完清标记，已有资源不丢；同一部片同时被批量/自动获取和详情页搜索时，后搜完的那份不会覆盖先缓存的更新结果，批量搜到空也冲不掉详情页刚找到的资源；慢源最多等 25 秒先返回已搜到的；批量搜索和自动获取的低频限速不变。</li>
  <li>只解包匹配的上的资源：拉到匹配资源就自动后台解包，匹配真实体积和文件名；暗淡弱化的不匹配资源不自动解包（想看可点「预览」手动解包）；已解包且内容匹配的排前面，无法解包的排后面，组内按 4K中字＞4K＞1080p中字＞1080p＞720p、同级体积大的在前，解包完成实时重新排序。</li>
  <li>解包失败时资源行只显示一句短提示（如「解包失败 · 无人做种 · 正在重试」），不再把找种、缓存源、qB 的整串失败过程铺满页面；完整原因保留在日志里。失败后几秒自动重试，最多重试 3 次，还不行就停下不再自动重试，想再试点「预览」手动重试。</li>
  <li>不匹配的资源整行暗淡弱化（降饱和、细边框、灰色警告标），列在下方并说明原因；悬停或选中时恢复清晰，方便查看和下载，不计入「已有资源」。</li>
@@ -3690,7 +3690,7 @@ function renderSceneGrid(){
 function setSort(v){sortVal=v;page=1;syncScenesURL();load(1)}
 
 // ---- home rows (performers / sites above the scenes toolbar) ----
-let homeRowsData=null,hrEditKind='performer',hrEditItems=[];
+let homeRowsData=null,hrEditKind='performer',hrEditItems=[],hrEditBase=[],hrEditBaseShow=true;
 const hrGear='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
 function homeRowSelected(){
  // Which performer/site is the current scene filter selecting?
@@ -4101,6 +4101,11 @@ async function openHomeRowEdit(kind){hrEditKind=kind;
  try{homeRowsData=await api('/api/home-rows',{timeout:8000});renderHomeRows()}catch(e){}
  const d=homeRowsData||{performers:[],sites:[],show_performers:true,show_sites:true};
  hrEditItems=(kind==='performer'?d.performers:d.sites||[]).slice();
+ // Remember what the modal opened with: on save the NAS uses it
+ // to tell removals apart from items another device joined to
+ // the home row while this modal was open (those must survive).
+ hrEditBase=JSON.parse(JSON.stringify(hrEditItems));
+ hrEditBaseShow=kind==='performer'?!!d.show_performers:!!d.show_sites;
  $('hredit-title').textContent=kind==='performer'?'设置显示的演员':'设置显示的片商';
  $('hredit-note').textContent=kind==='performer'
   ?'点演员直接筛选她的全部场景。默认名单是 TPDB 首页最佳表演者前列；已选的可以按住 ⠿ 拖动排序（手机也能拖），改完保存就按你的名单和顺序显示，保存到 NAS、手机电脑多端同步，恢复默认可还原。'
@@ -4157,8 +4162,10 @@ function addHomeRowEdit(id,name,image,slug){
  $('hredit-q').value='';$('hredit-drop').classList.remove('open');renderHomeRowEdit()}
 async function saveHomeRowEdit(){
  const body=hrEditKind==='performer'
-  ?{performers:hrEditItems,show_performers:$('hredit-show').checked}
-  :{sites:hrEditItems,show_sites:$('hredit-show').checked};
+  ?{performers:hrEditItems,show_performers:$('hredit-show').checked,
+    base_performers:hrEditBase,base_show_performers:hrEditBaseShow}
+  :{sites:hrEditItems,show_sites:$('hredit-show').checked,
+    base_sites:hrEditBase,base_show_sites:hrEditBaseShow};
  try{homeRowsData=await api('/api/home-rows',{method:'POST',
   headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   renderHomeRows();closeHomeRowEdit();toast('已保存，其他设备几秒内同步')}catch(e){toast(e.message)}}

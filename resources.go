@@ -1617,6 +1617,31 @@ func buildResourceResult(sc Scene, codes []string, plugins []Plugin,
 		clientNotes, notice, cacheKey, searchStart, quiet, crawl, final, nil, nil)
 }
 
+// resourceCacheFinalWriteSQL stores one finished search, but
+// never over a row written after this search started. Searches
+// for the same scene run concurrently across paths (batch /
+// auto-crawl on the NAS, detail page on the phone) with no
+// shared lock, and the batch path searches a capped subset
+// (fewer keywords/detail pages): without the WHERE, a slow
+// batch search finishing after the detail page had already
+// cached 10 resources overwrote them with its 4 — or with a
+// clean empty result — and "已有资源不自动重搜" then made the
+// loss permanent until a manual force re-search. A row created
+// in the same second the search started counts as concurrent
+// (kept); a normal re-search replaces a row older than its
+// start as before.
+const resourceCacheFinalWriteSQL = `INSERT INTO resource_cache(code,data,created) VALUES($1,$2,$3)
+	 ON CONFLICT(code) DO UPDATE SET data=excluded.data,created=excluded.created
+	 WHERE resource_cache.created < $4`
+
+// cacheRowNewerThanSearch mirrors the WHERE above: an existing
+// row created at/after this search's start second was written
+// by a concurrent search and must not be overwritten by this
+// (older-started, possibly capped-subset) result.
+func cacheRowNewerThanSearch(existingCreated, searchStartUnix int64) bool {
+	return existingCreated >= searchStartUnix
+}
+
 // buildResourceResultSeeded additionally merges seed items/attempts
 // from a cached incomplete result while only its failed sources are
 // re-searched in the background: cached resources stay visible (and
@@ -1799,12 +1824,18 @@ func buildResourceResultSeeded(sc Scene, codes []string, plugins []Plugin,
 	if result.Errors == nil {
 		result.Errors = []string{}
 	}
-	if final && cacheKey != "" && !result.RateLimited && !(notice != "" && len(items) == 0) && !(len(errors) > 0 && usable == 0) {
+	if final && cacheKey != "" && pool != nil && !result.RateLimited && !(notice != "" && len(items) == 0) && !(len(errors) > 0 && usable == 0) {
 		b, _ := json.Marshal(result)
-		_, _ = pool.Exec(context.Background(),
-			`INSERT INTO resource_cache(code,data,created) VALUES($1,$2,$3)
-			 ON CONFLICT(code) DO UPDATE SET data=excluded.data,created=excluded.created`,
-			cacheKey, b, time.Now().Unix())
+		tag, werr := pool.Exec(context.Background(), resourceCacheFinalWriteSQL,
+			cacheKey, b, time.Now().Unix(), searchStart.Unix())
+		if werr == nil && tag.RowsAffected() == 0 {
+			// A concurrent search (detail page / another device /
+			// batch / auto-crawl) cached a newer result while this
+			// one was still searching; keep that row instead of
+			// overwriting it with this older-started result.
+			logInfo("资源缓存 %s这次搜索开始后已有更新的结果先缓存（别的设备或后台任务先搜完），这次共 %d 条、匹配 %d 条不覆盖更新的那份，已找到的资源不丢",
+				sceneLogLabel(sc), len(items), usable)
+		}
 	}
 	result.Unpacked, result.UnpackPending, result.UnpackFailed = enrichResourcesFromPreview(result.Items, sc, codes)
 	result.UnpackQueued = prefetchPreviewResourcesPrio(result.Items, !crawl, sceneLogLabel(sc))

@@ -58,6 +58,13 @@ var homeSeedSites = []string{
 
 var homeRowsMu sync.Mutex
 
+// homeRowsWriteMu serialises every read-modify-write of
+// home_rows_custom (加入首页 prepend, settings save, reset).
+// Without it two devices adding at the same moment both read
+// the old list and the later write silently drops the earlier
+// add, even though both pages showed ✓ 已加入首页最前.
+var homeRowsWriteMu sync.Mutex
+
 // resolveHomeSeed turns one seed name into id+image straight
 // from the TPDB list endpoint: performers prefer the face crop
 // (round avatar), sites prefer the logo (poster only as
@@ -234,6 +241,55 @@ func prependHomeRow(list []homeRowItem, item homeRowItem) []homeRowItem {
 	return out
 }
 
+func sameHomeRowItem(a, b homeRowItem) bool {
+	if a.ID != 0 && b.ID != 0 && a.ID == b.ID {
+		return true
+	}
+	return strings.EqualFold(a.Name, b.Name)
+}
+
+func containsHomeRow(list []homeRowItem, item homeRowItem) bool {
+	for _, it := range list {
+		if sameHomeRowItem(it, item) {
+			return true
+		}
+	}
+	return false
+}
+
+// mergeHomeRowSave three-way merges a settings-modal save:
+// base is the list the modal opened with, submitted is what the
+// user saved, current is what the NAS holds now. An item added
+// on another device while the modal was open (in current, in
+// neither base nor submitted — the user never saw it, so they
+// cannot have meant to remove it) stays, at the front in its
+// current order, so a stale modal save cannot silently undo a
+// 加入首页 that already showed ✓ on the other device. The
+// user's own reorder/removal/addition in the modal still
+// applies, and an item another device removed meanwhile (in
+// base and submitted, gone from current) is not resurrected.
+func mergeHomeRowSave(current, base, submitted []homeRowItem) []homeRowItem {
+	out := []homeRowItem{}
+	for _, it := range current {
+		if !containsHomeRow(base, it) && !containsHomeRow(submitted, it) &&
+			!containsHomeRow(out, it) {
+			out = append(out, it)
+		}
+	}
+	for _, it := range submitted {
+		if containsHomeRow(base, it) && !containsHomeRow(current, it) {
+			continue
+		}
+		if !containsHomeRow(out, it) {
+			out = append(out, it)
+		}
+	}
+	if len(out) > 40 {
+		out = out[:40]
+	}
+	return out
+}
+
 func handleHomeRows(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost {
 		var in struct {
@@ -252,11 +308,22 @@ func handleHomeRows(w http.ResponseWriter, r *http.Request) {
 				Kind string      `json:"kind"`
 				Item homeRowItem `json:"item"`
 			} `json:"add"`
+			// Base* is the list/show flag the settings modal opened
+			// with, so a save can tell "user removed this" apart
+			// from "another device added this while the modal was
+			// open" (see mergeHomeRowSave). Absent (old cached
+			// page) keeps the plain replace behaviour.
+			BasePerformers     *[]homeRowItem `json:"base_performers"`
+			BaseSites          *[]homeRowItem `json:"base_sites"`
+			BaseShowPerformers *bool          `json:"base_show_performers"`
+			BaseShowSites      *bool          `json:"base_show_sites"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in); err != nil {
 			sendErr(w, err)
 			return
 		}
+		homeRowsWriteMu.Lock()
+		defer homeRowsWriteMu.Unlock()
 		if in.Add != nil && (in.Add.Kind == "performer" || in.Add.Kind == "site") &&
 			strings.TrimSpace(in.Add.Item.Name) != "" {
 			item := in.Add.Item
@@ -308,18 +375,50 @@ func handleHomeRows(w http.ResponseWriter, r *http.Request) {
 				hr = *c
 			}
 			hr.Custom = false
+			// Current effective lists, for the three-way merge
+			// against what the modal opened with: an item joined
+			// from another device while this modal was open must
+			// survive this save (it already showed ✓ over there).
+			// Merge only when the row is currently custom: a join
+			// marks it custom, so unseen items are real joins.
+			// When it is not custom, the effective list is the
+			// default seed — either never customised, or another
+			// device just hit 恢复默认 while this modal was open —
+			// and merging would stuff the whole default list in
+			// front of the submitted list and truncate its tail
+			// at 40. Plain replace is right there: the user is
+			// explicitly saving the list in front of them.
+			eff := effectiveHomeRows()
 			if in.Performers != nil {
-				hr.Performers = clean(*in.Performers)
+				submitted := clean(*in.Performers)
+				if in.BasePerformers != nil && hr.PerfCustom {
+					hr.Performers = mergeHomeRowSave(eff.Performers,
+						clean(*in.BasePerformers), submitted)
+				} else {
+					hr.Performers = submitted
+				}
 				hr.PerfCustom = true
 			}
 			if in.Sites != nil {
-				hr.Sites = clean(*in.Sites)
+				submitted := clean(*in.Sites)
+				if in.BaseSites != nil && hr.SiteCustom {
+					hr.Sites = mergeHomeRowSave(eff.Sites,
+						clean(*in.BaseSites), submitted)
+				} else {
+					hr.Sites = submitted
+				}
 				hr.SiteCustom = true
 			}
-			if in.ShowPerformers != nil {
+			// Show flag: only apply when the user actually toggled
+			// it in the modal. Untouched, keep the current value —
+			// a 加入首页 on another device may have just un-hidden
+			// this row, and the stale checkbox must not re-hide it.
+			if in.ShowPerformers != nil &&
+				(in.BaseShowPerformers == nil || *in.ShowPerformers != *in.BaseShowPerformers) {
 				hr.ShowPerformers = *in.ShowPerformers
 			}
-			if in.ShowSites != nil {
+			if in.ShowSites != nil &&
+				(in.BaseShowSites == nil || *in.ShowSites != *in.BaseShowSites) {
 				hr.ShowSites = *in.ShowSites
 			}
 			b, _ := json.Marshal(hr)
