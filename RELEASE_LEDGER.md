@@ -1,3 +1,12 @@
+# Release ledger — 2027.01.02-0256（最近页封面还是慢，全链路时序修复）
+
+原话：「还是很慢！！！！」（2027-01-02 02:54）「李总实测最近页封面最少等3秒。目标封面1秒内出，对齐场景页。」0246 已发，本批在其上叠加。
+
+- [x] 全链路对比：场景页=预热列表+封面、渲染后计数异步；最近页=/api/latest 服务端 applyMarks+applyResourceCounts（扫 resource_cache JSONB）阻塞返回、完整快照 payload、预热 idle 2.5s+400ms 冷加载
+- [x] 修复：latestCollectedScenes 瘦身卡片 payload 且不算计数/标记；前端 applyKnownSceneMarks 先渲染、refreshLatestCounts 异步补徽标不重渲染图片、同签名跳过重渲染；启动立即 prewarmTab('latest',0) 预取整页 25 张封面（不等 idle、不受直连开关门控）
+- [x] 实测：合成 25 条 payload 完整快照 63,744B→瘦身 18,869B（gzip 1,438→717B）；前端 script node 语法通过；TestLatestListNoBlockingCounts 防回归
+- [ ] NAS/手机实机待验证：拉 latest 重建打开「最近」封面 1 秒内、徽标随后出现
+
 # Release ledger — 2027.01.02-0243（不匹配资源转投，用户新规则直接发版）
 
 原话：「加一个规则，如果匹配到的不是本片，就按照匹配规则去匹配其他场景，然后把这个资源放到匹配的场景的详情页里面，当然同时也要缓存。比如这个，虽然不是这一部片子，但是可以匹配到Besties Take Turns Cumming OnHis BBC这部片子。」（2027-01-02 02:41）0235 已发，本批在其上叠加，版号实际 2027.01.02-0243。

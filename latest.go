@@ -485,13 +485,33 @@ ORDER BY collected_at DESC, slug LIMIT $1 OFFSET $2`,
 		if json.Unmarshal(data, &sc) != nil {
 			continue
 		}
-		sc.Poster = posterLargeURL(sc.Poster)
-		sc.CollectSource = source
-		sc.CollectedAt = at
-		items = append(items, sc)
+		// Slim card payload only: the full snapshot (description,
+		// tags, hashes, director...) made /api/latest several
+		// times larger than the scene list response and it all
+		// travels over the NAS tunnel before the first poster
+		// URL reaches the browser. Counts/marks are NOT computed
+		// here either — applyResourceCounts scans resource_cache
+		// JSONB and blocked the whole list (posters included)
+		// behind it, while the scene page renders first and
+		// refreshes counts async via /api/resource-counts.
+		// 最近 now does exactly the same.
+		slim := Scene{
+			Source: sc.Source, ID: sc.ID, NumericID: sc.NumericID,
+			Slug: sc.Slug, Title: sc.Title, Date: sc.Date,
+			Duration: sc.Duration, Poster: posterLargeURL(sc.Poster),
+			Site: sc.Site, SiteShort: sc.SiteShort, SiteID: sc.SiteID,
+			SiteLogo: sc.SiteLogo, SiteFavicon: sc.SiteFavicon,
+			Code: sc.Code, ExternalID: sc.ExternalID,
+			Performers: sc.Performers, Genders: sc.Genders,
+			PerformerList: sc.PerformerList,
+			CollectSource: source, CollectedAt: at,
+		}
+		for i := range slim.PerformerList {
+			slim.PerformerList[i].Image = ""
+			slim.PerformerList[i].Birthday = ""
+		}
+		items = append(items, slim)
 	}
-	applyMarks(items)
-	applyResourceCounts(items)
 	out["items"] = items
 	return out
 }

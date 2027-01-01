@@ -26,6 +26,9 @@ func TestLatestCollectedPage(t *testing.T) {
 		"findScene(id:", "images{url}", "'/graphql'",
 		"collected_posters:got", "一次批量请求直连 TPDB 取回整页封面",
 		"sc.collect_source",
+		// Cover speed: prewarm at boot, counts async after render
+		"prewarmTab('latest',0); // 最近 covers ready before first tap",
+		"refreshLatestCounts(seq)", "applyKnownSceneMarks(scenes);",
 		"收录</span>",
 		"还没有收录记录",
 		"latestwrap", ".latestwrap .toolbar-bottom{margin-top:auto",
@@ -123,6 +126,21 @@ func TestLatestCollectedPage(t *testing.T) {
 	out := latestCollectedScenes(1, 25)
 	if out["total"] != 0 || out["last_page"] != 1 {
 		t.Fatalf("empty latest page = %v", out)
+	}
+}
+
+func TestLatestListNoBlockingCounts(t *testing.T) {
+	b, err := os.ReadFile("latest.go")
+	if err != nil { t.Fatal(err) }
+	src := string(b)
+	i := strings.Index(src, "func latestCollectedScenes")
+	if i < 0 { t.Fatal("latestCollectedScenes missing") }
+	body := src[i:]
+	if strings.Contains(body, "applyResourceCounts") || strings.Contains(body, "applyMarks") {
+		t.Fatal("最近 list must not block posters on counts/marks")
+	}
+	if !strings.Contains(body, "slim := Scene{") {
+		t.Fatal("最近 list must return slim card payload")
 	}
 }
 
