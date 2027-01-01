@@ -1494,6 +1494,13 @@ func lookupCachedResources(sc Scene, codes []string, plugins []Plugin, crawl, qu
 					logInfo("资源缓存 %s旧编号已迁移到新编号：共 %d 条，匹配 %d 条，原缓存时间保留", sceneLogLabel(sc), len(d.Items), usableResourceCount(d.Items))
 				}
 			}
+			// Cached mismatch rows get the same 转投 treatment
+			// (background, deduped in mismatch_redirects), so
+			// rows cached before this rule still land on the
+			// scene they belong to without a re-search.
+			if !crawl {
+				queueMismatchRedirects(sc, d.Items)
+			}
 			d.Cached = true
 			d.CachedAt = hit.created
 			d.Notice = notice
@@ -1883,6 +1890,12 @@ func buildResourceResultSeeded(sc Scene, codes []string, plugins []Plugin,
 				break
 			}
 		}
+	}
+	if final {
+		// Mismatch rows may belong to another scene: match them
+		// against other scenes in the background and cache them
+		// there （转投）; this page keeps showing them mismatch.
+		queueMismatchRedirects(sc, items)
 	}
 	result.Unpacked, result.UnpackPending, result.UnpackFailed = enrichResourcesFromPreview(result.Items, sc, codes)
 	result.UnpackQueued = prefetchPreviewResourcesPrio(result.Items, !crawl, sceneLogLabel(sc))

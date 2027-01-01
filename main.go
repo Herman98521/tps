@@ -70,7 +70,7 @@ var favicon192PNG []byte
 //go:embed assets/favicon.svg
 var faviconSVG []byte
 
-const version = "2027.01.02-0235"
+const version = "2027.01.02-0243"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -170,7 +170,7 @@ ALTER TABLE preview_backlog ADD COLUMN IF NOT EXISTS scene_label TEXT NOT NULL D
 UPDATE preview_backlog SET not_before=0 WHERE not_before>0;
 CREATE TABLE IF NOT EXISTS marks(k TEXT PRIMARY KEY, favourite BOOLEAN NOT NULL DEFAULT FALSE, collected BOOLEAN NOT NULL DEFAULT FALSE);
 CREATE TABLE IF NOT EXISTS plugins(id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL UNIQUE, version TEXT NOT NULL DEFAULT '1.0.0', description TEXT NOT NULL DEFAULT '', data JSONB NOT NULL, enabled BOOLEAN NOT NULL DEFAULT TRUE, created BIGINT NOT NULL DEFAULT 0, updated BIGINT NOT NULL DEFAULT 0, sort_order BIGINT NOT NULL DEFAULT 0);
-ALTER TABLE plugins ADD COLUMN IF NOT EXISTS sort_order BIGINT NOT NULL DEFAULT 0;`+crawlDDL+batchSearchDDL+sceneCacheDDL+rssDDL+collectedDDL)
+ALTER TABLE plugins ADD COLUMN IF NOT EXISTS sort_order BIGINT NOT NULL DEFAULT 0;`+crawlDDL+batchSearchDDL+sceneCacheDDL+rssDDL+collectedDDL+redirectDDL)
 	if err != nil {
 		return err
 	}
@@ -545,7 +545,7 @@ body{margin:0;background:radial-gradient(920px 560px at 85% -10%,rgba(124,58,237
 .card button:hover{filter:brightness(1.1)}
 @media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}
 </style></head><body>
-<form class="card" method="post" action="/login"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><div class="ver">2027.01.02-0235</div>
+<form class="card" method="post" action="/login"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><div class="ver">2027.01.02-0243</div>
 <div class="err" id="loginerr" hidden>密码错误，请重新输入</div>
 <input type="password" name="password" placeholder="访问密码" autocomplete="current-password" autofocus>
 <button type="submit">登录</button></form></body></html>`

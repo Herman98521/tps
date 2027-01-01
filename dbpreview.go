@@ -62,9 +62,10 @@ var dbPreviewTables = map[string]struct {
 	"rss_items":             {"RSS 收录记录（匹配/未匹配原因）", "id"},
 	"rss_magnets":           {"RSS 已收录磁力去重记录", "first_seen"},
 	"collected_scenes":      {"最近收录场景（RSS/手动搜索，按收录时间倒序）", "collected_at"},
+	"mismatch_redirects":    {"不匹配资源转投记录（磁力转投到匹配场景）", "checked_at"},
 }
 
-var dbPreviewOrder = []string{"scene_cache", "scene_list_cache", "resource_cache", "preview_cache", "preview_backlog", "settings", "plugins", "dirs", "rules", "tasks", "marks", "crawl_runs", "crawl_items", "crawl_source_settings", "crawl_seen", "batch_search_runs", "batch_search_items", "rss_feeds", "rss_items", "rss_magnets", "collected_scenes"}
+var dbPreviewOrder = []string{"scene_cache", "scene_list_cache", "resource_cache", "preview_cache", "preview_backlog", "settings", "plugins", "dirs", "rules", "tasks", "marks", "crawl_runs", "crawl_items", "crawl_source_settings", "crawl_seen", "batch_search_runs", "batch_search_items", "rss_feeds", "rss_items", "rss_magnets", "collected_scenes", "mismatch_redirects"}
 
 // sensitiveSettingKey: settings values for these keys are never shown.
 func sensitiveSettingKey(k string) bool {

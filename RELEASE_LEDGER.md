@@ -1,3 +1,13 @@
+# Release ledger — 2027.01.02-0243（不匹配资源转投，用户新规则直接发版）
+
+原话：「加一个规则，如果匹配到的不是本片，就按照匹配规则去匹配其他场景，然后把这个资源放到匹配的场景的详情页里面，当然同时也要缓存。比如这个，虽然不是这一部片子，但是可以匹配到Besties Take Turns Cumming OnHis BBC这部片子。」（2027-01-02 02:41）0235 已发，本批在其上叠加，版号实际 2027.01.02-0243。
+
+- [x] 转投逻辑：搜索完成（buildResourceResultSeeded final）与缓存命中（lookupCachedResources，非自动获取）两处把不匹配行交给单后台 worker（redirect.go queueMismatchRedirects），不拖慢页面；按猜测身份分组（720p/1080p 一次候选搜索），matchRSSScene 强组合匹配其他场景，匹配到 storeMatchedMagnets 缓存进那部详情页（来源标「转投 · 原来源」、后台解包）+ recordCollectedScene 进最近页；本页仍显示不匹配、不移除不改标
+- [x] 去重：mismatch_redirects 表（hash+from_slug 主键）记录判定，匹配过不再查、未匹配 30 天后重试；内存队列防同轮重复；队列满丢弃本轮不记判定、下次打开重排
+- [x] 无日期 dash 名解析：guessRSSIdentity 认「Blacked - Emiri Momota, Dolly Orchid - Besties...」片商段，rssPerformerSegment 认逗号连接第二演员并剥标题前 dash，matchRSSScene 无日期也走片商+演员/剩余片名候选查询，verifyMatch 终判
+- [x] 同步 Wiki（不匹配转投条目）/README/CHANGELOG 2027.01.02-0243；数据库预览加 mismatch_redirects 表；版号全处改 2027.01.02-0243；TestMismatchRedirect 覆盖 Besties 例解析+分组+钩子
+- [ ] NAS 实机待验证：拉 latest 重建打开 Blacked 那部详情页，Besties 资源转投进 Besties 场景详情页且进最近页、本页仍不匹配
+
 # Release ledger — 2027.01.02-0235（最近页封面一次批量请求，用户报障直接发版）
 
 原话：「还是不能像场景页一样快速cdn加载封面」（2027-01-02 02:25，附 0214 手机截图：最近页卡片仍 No Image）。0214 已发，本批在其上叠加，版号实际 2027.01.02-0235。

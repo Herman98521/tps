@@ -1,0 +1,204 @@
+package main
+
+import (
+	"context"
+	"strings"
+	"sync"
+	"time"
+)
+
+// ---------- 不匹配资源转投 ----------
+//
+// A resource that does not match the scene it was found under is
+// often a real resource of ANOTHER scene (user, 2027-01-02:
+// searching Blacked《Tiny Emiri Loves Black Cock》turned up
+// "Blacked - Emiri Momota, Dolly Orchid - Besties Take Turns
+// Cumming On His BBC", which belongs to that Besties scene).
+// Rule: mismatch rows are matched against other TPDB scenes
+// with the same strong combinations; when one verifies, the
+// magnet is cached into THAT scene's detail page (source
+// 转投 · 原来源, background-unpacked) and the scene enters
+// 最近. The current page keeps showing the row as mismatch —
+// nothing is removed or re-marked here.
+//
+// Runs in one background worker so a detail page never waits on
+// TPDB candidate searches. Every (hash, from-scene) pair is
+// recorded in mismatch_redirects, so re-opening / re-searching
+// the same scene does not repeat the candidate search; an
+// unmatched verdict is retried after 30 days (TPDB may have
+// added the scene since).
+
+const redirectDDL = `
+CREATE TABLE IF NOT EXISTS mismatch_redirects(hash TEXT NOT NULL, from_slug TEXT NOT NULL DEFAULT '', to_slug TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '', checked_at BIGINT NOT NULL DEFAULT 0, PRIMARY KEY(hash, from_slug));
+`
+
+type redirectJob struct {
+	from  Scene
+	items []Resource
+}
+
+var redirectQueue = struct {
+	sync.Mutex
+	ch      chan redirectJob
+	started bool
+	queued  map[string]bool // hash|from_slug already queued this run
+}{ch: make(chan redirectJob, 64), queued: map[string]bool{}}
+
+func sceneSlugOf(sc Scene) string {
+	if s := strings.TrimSpace(sc.Slug); s != "" {
+		return s
+	}
+	return strings.TrimSpace(sc.ID)
+}
+
+// queueMismatchRedirects collects the mismatch rows of one
+// scene result and hands them to the background worker.
+// Imported/uploaded rows assert their identity on this scene
+// and are never mismatch, so they never reach here.
+func queueMismatchRedirects(sc Scene, items []Resource) {
+	if pool == nil {
+		return
+	}
+	mismatch := []Resource{}
+	for _, r := range items {
+		if r.MatchStatus == "mismatch" && !r.Imported && !r.Uploaded &&
+			validBtihHash(r.Hash) && !strings.HasPrefix(r.Name, "未命名资源") {
+			mismatch = append(mismatch, r)
+		}
+	}
+	if len(mismatch) == 0 {
+		return
+	}
+	redirectQueue.Lock()
+	if !redirectQueue.started {
+		redirectQueue.started = true
+		go redirectWorker()
+	}
+	from := sceneSlugOf(sc)
+	fresh := mismatch[:0]
+	for _, r := range mismatch {
+		k := strings.ToLower(r.Hash) + "|" + from
+		if !redirectQueue.queued[k] {
+			redirectQueue.queued[k] = true
+			fresh = append(fresh, r)
+		}
+	}
+	redirectQueue.Unlock()
+	if len(fresh) == 0 {
+		return
+	}
+	select {
+	case redirectQueue.ch <- redirectJob{from: sc, items: fresh}:
+	default:
+		// Queue full (bulk batch search): drop this round; the
+		// rows stay mismatch here and a later open re-queues
+		// them (nothing was recorded as checked).
+		redirectQueue.Lock()
+		for _, r := range fresh {
+			delete(redirectQueue.queued, strings.ToLower(r.Hash)+"|"+from)
+		}
+		redirectQueue.Unlock()
+	}
+}
+
+func redirectWorker() {
+	for job := range redirectQueue.ch {
+		redirectMismatches(job.from, job.items)
+	}
+}
+
+// redirectGroupKey groups mismatch rows that name the same
+// other scene (720p/1080p of one release) into one candidate
+// search.
+func redirectGroupKey(r Resource) string {
+	id := guessRSSIdentity(r.Name)
+	return strings.ToLower(id.Code + "|" + id.Site + "|" + id.Date + "|" + id.Title)
+}
+
+func redirectMismatches(from Scene, items []Resource) {
+	fromSlug := sceneSlugOf(from)
+	// Skip pairs already checked (matched forever, unmatched
+	// for 30 days).
+	pending := []Resource{}
+	for _, r := range items {
+		var status string
+		var checked int64
+		err := pool.QueryRow(context.Background(),
+			`SELECT status,checked_at FROM mismatch_redirects WHERE hash=$1 AND from_slug=$2`,
+			strings.ToLower(r.Hash), fromSlug).Scan(&status, &checked)
+		if err == nil && (status == "matched" ||
+			time.Since(time.Unix(checked, 0)) < 30*24*time.Hour) {
+			continue
+		}
+		pending = append(pending, r)
+	}
+	if len(pending) == 0 {
+		return
+	}
+	groups := map[string][]Resource{}
+	order := []string{}
+	for _, r := range pending {
+		k := redirectGroupKey(r)
+		if _, ok := groups[k]; !ok {
+			order = append(order, k)
+		}
+		groups[k] = append(groups[k], r)
+	}
+	for _, k := range order {
+		group := groups[k]
+		sc, matched, reason := matchRSSScene(rssEntry{Title: group[0].Name}, group)
+		matchedHashes := map[string]bool{}
+		if len(matched) > 0 && sceneSlugOf(sc) != fromSlug {
+			// One store per original source so the row keeps
+			// where it really came from: 转投 · ThePirateBay.
+			bySource := map[string][]Resource{}
+			for _, r := range matched {
+				src := r.Source
+				if src == "" && len(r.Sources) > 0 {
+					src = r.Sources[0]
+				}
+				bySource[src] = append(bySource[src], r)
+				matchedHashes[strings.ToLower(r.Hash)] = true
+			}
+			stored := 0
+			for src, rs := range bySource {
+				label := "转投"
+				if src != "" {
+					label += " · " + src
+				}
+				if err := storeMatchedMagnets(sc, rs, label, ""); err != nil {
+					logWarn("不匹配资源转投写入失败：%s 里的资源本应属于 %s，原因 %v", sceneLogLabel(from), sceneLogLabel(sc), err)
+					for _, r := range rs {
+						delete(matchedHashes, strings.ToLower(r.Hash))
+					}
+					continue
+				}
+				recordCollectedScene(sc, label)
+				stored += len(rs)
+			}
+			if stored > 0 {
+				logInfo("不匹配资源转投：%s 里搜到的 %d 条资源与本片不匹配，已按强组合匹配到 %s，磁力缓存进那部详情页（来源标转投、后台解包、进「最近」页），本页仍显示不匹配",
+					sceneLogLabel(from), stored, sceneLogLabel(sc))
+			}
+		} else if len(matched) > 0 {
+			reason = "匹配到的就是本片，不转投"
+		}
+		now := time.Now().Unix()
+		for _, r := range group {
+			status, toSlug := "unmatched", ""
+			if matchedHashes[strings.ToLower(r.Hash)] {
+				status, toSlug = "matched", sceneSlugOf(sc)
+			}
+			_, _ = pool.Exec(context.Background(),
+				`INSERT INTO mismatch_redirects(hash,from_slug,to_slug,status,checked_at)
+				 VALUES($1,$2,$3,$4,$5)
+				 ON CONFLICT(hash,from_slug) DO UPDATE SET to_slug=excluded.to_slug,
+				   status=excluded.status, checked_at=excluded.checked_at`,
+				strings.ToLower(r.Hash), fromSlug, toSlug, status, now)
+		}
+		if len(matchedHashes) == 0 && reason != "" {
+			logInfo("不匹配资源转投：%s 里的《%s》没匹配到其他场景（%s），只在本页列为不匹配",
+				sceneLogLabel(from), truncate(group[0].Name, 80), reason)
+		}
+	}
+}

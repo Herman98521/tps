@@ -434,7 +434,15 @@ func guessRSSIdentity(name string) rssIdentity {
 	if m := rssBracketRe.FindStringSubmatch(rest); m != nil {
 		id.Site = strings.TrimSpace(m[1])
 		rest = m[2]
-	} else if m := rssDashRe.FindStringSubmatch(rest); m != nil && id.Date != "" {
+	} else if m := rssDashRe.FindStringSubmatch(rest); m != nil &&
+		(id.Date != "" || len(strings.Fields(m[1])) <= 3) {
+		// "Blacked - Emiri Momota, Dolly Orchid - Besties Take
+		// Turns Cumming On His BBC": no date, but the short
+		// segment before the first dash is the site and the
+		// rest is performers + title. Candidate search reads
+		// the performer segment off it; verifyMatch still has
+		// the final say, so a wrong site guess only costs a
+		// query.
 		id.Site = strings.TrimSpace(m[1])
 		rest = m[2]
 	}
@@ -569,12 +577,23 @@ func rssPerformerSegment(title string) (performers []IndexItem, rest string) {
 	}
 	performers = append(performers, it)
 	words = words[n:]
-	// Optional second performer joined by And/&.
+	// Optional second performer joined by And/& or a comma:
+	// "Emiri Momota, Dolly Orchid - Besties..." (the dash before
+	// the title is dropped from the rest below).
+	tail := words
+	joined := strings.HasSuffix(strings.Join(strings.Fields(title)[:n], " "), ",")
 	if len(words) > 2 && (strings.EqualFold(words[0], "and") || words[0] == "&") {
-		if it2, n2, ok2 := tryPrefix(words[1:]); ok2 {
+		tail = words[1:]
+		joined = true
+	}
+	if joined {
+		if it2, n2, ok2 := tryPrefix(tail); ok2 && it2.ID != it.ID {
 			performers = append(performers, it2)
-			words = words[1+n2:]
+			words = tail[n2:]
 		}
+	}
+	for len(words) > 0 && (words[0] == "-" || words[0] == "–") {
+		words = words[1:]
 	}
 	return performers, strings.Join(words, " ")
 }
@@ -630,20 +649,26 @@ func matchRSSScene(entry rssEntry, magnets []Resource) (Scene, []Resource, strin
 	// start with the performer; the leftover rest is the title.
 	restTitles := []string{}
 	for _, id := range ids {
-		if id.Site == "" || id.Date == "" {
+		if id.Site == "" {
 			continue
 		}
 		site, siteOK := rssResolveEntity("site", id.Site)
-		if siteOK {
+		if siteOK && id.Date != "" {
 			addQ(Filters{Site: site.Name, SiteID: site.ID, Date: id.Date, DateOp: "="})
 		}
+		// Performer segment also for dateless dash names
+		// ("Blacked - Emiri Momota, Dolly Orchid - Besties..."):
+		// site+performers and the leftover real title are the
+		// candidate queries; verifyMatch decides.
 		performers, rest := rssPerformerSegment(id.Title)
 		if len(performers) > 0 {
 			refs := []TagRef{}
 			for _, p := range performers {
 				refs = append(refs, TagRef{ID: p.ID, Name: p.Name})
 			}
-			addQ(Filters{Performers: refs, Date: id.Date, DateOp: "="})
+			if id.Date != "" {
+				addQ(Filters{Performers: refs, Date: id.Date, DateOp: "="})
+			}
 			if siteOK {
 				addQ(Filters{Site: site.Name, SiteID: site.ID, Performers: refs})
 			}
