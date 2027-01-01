@@ -611,6 +611,10 @@ html[data-mode="night"] .badge.sub{background:#0d3f3a;border-color:#14524b;color
 .setrow .lab small{color:var(--faint);font-size:13px}
 .setrow .ctl{flex:1;min-width:260px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .setrow .ctl input,.setrow .ctl select,.setrow .ctl textarea{flex:1;min-width:180px;border-radius:10px;padding:11px 14px}
+.setrow .ctl.crawlctl{gap:18px;flex-wrap:nowrap}
+.setrow .ctl.crawlctl label{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.setrow .ctl.crawlctl input{flex:none;min-width:0;width:76px}
+@media(max-width:900px){.setrow .ctl.crawlctl{flex-wrap:wrap}}
 .rulerow .draghandle{cursor:grab;color:var(--faint);font-size:18px;padding:4px 2px;user-select:none;flex:none}
 .rulerow .draghandle:active{cursor:grabbing}
 .rulerow.dragging{opacity:.45;background:var(--muted-bg);border-radius:12px}
@@ -656,7 +660,7 @@ html[data-mode="night"] .badge.sub{background:#0d3f3a;border-color:#14524b;color
 .cal .calday.sel{background:var(--accent);color:var(--on-accent);font-weight:700;box-shadow:none}
 .ffoot{display:flex;justify-content:space-between;align-items:center;margin-top:12px}
 .andwrap{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text2)}
-.switch{position:relative;width:42px;height:24px;background:var(--input-border);border-radius:12px;cursor:pointer;flex:none;transition:.15s}
+.switch{display:inline-block;vertical-align:middle;position:relative;width:42px;height:24px;background:var(--input-border);border-radius:12px;cursor:pointer;flex:none;transition:.15s}
 .qtip{position:relative;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;margin-left:6px;border-radius:50%;background:var(--border);color:var(--muted);font-size:11px;font-weight:700;cursor:help;vertical-align:2px}
 .qtip:hover{background:var(--accent);color:var(--on-accent)}
 .qtip::after{content:attr(data-tip);position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%) translateY(4px);width:260px;padding:10px 12px;border-radius:10px;background:#1f2937;color:#f9fafb;font-size:13px;font-weight:400;line-height:1.55;white-space:pre-line;box-shadow:0 8px 24px rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:.15s;z-index:60}
@@ -1854,7 +1858,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <div id="topprogress" aria-hidden="true"></div>
 <canvas id="snowbg" aria-hidden="true"></canvas>
 
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-0434</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-0501</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -6211,9 +6215,9 @@ function renderCrawl(d){const box=$('crawlbox');if(!box)return;
  const p=d.progress||{};const pct=p.total_scenes?Math.min(100,Math.round(p.processed/p.total_scenes*100)):0;
  const settings=(d.settings||[]).map(s=>`<div class="setrow"><div class="lab"><b>${esc(s.name)}${s.plugin_enabled?'':'（插件未启用）'}</b>
   <small>${s.enabled?'自动获取会爬这个源':'自动获取不爬这个源'} · 线程 1-8，冷却填分钟（0 = 不休息，失败仍自动退避）</small></div>
-  <div class="ctl"><label><small>自动获取启用</small> <span class="switch ${s.enabled?'on':''}" id="crawl-on-${esc(s.name)}" role="switch" aria-checked="${!!s.enabled}" title="自动获取启用（与插件开关独立）" onclick="this.classList.toggle('on');this.setAttribute('aria-checked',this.classList.contains('on'))"></span></label>
-  <label><small>线程</small> <input id="crawl-th-${esc(s.name)}" type="number" min="1" max="8" value="${s.threads}" style="max-width:80px"></label>
-  <label><small>冷却（分钟）</small> <input id="crawl-cd-${esc(s.name)}" type="number" min="0" step="0.5" value="${s.cooldown_sec/60}" style="max-width:100px"></label></div></div>`).join('')
+  <div class="ctl crawlctl"><label><small>自动获取启用</small> <span class="switch ${s.enabled?'on':''}" id="crawl-on-${esc(s.name)}" role="switch" aria-checked="${!!s.enabled}" title="自动获取启用（与插件开关独立）" onclick="this.classList.toggle('on');this.setAttribute('aria-checked',this.classList.contains('on'))"></span></label>
+  <label><small>线程</small> <input id="crawl-th-${esc(s.name)}" type="number" min="1" max="8" value="${s.threads}" style="width:76px"></label>
+  <label><small>冷却（分钟）</small> <input id="crawl-cd-${esc(s.name)}" type="number" min="0" step="0.5" value="${s.cooldown_sec/60}" style="width:76px"></label></div></div>`).join('')
   ||'<p><small>暂无插件，先到设置 → 插件上传。</small></p>';
  box.innerHTML=`
  <div class="setrow"><div class="lab"><b>${p.running?(p.stopping?'正在停止…':'正在自动获取'):'未运行'}</b>
