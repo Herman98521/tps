@@ -286,9 +286,28 @@ func scoreMatch(sc Scene, codes []string, name, context string) int {
 // accepted-order date variant (covers vixen.26.09.29 = Vixen 26 09 29
 // = vixen-26-09-29 = vixen 09.29.26, but not a permuted date such
 // as 29.09.26 for that scene).
+// phraseCodes are search phrases deriveCodes adds (site +
+// first performer, site + title). They are search terms, NOT
+// identity codes: site+performer alone must never count as a
+// strong combination (user 2027-01-02: Blacked + Emiri Momota
+// matched a different-title, dateless resource). Site+title
+// is covered by the title-exact rule itself.
+func phraseCodes(sc Scene) map[string]bool {
+	out := map[string]bool{}
+	site := firstNonEmpty(sc.SiteShort, sc.Site)
+	if site != "" && len(sc.Performers) > 0 {
+		out[normKey(site+" "+sc.Performers[0])] = true
+	}
+	if site != "" && sc.Title != "" {
+		out[normKey(site+" "+sc.Title)] = true
+	}
+	return out
+}
+
 func codeHit(sc Scene, codes []string, hay string) bool {
+	phrases := phraseCodes(sc)
 	for _, c := range codes {
-		if k := normKey(c); len(k) >= 6 && strings.Contains(hay, k) {
+		if k := normKey(c); len(k) >= 6 && !phrases[k] && strings.Contains(hay, k) {
 			return true
 		}
 	}
@@ -477,11 +496,18 @@ func matchedResource(sc Scene, codes []string, r Resource) bool {
 	if r.Detail || r.Imported || r.Uploaded {
 		return true
 	}
-	if keepResource(scoreResource(sc, codes, r)) {
+	st, _ := verifyMatch(sc, codes, []string{r.Name})
+	if st == "mismatch" {
+		// No strong combination (title exact / site+date /
+		// performer+title / performer+site+date / exact code):
+		// partial title words + performer + site piling past
+		// the score threshold is still not this scene.
+		return false
+	}
+	if st == "ok" {
 		return true
 	}
-	st, _ := verifyMatch(sc, codes, []string{r.Name})
-	return st == "ok"
+	return keepResource(scoreResource(sc, codes, r))
 }
 
 // lowScoreMismatchReasons explains, signal by signal, why a
@@ -652,8 +678,9 @@ func exactDetailMatch(sc Scene, codes []string, name string) bool {
 	if hay == "" {
 		return false
 	}
+	phrases := phraseCodes(sc)
 	for _, c := range codes {
-		if containsExactCode(hay, normKey(c)) {
+		if k := normKey(c); !phrases[k] && containsExactCode(hay, k) {
 			return true
 		}
 	}

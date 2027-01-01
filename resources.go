@@ -1466,17 +1466,31 @@ func lookupCachedResources(sc Scene, codes []string, plugins []Plugin, crawl, qu
 					d.Items, _ = mergeResourceItems(d.Items, other.data.Items)
 				}
 			}
-			if hit.key != cacheKey || len(d.Items) != len(hit.data.Items) {
-				// Migrate to the current key: recompute match
-				// marks locally, keep original cached-at time.
-				migrateCachedResult(&d, sc, codes)
+			// Re-verify match marks locally on every cache hit
+			// (no re-search): a matching-rule fix must correct
+			// rows cached as matched by the old rule (e.g.
+			// site+performer alone), not wait for a re-search.
+			marksBefore := make([]string, len(d.Items))
+			for i := range d.Items {
+				marksBefore[i] = d.Items[i].MatchStatus
+			}
+			migrateCachedResult(&d, sc, codes)
+			marksChanged := false
+			for i := range d.Items {
+				if i >= len(marksBefore) || d.Items[i].MatchStatus != marksBefore[i] {
+					marksChanged = true
+				}
+			}
+			if hit.key != cacheKey || len(d.Items) != len(hit.data.Items) || marksChanged {
+				// Migrate to the current key / persist corrected
+				// marks, keep original cached-at time.
 				if mb, merr := json.Marshal(d); merr == nil {
 					_, _ = pool.Exec(context.Background(),
 						`INSERT INTO resource_cache(code,data,created) VALUES($1,$2,$3)
 						 ON CONFLICT(code) DO UPDATE SET data=excluded.data,created=excluded.created`,
 						cacheKey, mb, hit.created)
 				}
-				if !quiet {
+				if !quiet && hit.key != cacheKey {
 					logInfo("资源缓存 %s旧编号已迁移到新编号：共 %d 条，匹配 %d 条，原缓存时间保留", sceneLogLabel(sc), len(d.Items), usableResourceCount(d.Items))
 				}
 			}
