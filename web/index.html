@@ -615,6 +615,11 @@ html[data-mode="night"] .badge.sub{background:#0d3f3a;border-color:#14524b;color
 .setrow .ctl.crawlctl label{display:flex;align-items:center;gap:8px;white-space:nowrap}
 .setrow .ctl.crawlctl input{flex:none;min-width:0;width:76px}
 @media(max-width:900px){.setrow .ctl.crawlctl{flex-wrap:wrap}}
+@media(max-width:640px){.setrow .ctl.crawlctl{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:100%}
+.setrow .ctl.crawlctl label{min-width:0}
+.setrow .ctl.crawlctl label:last-child{grid-column:1/-1}
+.setrow .ctl.crawlctl input{flex:1;width:100%;min-width:0;box-sizing:border-box}
+.setrow .ctl.crawlctl .switch{flex:none}}
 .rulerow .draghandle{cursor:grab;color:var(--faint);font-size:18px;padding:4px 2px;user-select:none;flex:none}
 .rulerow .draghandle:active{cursor:grabbing}
 .rulerow.dragging{opacity:.45;background:var(--muted-bg);border-radius:12px}
@@ -890,6 +895,9 @@ html[data-mode="night"] .badge.upload{background:#123324;border-color:#1f5c3a;co
 .crawlstats{display:flex;gap:14px;flex-wrap:wrap;font-size:14px;margin:8px 0}
 .crawlstats b{color:var(--heading)}
 .ledgerrow{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--muted-bg);font-size:14px}
+.ledgerrow>span{min-width:0;overflow-wrap:anywhere;word-break:break-word}
+.ledgerrow>span:last-child{flex:none;max-width:45%;text-align:right}
+@media(max-width:640px){.ledgerrow{flex-direction:column;gap:2px}.ledgerrow>span:last-child{max-width:100%;text-align:left;color:var(--muted)}}
 @media(max-width:640px){.sharefoot button{padding:12px 6px}}
 
 /* ---- deep-purple glass (sidebar / topbar / settings / cards) ----
@@ -1858,7 +1866,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <div id="topprogress" aria-hidden="true"></div>
 <canvas id="snowbg" aria-hidden="true"></canvas>
 
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-0501</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-0508</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -6216,8 +6224,8 @@ function renderCrawl(d){const box=$('crawlbox');if(!box)return;
  const settings=(d.settings||[]).map(s=>`<div class="setrow"><div class="lab"><b>${esc(s.name)}${s.plugin_enabled?'':'（插件未启用）'}</b>
   <small>${s.enabled?'自动获取会爬这个源':'自动获取不爬这个源'} · 线程 1-8，冷却填分钟（0 = 不休息，失败仍自动退避）</small></div>
   <div class="ctl crawlctl"><label><small>自动获取启用</small> <span class="switch ${s.enabled?'on':''}" id="crawl-on-${esc(s.name)}" role="switch" aria-checked="${!!s.enabled}" title="自动获取启用（与插件开关独立）" onclick="this.classList.toggle('on');this.setAttribute('aria-checked',this.classList.contains('on'))"></span></label>
-  <label><small>线程</small> <input id="crawl-th-${esc(s.name)}" type="number" min="1" max="8" value="${s.threads}" style="width:76px"></label>
-  <label><small>冷却（分钟）</small> <input id="crawl-cd-${esc(s.name)}" type="number" min="0" step="0.5" value="${s.cooldown_sec/60}" style="width:76px"></label></div></div>`).join('')
+  <label><small>线程</small> <input id="crawl-th-${esc(s.name)}" type="number" min="1" max="8" value="${s.threads}"></label>
+  <label><small>冷却（分钟）</small> <input id="crawl-cd-${esc(s.name)}" type="number" min="0" step="0.5" value="${s.cooldown_sec/60}"></label></div></div>`).join('')
   ||'<p><small>暂无插件，先到设置 → 插件上传。</small></p>';
  box.innerHTML=`
  <div class="setrow"><div class="lab"><b>${p.running?(p.stopping?'正在停止…':'正在自动获取'):'未运行'}</b>
