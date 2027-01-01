@@ -69,6 +69,11 @@ body.fest .fpanel{top:108px;max-height:calc(100vh - 124px)}
 #snowbg{position:fixed;inset:0;width:100dvw;height:100dvh;pointer-events:none;z-index:0;display:none}
 main{position:relative;z-index:1}
 body.snow-on #snowbg{display:block}
+/* Snow shows in the background gaps BETWEEN performers and
+   between sites too -- those gaps are page background. Only the
+   avatar/name/site-block/gear/arrow/card/button rects themselves
+   are cut out by the canvas clip in snowDraw, never the whole
+   rows block. */
 #snowclose{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));z-index:70;display:none;align-items:center;gap:6px;padding:8px 13px;border-radius:999px;border:1px solid color-mix(in srgb,var(--accent) 38%,var(--border));background:color-mix(in srgb,var(--card) 82%,transparent);color:var(--text);font-size:13px;line-height:1;cursor:pointer;box-shadow:0 10px 28px rgba(0,0,0,.28);backdrop-filter:blur(14px) saturate(1.35);-webkit-backdrop-filter:blur(14px) saturate(1.35);transition:transform .16s ease,background .16s ease}
 body.snow-on #snowclose{display:inline-flex}
 #snowclose:hover{transform:translateY(-1px);background:color-mix(in srgb,var(--accent-soft) 72%,var(--card))}
@@ -1761,7 +1766,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <div id="topprogress" aria-hidden="true"></div>
 <canvas id="snowbg" aria-hidden="true"></canvas>
 <button id="snowclose" type="button" title="关闭雪花背景" aria-label="关闭雪花背景" onclick="closeSnowBackground()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M4 6l16 12M20 6L4 18M12 2l-2.5 2.5M12 2l2.5 2.5M12 22l-2.5-2.5M12 22l2.5-2.5"/></svg><span>关闭雪花</span></button>
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.01-2250</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.01-2307</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -3231,9 +3236,15 @@ function garlandSVG(kind){ // one continuous wire across the very top, dense glo
 // fades out and respawns elsewhere, so the field constantly
 // twinkles in and out like TG instead of raining from the top.
 // Canvas is the pure background layer (z-index 0, below
-// main/header/cards) and ignores pointer events, so snow shows
-// only in background gaps, never over scene cards/images/text, and
-// scrolling/clicking are untouched. Pauses when the tab is hidden;
+// main/header/cards) and ignores pointer events. snowDraw clips
+// the canvas to the page background only, cutting out just the
+// content rects themselves: header, toolbars, every card, filter
+// panel, modal sheet, every button/input, and inside the home
+// rows only each avatar circle, performer name, site block, gear
+// and arrow -- the background gaps between performers and
+// between sites keep their snow (recomputed each frame, so
+// scrolling and layout changes are followed). Scrolling/clicking
+// are untouched. Pauses when the tab is hidden;
 // prefers-reduced-motion gets one static frame instead of falling.
 let snowState={raf:0,flakes:[],w:0,h:0,last:0,active:false};
 function snowSpawn(w,h,randomAge){
@@ -3270,6 +3281,22 @@ function snowDrawFlake(ctx,f,rgb,alpha){
   ctx.moveTo(0,-f.r*.72);ctx.lineTo(-f.r*.24,-f.r*.96);
   ctx.moveTo(0,-f.r*.72);ctx.lineTo(f.r*.24,-f.r*.96);ctx.stroke()}
  ctx.restore()}
+function snowClip(ctx){
+ // erase every content rect from the snow canvas after drawing:
+ // snow may only remain on pure page background. Inside the home
+ // rows only the avatar circle (.hrperf-img), the name under it,
+ // the site block, gear and arrows are erased -- NOT the whole
+ // row and NOT the whole .hrperf button, so the background gaps
+ // between performers and between sites keep their snow.
+ // destination-out (not an even-odd clip) because content rects
+ // nest inside each other and even-odd would toggle overlaps
+ // back to visible.
+ const els=document.querySelectorAll('header,.toolbar,.toolbar-bottom,.card,.fpanel,.modal .sheet,#snowclose,button:not(.hrperf),input,select,textarea,.hrperf-img,.hrperf>span:last-child,.hrhero-visual,.hrhero-details');
+ ctx.save();ctx.globalCompositeOperation='destination-out';ctx.fillStyle='#000';
+ for(const el of els){const r=el.getBoundingClientRect();
+  if(r.bottom<0||r.top>snowState.h||r.right<0||r.left>snowState.w||!r.width||!r.height)continue;
+  ctx.fillRect(r.left-2,r.top-2,r.width+4,r.height+4)}
+ ctx.restore()}
 function snowDraw(ts,dt){
  const c=$('snowbg');if(!c)return;
  const ctx=c.getContext('2d');if(!ctx)return;
@@ -3292,7 +3319,8 @@ function snowDraw(ts,dt){
   if(a<=.01)continue;
   if(f.kind==='flake')snowDrawFlake(ctx,f,rgb,a);
   else{ctx.fillStyle=`rgba(${rgb},${a})`;
-   ctx.beginPath();ctx.arc(f.x,f.y,f.r,0,Math.PI*2);ctx.fill()}}}
+   ctx.beginPath();ctx.arc(f.x,f.y,f.r,0,Math.PI*2);ctx.fill()}}
+ snowClip(ctx)}
 function snowFrame(ts){
  if(!snowState.active){snowState.raf=0;return}
  const dt=snowState.last?Math.min(.05,(ts-snowState.last)/1000):0;
@@ -3459,7 +3487,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <li>导航可放顶部或侧边（设置 → 系统），侧栏可折叠；语言中/英/日只显示国旗。</li>
  <li>眼睛按钮是遮罩模式，模糊封面；头像可在设置 → 系统上传更换。</li>
  <li>手机上表格占满整屏，点按没有蓝色阴影，滚动条不显示但照常滑动。</li>
-<li>元旦和圣诞节前后 3 天会自动飘雪花背景（照 TG 那种密集细小的雪点加小雪花片，慢慢飘、一片一片随机出现停留一会儿再消失，只在页面纯背景上飘、不会盖住场景卡片和文字，不挡点击）；右下角「关闭雪花」按钮可关掉，设置 → 系统 → 节日雪花背景可重新打开。系统开了「减少动态效果」时雪花静止不飘。</li></ul></div>
+<li>元旦和圣诞节前后 3 天会自动飘雪花背景（照 TG 那种密集细小的雪点加小雪花片，慢慢飘、一片一片随机出现停留一会儿再消失，只在页面纯背景空隙里飘，演员头像/名字、片商块、工具栏、场景卡片和按钮本身不会有雪，演员与演员之间、片商与片商之间的背景空隙照常飘雪，不挡点击）；右下角「关闭雪花」按钮可关掉，设置 → 系统 → 节日雪花背景可重新打开。系统开了「减少动态效果」时雪花静止不飘。</li></ul></div>
  <div class="wikicard" id="wiki-faq"><h2>常见问题</h2><ul>
  <li><b>一直加载中？</b>多半是手机没开代理直连不了 TPDB，程序会自动改 NAS 加载；还不行点刷新重试。</li>
  <li><b>解包失败、无人做种？</b>资源行会简写成「解包失败 · 无人做种 · 正在重试」或「解包失败 · 无人做种 · 点预览重试」；没人做种就拉不到文件清单，属正常，完整失败过程看日志。已重试 3 次的不会再自动重试，可点「预览」手动再试，或换一条资源。</li>
@@ -5323,7 +5351,7 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <div class="ctl"><select onchange="setMode(this.value)">${MODES.map(([k,label])=>`<option value="${k}" ${modePref()===k?'selected':''}>${label}</option>`).join('')}</select></div></div>
   <div class="setrow"><div class="lab"><b>节日装饰</b><small>元旦/春节/元宵/清明/劳动节/端午/七夕/中秋/国庆/圣诞，前后 2 天和当天多处点缀，颜色跟随主题</small></div>
   <div class="ctl"><span class="switch ${festPref()?'on':''}" title="节日装饰开关" onclick="setFestival(!festPref())"></span></div></div>
-  <div class="setrow"><div class="lab"><b>节日雪花背景</b><small>元旦和圣诞节前后 3 天自动飘雪（照 TG 那种密集细小的雪，慢慢飘、随机出现再消失，只在纯背景飘、不盖场景卡片，不挡点击）；雪花出现时右下角有「关闭雪花」按钮，关掉后在这里重新打开，保存在本机浏览器</small></div>
+  <div class="setrow"><div class="lab"><b>节日雪花背景</b><small>元旦和圣诞节前后 3 天自动飘雪（照 TG 那种密集细小的雪，慢慢飘、随机出现再消失，只在纯背景空隙飘，头像/名字/片商块/卡片/按钮本身不出现雪，行内背景空隙照常飘雪，不挡点击）；雪花出现时右下角有「关闭雪花」按钮，关掉后在这里重新打开，保存在本机浏览器</small></div>
   <div class="ctl"><span class="switch ${snowPref()?'on':''}" title="节日雪花背景开关" onclick="setSnowBackground(!snowPref())"></span></div></div>
   <div class="setrow"><div class="lab"><b>导航位置</b><small>顶部横排或左侧边栏（logo、导航、遮罩/主题/日志/设置在侧栏），即时生效，保存在本机浏览器；窄屏自动回到顶部</small></div>
   <div class="ctl"><select onchange="setNavPos(this.value)">${[['top','顶部'],['side','侧边']].map(([k,label])=>`<option value="${k}" ${navPref()===k?'selected':''}>${label}</option>`).join('')}</select></div></div>
