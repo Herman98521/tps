@@ -45,7 +45,12 @@ type Scene struct {
 	// ResourceCount: cached resources the detail page would
 	// serve without searching (0 = nothing cached yet); drives
 	// the scene-card mark template. Filled by applyResourceCounts.
-	ResourceCount int     `json:"resource_count,omitempty"`
+	ResourceCount int `json:"resource_count,omitempty"`
+	// CollectedAt/CollectSource: 最近 page only — when this
+	// scene's resources were collected (RSS / manual search)
+	// and from where. Transient, filled by latestCollectedScenes.
+	CollectedAt   int64   `json:"collected_at,omitempty"`
+	CollectSource string  `json:"collect_source,omitempty"`
 	Similar       []Scene `json:"similar,omitempty"`
 }
 

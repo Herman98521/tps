@@ -1599,8 +1599,14 @@ func fetchResourcesModeOpts(ctx context.Context, sc Scene, force bool, limiter *
 			resolved[job.name] = true
 		}
 	}
-	return buildResourceResult(sc, codes, plugins, hitsByName, resolved,
-		clientNotes, notice, cacheKey, searchStart, quiet, crawl, true)
+	origin := "manual"
+	if crawl {
+		origin = "auto"
+	} else if opts.batch {
+		origin = "batch"
+	}
+	return buildResourceResultOrigin(sc, codes, plugins, hitsByName, resolved,
+		clientNotes, notice, cacheKey, searchStart, quiet, crawl, true, origin)
 }
 
 // buildResourceResult merges per-source hits into the displayed /
@@ -1613,8 +1619,20 @@ func buildResourceResult(sc Scene, codes []string, plugins []Plugin,
 	hitsByName map[string]sourceHit, resolved map[string]bool,
 	clientNotes []string, notice, cacheKey string, searchStart time.Time,
 	quiet, crawl, final bool) resourceResult {
+	return buildResourceResultOrigin(sc, codes, plugins, hitsByName, resolved,
+		clientNotes, notice, cacheKey, searchStart, quiet, crawl, final, "")
+}
+
+// buildResourceResultOrigin additionally tags where the search
+// came from ("manual" detail page, "batch" batch search, "auto"
+// auto-crawl) so RSS/manual collections land on the 最近 page
+// and auto-crawl finds do not.
+func buildResourceResultOrigin(sc Scene, codes []string, plugins []Plugin,
+	hitsByName map[string]sourceHit, resolved map[string]bool,
+	clientNotes []string, notice, cacheKey string, searchStart time.Time,
+	quiet, crawl, final bool, origin string) resourceResult {
 	return buildResourceResultSeeded(sc, codes, plugins, hitsByName, resolved,
-		clientNotes, notice, cacheKey, searchStart, quiet, crawl, final, nil, nil)
+		clientNotes, notice, cacheKey, searchStart, quiet, crawl, final, nil, nil, origin)
 }
 
 // resourceCacheFinalWriteSQL stores one finished search, but
@@ -1650,7 +1668,7 @@ func buildResourceResultSeeded(sc Scene, codes []string, plugins []Plugin,
 	hitsByName map[string]sourceHit, resolved map[string]bool,
 	clientNotes []string, notice, cacheKey string, searchStart time.Time,
 	quiet, crawl, final bool, seedItems []Resource,
-	seedAttempts []searchAttempt) resourceResult {
+	seedAttempts []searchAttempt, origin string) resourceResult {
 	hits := make([]sourceHit, 0, len(plugins))
 	pending := []string{}
 	incomplete := []string{}
@@ -1837,6 +1855,21 @@ func buildResourceResultSeeded(sc Scene, codes []string, plugins []Plugin,
 				sceneLogLabel(sc), len(items), usable)
 		}
 	}
+	if final && (origin == "manual" || origin == "batch") {
+		// Manual/batch search collected resources for this scene:
+		// put it at the front of 最近. Preserved imports/uploads
+		// alone do not count as a manual collection.
+		for _, r := range items {
+			if !r.Imported && !r.Uploaded && r.MatchStatus != "mismatch" {
+				label := "手动搜索"
+				if origin == "batch" {
+					label = "批量搜索"
+				}
+				recordCollectedScene(sc, label)
+				break
+			}
+		}
+	}
 	result.Unpacked, result.UnpackPending, result.UnpackFailed = enrichResourcesFromPreview(result.Items, sc, codes)
 	result.UnpackQueued = prefetchPreviewResourcesPrio(result.Items, !crawl, sceneLogLabel(sc))
 	if final && !quiet {
@@ -2007,7 +2040,7 @@ func getManualRunSeeded(sc Scene, codes []string, plugins []Plugin,
 func (run *manualSearchRun) buildLocked(final bool) resourceResult {
 	return buildResourceResultSeeded(run.sc, run.codes, run.plugins, run.hits,
 		run.resolved, run.clientNotes, run.notice, run.cacheKey,
-		run.started, false, false, final, run.seedItems, run.seedAttempts)
+		run.started, false, false, final, run.seedItems, run.seedAttempts, "manual")
 }
 
 func (run *manualSearchRun) finishLocked() {

@@ -1059,6 +1059,30 @@ func testPluginSearch(p Plugin, keyword string, fetch pageFetcher) map[string]an
 		return map[string]any{"ok": false, "message": msg, "via": via, "url": u,
 			"detail_pages": pr.detailCount}
 	}
+	// A test hit is a real collection, not just a test: match
+	// the found magnets to a TPDB scene with the same strong
+	// combinations RSS uses, cache the matched ones into that
+	// scene (source 插件测试 · name, background-unpacked), and
+	// put the scene on the 最近 page.
+	collectedScene, collectedCount, collectNote := "", 0, ""
+	if len(items) > 0 {
+		sc, matched, reason := matchRSSScene(rssEntry{Title: keyword}, items)
+		if len(matched) > 0 {
+			source := "插件测试 · " + p.Name
+			if err := storeMatchedMagnets(sc, matched, source, u); err != nil {
+				logWarn("插件测试收录写入失败：%s，测试词《%s》，%s，原因 %v", p.Name, truncate(keyword, 80), sceneLogLabel(sc), err)
+				collectNote = "匹配到场景但缓存写入失败，原因看日志"
+			} else {
+				recordCollectedScene(sc, source)
+				collectedScene, collectedCount = sc.Title, len(matched)
+				collectNote = fmt.Sprintf("已匹配缓存进场景《%s》%d 条（详情页可见，也在「最近」页）", sc.Title, len(matched))
+				logInfo("插件测试收录：%s，测试词《%s》匹配到 %s，磁力 %d 条已缓存进场景详情页，来源标插件测试", p.Name, truncate(keyword, 80), sceneLogLabel(sc), len(matched))
+			}
+		} else {
+			collectNote = "没匹配到对应场景，未缓存（" + reason + "）"
+			logInfo("插件测试未收录：%s，测试词《%s》命中 %d 条磁力但没匹配到场景，%s", p.Name, truncate(keyword, 80), len(items), reason)
+		}
+	}
 	samples := []map[string]any{}
 	for i, r := range items {
 		if i >= 5 {
@@ -1081,8 +1105,12 @@ func testPluginSearch(p Plugin, keyword string, fetch pageFetcher) map[string]an
 	if len(items) == 0 {
 		msg += "（" + pageDiag(page) + "）"
 	}
+	if collectNote != "" {
+		msg += "；" + collectNote
+	}
 	return map[string]any{"ok": true, "count": len(items), "samples": samples,
 		"via": via, "url": u, "detail_pages": pr.detailCount,
+		"collected_scene": collectedScene, "collected_count": collectedCount,
 		"message": msg}
 }
 

@@ -70,7 +70,7 @@ var favicon192PNG []byte
 //go:embed assets/favicon.svg
 var faviconSVG []byte
 
-const version = "2027.01.02-0127"
+const version = "2027.01.02-0136"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -168,7 +168,7 @@ ALTER TABLE preview_backlog ADD COLUMN IF NOT EXISTS scene_label TEXT NOT NULL D
 UPDATE preview_backlog SET not_before=0 WHERE not_before>0;
 CREATE TABLE IF NOT EXISTS marks(k TEXT PRIMARY KEY, favourite BOOLEAN NOT NULL DEFAULT FALSE, collected BOOLEAN NOT NULL DEFAULT FALSE);
 CREATE TABLE IF NOT EXISTS plugins(id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL UNIQUE, version TEXT NOT NULL DEFAULT '1.0.0', description TEXT NOT NULL DEFAULT '', data JSONB NOT NULL, enabled BOOLEAN NOT NULL DEFAULT TRUE, created BIGINT NOT NULL DEFAULT 0, updated BIGINT NOT NULL DEFAULT 0, sort_order BIGINT NOT NULL DEFAULT 0);
-ALTER TABLE plugins ADD COLUMN IF NOT EXISTS sort_order BIGINT NOT NULL DEFAULT 0;`+crawlDDL+batchSearchDDL+sceneCacheDDL+rssDDL)
+ALTER TABLE plugins ADD COLUMN IF NOT EXISTS sort_order BIGINT NOT NULL DEFAULT 0;`+crawlDDL+batchSearchDDL+sceneCacheDDL+rssDDL+collectedDDL)
 	if err != nil {
 		return err
 	}
@@ -212,6 +212,7 @@ AND NOT EXISTS (
 			}
 		}
 	}
+	backfillCollectedFromRSS()
 	return nil
 }
 
@@ -543,7 +544,7 @@ body{margin:0;background:radial-gradient(920px 560px at 85% -10%,rgba(124,58,237
 .card button:hover{filter:brightness(1.1)}
 @media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}
 </style></head><body>
-<form class="card" method="post" action="/login"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><div class="ver">2027.01.02-0127</div>
+<form class="card" method="post" action="/login"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><div class="ver">2027.01.02-0136</div>
 <div class="err" id="loginerr" hidden>密码错误，请重新输入</div>
 <input type="password" name="password" placeholder="访问密码" autocomplete="current-password" autofocus>
 <button type="submit">登录</button></form></body></html>`
@@ -813,6 +814,10 @@ func handle(w http.ResponseWriter, r *http.Request) {
 	case path == "/api/scenes/cache" && r.Method == "POST":
 		// Phone-loaded scene data joins the permanent NAS cache.
 		handleStoreClientScenes(w, r)
+	case path == "/api/latest":
+		page, _ := strconv.Atoi(q.Get("page"))
+		perPage, _ := strconv.Atoi(q.Get("per_page"))
+		sendJSON(w, 200, latestCollectedScenes(page, perPage))
 	case path == "/api/scenes":
 		page, _ := strconv.Atoi(q.Get("page"))
 		if page < 1 {
@@ -1536,7 +1541,7 @@ func handle(w http.ResponseWriter, r *http.Request) {
 // /scenes/<slug> /performers/<slug> /wiki /settings[/<tab>]; / is the scenes homepage.
 func isSPAPath(path string) bool {
 	switch path {
-	case "/", "/scenes", "/performers", "/performer-sites", "/sites", "/tags", "/wiki", "/settings":
+	case "/", "/scenes", "/performers", "/performer-sites", "/sites", "/tags", "/latest", "/wiki", "/settings":
 		return true
 	}
 	return strings.HasPrefix(path, "/scenes/") || strings.HasPrefix(path, "/performers/") || strings.HasPrefix(path, "/settings/")

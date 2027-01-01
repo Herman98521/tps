@@ -1,4 +1,19 @@
-# Release ledger — 2027.01.02-0127（插件行 UI：启用开关放名称右边 + 测试关键词框单独一行全宽 + 测试搜索/导出/删除一行，用户确认发版）
+# Release ledger — 2027.01.02-0136（导航 Wiki 位换「最近」收录页 + 插件测试匹配缓存，用户确认发版）
+
+原话：「导航栏在标签右边新增一个最新。用于显示rss或者手动搜索收录的场景。插件测试页用来测试的番号如果也搜到了也要进行匹配缓存，而不是仅仅用作测试。」（2027-01-02 01:30）；更正：「导航方框Wiki位置直接换成「最近」，去掉Wiki导航项（不是标签右边新增最新）。最近页显示RSS/手动搜索收录场景。」（01:31）；澄清：「只去掉导航栏Wiki，Wiki页面本身保留（设置底部入口还在）。」0127 已发，本批在其上叠加，本地占位版号 0135，用户 01:36 确认发版，版号改实际 2027.01.02-0136。
+
+- [x] 导航：TABS 里 wiki 项换 latest（时钟图标、i18n 最近/Latest/最近），路由 /latest、SPA 路径；Wiki 页面与 /wiki 路由保留、设置底部入口不变，wikiPage 不再高亮导航；手机菜单/电脑顶栏预览核对最近在标签右边、Wiki 导航项消失
+- [x] 最近页：collected_scenes 表（slug 主键、场景快照、来源、收录时间），/api/latest 分页 25/50/100 按 collected_at 倒序，卡片复用 sceneCard（资源条数标记照常）+ 卡下收录来源/时间，空状态说明；历史 RSS 收录启动时一次性回填（rss_items matched + scene_cache 快照），手动搜索历史无法与自动获取区分、从本版起记录（Wiki/README 已写明）
+- [x] 记录点：RSS 新磁力收录（storeRSSMagnets newCount>0）、详情页手动搜索/批量搜索 final 且有非导入非上传匹配资源（buildResourceResultOrigin origin manual/batch，自动获取 auto 不记录）、插件测试匹配收录；再次收录 upsert 回到最前面
+- [x] 插件测试匹配缓存：testPluginSearch 命中后 matchRSSScene（强组合、结构化候选）匹配场景，storeMatchedMagnets 缓存进详情页标「插件测试 · 插件名」+ 后台解包 + 进最近页；没匹配不缓存、结果消息与日志写明原因，返回 collected_scene/collected_count
+- [x] 同步 Wiki（导航说明/最近页/插件测试收录）/README/CHANGELOG 0135 条目；版号改 2027.01.02-0136（main.go const+登录页 / web/index.html / docker.yml / main_test.go 断言），TestWikiPage 断言改最近导航+Wiki 保留，新增 TestLatestCollectedPage；dbpreview 加 collected_scenes 表
+- [x] 测试：go vet 通过、TestLatestCollectedPage/TestWikiPage 通过、前端 2 个 script 块 node --check 通过（临时下载 go1.23.4 到 /tmp）；TestPluginDragSort 仍有旧前端字符串断言失败（双箭头带等，与本批无关、0127 基线即如此）
+- [x] 预览图 ~/workspace/tps-latest-desktop-preview.png、tps-latest-mobile-preview.png、tps-latest-mobile-menu-preview.png（真实前端+示例数据，目检导航最近高亮、卡片来源/时间、手机菜单最近项）
+- [ ] NAS 实机待验证：拉版后最近页有历史 RSS 收录、手动搜索/插件测试后场景进最近且详情页有资源、Wiki 从设置底部能进
+
+---
+
+上一批：2027.01.02-0127（插件行 UI：启用开关放名称右边 + 测试关键词框单独一行全宽 + 测试搜索/导出/删除一行，用户确认发版）
 
 原话：「启用按钮放在名称右边。测试的搜索框放一行，不然看不清楚。」（2027-01-02 01:19，附 0106 手机截图：MyPorn.Club 行测试关键词框挤在开关和测试搜索之间只露「Over Her」一截）；0106 已发，本批在其上叠加，本地占位版号 0119，用户 01:27 确认发版，版号改实际 2027.01.02-0127
 

@@ -24,9 +24,9 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha1"
 	"encoding/hex"
-	"context"
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
@@ -734,20 +734,30 @@ func matchRSSScene(entry rssEntry, magnets []Resource) (Scene, []Resource, strin
 	return bestScene, bestMatched, ""
 }
 
-// storeRSSMagnets writes matched magnets into the scene resource
-// cache (alias rows, merged, background-unpacked) and returns how
-// many were newly collected by RSS for this scene.
-func storeRSSMagnets(feed rssFeed, sc Scene, magnets []Resource, pageURL string) int {
+// storeMatchedMagnets writes matched magnets into the scene
+// resource cache (alias rows, merged, background-unpacked) under
+// the given source label. Shared by RSS collection and plugin
+// test collection.
+func storeMatchedMagnets(sc Scene, magnets []Resource, source, pageURL string) error {
 	entries := []externalEntry{}
 	for _, r := range magnets {
 		entries = append(entries, externalEntry{
 			Code: sc.Code, Title: sc.Title, Site: firstNonEmpty(sc.SiteShort, sc.Site),
 			Date: sc.Date, Performers: sc.Performers,
 			Magnet: r.Magnet, Name: r.Name, SizeBytes: r.SizeBytes,
-			Source: "RSS · " + feed.Name, PageURL: firstNonEmpty(r.PageURL, pageURL),
+			Source: source, PageURL: firstNonEmpty(r.PageURL, pageURL),
 		})
 	}
-	if _, err := importExternalEntries(context.Background(), entries, "RSS · "+feed.Name); err != nil {
+	_, err := importExternalEntries(context.Background(), entries, source)
+	return err
+}
+
+// storeRSSMagnets writes matched magnets into the scene resource
+// cache and returns how many were newly collected by RSS for
+// this scene. New magnets also put the scene at the front of
+// the 最近 list.
+func storeRSSMagnets(feed rssFeed, sc Scene, magnets []Resource, pageURL string) int {
+	if err := storeMatchedMagnets(sc, magnets, "RSS · "+feed.Name, pageURL); err != nil {
 		logWarn("RSS 收录写入失败：%s，%s，原因 %v", feed.Name, sceneLogLabel(sc), err)
 		return 0
 	}
@@ -761,6 +771,9 @@ func storeRSSMagnets(feed rssFeed, sc Scene, magnets []Resource, pageURL string)
 		if err == nil && tag.RowsAffected() > 0 {
 			newCount++
 		}
+	}
+	if newCount > 0 {
+		recordCollectedScene(sc, "RSS · "+feed.Name)
 	}
 	return newCount
 }

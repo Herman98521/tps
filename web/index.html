@@ -359,6 +359,10 @@ body.filter-collapsed .grid{grid-template-columns:repeat(6,minmax(0,1fr))}
 @media(max-width:1100px){.grid,body.filter-collapsed .grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:700px){.grid,body.filter-collapsed .grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .card{background:var(--card);border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,.12),0 1px 2px rgba(0,0,0,.08);overflow:hidden;cursor:pointer;position:relative}
+.latestgrid{align-items:stretch}.latestcell{display:flex;flex-direction:column;height:100%}.latestcell .card{flex:1}
+.latestmeta{display:flex;justify-content:space-between;gap:8px;padding:7px 2px 0;font-size:12px;color:var(--muted);white-space:nowrap}
+.latestmeta .lsrc{color:var(--accent);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.latestempty{color:var(--muted);line-height:1.8;padding:28px 4px}
 .card .thumb{position:relative;background:var(--border);overflow:hidden}
 .card img.poster{width:100%;aspect-ratio:16/9;object-fit:cover;display:block;transition:transform .35s ease}
 .card:hover img.poster{transform:scale(1.12)}
@@ -1836,7 +1840,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <div id="topprogress" aria-hidden="true"></div>
 <canvas id="snowbg" aria-hidden="true"></canvas>
 
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-0127</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-0136</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -2033,7 +2037,7 @@ function toggleMarquee(el,ev){
 const I18N={
 'Scenes':['场景','Scenes','シーン'],'Performers':['表演者','Performers','出演者'],
 'Performer-Sites':['表演者网站','Performer-Sites','出演者サイト'],'Sites':['网站','Sites','サイト'],
-'Tags':['标签','Tags','タグ'],'Filters':['筛选','Filters','フィルター'],
+'Tags':['标签','Tags','タグ'],'Latest':['最近','Latest','最近'],'Filters':['筛选','Filters','フィルター'],
 'Search':['搜索','Search','検索'],'Exclude':['排除','Exclude','除外'],'Hash':['哈希','Hash','ハッシュ'],
 'Performer Genders':['表演者性别','Performer Genders','出演者の性別'],'Date':['日期','Date','日付'],
 'Site':['网站','Site','サイト'],'Directors':['导演','Directors','監督'],
@@ -2520,6 +2524,7 @@ function prewarmTab(kind,delay){try{
    prefetchList(listCacheKey('scenes',params),async()=>{
     const nd=await directScenes(params);
     preloadPosters(nd.items,16);return nd},(delay||0)+(pg-1)*800)}}
+ else if(kind==='latest'){/* NAS-local list, nothing to prewarm */}
  else{const params=new URLSearchParams({type:kind,page:1,per_page:pp});
   prefetchList(listCacheKey('browse',params),
    ()=>directBrowse(params),delay||0)}}catch(e){}}
@@ -3491,10 +3496,10 @@ const NAVICONS={
  performers:'<circle cx="9" cy="8" r="3.4"/><path d="M3.5 20c.6-3.4 2.8-5 5.5-5s4.9 1.6 5.5 5M16 5.4a3.4 3.4 0 0 1 0 5.9M17.6 15.4c1.7.7 2.7 2.2 3 4.6"/>',
  'performer-sites':'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/>',
  sites:'<rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/>',
- wiki:'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4a2 2 0 0 0-2-2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>',
+ latest:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
  tags:'<path d="M3.5 3.5H12l8.5 8.5-8.5 8.5L3.5 12z"/><circle cx="8" cy="8" r="1.6"/>'};
 const TABS=[['scenes','Scenes','/scenes'],['performers','Performers','/performers'],
- ['performer-sites','Performer-Sites','/performer-sites'],['sites','Sites','/sites'],['tags','Tags','/tags'],['wiki','Wiki','/wiki']];
+ ['performer-sites','Performer-Sites','/performer-sites'],['sites','Sites','/sites'],['tags','Tags','/tags'],['latest','Latest','/latest']];
 function navTo(path){closeNavMenu();
  if(path.startsWith('/scenes/'))snapshotScenesReturn();
  history.pushState(null,'',path);route()}
@@ -3512,7 +3517,8 @@ function route(){const path=location.pathname;
  if(path.startsWith('/scenes/'))return detailPage(decodeURIComponent(path.slice('/scenes/'.length)));
  if(path.startsWith('/performers/'))return performerPage(decodeURIComponent(path.slice('/performers/'.length)));
  if(path==='/wiki')return wikiPage();
- for(const [k,,p] of TABS.slice(1))if(path===p&&k!=='wiki')return browsePage(k);
+ if(path==='/latest')return latestPage();
+ for(const [k,,p] of TABS.slice(1))if(path===p&&k!=='latest')return browsePage(k);
  if(path==='/settings'||path.startsWith('/settings/'))
   return settingsPage(path.split('/')[2]||'network',path.split('/')[3]);
  $('app').innerHTML='<h1 class="pagetitle">Not Found</h1>';renderTabs('')}
@@ -3524,7 +3530,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <div class="toc">${[['wiki-browse','浏览与筛选'],['wiki-res','资源与解包'],['wiki-net','客户端网络'],['wiki-plugin','插件'],['wiki-115','115 下载'],['wiki-auto','自动获取'],['wiki-db','数据库'],['wiki-ui','界面与主题'],['wiki-faq','常见问题']].map(([id,t])=>`<button onclick="wikiGo('${id}')">${t}</button>`).join('')}</div>
  <div class="wikicard" id="wiki-browse"><h2>浏览与筛选</h2><ul>
 <li>场景页工具栏上方有一行演员（圆形头像加名字）和一行片商（横方块只放 logo、不写名字），左右滑动看其余的（手机手指滑、电脑鼠标按住拖、电脑鼠标悬停在这两行上滚滚轮是左右滚这一行且页面不上下动（移开滚轮恢复滚页面，Ctrl+滚轮缩放照常），也可以点两边与头像/片商等高的低饱和主题色双重 ‹‹ ›› 箭头滑一屏，演员头像和名字、片商图标和名字滑到箭头底下重叠时从贴边全透明渐变到不透明，滑动后会保留上一页的最后一个在边上、不会跳过，滑到头箭头隐藏），演员默认 16 个填满整行，鼠标经过会放大，点演员/片商后两行会丝滑收起，选中的头像/logo 放大移到左上方，右侧显示名称、全部场景数和详情，下面就是筛选后的全部场景；点「返回」会动画回到原来的两行和位置，返回按钮鼠标经过不会被裁剪，左侧大头像鼠标经过会放大显示。每行最右边同形状的齿轮按钮（演员圆形、片商方块）可设置显示谁：设置里已选的演员/片商都是小标签、按住 ⠿ 拖动排序（手机也能拖）；搜索添加、移除、隐藏整行，保存到 NAS 数据库、手机电脑多端同步（顺序存在 NAS 不存在本机，手机上改完保存，电脑上已经打开的页面几秒内自动变成新顺序不用刷新，切回页面也会立刻同步；打开设置时会先拉最新顺序再编辑，不会拿旧顺序覆盖别的设备）；演员详情页和选中演员/片商后的详情区都有「＋ 加入首页」按钮（按钮放在演员名/片商名的右边），点一下就把这位演员/这个片商加到首页对应行的最前面（最后添加的排最前，已经在行里的会移到最前、不会重复），保存到 NAS、其他设备几秒内同步；从网站列表或场景点进还没在首页行里的片商/演员，也会显示详情区可以加入；一台设备开着演员/片商设置弹窗时，另一台设备刚加入首页的人不会被这台的旧名单保存冲掉（加入的人留在行最前面，这台的排序/移除照常生效，隐藏的行被加入自动显示后也不会被旧弹窗重新隐藏），两台设备同时加入也不会互相覆盖。恢复默认还原 TPDB 首页最佳表演者/本周热门网站前列名单（TPDB 接口不开放首页榜单，默认名单按官网首页前列、头像和 logo 由 NAS 解析缓存，不会跟着官网每周自动变）。</li>
- <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / Wiki，点卡片进详情。左上角品牌是粉色 THEPornS 字标（透明底，登录页也是这个字标）。手机上顶栏只留字标和右上角菜单按钮，点开立刻全屏铺满显示（跟 TPDB 一样不淡入、不滑动，底下页面不会透出来）、无圆角的菜单（场景/表演者/表演者网站/网站/标签/Wiki 竖排、字号和间距跟 TPDB 一样，搜索在下面，头像/遮罩/语言/主题/日志/设置在最底下一排），点右上角 × 立刻关闭；头部跟 TPDB 一样是贴顶全宽的深蓝实色栏（无圆角、无悬浮边距）；页面加载时屏幕最顶部有一条粉色进度条（切页、翻页、筛选、进详情、搜资源时走动，加载完走满消失，后台轮询和提前备数据不触发，缓存秒显时不闪），详情/演员/设置页加载中是居中的粉色双环转圈加呼吸三点，列表骨架卡片有柔和扫光；顶部进度条是粉色流光渐变带发光；菜单是原地展开的，打开时左上角字标和右上角按钮的位置都不动，只有按钮图标变成 ×，菜单图标和「搜索」文字左对齐，底部一排图标按钮都是正圆/正方形不变形、不换行。在页面中间点右上角菜单按钮也能直接打开，不用滑回最上面，关闭后回到原来的位置。主题面板在导航栏下方留了间距、不会贴着顶栏，里面的主题色圆点是正圆不变形；手机菜单里点主题，面板会降到菜单底部工具行上方打开。点左上角字标回首页（场景页），菜单打开时点字标也会先关菜单再回首页。导航栏高度和 TPDB 一样（64px）；在任何页面往下滚动导航栏会自动隐藏，往上滚动马上显示，不用滑回最上面（电脑版侧边导航的侧栏不隐藏）；双击导航栏空白处可快速回到页面顶部（点左上角字标、菜单和工具按钮仍是各自原来的功能，不会误触发）。从详情从筛选页点进场景再返回，列表会按离开时的样子直接显示（包括返回第 2 页以后），不用再点「应用」筛选；后台刷新失败或返回空页时也不会把列表清空，会自动重试。界面会按设备宽度自适应：小屏手机、折叠屏、平板、电脑和超宽屏的卡片列数、边距和字号都会自动调整，横屏和刘海屏也不会被遮挡；平板上筛选框收窄成左侧一列、不挤压卡片，顶栏保持一行不换行；左侧筛选框滚动时距屏幕顶部和底部的距离固定（导航栏出现时在导航下方、丝滑变矮，隐藏时滑到顶部变高，底部始终留同样间距），不跳来跳去，筛选框顶部不再有单独的「筛选」标题行，导航栏的按钮改叫「搜索」；演员/片商行可以左右滑动（手机手指滑、电脑鼠标按住拖）看其余的，鼠标经过会放大；选中后两行收起、头像/logo 放大到左上方并在右侧显示详情（固定高度不乱跳），点返回动画恢复两行原位置，右边的设置按钮固定不动，遮罩模式下演员头像只在圆形内部模糊、片商 logo 只在方块内部模糊，不会溢到外面；筛选框里的「应用」按钮和左边的下拉框一样高，列表工具栏的按钮调矮了、占的空间更少，第一行是多选/卡片/排序/刷新（多选操作也在第一行、不多占一行），第二行左边弱化显示条数和拉取时间、右边是分页（手机上不显示条数，分页靠左不挤出）；列表底部的分页条居中显示、不再显示条数，顶部和底部的页码输入框都和左边的每页条数下拉框一样长；多选栏的「目录：默认」下拉框和旁边的按钮一样高、文字完整显示不被遮挡，所有按钮的文字都上下左右居中；有资源的卡片有明显细边框区分、发光更明显。</li>
+ <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / 最近，点卡片进详情。「最近」页显示 RSS 和手动搜索（详情页搜索、批量搜索、插件测试）收录到资源的场景，按收录时间倒序、最新收录的在最前面，卡片下面写了来源和收录时间；历史 RSS 收录已自动补进去，手动搜索从本版起记录。Wiki 使用说明不在导航栏了，在设置页最下面的「Wiki 使用说明」按钮进。左上角品牌是粉色 THEPornS 字标（透明底，登录页也是这个字标）。手机上顶栏只留字标和右上角菜单按钮，点开立刻全屏铺满显示（跟 TPDB 一样不淡入、不滑动，底下页面不会透出来）、无圆角的菜单（场景/表演者/表演者网站/网站/标签/最近 竖排、字号和间距跟 TPDB 一样，搜索在下面，头像/遮罩/语言/主题/日志/设置在最底下一排），点右上角 × 立刻关闭；头部跟 TPDB 一样是贴顶全宽的深蓝实色栏（无圆角、无悬浮边距）；页面加载时屏幕最顶部有一条粉色进度条（切页、翻页、筛选、进详情、搜资源时走动，加载完走满消失，后台轮询和提前备数据不触发，缓存秒显时不闪），详情/演员/设置页加载中是居中的粉色双环转圈加呼吸三点，列表骨架卡片有柔和扫光；顶部进度条是粉色流光渐变带发光；菜单是原地展开的，打开时左上角字标和右上角按钮的位置都不动，只有按钮图标变成 ×，菜单图标和「搜索」文字左对齐，底部一排图标按钮都是正圆/正方形不变形、不换行。在页面中间点右上角菜单按钮也能直接打开，不用滑回最上面，关闭后回到原来的位置。主题面板在导航栏下方留了间距、不会贴着顶栏，里面的主题色圆点是正圆不变形；手机菜单里点主题，面板会降到菜单底部工具行上方打开。点左上角字标回首页（场景页），菜单打开时点字标也会先关菜单再回首页。导航栏高度和 TPDB 一样（64px）；在任何页面往下滚动导航栏会自动隐藏，往上滚动马上显示，不用滑回最上面（电脑版侧边导航的侧栏不隐藏）；双击导航栏空白处可快速回到页面顶部（点左上角字标、菜单和工具按钮仍是各自原来的功能，不会误触发）。从详情从筛选页点进场景再返回，列表会按离开时的样子直接显示（包括返回第 2 页以后），不用再点「应用」筛选；后台刷新失败或返回空页时也不会把列表清空，会自动重试。界面会按设备宽度自适应：小屏手机、折叠屏、平板、电脑和超宽屏的卡片列数、边距和字号都会自动调整，横屏和刘海屏也不会被遮挡；平板上筛选框收窄成左侧一列、不挤压卡片，顶栏保持一行不换行；左侧筛选框滚动时距屏幕顶部和底部的距离固定（导航栏出现时在导航下方、丝滑变矮，隐藏时滑到顶部变高，底部始终留同样间距），不跳来跳去，筛选框顶部不再有单独的「筛选」标题行，导航栏的按钮改叫「搜索」；演员/片商行可以左右滑动（手机手指滑、电脑鼠标按住拖）看其余的，鼠标经过会放大；选中后两行收起、头像/logo 放大到左上方并在右侧显示详情（固定高度不乱跳），点返回动画恢复两行原位置，右边的设置按钮固定不动，遮罩模式下演员头像只在圆形内部模糊、片商 logo 只在方块内部模糊，不会溢到外面；筛选框里的「应用」按钮和左边的下拉框一样高，列表工具栏的按钮调矮了、占的空间更少，第一行是多选/卡片/排序/刷新（多选操作也在第一行、不多占一行），第二行左边弱化显示条数和拉取时间、右边是分页（手机上不显示条数，分页靠左不挤出）；列表底部的分页条居中显示、不再显示条数，顶部和底部的页码输入框都和左边的每页条数下拉框一样长；多选栏的「目录：默认」下拉框和旁边的按钮一样高、文字完整显示不被遮挡，所有按钮的文字都上下左右居中；有资源的卡片有明显细边框区分、发光更明显。</li>
  <li>左侧筛选可按关键词、标签、表演者、性别、日期、网站、导演、时长筛，选好点上面的「应用」（筛选框底部不再有「应用筛选」按钮）；日期是年、月、日三个框，填满年份自动跳到月份、填满月份自动跳到日期，月和日都能输两位数，月只输一位时按回车或右方向键跳到日框，日框按回车直接应用，也可以点开日历选；演员性别颜色永远固定、不随主题变化：女粉、男蓝、跨性别紫、非二元黄、间性青、未知灰，十九套主题白天黑夜都一样。</li>
  <li>列表上方是紧凑的两行工具栏：第一行多选、卡片/表格切换、排序和圆形刷新按钮，第二行左边弱化显示条数和拉取时间、右边分页（页码、每页条数、跳页都在一行，手机上不显示条数、页码自动收少保证不换行）；所有下拉箭头是同一种小箭头，每页条数的「页」字不会被箭头挡住。卡片/表格两种视图可切换；每页 25/50/100 条；排序跟 TPDB 一样，排序菜单打开时完整显示在卡片上方、不会被卡片遮挡。登录密码输错会回到登录页并提示密码错误，可直接重新输入。</li>
  <li>场景数据永久缓存到 NAS：看过的场景列表页和影片详情都存在 NAS 数据库里不过期，打开、翻页、筛选先读 NAS 秒显，不用现等 TPDB；NAS 每 5 分钟后台定时拉最新场景页（25/50/100 每页都备好），旧筛选页也会轮换刷新；打开旧场景先秒显缓存、后台拉 TPDB 最新详情换上，下次打开就是新的。手机网络加载到的场景也会存回 NAS。升级时旧数据库的场景缓存表会自动补齐新列，不用清库。看过的列表页另外还存在这台手机/浏览器的本地缓存里（最多留一天），重新打开 TPS、来回翻页、重复同一筛选都先秒显备好的页面，再在后台悄悄拉最新数据换上，不用干等（已有资源标记仍实时刷新）；打开 TPS 后空闲时还会用手机网络提前备好场景前两页和表演者/表演者网站/网站/标签的第一页，切换标签不用现等；一页加载完会提前备好后面 3 页和上一页（连封面一起），手指碰到页码按钮也会先备那一页，点「下一页」通常已经准备好。提前备数据只走手机网络，手机没开代理直连不了时不备、不占 NAS 上传流量；代价是会多用一点手机流量（备了没看的页）。每页 50/100 条时几个分块同时拉；卡片先显示、已有资源标记随后补上。点「刷新」仍是强制拉最新。</li>
@@ -3543,6 +3549,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <li>场景页点「多选」后直接点影片卡片就是选中/取消选中，不会进详情页（表格视图点整行也一样，点「View」仍可进详情）；可跨页勾选（翻页后已选不丢、「已选」是跨页总数、「清空选择」一次清完），多选栏有「全选本页」下拉按钮，可选全选本页、全选本页无资源、全选本页有资源（菜单里写明各有几部，选哪项本页就只留那类、其他页已选不丢，逐页累加），再点「搜索选中资源」，全部已选会提交到 NAS 后台逐部搜索：切换页面、锁屏、关掉页面都不会停（队列存在 NAS 数据库里，重启也会接着搜），多选栏下面有进度条（几/几、百分比、还剩几部、已找到几部）和「停止任务」按钮，回到页面进度和标记自动更新；搜到的永久缓存到 NAS，已有可用缓存资源的直接显示不重搜；没搜到或上次搜索失败的，重新点「搜索选中资源」会真的重新搜索（失败结果不会被当成最终结果缓存，旧版本已缓存的失败记录也会自动作废重搜）。批量搜索走 NAS 网络（用设置里的代理/过 CF；NAS 代理没填时是 NAS 直连，单部详情走手机网络能搜不代表批量能搜，日志会写明代理未填写），单部详情页搜索仍优先走手机网络。批量搜索有风险把控：单线程、低频率请求（每个页面请求后随机间隔 1–5 秒，每部每源最多 3 个关键词、每词最多进 3 个详情页），已有缓存的直接显示不发请求、成功页面也缓存复用；一旦源站返回 403 或 429，立刻停止该源并暂停（首次 10 分钟，再犯 20/40/60 分钟，源站给了 Retry-After 就按它等），请求间隔同时翻倍延长（最高 60 秒），进度条会写明暂停到几点；被限流的那部不会算没找到，暂停结束后自动接着搜，暂停期间已有缓存的影片照常完成。没有哪种设置能保证永不被封，越慢越稳。如果代理或源站把连接中途关掉（日志写「连接被中途关掉」），程序会自动换一条新连接重试最多 2 次，批量搜索重试时也照样隔随机 1–5 秒、不连发；重试还失败才记进日志，并写明是哪部影片（片商、日期、片名）、共找到几条、匹配几条、哪个站匹配了几条、哪个源失败；磁力预览和手机直连加载的日志同样写明片商、日期、片名。403/429 不重试、照常立刻停。自动获取（后台爬）和批量下载也由 NAS 搜索。注意：TPDB API Key 会下发到已登录的浏览器。</li></ul></div>
  <div class="wikicard" id="wiki-plugin"><h2>插件</h2><ul>
  <li>设置 → 插件：上传插件文件启用后，详情页就用它搜资源；插件只定搜索词和页面选择器，搜索、抓磁力、匹配、排序、缓存都由 TPS 做，插件不执行代码。拖动插件左边的 ⠿ 手柄可排序（手机按住手柄上下拖），松开自动保存，靠前的源先搜。每个插件的启用开关在插件名称右边，测试关键词输入框单独一行全宽（长关键词看得清），测试搜索/导出/删除三个按钮一行。</li>
+ <li>插件行点「测试搜索」不只是测试：搜到的磁力会按强组合匹配场景，匹配上的直接缓存进那个场景的详情页（来源标「插件测试 · 插件名」），场景也会出现在「最近」页；没匹配到场景则不缓存，测试结果里写明原因。测试关键词填番号、片商.日期.演员名或片名都可以。</li>
  <li>每个插件可单独导出，也可导出全部打包备份，换一台 TPS 上传即可导入。</li>
  <li>资源匹配逻辑在设置 → 插件里写明：片名完全对上、片商加日期、演员加片名等强组合任一成立就算匹配，缺演员一项不单独判不匹配。</li></ul></div>
  <div class="wikicard" id="wiki-rss"><h2>RSS 与通知</h2><ul>
@@ -3576,7 +3583,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
 // instantly, and only when the Wiki content itself changes does
 // the hash differ and the cache refresh.
 function wikiHash(str){let h=5381;for(let i=0;i<str.length;i++)h=((h<<5)+h+str.charCodeAt(i))>>>0;return h.toString(36)}
-function wikiPage(){renderTabs('wiki');document.title='Wiki · TPS';
+function wikiPage(){renderTabs('');document.title='Wiki · TPS';
  const h=wikiHash(WIKI_HTML);let html=null;
  try{const c=JSON.parse(localStorage.getItem('tps_wiki_cache')||'null');
   if(c&&c.h===h&&c.html)html=c.html}catch(e){}
@@ -4763,6 +4770,39 @@ async function batchSearchResources(){
   scheduleBatchPoll()}
  catch(e){toast(e.message)}
  finally{batchSearchBusy=false}}
+// ---- 最近 page: RSS / manual-search collected scenes ----
+// Nav slot that used to be Wiki (Wiki itself stays reachable
+// from the settings footer). Cards are the normal scene cards;
+// under each, where and when it was collected.
+let latestPageNo=1,latestLast=1,latestSeq=0;
+function latestPage(){renderTabs('latest');document.title='Latest - TPS';$('filterbtn').style.display='none';
+ const q=new URLSearchParams(location.search);initPerPage(q);
+ latestPageNo=Math.max(1,+q.get('page')||1);
+ $('app').innerHTML=`<h1 class="pagetitle">最近</h1>
+ <p style="color:var(--muted);margin:-6px 0 14px">RSS 和手动搜索（详情页搜索、批量搜索、插件测试）收录到资源的场景，按收录时间倒序，最新收录的在最前面。</p>
+ <div class="toolbar"><div class="toolbar-row toolbar-green"><span class="toolbar-meta"><span class="tcount" id="lshowing">…</span></span><span id="lpager1"></span></div></div>
+ <div class="err" id="lerr"></div><div class="grid latestgrid" id="lgrid">${skeletonHTML(10)}</div>
+ <div class="showing toolbar-bottom" style="margin-top:14px"><span id="lpager2"></span></div>`;
+ loadLatest(latestPageNo,true)}
+async function loadLatest(p,keepURL){if(p<1)p=1;
+ const seq=++latestSeq,prev=latestPageNo;latestPageNo=p;
+ try{const d=await api('/api/latest?page='+p+'&per_page='+perPage);
+  if(seq!==latestSeq||!$('lgrid'))return;
+  scenes=d.items||[];latestLast=d.last_page||1;
+  const from=scenes.length?(p-1)*perPage+1:0,to=(p-1)*perPage+scenes.length;
+  $('lshowing').textContent=`${fmtNum(from)}–${fmtNum(to)} · ${fmtNum(d.total||to)} results`;
+  $('lpager1').innerHTML=pagerHTML('loadLatest',p,latestLast,'1');
+  $('lpager2').innerHTML=pagerHTML('loadLatest',p,latestLast,'2');
+  if(!keepURL){const u=new URLSearchParams();
+   if(p>1)u.set('page',p);if(perPage!==25)u.set('per_page',perPage);
+   history.replaceState(null,'','/latest'+(u.toString()?'?'+u.toString():''))}
+  $('lgrid').innerHTML=scenes.length?scenes.map((sc,i)=>{
+   const dt=sc.collected_at?new Date(sc.collected_at*1000):null;
+   const when=dt?String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0')+' '+String(dt.getHours()).padStart(2,'0')+':'+String(dt.getMinutes()).padStart(2,'0'):'';
+   return `<div class="latestcell">${sceneCard(sc,i,false)}<div class="latestmeta"><span class="lsrc">${esc(sc.collect_source||'')}</span><span>${when} 收录</span></div></div>`}).join('')
+   :'<div class="latestempty">还没有收录记录。RSS 刷新匹配到场景、或在详情页手动搜索到资源后，场景会出现在这里，最新收录的排最前面。</div>';
+  if(p!==prev)window.scrollTo(0,0);
+ }catch(e){if(seq===latestSeq&&$('lerr'))$('lerr').textContent='加载失败：'+e.message}}
 // ---- browse pages ----
 let curTab='scenes',bpage=1,blast=1,bq='',bgender='',bletter='',bitems=[],bsort='';
 const tabTitles={performers:'Performers','performer-sites':'Performer-Sites',sites:'Sites',tags:'Tags'};
