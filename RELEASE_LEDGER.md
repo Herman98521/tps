@@ -1,3 +1,12 @@
+# Release ledger — 2027.01.02-0205（最近页封面 No Image 修复，用户报障直接发版）
+
+原话：「最近页都没有封面图，点进去后有，修一下。」（2027-01-02 02:04，附电脑端最近页截图：229 条卡片全 No Image）0146 已发，本批在其上叠加，版号实际 2027.01.02-0205。
+
+- [x] 根因：0146 历史补录 snap() 对不在 scene_cache 的场景（RSS 匹配收录、没打开过的）存裸快照（slug/片名/片商/日期，无 poster）；详情页现拉 TPDB 所以有封面
+- [x] 修复：latestCollectedScenes 读时 fillCollectedPosters 从 scene_cache 一次查询补封面并写回快照；repairCollectedPosters 启动后台逐部补齐（scene_cache 优先、其余 fetchSceneDetailUpstream 走 NAS 拉 TPDB 详情永久缓存、间隔 250ms、30 分钟冷却、日志报补齐数）；recordCollectedScene 无封面时从 scene_cache/已有快照补，不再覆盖掉已有封面
+- [x] 同步 Wiki/README/CHANGELOG 0205；版号全处改 0205；TestLatestCollectedPage 加封面修复断言
+- [ ] NAS 实机待验证：拉 latest 重建后日志「封面补齐完成」、最近页卡片封面与场景列表一致
+
 # Release ledger — 2027.01.02-0146（最近页补录修复 + 通知明细去重，用户报障直接发版）
 
 原话：「怎么会没有东西？最少100个吧？加上之前手动搜索的。不可能没东西啊。数据库一部都没有？」（2027-01-02 01:45，附最近页空截图 + TG 通知 RSS 收录 74 部且明细每条重复两次）0136 已发，本批在其上叠加，版号实际 2027.01.02-0146。

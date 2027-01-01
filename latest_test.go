@@ -49,7 +49,10 @@ func TestLatestCollectedPage(t *testing.T) {
 		switch f {
 		case "latest.go":
 			for _, want := range []string{"collected_scenes", "ORDER BY collected_at DESC",
-				"backfillCollectedFromRSS", "recordCollectedScene", "collected_backfill_v2", "rss_magnets", "batch_search_items", "resource_cache", "已缓存资源"} {
+				"backfillCollectedFromRSS", "recordCollectedScene", "collected_backfill_v2", "rss_magnets", "batch_search_items", "resource_cache", "已缓存资源",
+				// Poster repair: backfilled bare snapshots showed
+				// No Image on every 最近 card (detail had cover).
+				"fillCollectedPosters", "repairCollectedPosters", "fetchSceneDetailUpstream", "jsonb_set(scene, '{poster}'"} {
 				if !strings.Contains(src, want) {
 					t.Fatalf("latest.go missing %q", want)
 				}
@@ -86,6 +89,9 @@ func TestLatestCollectedPage(t *testing.T) {
 			// 最近 page stayed empty despite 74 RSS collections).
 			if strings.Index(src, "pool = p") > strings.Index(src, "backfillCollectedFromRSS()") {
 				t.Fatal("backfillCollectedFromRSS must be called after pool = p")
+			}
+			if !strings.Contains(src, "go repairCollectedPosters()") {
+				t.Fatal("startup must heal poster-less collected snapshots")
 			}
 		}
 	}
