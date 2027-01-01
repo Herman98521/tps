@@ -1,3 +1,12 @@
+# Release ledger — 2027.01.02-0313（翻页滚动卡顿，要丝滑）
+
+原话：「翻页和滚动的时候有点卡顿。我要很丝滑。」（2027-01-02 03:09，附视频：最近页第 3 页、雪花开、卡片发光框）0256 已发，本批在其上叠加。
+
+- [x] 根因：.card/.bcard 带 backdrop-filter:blur(16px) saturate(1.3)（玻璃层统一规则），卡片底色各主题均不透明、模糊不可见，但雪花 canvas 在卡片后每帧动画，滚动时 25 张卡逐帧 re-blur；雪花最高 1100 片、DPR 1.75 全屏 canvas、每帧 querySelectorAll+getBoundingClientRect 所有按钮/卡片做 clip；顶栏 glassFloat/violetFlow 动画滚动中持续 repaint
+- [x] 修复：卡片去 backdrop-filter（视觉不变，顶栏/设置玻璃保留）；.grid>.card/.latestcell content-visibility:auto 屏外不渲染；雪花上限 640、DPR 1.25、~30fps、clip rects 文档坐标缓存 800ms 刷新（滚动只偏移）；is-scrolling 时暂停顶栏/设置动画；poster hover will-change
+- [x] 实测：真实 CSS+雪花 JS harness、25 张最近卡、1600x1000 程序滚动 4 秒，旧 avg 125.4ms/帧 p95 200ms → 新 avg 17.7ms/帧 p95 16.8ms；前端 script node --check 通过；TestScrollSmoothPerf 防回归
+- [ ] NAS/手机实机待验证：拉 latest 重建最近页翻页滚动丝滑、雪花仍只在纯背景、卡片样子不变
+
 # Release ledger — 2027.01.02-0256（最近页封面还是慢，全链路时序修复）
 
 原话：「还是很慢！！！！」（2027-01-02 02:54）「李总实测最近页封面最少等3秒。目标封面1秒内出，对齐场景页。」0246 已发，本批在其上叠加。

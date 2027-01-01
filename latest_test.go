@@ -154,3 +154,30 @@ func TestPosterLargeURL(t *testing.T) {
 		t.Fatalf("large changed: %q", got)
 	}
 }
+
+// Scroll smoothness: mass cards must not carry backdrop blur
+// (opaque card bg makes it invisible, snow behind forces a
+// re-blur every scroll frame); snow clip rects are cached and
+// snow is capped ~30fps.
+func TestScrollSmoothPerf(t *testing.T) {
+	b, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	for _, want := range []string{
+		".card,.bcard{backdrop-filter:none",
+		"content-visibility:auto",
+		"body.is-scrolling header",
+		"function snowClipRects()",
+		"ts-snowState.last<33",
+		"Math.min(640,Math.max(180,w*h/1600))",
+	} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("frontend missing scroll perf %q", want)
+		}
+	}
+	if strings.Contains(s, "Math.min(1100") {
+		t.Fatal("snow flake cap regressed")
+	}
+}
