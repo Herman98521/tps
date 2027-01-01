@@ -365,6 +365,8 @@ body.filter-collapsed .grid{grid-template-columns:repeat(6,minmax(0,1fr))}
 .latestempty{color:var(--muted);line-height:1.8;padding:28px 4px}
 .latestwrap{display:flex;flex-direction:column;min-height:calc(100dvh - 64px - 2*var(--page-pad,16px))}
 .latestwrap .toolbar-bottom{margin-top:auto;padding-top:14px}
+.latestwrap .toolbar-green{border-top:0;margin-top:0;padding-top:0}
+.err:empty{display:none}
 .card .thumb{position:relative;background:var(--border);overflow:hidden}
 .card img.poster{width:100%;aspect-ratio:16/9;object-fit:cover;display:block;transition:transform .35s ease}
 .card:hover img.poster{transform:scale(1.12)}
@@ -1851,7 +1853,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <div id="topprogress" aria-hidden="true"></div>
 <canvas id="snowbg" aria-hidden="true"></canvas>
 
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-0313</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-0433</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>

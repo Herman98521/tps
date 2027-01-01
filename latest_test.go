@@ -32,6 +32,7 @@ func TestLatestCollectedPage(t *testing.T) {
 		"收录</span>",
 		"还没有收录记录",
 		"latestwrap", ".latestwrap .toolbar-bottom{margin-top:auto",
+		".latestwrap .toolbar-green{border-top:0;margin-top:0;padding-top:0}", ".err:empty{display:none}",
 		// Wiki page retained, entry in settings footer
 		"if(path==='/wiki')return wikiPage();",
 		"navTo('/wiki')",

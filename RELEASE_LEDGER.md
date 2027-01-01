@@ -1,3 +1,11 @@
+# Release ledger — 2027.01.02-0433（最近页分页条上方空框）
+
+原话：截图红框圈出最近页分页条上方一条空框/空行（2027-01-02 04:33，0313 电脑端）。0313 已发，本批在其上叠加。
+
+- [x] 根因：最近页分页行用 .toolbar-green（场景页工具栏第二行样式：border-top 分隔线 + margin-top:6px + padding-top:6px），最近页只有一行，线+空距在分页条上方成一条空白框；空的 .err 还带 margin-bottom:10px
+- [x] 修复：.latestwrap .toolbar-green 去 border-top/margin-top/padding-top；.err:empty 不占位；TestLatestCollectedPage 加断言防回归；前端 2 个 script node --check 通过
+- [ ] NAS/电脑实机待验证：拉 latest 重建最近页分页条上方无空框
+
 # Release ledger — 2027.01.02-0313（翻页滚动卡顿，要丝滑）
 
 原话：「翻页和滚动的时候有点卡顿。我要很丝滑。」（2027-01-02 03:09，附视频：最近页第 3 页、雪花开、卡片发光框）0256 已发，本批在其上叠加。
