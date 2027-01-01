@@ -1,8 +1,8 @@
 <!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>TPS</title><link rel="preconnect" href="https://api.theporndb.net" crossorigin><link rel="preconnect" href="https://cdn.theporndb.net" crossorigin><link rel="dns-prefetch" href="https://cdn.theporndb.net"><link rel="shortcut icon" type="image/x-icon" href="/favicon.ico"><link rel="icon" type="image/x-icon" href="/favicon.ico" sizes="16x16 24x24 32x32 48x48 64x64"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png"><link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link rel="manifest" href="/site.webmanifest">
 <style>
-/* ---- themes: 18 themes x day/night, CSS variables ---- */
-:root{--bg:#f3f4f6;--card:#ffffff;--accent:#f97316;--accent-dark:#ea580c;--accent-soft:#ffedd5;--accent-border:#fed7aa;--accent-bg:#fff7ed;--text:#1f2937;--text2:#374151;--muted:#6b7280;--faint:#9ca3af;--heading:#111827;--border:#e5e7eb;--input-border:#d1d5db;--muted-bg:#f3f4f6;--bar:#1f2937;--bar-text:#ffffff;--bar-muted:#d1d5db;--bar-btn:#374151;--deco:#fdba74;--deco2:#ffedd5;--danger:#a93226;--ok:#27684f;--warn:#96682a;--focus:rgba(249,115,22,.35);--accent-shadow:rgba(249,115,22,.15);--menu-text:var(--bar-text);--menu-muted:var(--bar-muted);--menu-line:color-mix(in srgb,var(--bar-text) 18%,transparent);--menu-chip:var(--bar-btn);--menu-chip2:color-mix(in srgb,var(--accent) 22%,var(--bar-btn));--menu-glass:var(--bar);--on-accent:#fff}
+/* ---- themes: 19 themes x day/night, CSS variables ---- */
+:root{--gender-female:#ec4899;--gender-male:#3b82f6;--gender-trans:#a855f7;--gender-nonbinary:#ca8a04;--gender-intersex:#14b8a6;--gender-unknown:#9ca3af;--bg:#f3f4f6;--card:#ffffff;--accent:#f97316;--accent-dark:#ea580c;--accent-soft:#ffedd5;--accent-border:#fed7aa;--accent-bg:#fff7ed;--text:#1f2937;--text2:#374151;--muted:#6b7280;--faint:#9ca3af;--heading:#111827;--border:#e5e7eb;--input-border:#d1d5db;--muted-bg:#f3f4f6;--bar:#1f2937;--bar-text:#ffffff;--bar-muted:#d1d5db;--bar-btn:#374151;--deco:#fdba74;--deco2:#ffedd5;--danger:#a93226;--ok:#27684f;--warn:#96682a;--focus:rgba(249,115,22,.35);--accent-shadow:rgba(249,115,22,.15);--menu-text:var(--bar-text);--menu-muted:var(--bar-muted);--menu-line:color-mix(in srgb,var(--bar-text) 18%,transparent);--menu-chip:var(--bar-btn);--menu-chip2:color-mix(in srgb,var(--accent) 22%,var(--bar-btn));--menu-glass:var(--bar);--on-accent:#fff}
 html[data-theme="orange"]{--bg:#f3f4f6;--card:#ffffff;--accent:#f97316;--accent-dark:#ea580c;--accent-soft:#ffedd5;--accent-border:#fed7aa;--accent-bg:#fff7ed;--text:#1f2937;--text2:#374151;--muted:#6b7280;--faint:#9ca3af;--heading:#111827;--border:#e5e7eb;--input-border:#d1d5db;--muted-bg:#f3f4f6;--bar:#1f2937;--bar-text:#ffffff;--bar-muted:#d1d5db;--bar-btn:#374151;--deco:#fdba74;--deco2:#ffedd5;--danger:#a93226;--ok:#27684f;--warn:#96682a;--focus:rgba(249,115,22,.35);--accent-shadow:rgba(249,115,22,.15)}
 html[data-theme="orange"][data-mode="night"]{--bg:#1c1410;--card:#2a1d15;--accent:#fb923c;--accent-dark:#fdba74;--accent-soft:#3d2716;--accent-border:#7c4a21;--accent-bg:#33200f;--text:#fdeeda;--text2:#ecd9c2;--muted:#c4a488;--faint:#9a7d63;--heading:#fff7ed;--border:#4a3120;--input-border:#5d4028;--muted-bg:#241810;--bar:#140d09;--bar-text:#fdeeda;--bar-muted:#c4a488;--bar-btn:#33200f;--deco:#f97316;--deco2:#fed7aa;--danger:#f0a49c;--ok:#7fbfa3;--warn:#d9b380;--focus:rgba(251,146,60,.4);--accent-shadow:rgba(251,146,60,.2)}
 html[data-theme="blue"]{--bg:#eef2f8;--card:#ffffff;--accent:#33649f;--accent-dark:#2c558f;--accent-soft:#dbe7f5;--accent-border:#b8cfe8;--accent-bg:#f0f5fb;--text:#1e293b;--text2:#334155;--muted:#64748b;--faint:#94a3b8;--heading:#0f172a;--border:#dde6f2;--input-border:#c3d2e4;--muted-bg:#e9eff7;--bar:#ffffff;--bar-text:#111827;--bar-muted:#64748b;--bar-btn:#e4ecf6;--deco:#8fb0d8;--deco2:#dbe7f5;--danger:#a93226;--ok:#27684f;--warn:#96682a;--focus:rgba(51,100,159,.3);--accent-shadow:rgba(51,100,159,.15)}
@@ -23,6 +23,8 @@ html[data-theme="pink"]{--bg:#fdf2f8;--card:#ffffff;--accent:#db2777;--accent-da
 html[data-theme="pink"][data-mode="night"]{--bg:#200812;--card:#33101f;--accent:#f472b6;--accent-dark:#f9a8d4;--accent-soft:#4d1a30;--accent-border:#9d174d;--accent-bg:#401527;--text:#fce7f3;--text2:#fbcfe8;--muted:#d39ab4;--faint:#a06a84;--heading:#fdf2f8;--border:#52223a;--input-border:#68304c;--muted-bg:#2a0e1a;--bar:#18050e;--bar-text:#fce7f3;--bar-muted:#d39ab4;--bar-btn:#401527;--deco:#db2777;--deco2:#f9a8d4;--danger:#f0a49c;--ok:#7fbfa3;--warn:#d9b380;--focus:rgba(244,114,182,.42);--accent-shadow:rgba(244,114,182,.22);--glow:#ec4899;--glow2:#fb7185}
 html[data-theme="black"]{--bg:#f4f4f5;--card:#ffffff;--accent:#27272a;--accent-dark:#09090b;--accent-soft:#e4e4e7;--accent-border:#a1a1aa;--accent-bg:#fafafa;--text:#18181b;--text2:#3f3f46;--muted:#71717a;--faint:#a1a1aa;--heading:#09090b;--border:#e4e4e7;--input-border:#d4d4d8;--muted-bg:#ececee;--bar:#09090b;--bar-text:#ffffff;--bar-muted:#d4d4d8;--bar-btn:#27272a;--deco:#71717a;--deco2:#e4e4e7;--danger:#a93226;--ok:#27684f;--warn:#96682a;--focus:rgba(39,39,42,.35);--accent-shadow:rgba(0,0,0,.18);--glow:#a1a1aa;--glow2:#e4e4e7}
 html[data-theme="black"][data-mode="night"]{--bg:#09090b;--card:#17171a;--accent:#71717a;--accent-dark:#d4d4d8;--accent-soft:#27272a;--accent-border:#52525b;--accent-bg:#1f1f23;--text:#f4f4f5;--text2:#e4e4e7;--muted:#a1a1aa;--faint:#71717a;--heading:#ffffff;--border:#2e2e33;--input-border:#3f3f46;--muted-bg:#121214;--bar:#000000;--bar-text:#fafafa;--bar-muted:#a1a1aa;--bar-btn:#1f1f23;--deco:#52525b;--deco2:#d4d4d8;--danger:#f0a49c;--ok:#7fbfa3;--warn:#d9b380;--focus:rgba(161,161,170,.45);--accent-shadow:rgba(161,161,170,.22);--glow:#d4d4d8;--glow2:#a1a1aa}
+html[data-theme="beegblack"]{--bg:#101010;--card:#1a1a1a;--accent:#e82078;--accent-dark:#f04a94;--accent-soft:#33101f;--accent-border:#7a2148;--accent-bg:#260b18;--text:#f5f5f5;--text2:#d9d9d9;--muted:#a3a3a3;--faint:#737373;--heading:#ffffff;--border:#2b2b2b;--input-border:#3a3a3a;--muted-bg:#161616;--bar:#000000;--bar-text:#ffffff;--bar-muted:#b3b3b3;--bar-btn:#262626;--deco:#e82078;--deco2:#fbcfe8;--danger:#f0a49c;--ok:#7fbfa3;--warn:#d9b380;--focus:rgba(232,32,120,.25);--accent-shadow:rgba(232,32,120,.2);--glow:#e82078;--glow2:#f472b6;--violet-grad:linear-gradient(100deg,#e82078,#f472b6);--on-accent:#ffffff}
+html[data-theme="beegblack"][data-mode="night"]{--bg:#000000;--card:#141414;--accent:#e82078;--accent-dark:#f04a94;--accent-soft:#2b0e1b;--accent-border:#7a2148;--accent-bg:#1f0814;--text:#f5f5f5;--text2:#d9d9d9;--muted:#a3a3a3;--faint:#737373;--heading:#ffffff;--border:#262626;--input-border:#333333;--muted-bg:#0d0d0d;--bar:#000000;--bar-text:#ffffff;--bar-muted:#b3b3b3;--bar-btn:#1f1f1f;--deco:#e82078;--deco2:#fbcfe8;--danger:#f0a49c;--ok:#7fbfa3;--warn:#d9b380;--focus:rgba(232,32,120,.28);--accent-shadow:rgba(232,32,120,.25);--glow:#e82078;--glow2:#f472b6;--violet-grad:linear-gradient(100deg,#e82078,#f472b6);--on-accent:#ffffff}
 html[data-theme="marsgreen"]{--bg:#dbeeed;--card:#ffffff;--accent:#F9D2E4;--accent-dark:#816d77;--accent-soft:#F9D2E4;--accent-border:#89afb7;--accent-bg:#fcebf3;--text:#213436;--text2:#49595a;--muted:#858f90;--faint:#abb2b3;--heading:#1c2c2e;--border:#9ed0ce;--input-border:#6cb8b5;--muted-bg:#cce6e5;--bar:#01847F;--bar-text:#F9D2E4;--bar-muted:#a2b7c1;--bar-btn:#2a9893;--deco:#01847F;--deco2:#F9D2E4;--danger:#a93226;--ok:#27684f;--warn:#96682a;--focus:rgba(1,132,127,0.4);--accent-shadow:rgba(1,132,127,0.2);--glow:#01847F;--glow2:#F9D2E4;--violet-grad:linear-gradient(100deg,#F9D2E4,#89afb7);--on-accent:#213436}
 html[data-theme="marsgreen"][data-mode="night"]{--bg:#001514;--card:#002a29;--accent:#F9D2E4;--accent-dark:#fbe0ec;--accent-soft:#705e67;--accent-border:#a2b7c1;--accent-bg:#003533;--text:#faddeb;--text2:#bcc7d0;--muted:#968d95;--faint:#69696e;--heading:#ffffff;--border:#014d4a;--input-border:#0e8a85;--muted-bg:#002221;--bar:#00201e;--bar-text:#faddeb;--bar-muted:#9b959d;--bar-btn:#003735;--deco:#01847F;--deco2:#F9D2E4;--danger:#f0a49c;--ok:#7fbfa3;--warn:#d9b380;--focus:rgba(1,132,127,0.45);--accent-shadow:rgba(1,132,127,0.25);--glow:#01847F;--glow2:#F9D2E4;--violet-grad:linear-gradient(100deg,#F9D2E4,#89afb7);--on-accent:#213436}
 html[data-theme="bixiao"]{--bg:#f6f9f0;--card:#ffffff;--accent:#FFA6A0;--accent-dark:#855653;--accent-soft:#FFA6A0;--accent-border:#e3ba9a;--accent-bg:#ffd7d4;--text:#453c30;--text2:#665f55;--muted:#99948d;--faint:#b8b5b0;--heading:#3b3329;--border:#e7eed6;--input-border:#dae5c0;--muted-bg:#f2f6e9;--bar:#C0D392;--bar-text:#453c30;--bar-muted:#707152;--bar-btn:#adbe83;--deco:#C0D392;--deco2:#FFA6A0;--danger:#a93226;--ok:#27684f;--warn:#96682a;--focus:rgba(192,211,146,0.4);--accent-shadow:rgba(192,211,146,0.2);--glow:#C0D392;--glow2:#FFA6A0;--violet-grad:linear-gradient(100deg,#FFA6A0,#e3ba9a);--on-accent:#453c30}
@@ -391,23 +393,23 @@ html[data-cardmark="f"] .card.hasres{box-shadow:0 0 0 2px var(--accent),0 0 12px
 html[data-cardmark="f"] .card.hasres .rescountbadge{display:inline-flex}
 .perfhero{overflow:hidden;background:var(--border);border-radius:8px}
 .perfhero img{width:100%;aspect-ratio:3/4;object-fit:cover;display:block}
-/* ---- performer gender colors (fixed across all 18 themes, day+night):
+/* ---- performer gender colors (fixed across all 19 themes, day+night):
    female pink / male blue / transgender purple / non-binary yellow /
    intersex teal / unknown gray. Symbol sits in a filled circle so it
    reads at a glance on scene cards, tables and Similar Scenes. ---- */
 .pill{display:inline-flex;align-items:center;gap:6px;border:1px solid transparent}
 .pill .sym{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;color:#fff;font-size:12px;font-weight:800;line-height:1;flex:none}
-.pill.gf{background:rgba(236,72,153,.15);border-color:rgba(236,72,153,.6);color:var(--heading)}.pill.gf .sym{background:#ec4899}
-.pill.gm{background:rgba(59,130,246,.15);border-color:rgba(59,130,246,.6);color:var(--heading)}.pill.gm .sym{background:#3b82f6}
-.pill.gtf,.pill.gtm{background:rgba(168,85,247,.16);border-color:rgba(168,85,247,.65);color:var(--heading)}.pill.gtf .sym,.pill.gtm .sym{background:#a855f7}
-.pill.gnb{background:rgba(234,179,8,.18);border-color:rgba(202,138,4,.7);color:var(--heading)}.pill.gnb .sym{background:#ca8a04}
-.pill.gi{background:rgba(20,184,166,.15);border-color:rgba(20,184,166,.6);color:var(--heading)}.pill.gi .sym{background:#14b8a6}
-.pill.gu{background:rgba(156,163,175,.16);border-color:rgba(156,163,175,.55);color:var(--heading)}.pill.gu .sym{background:#9ca3af}
+.pill.gf{background:rgba(236,72,153,.15);border-color:rgba(236,72,153,.6);color:var(--heading)}.pill.gf .sym{background:var(--gender-female)}
+.pill.gm{background:rgba(59,130,246,.15);border-color:rgba(59,130,246,.6);color:var(--heading)}.pill.gm .sym{background:var(--gender-male)}
+.pill.gtf,.pill.gtm{background:rgba(168,85,247,.16);border-color:rgba(168,85,247,.65);color:var(--heading)}.pill.gtf .sym,.pill.gtm .sym{background:var(--gender-trans)}
+.pill.gnb{background:rgba(234,179,8,.18);border-color:rgba(202,138,4,.7);color:var(--heading)}.pill.gnb .sym{background:var(--gender-nonbinary)}
+.pill.gi{background:rgba(20,184,166,.15);border-color:rgba(20,184,166,.6);color:var(--heading)}.pill.gi .sym{background:var(--gender-intersex)}
+.pill.gu{background:rgba(156,163,175,.16);border-color:rgba(156,163,175,.55);color:var(--heading)}.pill.gu .sym{background:var(--gender-unknown)}
 .gsym{display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:50%;color:#fff;font-size:13px;font-weight:800;line-height:1;vertical-align:-.22em;flex:none}
 .pill .sym svg,.gsym svg{display:block;width:12px;height:12px;flex:none}
 .gsym svg{width:13px;height:13px}
-.gsym.gf{background:#ec4899}.gsym.gm{background:#3b82f6}.gsym.gtf,.gsym.gtm{background:#a855f7}
-.gsym.gnb{background:#ca8a04}.gsym.gi{background:#14b8a6}.gsym.gu{background:#9ca3af}
+.gsym.gf{background:var(--gender-female)}.gsym.gm{background:var(--gender-male)}.gsym.gtf,.gsym.gtm{background:var(--gender-trans)}
+.gsym.gnb{background:var(--gender-nonbinary)}.gsym.gi{background:var(--gender-intersex)}.gsym.gu{background:var(--gender-unknown)}
 .gchecks label{display:flex;align-items:center;gap:7px}
 .perfcard .pname .gsym{margin-right:5px}
 .pick{display:none;position:absolute;top:8px;left:8px;width:22px;height:22px;accent-color:var(--accent);z-index:2}
@@ -534,6 +536,8 @@ html[data-theme="yellow"][data-mode="night"] .res.mismatch{background:#332a0d}ht
 html[data-theme="cyan"][data-mode="night"] .res.mismatch{background:#0b303d}html[data-theme="cyan"][data-mode="night"] .res.mismatch .preview{background:#071f28}
 html[data-theme="pink"][data-mode="night"] .res.mismatch{background:#401527}html[data-theme="pink"][data-mode="night"] .res.mismatch .preview{background:#2a0e1a}
 html[data-theme="black"][data-mode="night"] .res.mismatch{background:#1f1f23}html[data-theme="black"][data-mode="night"] .res.mismatch .preview{background:#121214}
+html[data-theme="beegblack"] .res.mismatch{background:#260b18}html[data-theme="beegblack"] .res.mismatch .preview{background:#161616}
+html[data-theme="beegblack"][data-mode="night"] .res.mismatch{background:#1f0814}html[data-theme="beegblack"][data-mode="night"] .res.mismatch .preview{background:#0d0d0d}
 html[data-theme="marsgreen"][data-mode="night"] .res.mismatch{background:#003533}html[data-theme="marsgreen"][data-mode="night"] .res.mismatch .preview{background:#002221}
 html[data-theme="bixiao"][data-mode="night"] .res.mismatch{background:#4d543a}html[data-theme="bixiao"][data-mode="night"] .res.mismatch .preview{background:#323726}
 html[data-theme="qinglan"][data-mode="night"] .res.mismatch{background:#2e4621}html[data-theme="qinglan"][data-mode="night"] .res.mismatch .preview{background:#1e2d15}
@@ -842,7 +846,7 @@ header::before{content:'';position:absolute;inset:0;border-radius:inherit;pointe
 header>*{position:relative;z-index:1}
 .logo{color:var(--accent);text-shadow:0 2px 14px color-mix(in srgb,var(--glow) 55%,transparent)}
 html[data-theme="violet"] .logo{color:#e9d5ff}
-html[data-theme="red"] .logo{color:#fecaca}html[data-theme="yellow"] .logo{color:#fde68a}html[data-theme="cyan"] .logo{color:#a5f3fc}html[data-theme="pink"] .logo{color:#fbcfe8}html[data-theme="black"] .logo{color:#fafafa}
+html[data-theme="red"] .logo{color:#fecaca}html[data-theme="yellow"] .logo{color:#fde68a}html[data-theme="cyan"] .logo{color:#a5f3fc}html[data-theme="pink"] .logo{color:#fbcfe8}html[data-theme="black"] .logo{color:#fafafa}html[data-theme="beegblack"] .logo{color:#e82078}
 html[data-theme="marsgreen"] .logo{color:#F9D2E4}html[data-theme="bixiao"] .logo{color:#a66c68}html[data-theme="qinglan"] .logo{color:#FBF1D7}html[data-theme="qingblue"] .logo{color:#B1D5C9}html[data-theme="rosepink"] .logo{color:#E8F0F2}html[data-theme="cangming"] .logo{color:#FAF2E0}html[data-theme="xiangyun"] .logo{color:#79BEDF}html[data-theme="shuangwan"] .logo{color:#00B7C7}
 html[data-theme="yellow"] nav.tabs a.on,html[data-theme="yellow"] .settabs .row1 button.on,html[data-theme="yellow"] .settabs .row2 button.on{color:#422006}
 html[data-navpos="side"] header{background:radial-gradient(130% 58% at 88% -6%,color-mix(in srgb,var(--glow) 20%,transparent),transparent 56%),var(--glass-violet);border-radius:28px}
@@ -1290,6 +1294,13 @@ html[data-navpos="top"] #garland{display:none}
  body.nav-open.fest header,html[data-navpos="side"] body.nav-open.fest header,html[data-navpos="side"][data-navcollapsed="1"] body.nav-open.fest header{padding-top:10px}
  body.nav-open #hambtn,body.nav-open.fest #hambtn{top:10px;right:16px}
 }
+/* beegblack: flat pure-black surfaces, no glass/glow tint */
+html[data-theme="beegblack"] body{background:var(--bg)}
+html[data-theme="beegblack"][data-navpos="top"] header,html[data-theme="beegblack"] header{background:#000000;border-bottom:1px solid #262626;box-shadow:none;animation:none}
+html[data-theme="beegblack"] header::before{display:none}
+html[data-theme="beegblack"] .toolbar{background:var(--card);border:1px solid var(--border);box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+html[data-theme="beegblack"] .card{background:var(--card);box-shadow:none}
+@media(max-width:900px){html[data-theme="beegblack"] body.nav-open header{background:#000000}}
 @media(max-width:900px) and (max-height:500px) and (orientation:landscape){
  body.nav-open header,html[data-navpos="side"] body.nav-open header,html[data-navpos="side"][data-navcollapsed="1"] body.nav-open header{padding-top:10px}
  body.nav-open.fest header,html[data-navpos="side"] body.nav-open.fest header,html[data-navpos="side"][data-navcollapsed="1"] body.nav-open.fest header{padding-top:10px}
@@ -1750,7 +1761,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <div id="topprogress" aria-hidden="true"></div>
 <canvas id="snowbg" aria-hidden="true"></canvas>
 <button id="snowclose" type="button" title="关闭雪花背景" aria-label="关闭雪花背景" onclick="closeSnowBackground()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M4 6l16 12M20 6L4 18M12 2l-2.5 2.5M12 2l2.5 2.5M12 22l-2.5-2.5M12 22l2.5-2.5"/></svg><span>关闭雪花</span></button>
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.01-2235</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.01-2247</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -3015,13 +3026,13 @@ function highlightMatch(name){
  for(const[a,b,cls]of keep){out+=esc(name.slice(pos,a))+
   `<span class="hl ${cls}" title="${label[cls]}">${esc(name.slice(a,b))}</span>`;pos=b}
  return out+esc(name.slice(pos))}
-// ---- themes (18 x day/night) + festival decorations ----
+// ---- themes (19 x day/night) + festival decorations ----
 // Decorations are original inline-SVG drawings (lanterns, ornaments,
 // crescents, pennants...) tinted by the current theme's --deco colors.
 const THEMES=[['orange','桔红活力','#f97316'],['blue','Yori 蓝白','#33649f'],
  ['deep','暗夜深蓝','#2b617f'],['green','草绿清新','#27684f'],['violet','紫霞玻璃','#7c3aed'],
  ['red','红色','#dc2626'],['yellow','黄色','#eab308'],['cyan','青色','#06b6d4'],
- ['pink','粉色','#ec4899'],['black','黑色','linear-gradient(135deg,#52525b,#09090b)'],
+ ['pink','粉色','#ec4899'],['black','黑色','linear-gradient(135deg,#52525b,#09090b)'],['beegblack','蜂巢黑粉','linear-gradient(135deg,#000000,#e82078)'],
  ['marsgreen','马尔斯绿·玫瑰粉','linear-gradient(135deg,#01847F,#F9D2E4)'],
  ['bixiao','碧绡·桃霞粉','linear-gradient(135deg,#C0D392,#FFA6A0)'],
  ['qinglan','青岚·云腴','linear-gradient(135deg,#73AE52,#FBF1D7)'],
@@ -3413,7 +3424,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <div class="wikicard" id="wiki-browse"><h2>浏览与筛选</h2><ul>
 <li>场景页工具栏上方有一行演员（圆形头像加名字）和一行片商（横方块只放 logo、不写名字），左右滑动看其余的（手机手指滑、电脑鼠标按住拖、电脑鼠标悬停在这两行上滚滚轮是左右滚这一行且页面不上下动（移开滚轮恢复滚页面，Ctrl+滚轮缩放照常），也可以点两边与头像/片商等高的低饱和主题色双重 ‹‹ ›› 箭头滑一屏，演员头像和名字、片商图标和名字滑到箭头底下重叠时从贴边全透明渐变到不透明，滑动后会保留上一页的最后一个在边上、不会跳过，滑到头箭头隐藏），演员默认 16 个填满整行，鼠标经过会放大，点演员/片商后两行会丝滑收起，选中的头像/logo 放大移到左上方，右侧显示名称、全部场景数和详情，下面就是筛选后的全部场景；点「返回」会动画回到原来的两行和位置，返回按钮鼠标经过不会被裁剪，左侧大头像鼠标经过会放大显示。每行最右边同形状的齿轮按钮（演员圆形、片商方块）可设置显示谁：设置里已选的演员/片商都是小标签、按住 ⠿ 拖动排序（手机也能拖）；搜索添加、移除、隐藏整行，保存到 NAS 数据库、手机电脑多端同步（顺序存在 NAS 不存在本机，手机上改完保存，电脑上已经打开的页面几秒内自动变成新顺序不用刷新，切回页面也会立刻同步；打开设置时会先拉最新顺序再编辑，不会拿旧顺序覆盖别的设备）；演员详情页和选中演员/片商后的详情区都有「＋ 加入首页」按钮（按钮放在演员名/片商名的右边），点一下就把这位演员/这个片商加到首页对应行的最前面（最后添加的排最前，已经在行里的会移到最前、不会重复），保存到 NAS、其他设备几秒内同步；从网站列表或场景点进还没在首页行里的片商/演员，也会显示详情区可以加入；一台设备开着演员/片商设置弹窗时，另一台设备刚加入首页的人不会被这台的旧名单保存冲掉（加入的人留在行最前面，这台的排序/移除照常生效，隐藏的行被加入自动显示后也不会被旧弹窗重新隐藏），两台设备同时加入也不会互相覆盖。恢复默认还原 TPDB 首页最佳表演者/本周热门网站前列名单（TPDB 接口不开放首页榜单，默认名单按官网首页前列、头像和 logo 由 NAS 解析缓存，不会跟着官网每周自动变）。</li>
  <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / Wiki，点卡片进详情。左上角品牌是粉色 THEPornS 字标（透明底，登录页也是这个字标）。手机上顶栏只留字标和右上角菜单按钮，点开立刻全屏铺满显示（跟 TPDB 一样不淡入、不滑动，底下页面不会透出来）、无圆角的菜单（场景/表演者/表演者网站/网站/标签/Wiki 竖排、字号和间距跟 TPDB 一样，搜索在下面，头像/遮罩/语言/主题/日志/设置在最底下一排），点右上角 × 立刻关闭；头部跟 TPDB 一样是贴顶全宽的深蓝实色栏（无圆角、无悬浮边距）；页面加载时屏幕最顶部有一条粉色进度条（切页、翻页、筛选、进详情、搜资源时走动，加载完走满消失，后台轮询和提前备数据不触发，缓存秒显时不闪），详情/演员/设置页加载中是居中的粉色双环转圈加呼吸三点，列表骨架卡片有柔和扫光；顶部进度条是粉色流光渐变带发光；菜单是原地展开的，打开时左上角字标和右上角按钮的位置都不动，只有按钮图标变成 ×，菜单图标和「搜索」文字左对齐，底部一排图标按钮都是正圆/正方形不变形、不换行。在页面中间点右上角菜单按钮也能直接打开，不用滑回最上面，关闭后回到原来的位置。主题面板在导航栏下方留了间距、不会贴着顶栏，里面的主题色圆点是正圆不变形；手机菜单里点主题，面板会降到菜单底部工具行上方打开。点左上角字标回首页（场景页），菜单打开时点字标也会先关菜单再回首页。导航栏高度和 TPDB 一样（64px）；在任何页面往下滚动导航栏会自动隐藏，往上滚动马上显示，不用滑回最上面（电脑版侧边导航的侧栏不隐藏）；双击导航栏空白处可快速回到页面顶部（点左上角字标、菜单和工具按钮仍是各自原来的功能，不会误触发）。从详情从筛选页点进场景再返回，列表会按离开时的样子直接显示（包括返回第 2 页以后），不用再点「应用」筛选；后台刷新失败或返回空页时也不会把列表清空，会自动重试。界面会按设备宽度自适应：小屏手机、折叠屏、平板、电脑和超宽屏的卡片列数、边距和字号都会自动调整，横屏和刘海屏也不会被遮挡；平板上筛选框收窄成左侧一列、不挤压卡片，顶栏保持一行不换行；左侧筛选框滚动时距屏幕顶部和底部的距离固定（导航栏出现时在导航下方、丝滑变矮，隐藏时滑到顶部变高，底部始终留同样间距），不跳来跳去，筛选框顶部不再有单独的「筛选」标题行，导航栏的按钮改叫「搜索」；演员/片商行可以左右滑动（手机手指滑、电脑鼠标按住拖）看其余的，鼠标经过会放大；选中后两行收起、头像/logo 放大到左上方并在右侧显示详情（固定高度不乱跳），点返回动画恢复两行原位置，右边的设置按钮固定不动，遮罩模式下演员头像只在圆形内部模糊、片商 logo 只在方块内部模糊，不会溢到外面；筛选框里的「应用」按钮和左边的下拉框一样高，列表工具栏的按钮调矮了、占的空间更少，第一行是多选/卡片/排序/刷新（多选操作也在第一行、不多占一行），第二行左边弱化显示条数和拉取时间、右边是分页（手机上不显示条数，分页靠左不挤出）；列表底部的分页条居中显示、不再显示条数，顶部和底部的页码输入框都和左边的每页条数下拉框一样长；多选栏的「目录：默认」下拉框和旁边的按钮一样高、文字完整显示不被遮挡，所有按钮的文字都上下左右居中；有资源的卡片有明显细边框区分、发光更明显。</li>
- <li>左侧筛选可按关键词、标签、表演者、性别、日期、网站、导演、时长筛，选好点上面的「应用」（筛选框底部不再有「应用筛选」按钮）；日期是年、月、日三个框，填满年份自动跳到月份、填满月份自动跳到日期，月和日都能输两位数，月只输一位时按回车或右方向键跳到日框，日框按回车直接应用，也可以点开日历选；演员性别颜色：女粉、男蓝、跨性别紫、非二元黄、间性青、未知灰。</li>
+ <li>左侧筛选可按关键词、标签、表演者、性别、日期、网站、导演、时长筛，选好点上面的「应用」（筛选框底部不再有「应用筛选」按钮）；日期是年、月、日三个框，填满年份自动跳到月份、填满月份自动跳到日期，月和日都能输两位数，月只输一位时按回车或右方向键跳到日框，日框按回车直接应用，也可以点开日历选；演员性别颜色永远固定、不随主题变化：女粉、男蓝、跨性别紫、非二元黄、间性青、未知灰，十九套主题白天黑夜都一样。</li>
  <li>列表上方是紧凑的两行工具栏：第一行多选、卡片/表格切换、排序和圆形刷新按钮，第二行左边弱化显示条数和拉取时间、右边分页（页码、每页条数、跳页都在一行，手机上不显示条数、页码自动收少保证不换行）；所有下拉箭头是同一种小箭头，每页条数的「页」字不会被箭头挡住。卡片/表格两种视图可切换；每页 25/50/100 条；排序跟 TPDB 一样，排序菜单打开时完整显示在卡片上方、不会被卡片遮挡。登录密码输错会回到登录页并提示密码错误，可直接重新输入。</li>
  <li>场景数据永久缓存到 NAS：看过的场景列表页和影片详情都存在 NAS 数据库里不过期，打开、翻页、筛选先读 NAS 秒显，不用现等 TPDB；NAS 每 5 分钟后台定时拉最新场景页（25/50/100 每页都备好），旧筛选页也会轮换刷新；打开旧场景先秒显缓存、后台拉 TPDB 最新详情换上，下次打开就是新的。手机网络加载到的场景也会存回 NAS。升级时旧数据库的场景缓存表会自动补齐新列，不用清库。看过的列表页另外还存在这台手机/浏览器的本地缓存里（最多留一天），重新打开 TPS、来回翻页、重复同一筛选都先秒显备好的页面，再在后台悄悄拉最新数据换上，不用干等（已有资源标记仍实时刷新）；打开 TPS 后空闲时还会用手机网络提前备好场景前两页和表演者/表演者网站/网站/标签的第一页，切换标签不用现等；一页加载完会提前备好后面 3 页和上一页（连封面一起），手指碰到页码按钮也会先备那一页，点「下一页」通常已经准备好。提前备数据只走手机网络，手机没开代理直连不了时不备、不占 NAS 上传流量；代价是会多用一点手机流量（备了没看的页）。每页 50/100 条时几个分块同时拉；卡片先显示、已有资源标记随后补上。点「刷新」仍是强制拉最新。</li>
  <li>卡片上有「已有资源」标记的，表示本地已缓存到匹配资源，标记会实时更新，返回列表也立即显示。</li>
@@ -3444,7 +3455,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <li>可导出缓存的资源和解包结果分享给别人，也可导入别人分享的，导入的匹配资源自动后台解包。</li>
  <li>自动导出到 GitHub、从自定义数据库源更新都用 cron 定时表达式设置，页面上有可视化对照和下次运行预览。</li></ul></div>
  <div class="wikicard" id="wiki-ui"><h2>界面与主题</h2><ul>
- <li>十八套主题、白天/黑夜自动切换（7:00–19:00 白天），顶栏调色板或设置 → 系统里选。</li>
+ <li>十九套主题、白天/黑夜自动切换（7:00–19:00 白天），顶栏调色板或设置 → 系统里选；其中「蜂巢黑粉」是黑色主题（纯黑顶栏、近黑背景、深灰卡片，强调色是 TPS logo 的粉色，白天黑夜都是黑色）。演员性别颜色不跟主题走，永远是女粉、男蓝、跨性别紫、非二元黄、间性青、未知灰。</li>
  <li>导航可放顶部或侧边（设置 → 系统），侧栏可折叠；语言中/英/日只显示国旗。</li>
  <li>眼睛按钮是遮罩模式，模糊封面；头像可在设置 → 系统上传更换。</li>
  <li>手机上表格占满整屏，点按没有蓝色阴影，滚动条不显示但照常滑动。</li>
@@ -5306,7 +5317,7 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <button class="ghost" onclick="document.getElementById('avatarfile').click()">上传图片</button>
   <input type="file" id="avatarfile" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="uploadAvatar(this)">
   <button class="ghost" onclick="setAvatar('')">恢复默认</button><span id="avatarmsg"></span></div></div>
-  <div class="setrow"><div class="lab"><b>主题</b><small>十八套主题，即时生效，保存在本机浏览器</small></div>
+  <div class="setrow"><div class="lab"><b>主题</b><small>十九套主题，即时生效，保存在本机浏览器</small></div>
   <div class="ctl"><div class="themebtns">${THEMES.map(([k,label,c])=>`<button class="themebtn ${themePref()===k?'on':''}" onclick="setTheme('${k}')"><span class="sw" style="background:${c}"></span>${label}</button>`).join('')}</div></div></div>
   <div class="setrow"><div class="lab"><b>白天 / 黑夜</b><small>自动按系统时间（7:00–19:00 白天，其余黑夜），也可手动固定</small></div>
   <div class="ctl"><select onchange="setMode(this.value)">${MODES.map(([k,label])=>`<option value="${k}" ${modePref()===k?'selected':''}>${label}</option>`).join('')}</select></div></div>
