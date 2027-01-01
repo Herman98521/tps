@@ -1827,7 +1827,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <div id="topprogress" aria-hidden="true"></div>
 <canvas id="snowbg" aria-hidden="true"></canvas>
 
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-0102</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-0106</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -3496,6 +3496,7 @@ window.addEventListener('popstate',route);
 let dirs=[];
 async function loadDirs(){dirs=await api('/api/dirs');return dirs}
 function route(){const path=location.pathname;
+ if(!(path==='/settings'||path.startsWith('/settings/')))window._onSettingsPage=false;
  showNavBar();
  document.body.classList.remove('multi');
  if(path==='/'||path==='/scenes')return scenesPage();
@@ -3538,7 +3539,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <div class="wikicard" id="wiki-rss"><h2>RSS 与通知</h2><ul>
  <li>设置 → RSS：可添加多个 RSS（名称、链接地址、启用/停用、删除），每个都有自己的自动刷新时间（5 位 cron 可视化编辑，默认每 6 小时整点），也可手动刷新单个或全部；已添加的 RSS 默认只显示名称、启用开关、「通知」开关和手动刷新/编辑/删除，点「编辑」才展开名称、链接、自动刷新时间和保存，启用和通知开关点一下即保存；每条 RSS 的「通知」开关默认开，开启后每次处理完都发一条汇总到 Telegram（没新收录、全部未匹配也发），关掉则这个 RSS 不发；手机上名称和开关一行、手动刷新/编辑/删除整齐一行，刷新进度里的长文件名会自动换行不会超出屏幕。刷新时逐条进入资源链接页抓磁力（给 .torrent 种子文件而不是磁力文本的也会解析算出磁力），按强组合匹配规则匹配场景（片名完全对上 / 片商+日期 / 演员+片名等，缺演员一项不单独判不一致；找候选场景时先把片商名对到 TPDB 片商、按日期筛当天的场景，名字里演员那段按演员找，PRT 这类发布组标记会先清掉，所以「片商.日期.演员名」这种没带真片名的条目也能匹配），匹配上的磁力放进对应场景详情页、来源标「RSS · 订阅名」，重复磁力自动去重；没匹配上或抓取失败的记在「收录记录」里写明原因，手动刷新会重试。自动刷新只处理新条目，手动刷新全部重新处理；刷新在 NAS 后台跑，关掉页面也不停，设置页能看进度。</li>
  <li>设置 → 通知：接入 Telegram 通知，填机器人 API Token（BotFather 提供）和聊天 ID（个人/群组 ID 或 @频道用户名），话题 ID 可选。成功/失败通知可分别开关；成功、失败模板开箱就有默认模板，可编辑、预览、点变量插入、恢复默认。RSS 一批刷新发一条汇总（共几条、新收录几部几条、未匹配/失败几条、逐条明细），只要该 RSS 的「通知」开关开着，处理完就发——没新收录或全部未匹配也发汇总，不会静默；有失败条目时另发失败汇总，不逐条刷屏。Token 只存在 NAS 数据库里，页面不回显、日志不记录；保存前可先点「测试连接」发一条示例消息验证。</li>
- <li>设置一级分类一行、二级分类一行，一共两行，中间一条横线顶到最左最右分开，一级分类选中是浅色块深字、二级分类未选中是纯文字没有框框、选中是深色块浅字加下划线，两级选中色都跟随当前主题色深浅区分，放不下左右滑动；设置页顶部不再有单独的「设置」标题行。页面最下面的 GitHub / Issues / Wiki 三个按钮滑到最底部才出现，不会浮在页面上挡内容。</li></ul></div>
+ <li>设置一级分类一行、二级分类一行，一共两行，中间一条横线顶到最左最右分开，一级分类选中是浅色块深字、二级分类未选中是纯文字没有框框、选中是深色块浅字加下划线，两级选中色都跟随当前主题色深浅区分，放不下左右滑动；设置页顶部不再有单独的「设置」标题行。页面最下面的 GitHub / Issues / Wiki 三个按钮滑到最底部才出现，不会浮在页面上挡内容。设置里点保存或任何按钮都是无感操作：不跳到最顶部、不整页刷新，停在原来的位置，保存成功才弹提示（通知模板点变量插入也停在原处）。</li></ul></div>
  <div class="wikicard" id="wiki-115"><h2>115 下载</h2><ul>
  <li>设置 → 115下载：扫码或 Cookie 登录，选下载目录，可设多目录和目录规则自动分流。</li>
  <li>资源行点「下载到 115」即离线下载到所选目录。</li></ul></div>
@@ -5302,7 +5303,7 @@ function notifySettingsHTML(){
  <div class="tgfield"><label>通知类型</label>
  <label class="tgcheck"><input type="checkbox" id="notify_success" ${n.success?'checked':''}>收录成功</label>
  <label class="tgcheck"><input type="checkbox" id="notify_failure" ${n.failure?'checked':''}>收录失败</label>
- <br><small>RSS 一批刷新发一条汇总，不逐条刷屏；没有新收录时不发成功通知。</small></div>
+ <br><small>RSS 一批刷新发一条汇总，不逐条刷屏；每条 RSS 的「通知」开关开着时，处理完必发汇总（没新收录/全未匹配也发）。</small></div>
  <div class="tgfield"><label>通知模板</label>
  <div class="tgtabs">
   <button type="button" class="${tgTplKind==='success'?'on':''}" onclick="switchTGTpl('success')">● 成功模板</button>
@@ -5335,12 +5336,17 @@ function restoreTGTpl(){if(!window._notify)return;
  else window._notify.failure_template=window._notify.default_failure_template;
  tgTplMode='edit';renderSettings();toast('已恢复默认模板，记得点保存更改')}
 function insertTGVar(name){const e=$('tg_template');if(!e)return;
+ const y=window.scrollY;
  const text='{{'+name+'}}';const a=e.selectionStart||e.value.length,b=e.selectionEnd||a;
- e.value=e.value.slice(0,a)+text+e.value.slice(b);e.focus();
- e.selectionStart=e.selectionEnd=a+text.length}
+ e.value=e.value.slice(0,a)+text+e.value.slice(b);
+ e.focus({preventScroll:true});e.selectionStart=e.selectionEnd=a+text.length;
+ if(window.scrollY!==y)window.scrollTo(0,y)}
 function wrapTG(open,close){const e=$('tg_template');if(!e)return;
+ const y=window.scrollY;
  const a=e.selectionStart||0,b=e.selectionEnd||a;
- e.value=e.value.slice(0,a)+open+e.value.slice(a,b)+close+e.value.slice(b);e.focus()}
+ e.value=e.value.slice(0,a)+open+e.value.slice(a,b)+close+e.value.slice(b);
+ e.focus({preventScroll:true});e.selectionStart=a+open.length;e.selectionEnd=b+open.length;
+ if(window.scrollY!==y)window.scrollTo(0,y)}
 function previewTGTemplate(tpl){
  const vars={feed_name:'示例 RSS',total:'12',new_scenes:'2',new_magnets:'5',matched:'9',
  unmatched:'2',failed:'1',skipped:'3',reason:'示例原因',time:'2027-01-01 23:59',
@@ -5382,6 +5388,9 @@ const SET_SUB={network:[['api','API'],['proxy','代理'],['bypass','过 CF'],['q
  system:[['system','系统'],['crawl','自动获取资源']]};
 let setSub='';
 async function settingsPage(tab,sub){renderTabs('');$('filterbtn').style.display='none';
+ // 设置里点保存/任何按钮无感操作：已在设置页时静默刷新数据，
+ // 不显示加载占位、不跳最顶部、不整页刷新；只有保存成功才提示。
+ const keepScroll=!!window._onSettingsPage;const keepY=window.scrollY;
  document.title='设置 - TPS';
  // 旧设置链接跳转到重组后的位置（书签不失效）
  if(tab==='source'){if(sub==='resource'){tab='plugins';sub='match'}else{tab='network';sub='api'}}
@@ -5391,14 +5400,18 @@ async function settingsPage(tab,sub){renderTabs('');$('filterbtn').style.display
  if(!SET_TABS.some(([k])=>k===tab))tab='network';
  setTab=tab;setSub=(sub&&SET_SUB[tab].some(([k])=>k===sub))?sub:SET_SUB[tab][0][0];
  history.replaceState(null,'','/settings/'+setTab+'/'+setSub);
- $('app').innerHTML='<div class="settingswrap">'+loadingHTML()+'</div>';
+ if(!keepScroll)$('app').innerHTML='<div class="settingswrap">'+loadingHTML()+'</div>';
  let s,rules;
  try{[s,rules]=await Promise.all([api('/api/settings'),api('/api/rules'),loadDirs()]);window._plugins=tab==='plugins'?await api('/api/plugins'):[];window._rss=tab==='rss'?await api('/api/rss'):null;window._notify=tab==='notify'?await api('/api/notify'):null}
  catch(e){$('app').innerHTML=`<div class="settingswrap"><div class="setcard">
  <p class="err">设置加载失败：${esc(e.message)}</p>
  <button class="ghost" onclick="settingsPage('${tab}','${setSub}')">重试</button></div></div>`;return}
- window._set=s;window._rules=rules;renderSettings()}
+ window._set=s;window._rules=rules;window._onSettingsPage=true;renderSettings();
+ if(keepScroll){if(window.scrollY!==keepY)window.scrollTo(0,keepY);
+  requestAnimationFrame(()=>{if(window.scrollY!==keepY)window.scrollTo(0,keepY)})}
+ else window.scrollTo(0,0)}
 function renderSettings(){const s=window._set,rules=window._rules;
+ const keepY=window._onSettingsPage?window.scrollY:null;
  const row1=SET_TABS.map(([k,label])=>`<button class="${k===setTab?'on':''}" onclick="navTo('/settings/${k}')"><span class="seticon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${SETICONS[k]||''}</svg></span>${label}</button>`).join('');
  const subs=SET_SUB[setTab];
  const row2=subs.map(([k,label])=>`<button class="${k===setSub?'on':''}" onclick="setSub='${k}';history.pushState(null,'','/settings/${setTab}/${k}');renderSettings()">${label}</button>`).join('');
@@ -5599,7 +5612,11 @@ function renderSettings(){const s=window._set,rules=window._rules;
  $('app').innerHTML=`<div class="settingswrap">
  <div class="settabs"><div class="row1">${row1}</div><div class="row2">${row2}</div></div>${body}
  <div class="setfoot"><a href="https://github.com/Herman98521/tps" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.55v-2.17c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.76 2.69 1.25 3.35.96.1-.75.4-1.25.72-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.25 1.27.41.36.78 1.06.78 2.14v3.17c0 .3.2.67.8.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>项目地址 GitHub</a><a href="https://github.com/Herman98521/tps/issues" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/></svg>反馈问题 Issues</a><a href="/wiki" onclick="event.preventDefault();navTo('/wiki')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4a2 2 0 0 0-2-2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>Wiki 使用说明</a></div></div>`;
- if(setTab==='database'&&setSub==='db')loadDbPreview();if(setTab==='system'&&setSub==='crawl')loadCrawl();if(setTab==='rss')pollRSS();initCronEditors();const _on=document.querySelector('.settabs .row1 button.on');if(_on)_on.scrollIntoView({block:'nearest',inline:'center'})}
+ if(setTab==='database'&&setSub==='db')loadDbPreview();if(setTab==='system'&&setSub==='crawl')loadCrawl();if(setTab==='rss')pollRSS();initCronEditors();
+ const _on=document.querySelector('.settabs .row1 button.on');
+ if(_on){const _row=_on.parentElement;_row.scrollLeft=Math.max(0,_on.offsetLeft-(_row.clientWidth-_on.offsetWidth)/2)}
+ if(keepY!==null&&window.scrollY!==keepY){window.scrollTo(0,keepY);
+  requestAnimationFrame(()=>{if(window.scrollY!==keepY)window.scrollTo(0,keepY)})}}
 async function saveSettings(){const v=id=>$(id)?$(id).value:'';
  const sw=id=>$(id)?($(id).classList.contains('on')?'1':'0'):(window._set[id]===false?'0':'1');
  try{await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({

@@ -127,6 +127,9 @@ func TestRSSNotifyFrontend(t *testing.T) {
 		// 每源「通知」开关：头部可见、点一下即保存，添加表单默认开
 		`id="rss_notify_${id}"`, "function toggleRSSNotify",
 		`id="rss_notify_0"`, "notify:nt",
+		// 设置无感操作：变量插入 focus 不滚页、分类居中不滚页面、静默保滚动刷新
+		"e.focus({preventScroll:true})", "_row.scrollLeft=Math.max(0,_on.offsetLeft",
+		"const keepScroll=!!window._onSettingsPage",
 	} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("frontend missing %q", want)
