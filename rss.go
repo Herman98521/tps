@@ -17,8 +17,10 @@ package main
 // the NAS, never echoed, never logged), chat id, optional topic
 // id, success/failure switches and editable templates with
 // variables. Out of the box both templates have defaults;
-// 恢复默认 returns to them. Each RSS refresh sends at most one
-// success summary and one failure summary (no per-item spam).
+// 恢复默认 returns to them. Each feed has its own 启用通知
+// switch (default on); when on, every finished refresh sends a
+// summary even if nothing new was collected or all items were
+// unmatched (no per-item spam).
 
 import (
 	"bytes"
@@ -41,8 +43,9 @@ import (
 )
 
 const rssDDL = `
-CREATE TABLE IF NOT EXISTS rss_feeds(id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL DEFAULT '', url TEXT NOT NULL, enabled BOOLEAN NOT NULL DEFAULT TRUE, cron TEXT NOT NULL DEFAULT '0 */6 * * *', last_run BIGINT NOT NULL DEFAULT 0, last_result TEXT NOT NULL DEFAULT '', created BIGINT NOT NULL DEFAULT 0, updated BIGINT NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS rss_feeds(id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL DEFAULT '', url TEXT NOT NULL, enabled BOOLEAN NOT NULL DEFAULT TRUE, notify BOOLEAN NOT NULL DEFAULT TRUE, cron TEXT NOT NULL DEFAULT '0 */6 * * *', last_run BIGINT NOT NULL DEFAULT 0, last_result TEXT NOT NULL DEFAULT '', created BIGINT NOT NULL DEFAULT 0, updated BIGINT NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS rss_items(id BIGSERIAL PRIMARY KEY, feed_id BIGINT NOT NULL, guid TEXT NOT NULL, link TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '', pub_date TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', reason TEXT NOT NULL DEFAULT '', scene_slug TEXT NOT NULL DEFAULT '', scene_title TEXT NOT NULL DEFAULT '', scene_site TEXT NOT NULL DEFAULT '', scene_date TEXT NOT NULL DEFAULT '', magnet_count INT NOT NULL DEFAULT 0, new_count INT NOT NULL DEFAULT 0, magnets JSONB NOT NULL DEFAULT '[]'::jsonb, first_seen BIGINT NOT NULL DEFAULT 0, last_seen BIGINT NOT NULL DEFAULT 0, processed_at BIGINT NOT NULL DEFAULT 0, UNIQUE(feed_id, guid));
+ALTER TABLE rss_feeds ADD COLUMN IF NOT EXISTS notify BOOLEAN NOT NULL DEFAULT TRUE;
 CREATE TABLE IF NOT EXISTS rss_magnets(hash TEXT NOT NULL, scene_slug TEXT NOT NULL DEFAULT '', feed_id BIGINT NOT NULL DEFAULT 0, first_seen BIGINT NOT NULL DEFAULT 0, PRIMARY KEY(hash, scene_slug));
 `
 
@@ -91,6 +94,7 @@ type rssFeed struct {
 	Name       string `json:"name"`
 	URL        string `json:"url"`
 	Enabled    bool   `json:"enabled"`
+	Notify     bool   `json:"notify"`
 	Cron       string `json:"cron"`
 	LastRun    int64  `json:"last_run"`
 	LastResult string `json:"last_result"`
@@ -161,14 +165,14 @@ func listRSSFeeds() []rssFeed {
 		return feeds
 	}
 	rows, err := pool.Query(context.Background(),
-		`SELECT id,name,url,enabled,cron,last_run,last_result FROM rss_feeds ORDER BY id`)
+		`SELECT id,name,url,enabled,notify,cron,last_run,last_result FROM rss_feeds ORDER BY id`)
 	if err != nil {
 		return feeds
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var f rssFeed
-		if rows.Scan(&f.ID, &f.Name, &f.URL, &f.Enabled, &f.Cron, &f.LastRun, &f.LastResult) == nil {
+		if rows.Scan(&f.ID, &f.Name, &f.URL, &f.Enabled, &f.Notify, &f.Cron, &f.LastRun, &f.LastResult) == nil {
 			if f.Enabled {
 				if slot, ok := nextCronSlot(f.Cron, time.Now()); ok {
 					f.NextRun = slot.Format("2006-01-02 15:04")
@@ -212,8 +216,8 @@ func saveRSSFeed(f rssFeed) (rssFeed, error) {
 	now := time.Now().Unix()
 	if f.ID > 0 {
 		tag, err := pool.Exec(context.Background(),
-			`UPDATE rss_feeds SET name=$1,url=$2,enabled=$3,cron=$4,updated=$5 WHERE id=$6`,
-			f.Name, f.URL, f.Enabled, f.Cron, now, f.ID)
+			`UPDATE rss_feeds SET name=$1,url=$2,enabled=$3,notify=$4,cron=$5,updated=$6 WHERE id=$7`,
+			f.Name, f.URL, f.Enabled, f.Notify, f.Cron, now, f.ID)
 		if err != nil {
 			return f, err
 		}
@@ -222,8 +226,8 @@ func saveRSSFeed(f rssFeed) (rssFeed, error) {
 		}
 	} else {
 		err := pool.QueryRow(context.Background(),
-			`INSERT INTO rss_feeds(name,url,enabled,cron,created,updated) VALUES($1,$2,$3,$4,$5,$5) RETURNING id`,
-			f.Name, f.URL, f.Enabled, f.Cron, now).Scan(&f.ID)
+			`INSERT INTO rss_feeds(name,url,enabled,notify,cron,created,updated) VALUES($1,$2,$3,$4,$5,$6,$6) RETURNING id`,
+			f.Name, f.URL, f.Enabled, f.Notify, f.Cron, now).Scan(&f.ID)
 		if err != nil {
 			return f, err
 		}
@@ -1272,31 +1276,62 @@ func scrubTGToken(s, token string) string {
 	return s
 }
 
-// notifyRSSBatch sends the per-refresh summary (success and/or
-// failure) when notifications are configured.
+// notifyRSSBatch sends the per-refresh summary when this feed's
+// own 启用通知 switch is on: after processing finishes a summary
+// always goes out, even when nothing new was collected or every
+// item was unmatched (previously success needed new magnets and
+// failure needed failed items, so an all-unmatched batch sent
+// nothing at all). The global 通知 settings (master switch,
+// token/chat, success/failure type switches) still apply.
 func notifyRSSBatch(res rssBatchResult) {
+	if !res.Feed.Notify {
+		logInfo("TG 通知未发送：RSS「%s」自己的「启用通知」开关关着，处理完不发汇总", res.Feed.Name)
+		return
+	}
 	cfg := loadNotifyConfig()
 	if !cfg.Enabled || cfg.Token == "" || cfg.ChatID == "" {
+		logWarn("TG 通知未发送：RSS「%s」处理完本应发汇总，但%s；到设置 → 通知里检查",
+			res.Feed.Name, map[bool]string{
+				true:  "通知总开关关着",
+				false: "机器人 Token 或聊天 ID 没填",
+			}[!cfg.Enabled])
 		return
+	}
+	capLines := func(lines []string) string {
+		if len(lines) > 10 {
+			return strings.Join(lines[:10], "\n") +
+				fmt.Sprintf("\n…等共 %d 条，详情看收录记录", len(lines))
+		}
+		return strings.Join(lines, "\n")
 	}
 	vars := map[string]string{
 		"feed_name": res.Feed.Name, "total": strconv.Itoa(res.Total),
 		"new_scenes": strconv.Itoa(res.NewScenes), "new_magnets": strconv.Itoa(res.NewMagnet),
 		"matched": strconv.Itoa(res.Matched), "unmatched": strconv.Itoa(res.Unmatched),
 		"failed": strconv.Itoa(res.Failed), "skipped": strconv.Itoa(res.Skipped),
-		"items": strings.Join(res.Lines, "\n"), "reason": res.Reason,
+		"items": capLines(res.Lines), "reason": res.Reason,
 		"time": time.Now().Format("2006-01-02 15:04"),
 	}
-	if cfg.Success && res.NewMagnet > 0 {
+	failure := res.Err != nil || res.Failed > 0
+	// Summary (success template): always when there is no failure
+	// to report, and also alongside a failure when new magnets
+	// were collected.
+	if cfg.Success && (res.NewMagnet > 0 || !failure) {
+		if res.NewMagnet == 0 && res.Unmatched > 0 {
+			vars["items"] = capLines(res.FailLines)
+		}
 		text := renderNotifyTemplate(cfg.SuccessTemplate, vars)
 		if err := sendTelegram(cfg, text); err != nil {
-			logWarn("TG 通知发送失败：RSS「%s」收录成功汇总，原因 %v；先检查机器人 Token、聊天 ID 和 NAS 代理", res.Feed.Name, err)
+			logWarn("TG 通知发送失败：RSS「%s」处理汇总，原因 %v；先检查机器人 Token、聊天 ID 和 NAS 代理", res.Feed.Name, err)
 		} else {
-			logInfo("TG 通知已发送：RSS「%s」新收录 %d 部 / %d 条磁力汇总，走 NAS 流量", res.Feed.Name, res.NewScenes, res.NewMagnet)
+			logInfo("TG 通知已发送：RSS「%s」处理汇总（共 %d 条，新收录 %d 部 / %d 条磁力，未匹配 %d 条，失败 %d 条），走 NAS 流量",
+				res.Feed.Name, res.Total, res.NewScenes, res.NewMagnet, res.Unmatched, res.Failed)
 		}
+	} else if !cfg.Success {
+		logInfo("TG 通知未发送：RSS「%s」处理汇总属于成功通知，设置 → 通知里「收录成功」开关关着", res.Feed.Name)
 	}
-	if cfg.Failure && (res.Err != nil || res.Failed > 0) {
-		vars["items"] = strings.Join(res.FailLines, "\n")
+	if cfg.Failure && failure {
+		vars["items"] = capLines(res.FailLines)
 		if vars["reason"] == "" {
 			vars["reason"] = fmt.Sprintf("%d 条失败，详情见上面逐条", res.Failed)
 		}
@@ -1306,6 +1341,8 @@ func notifyRSSBatch(res rssBatchResult) {
 		} else {
 			logInfo("TG 通知已发送：RSS「%s」失败汇总（失败 %d 条），走 NAS 流量", res.Feed.Name, res.Failed)
 		}
+	} else if failure && !cfg.Failure {
+		logInfo("TG 通知未发送：RSS「%s」失败汇总属于失败通知，设置 → 通知里「收录失败」开关关着", res.Feed.Name)
 	}
 }
 
@@ -1334,8 +1371,8 @@ func rssHandler(w http.ResponseWriter, r *http.Request) {
 			sendErr(w, err)
 			return
 		}
-		logInfo("RSS 已保存：%s，地址 %s，%s，自动刷新 cron %s（下次 %s）",
-			saved.Name, logHostPath(saved.URL), logOnOff(saved.Enabled), saved.Cron, saved.NextRun)
+		logInfo("RSS 已保存：%s，地址 %s，%s，通知%s，自动刷新 cron %s（下次 %s）",
+			saved.Name, logHostPath(saved.URL), logOnOff(saved.Enabled), logOnOff(saved.Notify), saved.Cron, saved.NextRun)
 		sendJSON(w, 200, saved)
 	case r.Method == "DELETE":
 		id, _ := strconv.ParseInt(r.URL.Query().Get("id"), 10, 64)

@@ -714,6 +714,7 @@ body.masked .scenetable .tthumb img{filter:blur(14px) saturate(.85)}
 .rssfeed{border:1px solid var(--muted-bg);border-radius:14px;padding:16px 18px;margin-bottom:14px;min-width:0}
 .rssfeed .rsshead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px;min-width:0}
 .rssfeed .rssmain{display:flex;align-items:center;gap:10px;min-width:0;flex:1 1 auto}
+.rssfeed .rssnotify{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);flex:none}
 .rssfeed .rsshead b{font-size:17px;color:var(--heading);min-width:0;overflow-wrap:anywhere}
 .rssfeed .rssbtns{display:flex;gap:7px;flex:none;margin-left:auto}
 .rssfeed .rsshead button.ghost{padding:7px 12px;font-size:14px;white-space:nowrap}
@@ -1826,7 +1827,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <div id="topprogress" aria-hidden="true"></div>
 <canvas id="snowbg" aria-hidden="true"></canvas>
 
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-0100</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-0102</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -3535,8 +3536,8 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <li>每个插件可单独导出，也可导出全部打包备份，换一台 TPS 上传即可导入。</li>
  <li>资源匹配逻辑在设置 → 插件里写明：片名完全对上、片商加日期、演员加片名等强组合任一成立就算匹配，缺演员一项不单独判不匹配。</li></ul></div>
  <div class="wikicard" id="wiki-rss"><h2>RSS 与通知</h2><ul>
- <li>设置 → RSS：可添加多个 RSS（名称、链接地址、启用/停用、删除），每个都有自己的自动刷新时间（5 位 cron 可视化编辑，默认每 6 小时整点），也可手动刷新单个或全部；已添加的 RSS 默认只显示名称和启用/手动刷新/编辑/删除，点「编辑」才展开名称、链接、自动刷新时间和保存，启用开关点一下即保存；手机上名称和开关一行、手动刷新/编辑/删除整齐一行，刷新进度里的长文件名会自动换行不会超出屏幕。刷新时逐条进入资源链接页抓磁力（给 .torrent 种子文件而不是磁力文本的也会解析算出磁力），按强组合匹配规则匹配场景（片名完全对上 / 片商+日期 / 演员+片名等，缺演员一项不单独判不一致；找候选场景时先把片商名对到 TPDB 片商、按日期筛当天的场景，名字里演员那段按演员找，PRT 这类发布组标记会先清掉，所以「片商.日期.演员名」这种没带真片名的条目也能匹配），匹配上的磁力放进对应场景详情页、来源标「RSS · 订阅名」，重复磁力自动去重；没匹配上或抓取失败的记在「收录记录」里写明原因，手动刷新会重试。自动刷新只处理新条目，手动刷新全部重新处理；刷新在 NAS 后台跑，关掉页面也不停，设置页能看进度。</li>
- <li>设置 → 通知：接入 Telegram 通知，填机器人 API Token（BotFather 提供）和聊天 ID（个人/群组 ID 或 @频道用户名），话题 ID 可选。成功/失败通知可分别开关；成功、失败模板开箱就有默认模板，可编辑、预览、点变量插入、恢复默认。RSS 一批刷新发一条汇总（新收录几部几条、逐条明细），没有新收录不发成功通知，失败才发失败汇总，不逐条刷屏。Token 只存在 NAS 数据库里，页面不回显、日志不记录；保存前可先点「测试连接」发一条示例消息验证。</li>
+ <li>设置 → RSS：可添加多个 RSS（名称、链接地址、启用/停用、删除），每个都有自己的自动刷新时间（5 位 cron 可视化编辑，默认每 6 小时整点），也可手动刷新单个或全部；已添加的 RSS 默认只显示名称、启用开关、「通知」开关和手动刷新/编辑/删除，点「编辑」才展开名称、链接、自动刷新时间和保存，启用和通知开关点一下即保存；每条 RSS 的「通知」开关默认开，开启后每次处理完都发一条汇总到 Telegram（没新收录、全部未匹配也发），关掉则这个 RSS 不发；手机上名称和开关一行、手动刷新/编辑/删除整齐一行，刷新进度里的长文件名会自动换行不会超出屏幕。刷新时逐条进入资源链接页抓磁力（给 .torrent 种子文件而不是磁力文本的也会解析算出磁力），按强组合匹配规则匹配场景（片名完全对上 / 片商+日期 / 演员+片名等，缺演员一项不单独判不一致；找候选场景时先把片商名对到 TPDB 片商、按日期筛当天的场景，名字里演员那段按演员找，PRT 这类发布组标记会先清掉，所以「片商.日期.演员名」这种没带真片名的条目也能匹配），匹配上的磁力放进对应场景详情页、来源标「RSS · 订阅名」，重复磁力自动去重；没匹配上或抓取失败的记在「收录记录」里写明原因，手动刷新会重试。自动刷新只处理新条目，手动刷新全部重新处理；刷新在 NAS 后台跑，关掉页面也不停，设置页能看进度。</li>
+ <li>设置 → 通知：接入 Telegram 通知，填机器人 API Token（BotFather 提供）和聊天 ID（个人/群组 ID 或 @频道用户名），话题 ID 可选。成功/失败通知可分别开关；成功、失败模板开箱就有默认模板，可编辑、预览、点变量插入、恢复默认。RSS 一批刷新发一条汇总（共几条、新收录几部几条、未匹配/失败几条、逐条明细），只要该 RSS 的「通知」开关开着，处理完就发——没新收录或全部未匹配也发汇总，不会静默；有失败条目时另发失败汇总，不逐条刷屏。Token 只存在 NAS 数据库里，页面不回显、日志不记录；保存前可先点「测试连接」发一条示例消息验证。</li>
  <li>设置一级分类一行、二级分类一行，一共两行，中间一条横线顶到最左最右分开，一级分类选中是浅色块深字、二级分类未选中是纯文字没有框框、选中是深色块浅字加下划线，两级选中色都跟随当前主题色深浅区分，放不下左右滑动；设置页顶部不再有单独的「设置」标题行。页面最下面的 GitHub / Issues / Wiki 三个按钮滑到最底部才出现，不会浮在页面上挡内容。</li></ul></div>
  <div class="wikicard" id="wiki-115"><h2>115 下载</h2><ul>
  <li>设置 → 115下载：扫码或 Cookie 登录，选下载目录，可设多目录和目录规则自动分流。</li>
@@ -5217,7 +5218,8 @@ function rssFeedHTML(f,prog){
  const id=f.id;
  return `<div class="rssfeed" id="rssfeed-${id}">
   <div class="rsshead"><div class="rssmain"><b>${esc(f.name||'未命名 RSS')}</b>
-  <span class="switch ${f.enabled?'on':''}" id="rss_enabled_${id}" title="启用/停用" onclick="toggleRSSEnabled(${id},this)"></span></div>
+  <span class="switch ${f.enabled?'on':''}" id="rss_enabled_${id}" title="启用/停用" onclick="toggleRSSEnabled(${id},this)"></span>
+  <span class="rssnotify">通知<span class="switch ${f.notify?'on':''}" id="rss_notify_${id}" title="启用通知：处理完发汇总到 Telegram" onclick="toggleRSSNotify(${id},this)"></span></span></div>
   <div class="rssbtns"><button class="ghost" onclick="refreshRSS(${id})">手动刷新</button>
   <button class="ghost" id="rsseditbtn-${id}" onclick="toggleRSSEdit(${id},this)">编辑</button>
   <button class="ghost" onclick="delRSS(${id})">删除</button></div></div>
@@ -5231,7 +5233,9 @@ function rssFeedHTML(f,prog){
   <div class="savebar" style="margin:10px 0 0"><button class="savebtn" onclick="saveRSS(${id})">保存这个 RSS</button></div></div></div>`}
 function toggleRSSEdit(id,btn){const box=$('rssedit-'+id);if(!box)return;const open=box.style.display==='none';box.style.display=open?'':'none';btn.textContent=open?'收起':'编辑';if(open)initCronEditors()}
 async function toggleRSSEnabled(id,el){el.classList.toggle('on');const on=el.classList.contains('on');const f=((window._rss||{}).feeds||[]).find(x=>x.id===id);if(!f)return;
- try{const saved=await api('/api/rss',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,name:f.name,url:f.url,enabled:on,cron:f.cron})});f.enabled=saved.enabled;toast((on?'已启用：':'已停用：')+f.name)}catch(e){el.classList.toggle('on');toast(e.message)}}
+ try{const saved=await api('/api/rss',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,name:f.name,url:f.url,enabled:on,notify:!!f.notify,cron:f.cron})});f.enabled=saved.enabled;toast((on?'已启用：':'已停用：')+f.name)}catch(e){el.classList.toggle('on');toast(e.message)}}
+async function toggleRSSNotify(id,el){el.classList.toggle('on');const on=el.classList.contains('on');const f=((window._rss||{}).feeds||[]).find(x=>x.id===id);if(!f)return;
+ try{const saved=await api('/api/rss',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,name:f.name,url:f.url,enabled:!!f.enabled,notify:on,cron:f.cron})});f.notify=saved.notify;toast((on?'已开启通知：':'已关闭通知：')+f.name)}catch(e){el.classList.toggle('on');toast(e.message)}}
 function rssSettingsHTML(){
  const d=window._rss||{feeds:[],progress:{},items:[]};
  if(setSub==='records'){
@@ -5245,11 +5249,12 @@ function rssSettingsHTML(){
    ${it.link?`<a href="${esc(it.link)}" target="_blank" rel="noopener"><button class="ghost" type="button">原链接</button></a>`:''}
   </div>`).join('')||'<p><small>暂无记录，先添加 RSS 并手动刷新一次。</small></p>'}</div>`}
  return `<div class="setcard"><h2>RSS 订阅</h2>
- <p><small>添加多个 RSS：刷新时逐条进入资源链接页抓磁力（给 .torrent 种子文件而不是磁力文本的也会解析算出磁力），按强组合匹配规则（片名完全对上 / 片商+日期 / 演员+片名等）匹配场景（找候选时片商对到 TPDB 片商后按日期筛、演员段按演员找、发布组标记先清掉，没带真片名的「片商.日期.演员名」条目也能匹配），匹配上的磁力放进对应场景详情页并标明 RSS 来源；重复磁力自动去重，没匹配上的记在收录记录里写明原因。自动刷新只处理新条目，手动刷新全部重新处理。收录情况会按「通知」设置发到 Telegram（一批一条汇总）。</small></p>
+ <p><small>添加多个 RSS：刷新时逐条进入资源链接页抓磁力（给 .torrent 种子文件而不是磁力文本的也会解析算出磁力），按强组合匹配规则（片名完全对上 / 片商+日期 / 演员+片名等）匹配场景（找候选时片商对到 TPDB 片商后按日期筛、演员段按演员找、发布组标记先清掉，没带真片名的「片商.日期.演员名」条目也能匹配），匹配上的磁力放进对应场景详情页并标明 RSS 来源；重复磁力自动去重，没匹配上的记在收录记录里写明原因。自动刷新只处理新条目，手动刷新全部重新处理。每条 RSS 都有自己的「通知」开关（默认开）：开启后每次处理完都按「通知」设置发一条汇总到 Telegram，没新收录或全部未匹配也发；关掉则这个 RSS 不发。</small></p>
  <div class="setrow"><div class="lab"><b>全部刷新</b><small>手动刷新所有启用的 RSS，后台逐条抓，关掉页面也不停</small></div>
  <div class="ctl"><button onclick="refreshRSS(0)">刷新全部 RSS</button></div></div>
  ${(d.feeds||[]).map(f=>rssFeedHTML(f,(d.progress||{})[f.id])).join('')}
- <div class="rssfeed"><div class="rsshead"><b>添加 RSS</b></div>
+ <div class="rssfeed"><div class="rsshead"><div class="rssmain"><b>添加 RSS</b>
+  <span class="rssnotify">通知<span class="switch on" id="rss_notify_0" title="启用通知：处理完发汇总到 Telegram" onclick="this.classList.toggle('on')"></span></span></div></div>
   <div class="tgfield"><label>名称</label><input id="rss_name_0" placeholder="如 某站最新资源"></div>
   <div class="tgfield"><label>RSS 链接地址</label><input id="rss_url_0" placeholder="https://example.com/feed.xml"></div>
   <div class="setrow cronrow"><div class="lab"><b>自动刷新时间（cron）</b><small>默认每 6 小时整点，可改</small></div>
@@ -5258,8 +5263,9 @@ function rssSettingsHTML(){
 async function saveRSS(id){
  const v=k=>{const e=$(k);return e?e.value.trim():''};
  const en=id?($('rss_enabled_'+id)&&$('rss_enabled_'+id).classList.contains('on')):true;
+ const nt=$('rss_notify_'+id)?$('rss_notify_'+id).classList.contains('on'):true;
  try{const f=await api('/api/rss',{method:'POST',headers:{'Content-Type':'application/json'},
-  body:JSON.stringify({id,name:v('rss_name_'+id),url:v('rss_url_'+id),enabled:en,cron:v('rss_cron_'+id)})});
+  body:JSON.stringify({id,name:v('rss_name_'+id),url:v('rss_url_'+id),enabled:en,notify:nt,cron:v('rss_cron_'+id)})});
  toast('RSS 已保存：'+f.name);settingsPage('rss','feeds')}catch(e){toast(e.message)}}
 async function delRSS(id){
  if(!confirm('删除这个 RSS？已收录进场景的资源会保留。'))return;

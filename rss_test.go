@@ -124,6 +124,9 @@ func TestRSSNotifyFrontend(t *testing.T) {
 		`class="rssmain"`, `class="rssbtns"`,
 		".rssfeed .rsshead{flex-direction:column;align-items:stretch",
 		".rssprogmsg{display:block;overflow-wrap:anywhere",
+		// 每源「通知」开关：头部可见、点一下即保存，添加表单默认开
+		`id="rss_notify_${id}"`, "function toggleRSSNotify",
+		`id="rss_notify_0"`, "notify:nt",
 	} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("frontend missing %q", want)
