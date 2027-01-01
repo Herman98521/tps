@@ -1,0 +1,106 @@
+package main
+
+import (
+	"os"
+	"strings"
+	"testing"
+)
+
+func TestParseRSSFeed(t *testing.T) {
+	raw := `<?xml version="1.0"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel>
+	<title>Example</title>
+	<item><title>BrazzersExxtra.21.02.01 Some Title</title><link>https://example.com/v/1</link>
+	<guid>guid-1</guid><pubDate>Mon, 01 Feb 2021 00:00:00 GMT</pubDate>
+	<description>desc magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567</description></item>
+	<item><title>[Vixen] 2027-01-01 Another One</title><link>https://example.com/v/2</link></item>
+	</channel></rss>`
+	entries, err := parseRSSFeed(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 2 || entries[0].GUID != "guid-1" ||
+		entries[0].Link != "https://example.com/v/1" ||
+		!strings.Contains(entries[0].Description, "magnet:") {
+		t.Fatalf("entries = %+v", entries)
+	}
+	atom := `<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Atom One</title>
+	<link rel="alternate" href="https://example.com/a/1"/><id>urn:1</id>
+	<summary>s</summary></entry></feed>`
+	entries, err = parseRSSFeed(atom)
+	if err != nil || len(entries) != 1 || entries[0].Link != "https://example.com/a/1" {
+		t.Fatalf("atom entries = %+v err=%v", entries, err)
+	}
+	if _, err := parseRSSFeed("<html><body>no feed</body></html>"); err == nil {
+		t.Fatal("non-feed should error")
+	}
+}
+
+func TestGuessRSSIdentity(t *testing.T) {
+	id := guessRSSIdentity("BrazzersExxtra.21.02.01 Jumping For Jizz 1080p")
+	if id.Site != "BrazzersExxtra" || id.Date != "2021-02-01" || id.Title != "Jumping For Jizz" {
+		t.Fatalf("western identity = %+v", id)
+	}
+	id = guessRSSIdentity("[Vixen] 2027-01-01 Some Title 2160p")
+	if id.Site != "Vixen" || id.Date != "2027-01-01" || id.Title != "Some Title" {
+		t.Fatalf("bracket identity = %+v", id)
+	}
+	id = guessRSSIdentity("ABC-123 Some Movie")
+	if id.Code != "ABC-123" {
+		t.Fatalf("code identity = %+v", id)
+	}
+}
+
+func TestNotifyTemplatesDefaultAndRender(t *testing.T) {
+	if !strings.Contains(defaultNotifySuccessTemplate, "{{feed_name}}") ||
+		!strings.Contains(defaultNotifySuccessTemplate, "{{items}}") {
+		t.Fatal("success default template missing variables")
+	}
+	if !strings.Contains(defaultNotifyFailureTemplate, "{{reason}}") {
+		t.Fatal("failure default template missing reason")
+	}
+	out := renderNotifyTemplate(defaultNotifySuccessTemplate, map[string]string{
+		"feed_name": "示例<站>", "total": "3", "new_scenes": "1",
+		"new_magnets": "2", "matched": "2", "unmatched": "1",
+		"failed": "0", "skipped": "0",
+		"items": "• Vixen 2027-01-01《T》新增 2 条", "time": "2027-01-02 00:00",
+	})
+	if !strings.Contains(out, "示例&lt;站&gt;") || !strings.Contains(out, "新收录 1 部") {
+		t.Fatalf("rendered = %q", out)
+	}
+	out = renderNotifyTemplate("{{ title or '未知' | telegram_html(4) }}",
+		map[string]string{"title": "123456"})
+	if out != "1234…" {
+		t.Fatalf("yori-style variable = %q", out)
+	}
+	out = renderNotifyTemplate("{{ title or '未知' }}", map[string]string{})
+	if out != "未知" {
+		t.Fatalf("default value = %q", out)
+	}
+	if scrubTGToken("bot123:secret/sendMessage", "123:secret") != "bot***/sendMessage" {
+		t.Fatal("token scrub failed")
+	}
+}
+
+func TestRSSNotifyFrontend(t *testing.T) {
+	b, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(b)
+	for _, want := range []string{
+		"['rss','RSS']", "['notify','通知']",
+		"rss:[['feeds','RSS订阅'],['records','收录记录']]",
+		"notify:[['telegram','Telegram通知']]",
+		"rssSettingsHTML", "notifySettingsHTML", "恢复默认",
+		"机器人 API Token", "聊天 ID", "话题 ID（可选）",
+		"成功模板", "失败模板", "测试连接", "手动刷新", "刷新全部 RSS",
+		".settabs .row1{display:flex", "overflow-x:auto",
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("frontend missing %q", want)
+		}
+	}
+	if strings.Contains(html, `<div class="setgroup">设置</div>`) {
+		t.Fatal("settings title row should be removed")
+	}
+}

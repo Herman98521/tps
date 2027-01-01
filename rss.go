@@ -1,0 +1,1188 @@
+package main
+
+// RSS subscriptions + Telegram notifications.
+//
+// RSS: multiple feeds (name / URL / enabled / 5-field cron). A
+// refresh (manual single/all, or cron) reads every item link,
+// enters the resource page, extracts magnets, matches them to a
+// TPDB scene with the same strong-combination rules as plugin
+// search (verifyMatch), and stores matched magnets into the
+// scene's resource cache labelled "RSS · <feed name>" via the
+// external-import alias rows, so they show on the scene detail
+// page merged with searched/uploaded resources. Magnets dedupe
+// by hash (rss_magnets); unmatched items keep a record with the
+// reason and their magnets, and a manual refresh retries them.
+//
+// Notifications: one Telegram bot (token stored in settings on
+// the NAS, never echoed, never logged), chat id, optional topic
+// id, success/failure switches and editable templates with
+// variables. Out of the box both templates have defaults;
+// 恢复默认 returns to them. Each RSS refresh sends at most one
+// success summary and one failure summary (no per-item spam).
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"encoding/xml"
+	"fmt"
+	"html"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+const rssDDL = `
+CREATE TABLE IF NOT EXISTS rss_feeds(id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL DEFAULT '', url TEXT NOT NULL, enabled BOOLEAN NOT NULL DEFAULT TRUE, cron TEXT NOT NULL DEFAULT '0 */6 * * *', last_run BIGINT NOT NULL DEFAULT 0, last_result TEXT NOT NULL DEFAULT '', created BIGINT NOT NULL DEFAULT 0, updated BIGINT NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS rss_items(id BIGSERIAL PRIMARY KEY, feed_id BIGINT NOT NULL, guid TEXT NOT NULL, link TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '', pub_date TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', reason TEXT NOT NULL DEFAULT '', scene_slug TEXT NOT NULL DEFAULT '', scene_title TEXT NOT NULL DEFAULT '', scene_site TEXT NOT NULL DEFAULT '', scene_date TEXT NOT NULL DEFAULT '', magnet_count INT NOT NULL DEFAULT 0, new_count INT NOT NULL DEFAULT 0, magnets JSONB NOT NULL DEFAULT '[]'::jsonb, first_seen BIGINT NOT NULL DEFAULT 0, last_seen BIGINT NOT NULL DEFAULT 0, processed_at BIGINT NOT NULL DEFAULT 0, UNIQUE(feed_id, guid));
+CREATE TABLE IF NOT EXISTS rss_magnets(hash TEXT NOT NULL, scene_slug TEXT NOT NULL DEFAULT '', feed_id BIGINT NOT NULL DEFAULT 0, first_seen BIGINT NOT NULL DEFAULT 0, PRIMARY KEY(hash, scene_slug));
+`
+
+const defaultRSSFeedCron = "0 */6 * * *"
+
+// ---------- default notification templates (out of the box) ----------
+
+const defaultNotifySuccessTemplate = `✅ <b>RSS 收录成功</b> · {{feed_name}}
+🆕 新收录 {{new_scenes}} 部 · {{new_magnets}} 条磁力
+📥 本批共 {{total}} 条：匹配 {{matched}} · 未匹配 {{unmatched}} · 失败 {{failed}} · 已收录跳过 {{skipped}}
+{{items}}
+🕐 {{time}}`
+
+const defaultNotifyFailureTemplate = `⚠️ <b>RSS 收录失败</b> · {{feed_name}}
+❌ 失败 {{failed}} 条 · 未匹配 {{unmatched}} 条（共 {{total}} 条）
+{{items}}
+原因：{{reason}}
+🕐 {{time}}`
+
+var notifyVariables = []struct {
+	Name string `json:"name"`
+	Desc string `json:"desc"`
+}{
+	{"feed_name", "RSS 名称"},
+	{"total", "本批条数"},
+	{"new_scenes", "新收录部数"},
+	{"new_magnets", "新收录磁力条数"},
+	{"matched", "匹配条数"},
+	{"unmatched", "未匹配条数"},
+	{"failed", "失败条数"},
+	{"skipped", "已收录跳过条数"},
+	{"items", "逐条明细（片商 日期《片名》· 新增 N 条）"},
+	{"reason", "失败原因汇总"},
+	{"time", "通知时间"},
+	{"title", "片名（测试/单条时）"},
+	{"site", "片商"},
+	{"date", "日期"},
+	{"performers", "演员"},
+	{"scene_url", "场景链接"},
+}
+
+// ---------- RSS feed / item types ----------
+
+type rssFeed struct {
+	ID         int64  `json:"id"`
+	Name       string `json:"name"`
+	URL        string `json:"url"`
+	Enabled    bool   `json:"enabled"`
+	Cron       string `json:"cron"`
+	LastRun    int64  `json:"last_run"`
+	LastResult string `json:"last_result"`
+	NextRun    string `json:"next_run"`
+}
+
+type rssItemRecord struct {
+	ID          int64  `json:"id"`
+	FeedID      int64  `json:"feed_id"`
+	FeedName    string `json:"feed_name"`
+	Title       string `json:"title"`
+	Link        string `json:"link"`
+	Status      string `json:"status"` // matched | unmatched | failed
+	Reason      string `json:"reason"`
+	SceneSlug   string `json:"scene_slug"`
+	SceneTitle  string `json:"scene_title"`
+	SceneSite   string `json:"scene_site"`
+	SceneDate   string `json:"scene_date"`
+	MagnetCount int    `json:"magnet_count"`
+	NewCount    int    `json:"new_count"`
+	ProcessedAt int64  `json:"processed_at"`
+}
+
+type rssProgress struct {
+	Running   bool   `json:"running"`
+	Total     int    `json:"total"`
+	Done      int    `json:"done"`
+	NewScenes int    `json:"new_scenes"`
+	NewMagnet int    `json:"new_magnets"`
+	Matched   int    `json:"matched"`
+	Unmatched int    `json:"unmatched"`
+	Failed    int    `json:"failed"`
+	Skipped   int    `json:"skipped"`
+	Message   string `json:"message"`
+	StartedAt int64  `json:"started_at"`
+}
+
+var (
+	rssProgressMu sync.Mutex
+	rssProgresses = map[int64]*rssProgress{}
+)
+
+func rssProgressOf(feedID int64) rssProgress {
+	rssProgressMu.Lock()
+	defer rssProgressMu.Unlock()
+	if p := rssProgresses[feedID]; p != nil {
+		return *p
+	}
+	return rssProgress{}
+}
+
+func rssSetProgress(feedID int64, fn func(*rssProgress)) {
+	rssProgressMu.Lock()
+	defer rssProgressMu.Unlock()
+	p := rssProgresses[feedID]
+	if p == nil {
+		p = &rssProgress{}
+		rssProgresses[feedID] = p
+	}
+	fn(p)
+}
+
+// ---------- feed storage ----------
+
+func listRSSFeeds() []rssFeed {
+	feeds := []rssFeed{}
+	if pool == nil {
+		return feeds
+	}
+	rows, err := pool.Query(context.Background(),
+		`SELECT id,name,url,enabled,cron,last_run,last_result FROM rss_feeds ORDER BY id`)
+	if err != nil {
+		return feeds
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var f rssFeed
+		if rows.Scan(&f.ID, &f.Name, &f.URL, &f.Enabled, &f.Cron, &f.LastRun, &f.LastResult) == nil {
+			if f.Enabled {
+				if slot, ok := nextCronSlot(f.Cron, time.Now()); ok {
+					f.NextRun = slot.Format("2006-01-02 15:04")
+				}
+			}
+			feeds = append(feeds, f)
+		}
+	}
+	return feeds
+}
+
+func getRSSFeed(id int64) (rssFeed, bool) {
+	for _, f := range listRSSFeeds() {
+		if f.ID == id {
+			return f, true
+		}
+	}
+	return rssFeed{}, false
+}
+
+func saveRSSFeed(f rssFeed) (rssFeed, error) {
+	f.Name = strings.TrimSpace(f.Name)
+	f.URL = strings.TrimSpace(f.URL)
+	if f.URL == "" {
+		return f, fmt.Errorf("RSS 链接不能为空")
+	}
+	u, err := url.Parse(f.URL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return f, fmt.Errorf("RSS 链接应为 http/https 地址")
+	}
+	if f.Name == "" {
+		f.Name = u.Host
+	}
+	f.Cron = strings.Join(strings.Fields(f.Cron), " ")
+	if f.Cron == "" {
+		f.Cron = defaultRSSFeedCron
+	}
+	if _, err := parseCron(f.Cron); err != nil {
+		return f, err
+	}
+	now := time.Now().Unix()
+	if f.ID > 0 {
+		tag, err := pool.Exec(context.Background(),
+			`UPDATE rss_feeds SET name=$1,url=$2,enabled=$3,cron=$4,updated=$5 WHERE id=$6`,
+			f.Name, f.URL, f.Enabled, f.Cron, now, f.ID)
+		if err != nil {
+			return f, err
+		}
+		if tag.RowsAffected() == 0 {
+			return f, fmt.Errorf("RSS 不存在（可能已被删除）")
+		}
+	} else {
+		err := pool.QueryRow(context.Background(),
+			`INSERT INTO rss_feeds(name,url,enabled,cron,created,updated) VALUES($1,$2,$3,$4,$5,$5) RETURNING id`,
+			f.Name, f.URL, f.Enabled, f.Cron, now).Scan(&f.ID)
+		if err != nil {
+			return f, err
+		}
+	}
+	saved, _ := getRSSFeed(f.ID)
+	return saved, nil
+}
+
+func recentRSSItems(limit int) []rssItemRecord {
+	items := []rssItemRecord{}
+	if pool == nil {
+		return items
+	}
+	rows, err := pool.Query(context.Background(), `
+SELECT i.id,i.feed_id,coalesce(f.name,''),i.title,i.link,i.status,i.reason,
+       i.scene_slug,i.scene_title,i.scene_site,i.scene_date,
+       i.magnet_count,i.new_count,i.processed_at
+FROM rss_items i LEFT JOIN rss_feeds f ON f.id=i.feed_id
+ORDER BY i.processed_at DESC, i.id DESC LIMIT $1`, limit)
+	if err != nil {
+		return items
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var it rssItemRecord
+		if rows.Scan(&it.ID, &it.FeedID, &it.FeedName, &it.Title, &it.Link,
+			&it.Status, &it.Reason, &it.SceneSlug, &it.SceneTitle, &it.SceneSite,
+			&it.SceneDate, &it.MagnetCount, &it.NewCount, &it.ProcessedAt) == nil {
+			items = append(items, it)
+		}
+	}
+	return items
+}
+
+// ---------- RSS parsing (RSS 2.0 / Atom / RDF) ----------
+
+type rssEntry struct {
+	Title       string
+	Link        string
+	GUID        string
+	Description string
+	Content     string
+	PubDate     string
+	Enclosures  []string
+}
+
+type xmlText struct {
+	Text string `xml:",chardata"`
+}
+
+func parseRSSFeed(raw string) ([]rssEntry, error) {
+	// Generic walk: collect <item>/<entry> blocks, then pull the
+	// fields we need out of each block. Namespace prefixes vary
+	// wildly between generators; a tolerant scan beats strict
+	// struct decoding here.
+	dec := xml.NewDecoder(strings.NewReader(raw))
+	dec.Strict = false
+	dec.Entity = xml.HTMLEntity
+	entries := []rssEntry{}
+	var cur *rssEntry
+	var field string
+	var buf strings.Builder
+	flushField := func() {
+		if cur == nil || field == "" {
+			return
+		}
+		v := strings.TrimSpace(buf.String())
+		switch field {
+		case "title":
+			if cur.Title == "" {
+				cur.Title = stripTags(v)
+			}
+		case "link":
+			if cur.Link == "" && strings.HasPrefix(v, "http") {
+				cur.Link = v
+			}
+		case "guid", "id":
+			if cur.GUID == "" {
+				cur.GUID = v
+			}
+		case "description", "summary":
+			cur.Description += v
+		case "encoded", "content":
+			cur.Content += v
+		case "pubdate", "published", "updated", "date":
+			if cur.PubDate == "" {
+				cur.PubDate = v
+			}
+		}
+		buf.Reset()
+		field = ""
+	}
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			if len(entries) == 0 && cur == nil {
+				return nil, fmt.Errorf("RSS 内容无法解析：%v", err)
+			}
+			break
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			name := strings.ToLower(t.Name.Local)
+			if name == "item" || name == "entry" {
+				cur = &rssEntry{}
+				continue
+			}
+			if cur == nil {
+				continue
+			}
+			if name == "enclosure" || name == "link" {
+				for _, a := range t.Attr {
+					if strings.ToLower(a.Name.Local) == "href" && strings.HasPrefix(a.Value, "http") {
+						rel := ""
+						for _, b := range t.Attr {
+							if strings.ToLower(b.Name.Local) == "rel" {
+								rel = b.Value
+							}
+						}
+						if name == "enclosure" || rel == "" || rel == "alternate" {
+							if cur.Link == "" && name == "link" {
+								cur.Link = a.Value
+							} else {
+								cur.Enclosures = append(cur.Enclosures, a.Value)
+							}
+						}
+					}
+					if name == "enclosure" && strings.ToLower(a.Name.Local) == "url" {
+						cur.Enclosures = append(cur.Enclosures, a.Value)
+					}
+				}
+			}
+			field = name
+			buf.Reset()
+		case xml.CharData:
+			if cur != nil && field != "" {
+				buf.Write([]byte(t))
+			}
+		case xml.EndElement:
+			name := strings.ToLower(t.Name.Local)
+			if (name == "item" || name == "entry") && cur != nil {
+				flushField()
+				if cur.GUID == "" {
+					cur.GUID = cur.Link + "|" + cur.Title
+				}
+				entries = append(entries, *cur)
+				cur = nil
+				field = ""
+				continue
+			}
+			if cur != nil && name == field {
+				flushField()
+			}
+		}
+	}
+	if len(entries) == 0 {
+		return nil, fmt.Errorf("RSS 里没有条目（链接可能不是 RSS，或需要登录/被拦截）")
+	}
+	return entries, nil
+}
+
+// ---------- identity guessing from an RSS item ----------
+
+type rssIdentity struct {
+	Code       string
+	Title      string
+	Site       string
+	Date       string // YYYY-MM-DD
+	Performers []string
+}
+
+var (
+	rssWesternRe = regexp.MustCompile(`(?i)^\s*\[?([A-Za-z][A-Za-z0-9&' .-]{1,40}?)[\]. ]+(\d{2})\.(\d{2})\.(\d{2})\b[ ._-]*(.*)$`)
+	rssDateRe    = regexp.MustCompile(`\b(20\d{2})[-./](\d{1,2})[-./](\d{1,2})\b`)
+	rssBracketRe = regexp.MustCompile(`^\s*\[([^\]]{2,40})\]\s*(.+)$`)
+	rssDashRe    = regexp.MustCompile(`^\s*([A-Za-z][A-Za-z0-9&' .-]{1,40}?)\s+-\s+(.+)$`)
+)
+
+// guessRSSIdentity extracts site/date/title/code from an item or
+// resource name like "BrazzersExxtra.21.02.01 Some Title 1080p" or
+// "[Vixen] 2027-01-01 Some Title". It only guesses search terms;
+// the final match verdict is verifyMatch against a real scene.
+func guessRSSIdentity(name string) rssIdentity {
+	var id rssIdentity
+	s := strings.TrimSpace(html.UnescapeString(name))
+	if m := jpCodeRe.FindStringSubmatch(s); m != nil {
+		if a := strings.ToLower(m[1]); a != "mp4" && a != "xxx" && a != "hd" && a != "4k" {
+			id.Code = strings.ToUpper(m[1]) + "-" + m[2]
+		}
+	}
+	if m := rssWesternRe.FindStringSubmatch(s); m != nil {
+		id.Site = strings.TrimSpace(m[1])
+		id.Date = "20" + m[2] + "-" + m[3] + "-" + m[4]
+		id.Title = cleanRSSTitle(m[5])
+		return id
+	}
+	if m := rssDateRe.FindStringSubmatch(s); m != nil {
+		id.Date = m[1] + "-" + pad2(m[2]) + "-" + pad2(m[3])
+	}
+	rest := s
+	if m := rssBracketRe.FindStringSubmatch(rest); m != nil {
+		id.Site = strings.TrimSpace(m[1])
+		rest = m[2]
+	} else if m := rssDashRe.FindStringSubmatch(rest); m != nil && id.Date != "" {
+		id.Site = strings.TrimSpace(m[1])
+		rest = m[2]
+	}
+	id.Title = cleanRSSTitle(rssDateRe.ReplaceAllString(rest, " "))
+	return id
+}
+
+var rssQualityRe = regexp.MustCompile(`(?i)\b(2160p?|1080p?|720p?|480p?|4k|uhd|fhd|hd|sd|x264|x265|h\.?264|h\.?265|hevc|avc|mp4|mkv|web-?dl|webrip|bluray|xxx|中字|字幕|无码|有码)\b`)
+
+func cleanRSSTitle(s string) string {
+	s = rssQualityRe.ReplaceAllString(s, " ")
+	s = strings.NewReplacer(".", " ", "_", " ", "[", " ", "]", " ", "(", " ", ")", " ").Replace(s)
+	s = spaceRe.ReplaceAllString(s, " ")
+	return strings.Trim(s, " -|·")
+}
+
+// matchRSSScene searches TPDB for candidate scenes and keeps the
+// one whose strong combination verifies against the magnets (or
+// the item title). Returns the scene and the magnets that match.
+func matchRSSScene(entry rssEntry, magnets []Resource) (Scene, []Resource, string) {
+	names := []string{entry.Title}
+	ids := []rssIdentity{guessRSSIdentity(entry.Title)}
+	for _, r := range magnets {
+		names = append(names, r.Name)
+		ids = append(ids, guessRSSIdentity(r.Name))
+	}
+	queries := []Filters{}
+	seenQ := map[string]bool{}
+	addQ := func(f Filters) {
+		k := f.Q + "|" + f.SearchType
+		if strings.TrimSpace(f.Q) != "" && !seenQ[k] {
+			seenQ[k] = true
+			queries = append(queries, f)
+		}
+	}
+	for _, id := range ids {
+		if id.Code != "" {
+			addQ(Filters{Q: id.Code, SearchType: "code"})
+		}
+	}
+	for _, id := range ids {
+		if id.Site != "" && id.Date != "" {
+			addQ(Filters{Q: id.Site + " " + strings.ReplaceAll(id.Date[2:], "-", "."), SearchType: ""})
+		}
+		if id.Title != "" {
+			addQ(Filters{Q: id.Title, SearchType: "title"})
+		}
+	}
+	if len(queries) == 0 {
+		addQ(Filters{Q: cleanRSSTitle(entry.Title)})
+	}
+	if len(queries) > 4 {
+		queries = queries[:4]
+	}
+	candidates := []Scene{}
+	seenScene := map[string]bool{}
+	var searchErr error
+	for _, q := range queries {
+		items, _, _, err := tpdbScenesChunk(q, 1, 25, false)
+		if err != nil {
+			searchErr = err
+			continue
+		}
+		for _, sc := range items {
+			k := sc.ID + "|" + sc.Slug
+			if !seenScene[k] {
+				seenScene[k] = true
+				candidates = append(candidates, sc)
+			}
+		}
+		if len(candidates) >= 25 {
+			break
+		}
+	}
+	if len(candidates) == 0 {
+		if searchErr != nil {
+			return Scene{}, nil, "TPDB 搜索失败：" + searchErr.Error()
+		}
+		return Scene{}, nil, "TPDB 没搜到对应场景（片名/番号/片商+日期都对不上）"
+	}
+	bestScore := -1
+	var bestScene Scene
+	var bestMatched []Resource
+	bestReason := ""
+	for _, sc := range candidates {
+		codes := deriveCodes(sc)
+		matched := []Resource{}
+		for _, r := range magnets {
+			status, _ := verifyMatch(sc, codes, []string{r.Name, entry.Title})
+			if status == "ok" {
+				matched = append(matched, r)
+			}
+		}
+		score := len(matched)*1000 + scoreMatch(sc, codes, strings.Join(names, " "), "")
+		if len(matched) > 0 && score > bestScore {
+			bestScore, bestScene, bestMatched = score, sc, matched
+		}
+		if bestReason == "" {
+			_, reasons := verifyMatch(sc, codes, names)
+			if len(reasons) > 0 {
+				bestReason = strings.Join(reasons, "、")
+			}
+		}
+	}
+	if len(bestMatched) == 0 {
+		reason := "搜到候选场景但强组合没对上"
+		if bestReason != "" {
+			reason += "（" + bestReason + "）"
+		}
+		return Scene{}, nil, reason
+	}
+	return bestScene, bestMatched, ""
+}
+
+// storeRSSMagnets writes matched magnets into the scene resource
+// cache (alias rows, merged, background-unpacked) and returns how
+// many were newly collected by RSS for this scene.
+func storeRSSMagnets(feed rssFeed, sc Scene, magnets []Resource, pageURL string) int {
+	entries := []externalEntry{}
+	for _, r := range magnets {
+		entries = append(entries, externalEntry{
+			Code: sc.Code, Title: sc.Title, Site: firstNonEmpty(sc.SiteShort, sc.Site),
+			Date: sc.Date, Performers: sc.Performers,
+			Magnet: r.Magnet, Name: r.Name, SizeBytes: r.SizeBytes,
+			Source: "RSS · " + feed.Name, PageURL: firstNonEmpty(r.PageURL, pageURL),
+		})
+	}
+	if _, err := importExternalEntries(context.Background(), entries, "RSS · "+feed.Name); err != nil {
+		logWarn("RSS 收录写入失败：%s，%s，原因 %v", feed.Name, sceneLogLabel(sc), err)
+		return 0
+	}
+	newCount := 0
+	now := time.Now().Unix()
+	for _, r := range magnets {
+		tag, err := pool.Exec(context.Background(),
+			`INSERT INTO rss_magnets(hash,scene_slug,feed_id,first_seen) VALUES($1,$2,$3,$4)
+			 ON CONFLICT(hash,scene_slug) DO NOTHING`,
+			strings.ToLower(r.Hash), sc.Slug, feed.ID, now)
+		if err == nil && tag.RowsAffected() > 0 {
+			newCount++
+		}
+	}
+	return newCount
+}
+
+// ---------- refresh engine ----------
+
+type rssBatchResult struct {
+	Feed      rssFeed
+	Total     int
+	NewScenes int
+	NewMagnet int
+	Matched   int
+	Unmatched int
+	Failed    int
+	Skipped   int
+	Lines     []string // collected lines for the success template
+	FailLines []string
+	Reason    string
+	Err       error
+}
+
+var rssFetchPage = func(label, target string) (string, string, error) {
+	return cfBypassFetcher(label, false, nil)(target, map[string]string{
+		"Accept": "text/html,application/xhtml+xml,application/rss+xml,application/atom+xml,*/*",
+	})
+}
+
+// refreshRSSFeed runs one feed refresh synchronously (callers run
+// it in a goroutine). manual=true reprocesses every item; cron
+// refreshes only new/changed/failed items.
+func refreshRSSFeed(feed rssFeed, manual bool) rssBatchResult {
+	res := rssBatchResult{Feed: feed}
+	start := time.Now()
+	rssSetProgress(feed.ID, func(p *rssProgress) {
+		*p = rssProgress{Running: true, StartedAt: start.Unix(),
+			Message: "正在读取 RSS…"}
+	})
+	defer func() {
+		rssSetProgress(feed.ID, func(p *rssProgress) {
+			p.Running = false
+			p.Total, p.Done = res.Total, res.Total
+			p.NewScenes, p.NewMagnet = res.NewScenes, res.NewMagnet
+			p.Matched, p.Unmatched, p.Failed, p.Skipped =
+				res.Matched, res.Unmatched, res.Failed, res.Skipped
+			if res.Err != nil {
+				p.Message = "刷新失败：" + res.Err.Error()
+			} else {
+				p.Message = fmt.Sprintf("完成：新收录 %d 部 / %d 条磁力，匹配 %d，未匹配 %d，失败 %d，跳过 %d",
+					res.NewScenes, res.NewMagnet, res.Matched, res.Unmatched, res.Failed, res.Skipped)
+			}
+		})
+	}()
+	_, _ = pool.Exec(context.Background(),
+		`UPDATE rss_feeds SET last_run=$1 WHERE id=$2`, start.Unix(), feed.ID)
+	logInfo("RSS 刷新开始：%s（%s），%s，走 NAS 流量", feed.Name, logHostPath(feed.URL),
+		map[bool]string{true: "手动刷新，全部条目重新处理", false: "自动刷新，只处理新条目"}[manual])
+	raw, via, err := rssFetchPage("RSS「"+feed.Name+"」", feed.URL)
+	if err != nil {
+		res.Err = err
+		res.Reason = err.Error()
+		res.FailLines = append(res.FailLines, "• 读取 RSS 失败："+truncate(err.Error(), 120))
+		_, _ = pool.Exec(context.Background(),
+			`UPDATE rss_feeds SET last_result=$1 WHERE id=$2`,
+			"失败 "+start.Format("2006-01-02 15:04")+"："+truncate(err.Error(), 160), feed.ID)
+		logError("RSS 刷新失败：%s，地址 %s，原因 %v；先检查 RSS 链接、NAS 代理和过 CF 设置", feed.Name, logHostPath(feed.URL), err)
+		notifyRSSBatch(res)
+		return res
+	}
+	entries, err := parseRSSFeed(raw)
+	if err != nil {
+		res.Err = err
+		res.Reason = err.Error()
+		res.FailLines = append(res.FailLines, "• "+err.Error())
+		_, _ = pool.Exec(context.Background(),
+			`UPDATE rss_feeds SET last_result=$1 WHERE id=$2`,
+			"失败 "+start.Format("2006-01-02 15:04")+"："+truncate(err.Error(), 160), feed.ID)
+		logError("RSS 刷新失败：%s，%v", feed.Name, err)
+		notifyRSSBatch(res)
+		return res
+	}
+	res.Total = len(entries)
+	logInfo("RSS 读取成功：%s 共 %d 条（经 %s），开始逐条进资源页抓磁力", feed.Name, len(entries), via)
+	for i, entry := range entries {
+		rssSetProgress(feed.ID, func(p *rssProgress) {
+			p.Total, p.Done = res.Total, i
+			p.Message = fmt.Sprintf("处理中 %d/%d：%s", i+1, res.Total, truncate(entry.Title, 60))
+		})
+		processRSSEntry(feed, entry, manual, &res)
+		if i+1 < len(entries) {
+			time.Sleep(300 * time.Millisecond) // gentle on the source site
+		}
+	}
+	summary := fmt.Sprintf("成功 %s：共 %d 条，新收录 %d 部/%d 条磁力，匹配 %d，未匹配 %d，失败 %d，跳过 %d",
+		start.Format("2006-01-02 15:04"), res.Total, res.NewScenes, res.NewMagnet,
+		res.Matched, res.Unmatched, res.Failed, res.Skipped)
+	_, _ = pool.Exec(context.Background(),
+		`UPDATE rss_feeds SET last_result=$1 WHERE id=$2`, summary, feed.ID)
+	logInfo("RSS 刷新完成：%s，共 %d 条，新收录 %d 部 / %d 条磁力，匹配 %d 条，未匹配 %d 条，失败 %d 条，已收录跳过 %d 条，耗时 %s，走 NAS 流量",
+		feed.Name, res.Total, res.NewScenes, res.NewMagnet, res.Matched,
+		res.Unmatched, res.Failed, res.Skipped, fmtElapsed(time.Since(start)))
+	notifyRSSBatch(res)
+	return res
+}
+
+func processRSSEntry(feed rssFeed, entry rssEntry, manual bool, res *rssBatchResult) {
+	now := time.Now().Unix()
+	// Existing record?
+	var oldStatus, oldLink, oldTitle string
+	err := pool.QueryRow(context.Background(),
+		`SELECT status,link,title FROM rss_items WHERE feed_id=$1 AND guid=$2`,
+		feed.ID, entry.GUID).Scan(&oldStatus, &oldLink, &oldTitle)
+	exists := err == nil
+	if exists && !manual && oldStatus != "failed" &&
+		oldLink == entry.Link && oldTitle == entry.Title {
+		res.Skipped++
+		_, _ = pool.Exec(context.Background(),
+			`UPDATE rss_items SET last_seen=$1 WHERE feed_id=$2 AND guid=$3`,
+			now, feed.ID, entry.GUID)
+		return
+	}
+	// Collect magnets: directly in the item, then from its page.
+	source := "RSS · " + feed.Name
+	magnets := extractMagnets(entry.Description+" "+entry.Content, source, entry.Link)
+	pageErr := error(nil)
+	links := []string{}
+	if entry.Link != "" {
+		links = append(links, entry.Link)
+	}
+	links = append(links, entry.Enclosures...)
+	seenLink := map[string]bool{}
+	for _, link := range links {
+		if link == "" || seenLink[link] {
+			continue
+		}
+		seenLink[link] = true
+		if strings.HasPrefix(strings.ToLower(link), "magnet:") {
+			magnets = append(magnets, extractMagnets(link, source, entry.Link)...)
+			continue
+		}
+		page, _, ferr := rssFetchPage("RSS「"+feed.Name+"」", link)
+		if ferr != nil {
+			pageErr = ferr
+			continue
+		}
+		found := extractMagnets(page, source, link)
+		if len(found) == 0 {
+			// Follow a few likely detail/download links on the page.
+			followed := 0
+			for _, a := range anchors(page, link) {
+				if followed >= 5 {
+					break
+				}
+				low := strings.ToLower(a.URL + " " + a.Text)
+				if !(strings.Contains(low, "magnet") || strings.Contains(low, "torrent") ||
+					strings.Contains(low, "download") || strings.Contains(low, "detail") ||
+					strings.Contains(a.Text, "磁力") || strings.Contains(a.Text, "下载")) {
+					continue
+				}
+				if seenLink[a.URL] || !strings.HasPrefix(a.URL, "http") {
+					continue
+				}
+				seenLink[a.URL] = true
+				followed++
+				sub, _, serr := rssFetchPage("RSS「"+feed.Name+"」", a.URL)
+				if serr == nil {
+					found = append(found, extractMagnets(sub, source, a.URL)...)
+				}
+			}
+		}
+		magnets = append(magnets, found...)
+	}
+	// Dedupe by hash; name fallback to the item title.
+	byHash := map[string]Resource{}
+	order := []string{}
+	for _, r := range magnets {
+		h := strings.ToLower(r.Hash)
+		if h == "" {
+			continue
+		}
+		if r.Name == "" || strings.HasPrefix(r.Name, "未命名资源") {
+			if entry.Title != "" {
+				r.Name = entry.Title
+			}
+		}
+		r.Source = source
+		r.Sources = []string{source}
+		if _, dup := byHash[h]; !dup {
+			byHash[h] = r
+			order = append(order, h)
+		}
+	}
+	magnets = magnets[:0]
+	for _, h := range order {
+		magnets = append(magnets, byHash[h])
+	}
+	sort.Slice(magnets, func(i, j int) bool { return magnets[i].Name < magnets[j].Name })
+
+	record := rssItemRecord{FeedID: feed.ID, Title: entry.Title, Link: entry.Link,
+		MagnetCount: len(magnets), ProcessedAt: now}
+	if len(magnets) == 0 {
+		record.Status = "failed"
+		if pageErr != nil {
+			record.Reason = "资源页打开失败：" + truncate(pageErr.Error(), 140)
+		} else {
+			record.Reason = "资源页里没找到磁力链接"
+		}
+		res.Failed++
+		res.FailLines = append(res.FailLines,
+			fmt.Sprintf("• 《%s》%s", truncate(entry.Title, 60), record.Reason))
+		logWarn("RSS 条目失败：%s《%s》，%s", feed.Name, truncate(entry.Title, 80), record.Reason)
+		saveRSSItem(feed, entry, record, magnets)
+		return
+	}
+	sc, matched, reason := matchRSSScene(entry, magnets)
+	if len(matched) == 0 {
+		record.Status = "unmatched"
+		record.Reason = reason
+		res.Unmatched++
+		res.FailLines = append(res.FailLines,
+			fmt.Sprintf("• 《%s》未匹配：%s", truncate(entry.Title, 60), truncate(reason, 100)))
+		logInfo("RSS 条目未匹配：%s《%s》抓到 %d 条磁力，%s；已记收录记录，手动刷新会重试",
+			feed.Name, truncate(entry.Title, 80), len(magnets), reason)
+		saveRSSItem(feed, entry, record, magnets)
+		return
+	}
+	for i := range matched {
+		matched[i].MatchStatus = "ok"
+		matched[i].Imported = true
+		rankResource(&matched[i])
+	}
+	newCount := storeRSSMagnets(feed, sc, matched, entry.Link)
+	record.Status = "matched"
+	record.SceneSlug, record.SceneTitle = sc.Slug, sc.Title
+	record.SceneSite, record.SceneDate = sc.Site, dateOnly(sc.Date)
+	record.NewCount = newCount
+	res.Matched++
+	if newCount > 0 {
+		res.NewScenes++
+		res.NewMagnet += newCount
+		res.Lines = append(res.Lines, fmt.Sprintf("• %s %s《%s》新增 %d 条",
+			sc.Site, dateOnly(sc.Date), sc.Title, newCount))
+	}
+	logInfo("RSS 收录：%s《%s》匹配到 %s，磁力 %d 条（新收录 %d 条，已在场景详情页显示，来源标 RSS）",
+		feed.Name, truncate(entry.Title, 80), sceneLogLabel(sc), len(matched), newCount)
+	saveRSSItem(feed, entry, record, magnets)
+}
+
+func saveRSSItem(feed rssFeed, entry rssEntry, rec rssItemRecord, magnets []Resource) {
+	now := time.Now().Unix()
+	mb, _ := json.Marshal(magnets)
+	_, err := pool.Exec(context.Background(), `
+INSERT INTO rss_items(feed_id,guid,link,title,pub_date,status,reason,scene_slug,
+  scene_title,scene_site,scene_date,magnet_count,new_count,magnets,first_seen,last_seen,processed_at)
+VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15,$15)
+ON CONFLICT(feed_id,guid) DO UPDATE SET link=excluded.link,title=excluded.title,
+  pub_date=excluded.pub_date,status=excluded.status,reason=excluded.reason,
+  scene_slug=excluded.scene_slug,scene_title=excluded.scene_title,
+  scene_site=excluded.scene_site,scene_date=excluded.scene_date,
+  magnet_count=excluded.magnet_count,new_count=excluded.new_count,
+  magnets=excluded.magnets,last_seen=excluded.last_seen,processed_at=excluded.processed_at`,
+		feed.ID, entry.GUID, entry.Link, entry.Title, entry.PubDate, rec.Status,
+		rec.Reason, rec.SceneSlug, rec.SceneTitle, rec.SceneSite, rec.SceneDate,
+		rec.MagnetCount, rec.NewCount, mb, now)
+	if err != nil {
+		logWarn("RSS 收录记录保存失败：%s《%s》，原因 %v", feed.Name, truncate(entry.Title, 60), err)
+	}
+}
+
+// startRSSRefresh launches a refresh unless one is already running.
+func startRSSRefresh(feed rssFeed, manual bool) bool {
+	if rssProgressOf(feed.ID).Running {
+		return false
+	}
+	rssSetProgress(feed.ID, func(p *rssProgress) {
+		*p = rssProgress{Running: true, StartedAt: time.Now().Unix(), Message: "排队中…"}
+	})
+	go refreshRSSFeed(feed, manual)
+	return true
+}
+
+// rssScheduler: cron auto-refresh per enabled feed (catches up
+// once if the container was off at the slot, like other timers).
+func rssScheduler() {
+	for {
+		time.Sleep(30 * time.Second)
+		if pool == nil {
+			continue
+		}
+		now := time.Now()
+		for _, feed := range listRSSFeeds() {
+			if !feed.Enabled || rssProgressOf(feed.ID).Running {
+				continue
+			}
+			if cronDue(now, feed.LastRun, feed.Cron) {
+				logInfo("RSS 自动刷新到点：%s（cron %s），走 NAS 流量", feed.Name, feed.Cron)
+				startRSSRefresh(feed, false)
+			}
+		}
+	}
+}
+
+// ---------- Telegram notification ----------
+
+type notifyConfig struct {
+	Enabled         bool
+	Token           string
+	ChatID          string
+	ThreadID        string
+	Success         bool
+	Failure         bool
+	SuccessTemplate string
+	FailureTemplate string
+}
+
+func loadNotifyConfig() notifyConfig {
+	cfg := notifyConfig{
+		Enabled:  getSetting("notify_enabled", "") != "0",
+		Token:    getSetting("tg_bot_token", ""),
+		ChatID:   getSetting("tg_chat_id", ""),
+		ThreadID: getSetting("tg_thread_id", ""),
+		Success:  getSetting("notify_success", "") != "0",
+		Failure:  getSetting("notify_failure", "") != "0",
+	}
+	cfg.SuccessTemplate = getSetting("notify_success_template", "")
+	if strings.TrimSpace(cfg.SuccessTemplate) == "" {
+		cfg.SuccessTemplate = defaultNotifySuccessTemplate
+	}
+	cfg.FailureTemplate = getSetting("notify_failure_template", "")
+	if strings.TrimSpace(cfg.FailureTemplate) == "" {
+		cfg.FailureTemplate = defaultNotifyFailureTemplate
+	}
+	return cfg
+}
+
+var notifyVarRe = regexp.MustCompile(`\{\{\s*([a-z_]+)(?:\s+or\s+'([^']*)')?(?:\s*\|\s*telegram_html\((\d+)\))?\s*\}\}`)
+
+// renderNotifyTemplate fills {{var}} placeholders; values are
+// HTML-escaped (the template itself may carry <b> etc. for
+// Telegram HTML parse mode). Supports Yori-style
+// {{ title or '未知' | telegram_html(128) }}.
+func renderNotifyTemplate(tpl string, vars map[string]string) string {
+	out := notifyVarRe.ReplaceAllStringFunc(tpl, func(m string) string {
+		sub := notifyVarRe.FindStringSubmatch(m)
+		v := vars[sub[1]]
+		if v == "" {
+			v = sub[2]
+		}
+		if sub[3] != "" {
+			if n, err := strconv.Atoi(sub[3]); err == nil && n > 0 {
+				if r := []rune(v); len(r) > n {
+					v = string(r[:n]) + "…"
+				}
+			}
+		}
+		return html.EscapeString(v)
+	})
+	// Drop lines left empty by an empty {{items}} etc.
+	lines := []string{}
+	for _, line := range strings.Split(out, "\n") {
+		if strings.TrimSpace(line) != "" {
+			lines = append(lines, line)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// sendTelegram posts one message. The bot token travels in the
+// URL path, so errors are scrubbed of it before returning/logging.
+func sendTelegram(cfg notifyConfig, text string) error {
+	if cfg.Token == "" {
+		return fmt.Errorf("未填写机器人 Token")
+	}
+	if cfg.ChatID == "" {
+		return fmt.Errorf("未填写聊天 ID")
+	}
+	payload := map[string]any{
+		"chat_id": cfg.ChatID, "text": text,
+		"parse_mode": "HTML", "disable_web_page_preview": true,
+	}
+	if tid, err := strconv.ParseInt(strings.TrimSpace(cfg.ThreadID), 10, 64); err == nil && tid > 0 {
+		payload["message_thread_id"] = tid
+	}
+	b, _ := json.Marshal(payload)
+	apiURL := "https://api.telegram.org/bot" + cfg.Token + "/sendMessage"
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "POST", apiURL, bytes.NewReader(b))
+	if err != nil {
+		return fmt.Errorf("Telegram 请求构造失败")
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := outboundClient(apiURL).Do(req)
+	if err != nil {
+		return fmt.Errorf("连不上 Telegram：%s", scrubTGToken(err.Error(), cfg.Token))
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	var d struct {
+		OK          bool   `json:"ok"`
+		Description string `json:"description"`
+	}
+	_ = json.Unmarshal(body, &d)
+	if !d.OK {
+		desc := d.Description
+		if desc == "" {
+			desc = fmt.Sprintf("HTTP %d", resp.StatusCode)
+		}
+		return fmt.Errorf("Telegram 返回失败：%s", scrubTGToken(desc, cfg.Token))
+	}
+	return nil
+}
+
+func scrubTGToken(s, token string) string {
+	if token != "" {
+		s = strings.ReplaceAll(s, token, "***")
+	}
+	return s
+}
+
+// notifyRSSBatch sends the per-refresh summary (success and/or
+// failure) when notifications are configured.
+func notifyRSSBatch(res rssBatchResult) {
+	cfg := loadNotifyConfig()
+	if !cfg.Enabled || cfg.Token == "" || cfg.ChatID == "" {
+		return
+	}
+	vars := map[string]string{
+		"feed_name": res.Feed.Name, "total": strconv.Itoa(res.Total),
+		"new_scenes": strconv.Itoa(res.NewScenes), "new_magnets": strconv.Itoa(res.NewMagnet),
+		"matched": strconv.Itoa(res.Matched), "unmatched": strconv.Itoa(res.Unmatched),
+		"failed": strconv.Itoa(res.Failed), "skipped": strconv.Itoa(res.Skipped),
+		"items": strings.Join(res.Lines, "\n"), "reason": res.Reason,
+		"time": time.Now().Format("2006-01-02 15:04"),
+	}
+	if cfg.Success && res.NewMagnet > 0 {
+		text := renderNotifyTemplate(cfg.SuccessTemplate, vars)
+		if err := sendTelegram(cfg, text); err != nil {
+			logWarn("TG 通知发送失败：RSS「%s」收录成功汇总，原因 %v；先检查机器人 Token、聊天 ID 和 NAS 代理", res.Feed.Name, err)
+		} else {
+			logInfo("TG 通知已发送：RSS「%s」新收录 %d 部 / %d 条磁力汇总，走 NAS 流量", res.Feed.Name, res.NewScenes, res.NewMagnet)
+		}
+	}
+	if cfg.Failure && (res.Err != nil || res.Failed > 0) {
+		vars["items"] = strings.Join(res.FailLines, "\n")
+		if vars["reason"] == "" {
+			vars["reason"] = fmt.Sprintf("%d 条失败，详情见上面逐条", res.Failed)
+		}
+		text := renderNotifyTemplate(cfg.FailureTemplate, vars)
+		if err := sendTelegram(cfg, text); err != nil {
+			logWarn("TG 通知发送失败：RSS「%s」失败汇总，原因 %v；先检查机器人 Token、聊天 ID 和 NAS 代理", res.Feed.Name, err)
+		} else {
+			logInfo("TG 通知已发送：RSS「%s」失败汇总（失败 %d 条），走 NAS 流量", res.Feed.Name, res.Failed)
+		}
+	}
+}
+
+// ---------- HTTP handlers ----------
+
+func rssHandler(w http.ResponseWriter, r *http.Request) {
+	switch {
+	case r.Method == "GET":
+		feeds := listRSSFeeds()
+		progress := map[string]rssProgress{}
+		for _, f := range feeds {
+			progress[strconv.FormatInt(f.ID, 10)] = rssProgressOf(f.ID)
+		}
+		sendJSON(w, 200, map[string]any{
+			"feeds": feeds, "progress": progress,
+			"items": recentRSSItems(100), "default_cron": defaultRSSFeedCron,
+		})
+	case r.Method == "POST":
+		var f rssFeed
+		if err := bodyJSON(r, &f); err != nil {
+			sendErr(w, err)
+			return
+		}
+		saved, err := saveRSSFeed(f)
+		if err != nil {
+			sendErr(w, err)
+			return
+		}
+		logInfo("RSS 已保存：%s，地址 %s，%s，自动刷新 cron %s（下次 %s）",
+			saved.Name, logHostPath(saved.URL), logOnOff(saved.Enabled), saved.Cron, saved.NextRun)
+		sendJSON(w, 200, saved)
+	case r.Method == "DELETE":
+		id, _ := strconv.ParseInt(r.URL.Query().Get("id"), 10, 64)
+		feed, _ := getRSSFeed(id)
+		if _, err := pool.Exec(context.Background(), `DELETE FROM rss_feeds WHERE id=$1`, id); err != nil {
+			sendErr(w, err)
+			return
+		}
+		_, _ = pool.Exec(context.Background(), `DELETE FROM rss_items WHERE feed_id=$1`, id)
+		logInfo("RSS 已删除：%s（已收录进场景的资源保留，不受影响）", feed.Name)
+		sendJSON(w, 200, map[string]any{"ok": true})
+	default:
+		sendJSON(w, 405, map[string]any{"error": "方法不支持"})
+	}
+}
+
+func rssRefreshHandler(w http.ResponseWriter, r *http.Request) {
+	var d struct {
+		ID int64 `json:"id"` // 0 = all enabled feeds
+	}
+	_ = bodyJSON(r, &d)
+	started := []string{}
+	if d.ID > 0 {
+		feed, ok := getRSSFeed(d.ID)
+		if !ok {
+			sendErr(w, fmt.Errorf("RSS 不存在"))
+			return
+		}
+		if startRSSRefresh(feed, true) {
+			started = append(started, feed.Name)
+		}
+	} else {
+		for _, feed := range listRSSFeeds() {
+			if feed.Enabled && startRSSRefresh(feed, true) {
+				started = append(started, feed.Name)
+			}
+		}
+	}
+	if len(started) == 0 {
+		sendJSON(w, 200, map[string]any{"ok": true, "started": started,
+			"message": "没有可刷新的 RSS（都在刷新中，或没有启用的 RSS）"})
+		return
+	}
+	logInfo("RSS 手动刷新已开始：%s，后台逐条抓磁力匹配，关掉页面也不停", strings.Join(started, "、"))
+	sendJSON(w, 200, map[string]any{"ok": true, "started": started})
+}
+
+func notifyHandler(w http.ResponseWriter, r *http.Request) {
+	cfg := loadNotifyConfig()
+	switch {
+	case r.Method == "GET":
+		sendJSON(w, 200, map[string]any{
+			"enabled": cfg.Enabled, "token_set": cfg.Token != "",
+			"chat_id": cfg.ChatID, "thread_id": cfg.ThreadID,
+			"success": cfg.Success, "failure": cfg.Failure,
+			"success_template":         cfg.SuccessTemplate,
+			"failure_template":         cfg.FailureTemplate,
+			"default_success_template": defaultNotifySuccessTemplate,
+			"default_failure_template": defaultNotifyFailureTemplate,
+			"variables":                notifyVariables,
+		})
+	case r.Method == "POST":
+		var d map[string]any
+		if err := bodyJSON(r, &d); err != nil {
+			sendErr(w, err)
+			return
+		}
+		boolSetting := func(key string) {
+			if v, ok := d[key].(bool); ok {
+				setSetting(key, map[bool]string{true: "1", false: "0"}[v])
+			}
+		}
+		boolSetting("notify_enabled")
+		boolSetting("notify_success")
+		boolSetting("notify_failure")
+		if v, ok := d["tg_token"].(string); ok && strings.TrimSpace(v) != "" {
+			setSetting("tg_bot_token", strings.TrimSpace(v))
+		}
+		if v, ok := d["clear_token"].(bool); ok && v {
+			setSetting("tg_bot_token", "")
+		}
+		for _, k := range []string{"tg_chat_id", "tg_thread_id",
+			"notify_success_template", "notify_failure_template"} {
+			if v, ok := d[k].(string); ok {
+				setSetting(k, v)
+			}
+		}
+		saved := loadNotifyConfig()
+		logInfo("通知设置已保存：TG 通知%s，机器人 Token %s，聊天 ID %s，话题 ID %s，成功通知%s，失败通知%s；Token 只记录已更新，不记录内容",
+			logOnOff(saved.Enabled), logConfigured(saved.Token != ""),
+			logConfigured(saved.ChatID != ""), logConfigured(saved.ThreadID != ""),
+			logOnOff(saved.Success), logOnOff(saved.Failure))
+		sendJSON(w, 200, map[string]any{"ok": true, "token_set": saved.Token != ""})
+	default:
+		sendJSON(w, 405, map[string]any{"error": "方法不支持"})
+	}
+}
+
+func notifyTestHandler(w http.ResponseWriter, r *http.Request) {
+	cfg := loadNotifyConfig()
+	var d map[string]string
+	_ = bodyJSON(r, &d)
+	if v := strings.TrimSpace(d["tg_token"]); v != "" {
+		cfg.Token = v
+	}
+	if v := strings.TrimSpace(d["tg_chat_id"]); v != "" {
+		cfg.ChatID = v
+	}
+	if v, ok := d["tg_thread_id"]; ok {
+		cfg.ThreadID = strings.TrimSpace(v)
+	}
+	tpl := cfg.SuccessTemplate
+	if v := strings.TrimSpace(d["template"]); v != "" {
+		tpl = v
+	}
+	vars := map[string]string{
+		"feed_name": "示例 RSS", "total": "12", "new_scenes": "2",
+		"new_magnets": "5", "matched": "9", "unmatched": "2",
+		"failed": "1", "skipped": "3",
+		"items":  "• Vixen 2027-01-01《示例场景》新增 3 条\n• Brazzers 2027-01-01《另一个示例》新增 2 条",
+		"reason": "示例原因", "time": time.Now().Format("2006-01-02 15:04"),
+		"title": "示例场景", "site": "Vixen", "date": "2027-01-01",
+		"performers": "示例演员", "scene_url": "",
+	}
+	text := "🧪 <b>TPS 通知测试</b>\n" + renderNotifyTemplate(tpl, vars)
+	if err := sendTelegram(cfg, text); err != nil {
+		logWarn("TG 通知测试失败：原因 %v；先检查机器人 Token、聊天 ID（机器人要先被拉进群/被私聊过）和 NAS 代理", err)
+		sendJSON(w, 200, map[string]any{"ok": false, "message": err.Error()})
+		return
+	}
+	logInfo("TG 通知测试成功：测试消息已发到聊天，走 NAS 流量")
+	sendJSON(w, 200, map[string]any{"ok": true, "message": "测试消息已发送，去 Telegram 看看"})
+}

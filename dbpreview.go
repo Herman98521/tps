@@ -58,9 +58,12 @@ var dbPreviewTables = map[string]struct {
 	"crawl_seen":            {"自动获取已处理场景记录（防漏去重）", "scene_key"},
 	"batch_search_runs":     {"后台批量搜索运行记录（切页/锁屏不停）", "id"},
 	"batch_search_items":    {"后台批量搜索排队（重启续跑）", "id"},
+	"rss_feeds":             {"RSS 订阅（名称/链接/自动刷新 cron）", "id"},
+	"rss_items":             {"RSS 收录记录（匹配/未匹配原因）", "id"},
+	"rss_magnets":           {"RSS 已收录磁力去重记录", "first_seen"},
 }
 
-var dbPreviewOrder = []string{"scene_cache", "scene_list_cache", "resource_cache", "preview_cache", "preview_backlog", "settings", "plugins", "dirs", "rules", "tasks", "marks", "crawl_runs", "crawl_items", "crawl_source_settings", "crawl_seen", "batch_search_runs", "batch_search_items"}
+var dbPreviewOrder = []string{"scene_cache", "scene_list_cache", "resource_cache", "preview_cache", "preview_backlog", "settings", "plugins", "dirs", "rules", "tasks", "marks", "crawl_runs", "crawl_items", "crawl_source_settings", "crawl_seen", "batch_search_runs", "batch_search_items", "rss_feeds", "rss_items", "rss_magnets"}
 
 // sensitiveSettingKey: settings values for these keys are never shown.
 func sensitiveSettingKey(k string) bool {
@@ -165,6 +168,10 @@ func sanitizeDBRow(table string, row map[string]any) map[string]any {
 		v, _ := row["v"].(string)
 		if sensitiveSettingKey(k) {
 			row["v"] = maskValue(v)
+		}
+	case "rss_items":
+		if _, ok := row["magnets"]; ok {
+			row["magnets"] = "（磁力已隐藏）"
 		}
 	case "tasks":
 		if m, ok := row["magnet"].(string); ok {

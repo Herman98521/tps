@@ -75,7 +75,7 @@ func logSecrets() []string {
 	}
 	vals := []string{appPassword, os.Getenv("TPDB_API_KEY"), os.Getenv("PROXY_PASSWORD"), os.Getenv("QBITTORRENT_PASSWORD")}
 	if pool != nil {
-		vals = append(vals, getSetting("tpdb_key", ""), cookie115(), getSettingDB("proxy_pass"), getSettingDB("qb_pass"))
+		vals = append(vals, getSetting("tpdb_key", ""), cookie115(), getSettingDB("proxy_pass"), getSettingDB("qb_pass"), getSettingDB("tg_bot_token"))
 		logSecretVals = vals
 		logSecretAt = time.Now()
 		logSecretDirty = false
