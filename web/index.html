@@ -1842,7 +1842,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <div id="topprogress" aria-hidden="true"></div>
 <canvas id="snowbg" aria-hidden="true"></canvas>
 
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-0243</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-0246</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -2480,7 +2480,7 @@ function prefetchList(key,fetcher,delay){
  if(window.requestIdleCallback)requestIdleCallback(run,{timeout:1500+(delay||0)});
  else setTimeout(run,350)}
 function preloadPosters(items,n){for(const sc of (items||[]).slice(0,n||8))
- if(sc.poster){const im=new Image();im.src=sc.poster}}
+ if(sc.poster){const im=new Image();im.src=posterLarge(sc.poster)}}
 // Prefetch the next 3 pages and the previous page, staggered
 // so paging ahead (or back) usually lands on a prepared page
 // without bursting the phone proxy all at once.
@@ -2526,14 +2526,18 @@ function prewarmTab(kind,delay){try{
    prefetchList(listCacheKey('scenes',params),async()=>{
     const nd=await directScenes(params);
     preloadPosters(nd.items,16);return nd},(delay||0)+(pg-1)*800)}}
- else if(kind==='latest'){/* NAS-local list, nothing to prewarm */}
+ else if(kind==='latest'){for(const pg of [1,2]){
+   const params=new URLSearchParams({page:pg,per_page:pp});
+   prefetchList(listCacheKey('latest',params),async()=>{
+    const nd=await api('/api/latest?'+params);
+    preloadPosters(nd.items,16);return nd},(delay||0)+(pg-1)*800)}}
  else{const params=new URLSearchParams({type:kind,page:1,per_page:pp});
   prefetchList(listCacheKey('browse',params),
    ()=>directBrowse(params),delay||0)}}catch(e){}}
 function prewarmLists(){
  if(prewarmed||tpdbDirectDown())return;prewarmed=true;
  tpdbConfig().catch(()=>{});
- prewarmTab('scenes',0);
+ prewarmTab('scenes',0);prewarmTab('latest',400);
  ['performers','performer-sites','sites','tags']
   .forEach((k,i)=>prewarmTab(k,1600+i*800))}
 // normScene mirrors the server normTPDB field-for-field, so the
@@ -4605,13 +4609,18 @@ function bindSuggest(){for(const kind of entityKinds){const inp=$('f_'+kind),dro
  inp.addEventListener('keydown',e=>{if(e.key==='Enter'){drop.classList.remove('open');
   const v=inp.value.trim();if(v&&kind==='director')addSelected(kind,{id:0,name:v})}});
  document.addEventListener('click',e=>{if(!inp.contains(e.target)&&!drop.contains(e.target))drop.classList.remove('open')})}}
+// TPDB CDN background originals are multi-MB; the scene list
+// uses the -large variant (~9x smaller). Normalize any full
+// background URL to -large so every card loads at list speed.
+function posterLarge(u){if(!u)return u;
+ return u.replace(/(cdn\.theporndb\.net\/scene\/.+\/background)\/([^\/]+)\.(?:jpe?g|png|webp)$/i,'$1/c/$2-large.jpg')}
 function sceneCard(s,i,pick){const rc=s.resource_count||0;
  const marks=rc?`<span class="resbadge">有资源 · ${rc}条</span>
  <span class="resmagnet" title="已有资源 ${rc} 条"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 3v8a6 6 0 0 0 12 0V3"/><path d="M6 3h4v5H6zM14 3h4v5h-4z" fill="currentColor" stroke="none"/></svg></span>
  <span class="rescountbadge">${rc}条</span>`:'';
  return `<div class="card ${rc?'hasres':'nores'}${isPicked(s)?' picked':''}"${rc?` title="已有资源 ${rc} 条"`:''} onclick="sceneCardClick(event,${i},'${encodeURIComponent(s.slug||s.id)}',${pick?'true':'false'})">
  <div class="thumb">${pick?`<input class="pick" type="checkbox" data-i="${i}" ${isPicked(s)?'checked':''} onclick="event.stopPropagation();togglePick(${i},this.checked)">`:''}
- <img class="poster" loading="${i<10?'eager':'lazy'}"${i<10?' fetchpriority="high"':''} decoding="async" src="${s.poster||placeholder}" onerror="imgErr(this)">${marks}
+ <img class="poster" loading="${i<10?'eager':'lazy'}"${i<10?' fetchpriority="high"':''} decoding="async" src="${posterLarge(s.poster)||placeholder}" onerror="imgErr(this)">${marks}
  <div class="overlay"><span>${esc(fmtDate(s.date))}${s.duration?'&nbsp;&nbsp;'+fmtDur(s.duration):''}</span>
  <span class="site" title="按片商筛选" onclick="sceneSiteClick(event,${s.site_id||0},'${encodeURIComponent(s.site||'')}',${pick?'true':'false'})">${(s.site_favicon||s.site_logo)?`<img src="${s.site_favicon||s.site_logo}" alt="" onerror="this.remove()">`:''}${esc(s.site)}</span></div></div>
  <div class="body"><h3 class="mq" title="${esc(s.title)}（太长时点标题滚动看全名）" onclick="sceneTitleClick(this,event,${i},${pick?'true':'false'})"><span class="mq-in">${rc?'<span class="resdot"></span>':''}${esc(s.title)}${rc?` <span class="restitlecount">· ${rc}条</span>`:''}</span></h3>
@@ -4789,7 +4798,10 @@ function latestPage(){renderTabs('latest');document.title='Latest - TPS';$('filt
  loadLatest(latestPageNo,true)}
 async function loadLatest(p,keepURL){if(p<1)p=1;
  const seq=++latestSeq,prev=latestPageNo;latestPageNo=p;
- try{const d=await api('/api/latest?page='+p+'&per_page='+perPage);
+ try{const params=new URLSearchParams({page:p,per_page:perPage});
+  const {data:d,stale,revalidate}=await cachedList(
+   listCacheKey('latest',params),false,
+   ()=>api('/api/latest?'+params));
   if(seq!==latestSeq||!$('lgrid'))return;
   scenes=d.items||[];latestLast=d.last_page||1;
   const from=scenes.length?(p-1)*perPage+1:0,to=(p-1)*perPage+scenes.length;
@@ -4806,6 +4818,12 @@ async function loadLatest(p,keepURL){if(p<1)p=1;
    :'<div class="latestempty">还没有收录记录。RSS 刷新匹配到场景、或在详情页手动搜索到资源后，场景会出现在这里，最新收录的排最前面。</div>';
   if(p!==prev)window.scrollTo(0,0);
   loadLatestPosters(seq);
+  if(stale&&revalidate)revalidate.then(()=>{
+   if(seq===latestSeq)loadLatest(p,true)}).catch(()=>{});
+  prefetchAround('latest',p,latestLast,
+   np=>new URLSearchParams({page:np,per_page:perPage}),
+   async(np,off)=>{const nd=await api('/api/latest?'+np);
+    preloadPosters(nd.items,off===1?16:8);return nd});
  }catch(e){if(seq===latestSeq&&$('lerr'))$('lerr').textContent='加载失败：'+e.message}}
 // 最近 covers load exactly like the scene list page: the card
 // poster URL is in the collected snapshot and the browser
@@ -4826,7 +4844,7 @@ async function loadLatestPosters(seq){
  if(!missing.length||tpdbDirectDown())return;
  const apply=(x,poster,id)=>{
   if(!poster)return null;
-  x.sc.poster=poster;if(id&&!x.sc.id)x.sc.id=id;
+  poster=posterLarge(poster);x.sc.poster=poster;if(id&&!x.sc.id)x.sc.id=id;
   if(seq===latestSeq&&$('lgrid')){
    const cell=$('lgrid').children[x.i];
    const img=cell&&cell.querySelector('img.poster');

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"regexp"
 	"encoding/json"
 	"strings"
 	"time"
@@ -22,6 +23,17 @@ const collectedDDL = `
 CREATE TABLE IF NOT EXISTS collected_scenes(slug TEXT PRIMARY KEY, scene JSONB NOT NULL DEFAULT '{}'::jsonb, source TEXT NOT NULL DEFAULT '', collected_at BIGINT NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS collected_scenes_at_idx ON collected_scenes(collected_at DESC);
 `
+
+// posterLargeURL rewrites a TPDB CDN background original
+// (multi-MB) to its -large variant (~9x smaller), the size
+// the scene list page loads. GraphQL images{url} returns the
+// original, so covers stored from it made 最近 load far
+// slower than the scene list.
+var posterFullRe = regexp.MustCompile(`(?i)^(https://cdn\.theporndb\.net/scene/.+/background)/([^/]+)\.(?:jpe?g|png|webp)$`)
+
+func posterLargeURL(u string) string {
+	return posterFullRe.ReplaceAllString(u, "$1/c/$2-large.jpg")
+}
 
 // recordCollectedScene upserts one collected scene at the front
 // of the 最近 list. Best-effort: a failure here never breaks the
@@ -65,6 +77,7 @@ func recordCollectedScene(sc Scene, source string) {
 			}
 		}
 	}
+	sc.Poster = posterLargeURL(sc.Poster)
 	sc.Similar = nil
 	b, err := json.Marshal(sc)
 	if err != nil {
@@ -412,7 +425,7 @@ func updateCollectedPosters(list []collectedPoster) int {
 	n := 0
 	for _, cp := range list {
 		slug := strings.TrimSpace(cp.Slug)
-		poster := strings.TrimSpace(cp.Poster)
+		poster := posterLargeURL(strings.TrimSpace(cp.Poster))
 		if slug == "" || poster == "" {
 			continue
 		}
@@ -423,7 +436,7 @@ SET scene=jsonb_set(
            THEN jsonb_set(scene,'{id}',to_jsonb($3::text))
            ELSE scene END,
       '{poster}',to_jsonb($2::text))
-WHERE slug=$1 AND COALESCE(scene->>'poster','')=''`, slug, poster, strings.TrimSpace(cp.ID))
+WHERE slug=$1 AND (COALESCE(scene->>'poster','')='' OR scene->>'poster' LIKE '%/background/%' AND scene->>'poster' NOT LIKE '%/background/c/%')`, slug, poster, strings.TrimSpace(cp.ID))
 		if err == nil && tag.RowsAffected() > 0 {
 			n++
 		}
@@ -472,6 +485,7 @@ ORDER BY collected_at DESC, slug LIMIT $1 OFFSET $2`,
 		if json.Unmarshal(data, &sc) != nil {
 			continue
 		}
+		sc.Poster = posterLargeURL(sc.Poster)
 		sc.CollectSource = source
 		sc.CollectedAt = at
 		items = append(items, sc)

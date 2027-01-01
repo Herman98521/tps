@@ -125,3 +125,14 @@ func TestLatestCollectedPage(t *testing.T) {
 		t.Fatalf("empty latest page = %v", out)
 	}
 }
+
+func TestPosterLargeURL(t *testing.T) {
+	full := "https://cdn.theporndb.net/scene/73/9d/d5/abc/background/01KXN.jpeg"
+	want := "https://cdn.theporndb.net/scene/73/9d/d5/abc/background/c/01KXN-large.jpg"
+	if got := posterLargeURL(full); got != want {
+		t.Fatalf("posterLargeURL(%q)=%q want %q", full, got, want)
+	}
+	if got := posterLargeURL(want); got != want {
+		t.Fatalf("large changed: %q", got)
+	}
+}

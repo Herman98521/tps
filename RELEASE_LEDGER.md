@@ -1342,3 +1342,10 @@
 - [x] 版本号改 2026.12.29-1858（main.go const+登录页 / web/index.html / docker.yml / 台账标题同步），CHANGELOG 新增 1858 条目，代码无 1833 残留（台账/CHANGELOG 历史条目除外）
 - [x] 测试 gofmt 无输出、go vet/test/build + node --check（2 个 script 块）通过（TestUnpackMatchSort 断言同步 resLastUnpacked 重置逻辑；本机无 Go，临时下载 go1.23.4 到 /tmp）
 - [ ] push-files 上传 main + 确认 Actions；NAS 实机待验证：资源多的详情页持续自动重排到解完
+
+
+## 2027.01.02-0246 最近页封面速度
+
+- [x] 李总：「最近页的封面打开速度还是没有场景页的来的快。绝对有问题。给我优化」根因：最近封面为TPDB原图约2.6MB/张，场景页large约0.29MB/张，差9倍；且最近页无预热/列表缓存/封面预取
+- [x] posterLarge/posterLargeURL统一large版（卡片/预取/存回/服务端返回与存储），最近页预热1-2页+列表缓存+翻页预取同场景页
+- [ ] NAS实机待验证：最近页封面速度同场景页
