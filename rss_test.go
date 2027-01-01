@@ -95,6 +95,10 @@ func TestRSSNotifyFrontend(t *testing.T) {
 		"机器人 API Token", "聊天 ID", "话题 ID（可选）",
 		"成功模板", "失败模板", "测试连接", "手动刷新", "刷新全部 RSS",
 		".settabs .row1{display:flex", "overflow-x:auto",
+		// 已添加 RSS 默认收起：编辑按钮 + 隐藏的设置区，点编辑才展开
+		`onclick="toggleRSSEdit(${id},this)">编辑</button>`,
+		`<div id="rssedit-${id}" style="display:none">`,
+		"function toggleRSSEdit", "function toggleRSSEnabled",
 	} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("frontend missing %q", want)
