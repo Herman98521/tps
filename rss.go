@@ -789,8 +789,11 @@ type rssBatchResult struct {
 	Unmatched int
 	Failed    int
 	Skipped   int
-	Lines     []string // collected lines for the success template
+	Lines     []string // collected lines for the success template, one per scene
 	FailLines []string
+	lineIdx   map[string]int    // scene slug -> Lines index (dedupe 720p/1080p entries)
+	lineCount map[string]int    // scene slug -> new magnets this batch
+	lineHead  map[string]string // scene slug -> line prefix
 	Reason    string
 	Err       error
 }
@@ -1107,10 +1110,21 @@ func processRSSEntry(feed rssFeed, entry rssEntry, manual bool, res *rssBatchRes
 	record.NewCount = newCount
 	res.Matched++
 	if newCount > 0 {
-		res.NewScenes++
 		res.NewMagnet += newCount
-		res.Lines = append(res.Lines, fmt.Sprintf("• %s %s《%s》新增 %d 条",
-			sc.Site, dateOnly(sc.Date), sc.Title, newCount))
+		if res.lineIdx == nil {
+			res.lineIdx, res.lineCount, res.lineHead = map[string]int{}, map[string]int{}, map[string]string{}
+		}
+		if idx, dup := res.lineIdx[sc.Slug]; dup {
+			res.lineCount[sc.Slug] += newCount
+			res.Lines[idx] = fmt.Sprintf("%s新增 %d 条", res.lineHead[sc.Slug], res.lineCount[sc.Slug])
+		} else {
+			res.NewScenes++
+			head := fmt.Sprintf("• %s %s《%s》", sc.Site, dateOnly(sc.Date), sc.Title)
+			res.lineIdx[sc.Slug] = len(res.Lines)
+			res.lineCount[sc.Slug] = newCount
+			res.lineHead[sc.Slug] = head
+			res.Lines = append(res.Lines, fmt.Sprintf("%s新增 %d 条", head, newCount))
+		}
 	}
 	logInfo("RSS 收录：%s《%s》匹配到 %s，磁力 %d 条（新收录 %d 条，已在场景详情页显示，来源标 RSS）",
 		feed.Name, truncate(entry.Title, 80), sceneLogLabel(sc), len(matched), newCount)
@@ -1311,6 +1325,15 @@ func notifyRSSBatch(res rssBatchResult) {
 		return
 	}
 	capLines := func(lines []string) string {
+		seen := map[string]bool{}
+		uniq := lines[:0]
+		for _, l := range lines {
+			if !seen[l] {
+				seen[l] = true
+				uniq = append(uniq, l)
+			}
+		}
+		lines = uniq
 		if len(lines) > 10 {
 			return strings.Join(lines[:10], "\n") +
 				fmt.Sprintf("\n…等共 %d 条，详情看收录记录", len(lines))

@@ -24,6 +24,7 @@ func TestLatestCollectedPage(t *testing.T) {
 		"sc.collect_source",
 		"收录</span>",
 		"还没有收录记录",
+		"latestwrap", ".latestwrap .toolbar-bottom{margin-top:auto",
 		// Wiki page retained, entry in settings footer
 		"if(path==='/wiki')return wikiPage();",
 		"navTo('/wiki')",
@@ -48,7 +49,7 @@ func TestLatestCollectedPage(t *testing.T) {
 		switch f {
 		case "latest.go":
 			for _, want := range []string{"collected_scenes", "ORDER BY collected_at DESC",
-				"backfillCollectedFromRSS", "recordCollectedScene"} {
+				"backfillCollectedFromRSS", "recordCollectedScene", "collected_backfill_v2", "rss_magnets", "batch_search_items", "resource_cache", "已缓存资源"} {
 				if !strings.Contains(src, want) {
 					t.Fatalf("latest.go missing %q", want)
 				}
@@ -56,6 +57,9 @@ func TestLatestCollectedPage(t *testing.T) {
 		case "rss.go":
 			if !strings.Contains(src, `recordCollectedScene(sc, "RSS · "+feed.Name)`) {
 				t.Fatal("RSS collection must record into 最近")
+			}
+			if !strings.Contains(src, "lineIdx") {
+				t.Fatal("RSS notify lines must dedupe per scene")
 			}
 		case "resources.go":
 			for _, want := range []string{`origin == "manual" || origin == "batch"`,
@@ -76,6 +80,12 @@ func TestLatestCollectedPage(t *testing.T) {
 			if !strings.Contains(src, `path == "/api/latest"`) ||
 				!strings.Contains(src, "collectedDDL") {
 				t.Fatal("main.go missing /api/latest route or collectedDDL")
+			}
+			// Regression: backfill must run AFTER pool assignment,
+			// not inside initDB where pool is still nil (v1 bug:
+			// 最近 page stayed empty despite 74 RSS collections).
+			if strings.Index(src, "pool = p") > strings.Index(src, "backfillCollectedFromRSS()") {
+				t.Fatal("backfillCollectedFromRSS must be called after pool = p")
 			}
 		}
 	}
