@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha1"
+	"encoding/hex"
 	"os"
 	"strings"
 	"testing"
@@ -106,5 +108,34 @@ func TestRSSNotifyFrontend(t *testing.T) {
 	}
 	if strings.Contains(html, `<div class="setgroup">设置</div>`) {
 		t.Fatal("settings title row should be removed")
+	}
+}
+
+func TestTorrentFileMagnet(t *testing.T) {
+	info := bencode(map[string]any{
+		"name":         []byte("Example.27.01.01.Title.1080p"),
+		"piece length": int64(262144),
+		"pieces":       []byte("01234567890123456789"),
+		"files": []any{
+			map[string]any{"length": int64(1000), "path": []any{[]byte("a.mp4")}},
+			map[string]any{"length": int64(500), "path": []any{[]byte("b.nfo")}},
+		},
+	})
+	body := "d8:announce13:http://x/ann4:info" + string(info) + "e"
+	r, ok := torrentFileMagnet(body, "RSS · t", "https://example.com/x.torrent")
+	if !ok {
+		t.Fatal("torrent body not parsed")
+	}
+	sum := sha1.Sum(info)
+	if r.Hash != hex.EncodeToString(sum[:]) || r.SizeBytes != 1500 ||
+		r.Name != "Example.27.01.01.Title.1080p" ||
+		!strings.HasPrefix(r.Magnet, "magnet:?xt=urn:btih:"+r.Hash) {
+		t.Fatalf("resource = %+v", r)
+	}
+	if _, ok := torrentFileMagnet("<html>no magnet here</html>", "s", "u"); ok {
+		t.Fatal("html mistaken for torrent")
+	}
+	if got := extractRSSMagnets(body, "RSS · t", "u"); len(got) != 1 {
+		t.Fatalf("extractRSSMagnets = %+v", got)
 	}
 }

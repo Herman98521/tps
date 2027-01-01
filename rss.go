@@ -22,6 +22,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha1"
+	"encoding/hex"
 	"context"
 	"encoding/json"
 	"encoding/xml"
@@ -674,6 +676,86 @@ func refreshRSSFeed(feed rssFeed, manual bool) rssBatchResult {
 	return res
 }
 
+// torrentFileMagnet parses a .torrent file body (many RSS feeds
+// link/enclose the torrent file itself instead of printing a
+// magnet: link) and builds the magnet from its infohash, with
+// the torrent name and total size. ok=false when the body is not
+// a torrent file.
+func torrentFileMagnet(body, source, pageURL string) (Resource, bool) {
+	data := []byte(body)
+	if len(data) < 10 || data[0] != 'd' {
+		return Resource{}, false
+	}
+	pos := 1
+	var infoRaw []byte
+	var info map[string]any
+	for pos < len(data) && data[pos] != 'e' {
+		keyAny, next, err := bdecodeAt(data, pos, 0)
+		if err != nil {
+			return Resource{}, false
+		}
+		key, _ := keyAny.([]byte)
+		valStart := next
+		val, valEnd, err := bdecodeAt(data, valStart, 0)
+		if err != nil {
+			return Resource{}, false
+		}
+		if string(key) == "info" {
+			infoRaw = data[valStart:valEnd]
+			info, _ = val.(map[string]any)
+		}
+		pos = valEnd
+	}
+	if len(infoRaw) == 0 || info == nil {
+		return Resource{}, false
+	}
+	sum := sha1.Sum(infoRaw)
+	hash := hex.EncodeToString(sum[:])
+	name := ""
+	if b, ok := info["name"].([]byte); ok {
+		name = string(b)
+	}
+	size := int64(0)
+	if n, ok := info["length"].(int64); ok {
+		size = n
+	}
+	if files, ok := info["files"].([]any); ok {
+		for _, f := range files {
+			if fm, ok := f.(map[string]any); ok {
+				if n, ok := fm["length"].(int64); ok {
+					size += n
+				}
+			}
+		}
+	}
+	magnet := "magnet:?xt=urn:btih:" + hash
+	if name != "" {
+		magnet += "&dn=" + url.QueryEscape(name)
+	}
+	return Resource{Magnet: magnet, Hash: hash, Name: name,
+		Source: source, Page: pageURL, PageURL: pageURL,
+		SizeBytes: size}, true
+}
+
+// extractRSSMagnets is extractMagnets plus .torrent-file bodies.
+func extractRSSMagnets(page, source, pageURL string) []Resource {
+	out := extractMagnets(page, source, pageURL)
+	if r, ok := torrentFileMagnet(page, source, pageURL); ok {
+		dup := false
+		for _, e := range out {
+			if strings.EqualFold(e.Hash, r.Hash) {
+				dup = true
+			}
+		}
+		if !dup {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+var torrentURLRe = regexp.MustCompile(`(?i)https?://[^\s"'<>]+\.torrent(?:\?[^\s"'<>]*)?`)
+
 func processRSSEntry(feed rssFeed, entry rssEntry, manual bool, res *rssBatchResult) {
 	now := time.Now().Unix()
 	// Existing record?
@@ -714,7 +796,7 @@ func processRSSEntry(feed rssFeed, entry rssEntry, manual bool, res *rssBatchRes
 			pageErr = ferr
 			continue
 		}
-		found := extractMagnets(page, source, link)
+		found := extractRSSMagnets(page, source, link)
 		if len(found) == 0 {
 			// Follow a few likely detail/download links on the page.
 			followed := 0
@@ -735,7 +817,23 @@ func processRSSEntry(feed rssFeed, entry rssEntry, manual bool, res *rssBatchRes
 				followed++
 				sub, _, serr := rssFetchPage("RSS「"+feed.Name+"」", a.URL)
 				if serr == nil {
-					found = append(found, extractMagnets(sub, source, a.URL)...)
+					found = append(found, extractRSSMagnets(sub, source, a.URL)...)
+				}
+			}
+		}
+		if len(found) == 0 {
+			for _, tu := range torrentURLRe.FindAllString(page, 5) {
+				tu = html.UnescapeString(tu)
+				if seenLink[tu] {
+					continue
+				}
+				seenLink[tu] = true
+				sub, _, serr := rssFetchPage("RSS「"+feed.Name+"」", tu)
+				if serr == nil {
+					found = append(found, extractRSSMagnets(sub, source, tu)...)
+				}
+				if len(found) > 0 {
+					break
 				}
 			}
 		}
@@ -774,7 +872,7 @@ func processRSSEntry(feed rssFeed, entry rssEntry, manual bool, res *rssBatchRes
 		if pageErr != nil {
 			record.Reason = "资源页打开失败：" + truncate(pageErr.Error(), 140)
 		} else {
-			record.Reason = "资源页里没找到磁力链接"
+			record.Reason = "资源页里没找到磁力链接，也没有 .torrent 种子文件（该站可能要登录/过验证才给下载，或磁力靠页面脚本生成）"
 		}
 		res.Failed++
 		res.FailLines = append(res.FailLines,
