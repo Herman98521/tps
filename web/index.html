@@ -74,12 +74,16 @@ body.snow-on #snowbg{display:block}
    avatar/name/site-block/gear/arrow/card/button rects themselves
    are cut out by the canvas clip in snowDraw, never the whole
    rows block. */
-#snowclose{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));z-index:70;display:none;align-items:center;gap:6px;padding:8px 13px;border-radius:999px;border:1px solid color-mix(in srgb,var(--accent) 38%,var(--border));background:color-mix(in srgb,var(--card) 82%,transparent);color:var(--text);font-size:13px;line-height:1;cursor:pointer;box-shadow:0 10px 28px rgba(0,0,0,.28);backdrop-filter:blur(14px) saturate(1.35);-webkit-backdrop-filter:blur(14px) saturate(1.35);transition:transform .16s ease,background .16s ease}
+/* close-snow lives in the header/menu (2027-01-02): desktop top bar
+   right side, phone inside the hamburger menu above the bottom tool
+   row; never a floating button over page content */
+#snowclose{display:none;align-items:center;gap:6px;padding:8px 13px;border-radius:999px;font-size:13px;line-height:1;cursor:pointer;flex:none}
 body.snow-on #snowclose{display:inline-flex}
-#snowclose:hover{transform:translateY(-1px);background:color-mix(in srgb,var(--accent-soft) 72%,var(--card))}
-#snowclose:active{transform:scale(.96)}
 #snowclose svg{width:15px;height:15px;flex:none}
-@media(max-width:640px){#snowclose{right:max(10px,env(safe-area-inset-right));bottom:calc(10px + env(safe-area-inset-bottom));padding:8px 11px;font-size:12px}}
+html[data-navpos="side"] #snowclose{justify-content:center}
+@media(max-width:900px){#snowclose{display:none!important}
+ body.nav-open.snow-on #snowclose{display:inline-flex!important;order:5;align-self:flex-start;margin:0 0 12px;padding:9px 14px}
+ body.nav-open header .tools{order:6}}
 .skel{border-radius:14px;min-height:210px;background:linear-gradient(100deg,var(--muted-bg) 40%,var(--card) 50%,var(--muted-bg) 60%);background-size:200% 100%;animation:skelshine 1.2s linear infinite}
 @keyframes skelshine{to{background-position:-200% 0}}
 
@@ -1082,10 +1086,19 @@ header{transition:transform .28s ease}
 .wiki code{background:var(--muted-bg);border-radius:5px;padding:1px 6px;font-size:13px}
 .wiki .toc{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 4px}
 .wiki .toc button{border-radius:999px;padding:6px 14px}
-.setfoot{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:22px 0 8px}
-.setfoot a{display:inline-flex;align-items:center;gap:8px;padding:10px 20px;border-radius:999px;background:var(--card);border:1px solid var(--border);color:var(--text);text-decoration:none;font-size:15px;font-weight:600}
+/* settings footer pinned to the very bottom: the wrap is at least
+   one screen tall (minus header + page padding) and the footer is
+   pushed down with margin-top:auto, so short settings pages do not
+   leave a big blank under the buttons; sticky bottom keeps the row
+   at the bottom edge while a long settings page scrolls */
+.settingswrap{display:flex;flex-direction:column;min-height:calc(100dvh - 118px)}
+html[data-navpos="side"] .settingswrap{min-height:calc(100dvh - 52px)}
+@media(max-width:900px){html[data-navpos="side"] .settingswrap{min-height:calc(100dvh - 118px)}}
+.setfoot{position:sticky;bottom:calc(8px + env(safe-area-inset-bottom));z-index:5;display:flex;flex-wrap:nowrap;gap:8px;justify-content:center;margin:auto 0 8px;padding-top:14px;background:linear-gradient(transparent,var(--bg) 55%)}
+.setfoot a{flex:1 1 0;min-width:0;display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:8px 6px;border-radius:999px;background:var(--card);border:1px solid var(--border);color:var(--text);text-decoration:none;font-size:13px;font-weight:600;white-space:nowrap}
 .setfoot a:hover{border-color:var(--accent);color:var(--accent)}
-.setfoot svg{width:18px;height:18px}
+.setfoot svg{width:15px;height:15px;flex:none}
+@media(max-width:640px){.setfoot{gap:6px}.setfoot a{padding:7px 4px;font-size:12px;gap:4px}.setfoot svg{width:14px;height:14px}}
 
 /* ---- UI adaptive to every device (2026-12-30) ----
    One fluid layout instead of fixed desktop/phone shapes:
@@ -1788,8 +1801,8 @@ var _cm=localStorage.getItem('tps_cardmark');document.documentElement.dataset.ca
 document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_m}catch(e){}</script></head><body>
 <div id="topprogress" aria-hidden="true"></div>
 <canvas id="snowbg" aria-hidden="true"></canvas>
-<button id="snowclose" type="button" title="关闭雪花背景" aria-label="关闭雪花背景" onclick="closeSnowBackground()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M4 6l16 12M20 6L4 18M12 2l-2.5 2.5M12 2l2.5 2.5M12 22l-2.5-2.5M12 22l2.5-2.5"/></svg><span>关闭雪花</span></button>
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-0004</div></div></div>
+
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-0010</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -1797,6 +1810,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <button class="ghost" id="filterbtn" onclick="toggleFilter();closeNavMenu()" title="Search">Search</button>
 <button id="navcollapse" title="折叠侧栏" onclick="toggleNavCollapse()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg><span class="toolabel">折叠</span></button>
 <span class="headspacer" style="flex:1"></span>
+<button class="ghost" id="snowclose" type="button" title="关闭雪花背景" aria-label="关闭雪花背景" onclick="closeSnowBackground()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M4 6l16 12M20 6L4 18M12 2l-2.5 2.5M12 2l2.5 2.5M12 22l-2.5-2.5M12 22l2.5-2.5"/></svg><span>关闭雪花</span></button>
 <div class="navgroup toolgroup">工具</div>
 <div class="tools"><button id="avatarbtn" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"></button><button class="ghost" id="maskbtn" title="遮罩模式：模糊封面" onclick="toggleMask()"></button>
 <span class="langwrap"><button class="ghost" id="langbtn" title="语言 / Language / 言語" aria-label="语言" aria-haspopup="listbox" aria-expanded="false" onclick="toggleLangMenu(event)"><span class="flag" id="langflag"></span><span class="langlabel" id="langlabel">中文</span><span class="langcaret"><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></button></span>
@@ -3514,7 +3528,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <li>导航可放顶部或侧边（设置 → 系统），侧栏可折叠；语言中/英/日只显示国旗。</li>
  <li>眼睛按钮是遮罩模式，模糊封面；头像可在设置 → 系统上传更换。</li>
  <li>手机上表格占满整屏，点按没有蓝色阴影，滚动条不显示但照常滑动。</li>
-<li>元旦和圣诞节前后 3 天会自动飘雪花背景（照 TG 那种密集细小的雪点加小雪花片，慢慢飘、一片一片随机出现停留一会儿再消失，只在页面纯背景空隙里飘，演员头像/名字、片商块、工具栏、场景卡片和按钮本身不会有雪，演员与演员之间、片商与片商之间的背景空隙照常飘雪，不挡点击）；右下角「关闭雪花」按钮可关掉，设置 → 系统 → 节日雪花背景可重新打开。系统开了「减少动态效果」时雪花静止不飘。</li></ul></div>
+<li>元旦和圣诞节前后 3 天会自动飘雪花背景（照 TG 那种密集细小的雪点加小雪花片，慢慢飘、一片一片随机出现停留一会儿再消失，只在页面纯背景空隙里飘，演员头像/名字、片商块、工具栏、场景卡片和按钮本身不会有雪，演员与演员之间、片商与片商之间的背景空隙照常飘雪，不挡点击）；菜单里（手机点右上角菜单、电脑顶栏右侧）「关闭雪花」按钮可关掉，设置 → 系统 → 节日雪花背景可重新打开。系统开了「减少动态效果」时雪花静止不飘。</li></ul></div>
  <div class="wikicard" id="wiki-faq"><h2>常见问题</h2><ul>
  <li><b>一直加载中？</b>多半是手机没开代理直连不了 TPDB，程序会自动改 NAS 加载；还不行点刷新重试。</li>
  <li><b>解包失败、无人做种？</b>资源行会简写成「解包失败 · 无人做种 · 正在重试」或「解包失败 · 无人做种 · 点预览重试」；没人做种就拉不到文件清单，属正常，完整失败过程看日志。已重试 3 次的不会再自动重试，可点「预览」手动再试，或换一条资源。</li>
@@ -5535,7 +5549,7 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <div class="ctl"><select onchange="setMode(this.value)">${MODES.map(([k,label])=>`<option value="${k}" ${modePref()===k?'selected':''}>${label}</option>`).join('')}</select></div></div>
   <div class="setrow"><div class="lab"><b>节日装饰</b><small>元旦/春节/元宵/清明/劳动节/端午/七夕/中秋/国庆/圣诞，前后 2 天和当天多处点缀，颜色跟随主题</small></div>
   <div class="ctl"><span class="switch ${festPref()?'on':''}" title="节日装饰开关" onclick="setFestival(!festPref())"></span></div></div>
-  <div class="setrow"><div class="lab"><b>节日雪花背景</b><small>元旦和圣诞节前后 3 天自动飘雪（照 TG 那种密集细小的雪，慢慢飘、随机出现再消失，只在纯背景空隙飘，头像/名字/片商块/卡片/按钮本身不出现雪，行内背景空隙照常飘雪，不挡点击）；雪花出现时右下角有「关闭雪花」按钮，关掉后在这里重新打开，保存在本机浏览器</small></div>
+  <div class="setrow"><div class="lab"><b>节日雪花背景</b><small>元旦和圣诞节前后 3 天自动飘雪（照 TG 那种密集细小的雪，慢慢飘、随机出现再消失，只在纯背景空隙飘，头像/名字/片商块/卡片/按钮本身不出现雪，行内背景空隙照常飘雪，不挡点击）；雪花出现时菜单里有「关闭雪花」按钮（手机点右上角菜单、电脑顶栏右侧），关掉后在这里重新打开，保存在本机浏览器</small></div>
   <div class="ctl"><span class="switch ${snowPref()?'on':''}" title="节日雪花背景开关" onclick="setSnowBackground(!snowPref())"></span></div></div>
   <div class="setrow"><div class="lab"><b>导航位置</b><small>顶部横排或左侧边栏（logo、导航、遮罩/主题/日志/设置在侧栏），即时生效，保存在本机浏览器；窄屏自动回到顶部</small></div>
   <div class="ctl"><select onchange="setNavPos(this.value)">${[['top','顶部'],['side','侧边']].map(([k,label])=>`<option value="${k}" ${navPref()===k?'selected':''}>${label}</option>`).join('')}</select></div></div>
