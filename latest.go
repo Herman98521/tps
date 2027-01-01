@@ -3,9 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"strconv"
 	"strings"
-	"sync/atomic"
 	"time"
 )
 
@@ -39,13 +37,23 @@ func recordCollectedScene(sc Scene, source string) {
 	if slug == "" || strings.TrimSpace(sc.Title) == "" {
 		return
 	}
-	// Never store a poster-less snapshot over a card that has
-	// one (the 最近 page showed No Image on every backfilled
-	// card): fill from the scene cache, else keep the poster
+	// Store the complete matched scene (cover included) at
+	// collection time, so the 最近 page renders the card
+	// exactly like the scene list: poster URL in the snapshot,
+	// image loaded by the browser straight from the TPDB CDN.
+	// No runtime poster repair and no NAS-side TPDB pull for
+	// covers. If the collecting flow handed us a scene without
+	// a poster, complete it from the local scene cache (already
+	// on the NAS, no external fetch), else keep the poster
 	// already stored for this scene.
 	if sc.Poster == "" {
 		if cached, _, _, ok := loadSceneDetail(slug); ok && cached.Poster != "" {
-			sc.Poster = cached.Poster
+			poster := cached.Poster
+			if len(sc.Performers) == 0 && len(cached.Performers) > 0 {
+				sc = cached
+			}
+			sc.Poster = poster
+			sc.Slug = slug
 		} else {
 			var old []byte
 			if pool.QueryRow(context.Background(),
@@ -295,120 +303,96 @@ WHERE excluded.collected_at > collected_scenes.collected_at`,
 	_ = n
 }
 
-// fillCollectedPosters fills empty card posters from the
-// permanent scene cache (one query for the page) and persists
-// the filled poster back into the collected snapshot, so the
-// repair sticks. Returns how many items still have no poster.
-func fillCollectedPosters(items []Scene) int {
-	missing := []string{}
-	for _, sc := range items {
-		if sc.Poster == "" && sc.Slug != "" {
-			missing = append(missing, sc.Slug)
+// rebuildCollectedSnapshotsOnce is a one-time upgrade data
+// fix (not runtime repair): snapshots seeded bare by the v2
+// historical backfill (slug/title/site/date, no cover) are
+// rebuilt once from the local scene cache where a complete
+// scene already exists on the NAS. Rows still bare afterwards
+// get their cover on the 最近 page itself, loaded by the
+// browser straight from TPDB like the scene list page, and
+// the client-posted scene then completes the snapshot via
+// updateCollectedSnapshot. The NAS never pulls TPDB for
+// 最近 covers and nothing repairs posters in the background.
+func rebuildCollectedSnapshotsOnce() {
+	if pool == nil {
+		return
+	}
+	var done string
+	if err := pool.QueryRow(context.Background(),
+		`SELECT v FROM settings WHERE k='collected_snapshot_v3'`).Scan(&done); err == nil && done == "1" {
+		return
+	}
+	rows, err := pool.Query(context.Background(), `
+SELECT c.slug, s.data FROM collected_scenes c
+JOIN scene_cache s ON (s.slug=c.slug OR s.scene_id=c.slug)
+WHERE COALESCE(c.scene->>'poster','')=''
+  AND COALESCE(s.data->>'poster','')<>''`)
+	rebuilt := 0
+	if err == nil {
+		type fix struct {
+			slug string
+			data []byte
 		}
-	}
-	if len(missing) == 0 || pool == nil {
-		return len(missing)
-	}
-	posters := map[string]string{}
-	if rows, err := pool.Query(context.Background(), `
-SELECT slug, scene_id, data->>'poster' FROM scene_cache
-WHERE (slug = ANY($1) OR scene_id = ANY($1))
-  AND COALESCE(data->>'poster','') <> ''`, missing); err == nil {
+		fixes := []fix{}
 		for rows.Next() {
-			var slug, sceneID, poster string
-			if rows.Scan(&slug, &sceneID, &poster) == nil && poster != "" {
-				posters[slug] = poster
-				if sceneID != "" {
-					posters[sceneID] = poster
-				}
+			var f fix
+			if rows.Scan(&f.slug, &f.data) == nil {
+				fixes = append(fixes, f)
 			}
 		}
 		rows.Close()
-	}
-	still := 0
-	for i := range items {
-		if items[i].Poster != "" {
-			continue
+		for _, f := range fixes {
+			var sc Scene
+			if json.Unmarshal(f.data, &sc) != nil || sc.Poster == "" {
+				continue
+			}
+			sc.Slug = f.slug
+			sc.Similar = nil
+			b, merr := json.Marshal(sc)
+			if merr != nil {
+				continue
+			}
+			if tag, uerr := pool.Exec(context.Background(), `
+UPDATE collected_scenes SET scene=$2
+WHERE slug=$1 AND COALESCE(scene->>'poster','')=''`, f.slug, b); uerr == nil && tag.RowsAffected() > 0 {
+				rebuilt++
+			}
 		}
-		if p := posters[items[i].Slug]; p != "" {
-			items[i].Poster = p
-			_, _ = pool.Exec(context.Background(), `
-UPDATE collected_scenes
-SET scene = jsonb_set(scene, '{poster}', to_jsonb($2::text))
-WHERE slug=$1 AND COALESCE(scene->>'poster','')=''`,
-				items[i].Slug, p)
-		} else {
-			still++
-		}
 	}
-	return still
+	_, _ = pool.Exec(context.Background(),
+		`INSERT INTO settings(k,v) VALUES('collected_snapshot_v3','1')
+		 ON CONFLICT(k) DO UPDATE SET v='1'`)
+	if rebuilt > 0 {
+		logInfo("最近收录：升级一次性重建 %d 部旧收录的完整资料（含封面，来自 NAS 已有场景缓存）；其余没封面的打开「最近」时由浏览器直连 TPDB 加载封面，和场景列表页一样，不走 NAS 拉取", rebuilt)
+	}
 }
 
-var collectedPosterRepairRunning atomic.Bool
-var collectedPosterRepairLast atomic.Int64
-
-// repairCollectedPosters heals collected snapshots stored
-// without a poster (the v2 backfill seeded bare
-// slug/title/site/date snapshots for scenes that were never in
-// scene_cache — RSS matches nobody had opened — so every 最近
-// card showed No Image while the detail page, fetched live
-// from TPDB, had the cover). Scene-cache hits fill instantly;
-// the rest are pulled from TPDB one by one in the background
-// (which also permanently caches the detail) and written back
-// into the snapshot. Runs at startup and when the 最近 page
-// still finds poster-less cards, at most every 30 minutes.
-func repairCollectedPosters() {
-	if pool == nil || !collectedPosterRepairRunning.CompareAndSwap(false, true) {
+// updateCollectedSnapshot completes a bare collected snapshot
+// with a complete scene the browser itself loaded from TPDB
+// and posted back (same post-back as scene detail/list data).
+// Only fills rows still missing a poster; never touches the
+// collection source/time or ordering.
+func updateCollectedSnapshot(sc Scene) {
+	if pool == nil || sc.Poster == "" {
 		return
 	}
-	defer collectedPosterRepairRunning.Store(false)
-	if last := collectedPosterRepairLast.Load(); last > 0 &&
-		time.Since(time.Unix(last, 0)) < 30*time.Minute {
+	slug := strings.TrimSpace(sc.Slug)
+	if slug == "" {
+		slug = strings.TrimSpace(sc.ID)
+	}
+	if slug == "" || strings.TrimSpace(sc.Title) == "" {
 		return
 	}
-	collectedPosterRepairLast.Store(time.Now().Unix())
-	rows, err := pool.Query(context.Background(), `
-SELECT slug FROM collected_scenes
-WHERE COALESCE(scene->>'poster','')=''
-ORDER BY collected_at DESC LIMIT 1000`)
+	sc.Slug = slug
+	sc.Similar = nil
+	b, err := json.Marshal(sc)
 	if err != nil {
 		return
 	}
-	slugs := []string{}
-	for rows.Next() {
-		var slug string
-		if rows.Scan(&slug) == nil && slug != "" {
-			slugs = append(slugs, slug)
-		}
-	}
-	rows.Close()
-	if len(slugs) == 0 {
-		return
-	}
-	fixed, failed := 0, 0
-	for _, slug := range slugs {
-		sc, _, _, ok := loadSceneDetail(slug)
-		if !ok || sc.Poster == "" {
-			var ferr error
-			sc, ferr = fetchSceneDetailUpstream(slug)
-			if ferr != nil || sc.Poster == "" {
-				failed++
-				time.Sleep(250 * time.Millisecond)
-				continue
-			}
-			time.Sleep(250 * time.Millisecond)
-		}
-		_, _ = pool.Exec(context.Background(), `
-UPDATE collected_scenes
-SET scene = jsonb_set(scene, '{poster}', to_jsonb($2::text))
-WHERE slug=$1 AND COALESCE(scene->>'poster','')=''`, slug, sc.Poster)
-		fixed++
-	}
-	logInfo("最近收录：封面补齐完成，原来没封面的 %d 部里补上 %d 部（走 NAS 流量从 TPDB 拉详情并永久缓存，打开「最近」卡片封面和场景列表一致）%s",
-		len(slugs), fixed,
-		map[bool]string{true: "，还有 " + strconv.Itoa(failed) + " 部没拉到（TPDB 没收录或网络问题，下次启动再补）", false: ""}[failed > 0])
+	_, _ = pool.Exec(context.Background(), `
+UPDATE collected_scenes SET scene=$2
+WHERE slug=$1 AND COALESCE(scene->>'poster','')=''`, slug, b)
 }
-
 
 // latestCollectedScenes returns one page of the 最近 list,
 // newest collection first, with card resource counts and marks.
@@ -454,9 +438,6 @@ ORDER BY collected_at DESC, slug LIMIT $1 OFFSET $2`,
 		sc.CollectSource = source
 		sc.CollectedAt = at
 		items = append(items, sc)
-	}
-	if fillCollectedPosters(items) > 0 {
-		go repairCollectedPosters()
 	}
 	applyMarks(items)
 	applyResourceCounts(items)

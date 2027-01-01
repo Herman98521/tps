@@ -1842,7 +1842,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <div id="topprogress" aria-hidden="true"></div>
 <canvas id="snowbg" aria-hidden="true"></canvas>
 
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-0205</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-0214</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -3532,7 +3532,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <div class="toc">${[['wiki-browse','浏览与筛选'],['wiki-res','资源与解包'],['wiki-net','客户端网络'],['wiki-plugin','插件'],['wiki-115','115 下载'],['wiki-auto','自动获取'],['wiki-db','数据库'],['wiki-ui','界面与主题'],['wiki-faq','常见问题']].map(([id,t])=>`<button onclick="wikiGo('${id}')">${t}</button>`).join('')}</div>
  <div class="wikicard" id="wiki-browse"><h2>浏览与筛选</h2><ul>
 <li>场景页工具栏上方有一行演员（圆形头像加名字）和一行片商（横方块只放 logo、不写名字），左右滑动看其余的（手机手指滑、电脑鼠标按住拖、电脑鼠标悬停在这两行上滚滚轮是左右滚这一行且页面不上下动（移开滚轮恢复滚页面，Ctrl+滚轮缩放照常），也可以点两边与头像/片商等高的低饱和主题色双重 ‹‹ ›› 箭头滑一屏，演员头像和名字、片商图标和名字滑到箭头底下重叠时从贴边全透明渐变到不透明，滑动后会保留上一页的最后一个在边上、不会跳过，滑到头箭头隐藏），演员默认 16 个填满整行，鼠标经过会放大，点演员/片商后两行会丝滑收起，选中的头像/logo 放大移到左上方，右侧显示名称、全部场景数和详情，下面就是筛选后的全部场景；点「返回」会动画回到原来的两行和位置，返回按钮鼠标经过不会被裁剪，左侧大头像鼠标经过会放大显示。每行最右边同形状的齿轮按钮（演员圆形、片商方块）可设置显示谁：设置里已选的演员/片商都是小标签、按住 ⠿ 拖动排序（手机也能拖）；搜索添加、移除、隐藏整行，保存到 NAS 数据库、手机电脑多端同步（顺序存在 NAS 不存在本机，手机上改完保存，电脑上已经打开的页面几秒内自动变成新顺序不用刷新，切回页面也会立刻同步；打开设置时会先拉最新顺序再编辑，不会拿旧顺序覆盖别的设备）；演员详情页和选中演员/片商后的详情区都有「＋ 加入首页」按钮（按钮放在演员名/片商名的右边），点一下就把这位演员/这个片商加到首页对应行的最前面（最后添加的排最前，已经在行里的会移到最前、不会重复），保存到 NAS、其他设备几秒内同步；从网站列表或场景点进还没在首页行里的片商/演员，也会显示详情区可以加入；一台设备开着演员/片商设置弹窗时，另一台设备刚加入首页的人不会被这台的旧名单保存冲掉（加入的人留在行最前面，这台的排序/移除照常生效，隐藏的行被加入自动显示后也不会被旧弹窗重新隐藏），两台设备同时加入也不会互相覆盖。恢复默认还原 TPDB 首页最佳表演者/本周热门网站前列名单（TPDB 接口不开放首页榜单，默认名单按官网首页前列、头像和 logo 由 NAS 解析缓存，不会跟着官网每周自动变）。</li>
- <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / 最近，点卡片进详情。「最近」页显示 RSS 和手动搜索（详情页搜索、批量搜索、插件测试）收录到资源的场景，按收录时间倒序、最新收录的在最前面，卡片下面写了来源和收录时间；历史收录（RSS、批量搜索和已缓存资源的场景）启动时自动全量补进去，卡片封面和场景列表一样（没封面的历史收录启动时后台逐部从 TPDB 补齐）。Wiki 使用说明不在导航栏了，在设置页最下面的「Wiki 使用说明」按钮进。左上角品牌是粉色 THEPornS 字标（透明底，登录页也是这个字标）。手机上顶栏只留字标和右上角菜单按钮，点开立刻全屏铺满显示（跟 TPDB 一样不淡入、不滑动，底下页面不会透出来）、无圆角的菜单（场景/表演者/表演者网站/网站/标签/最近 竖排、字号和间距跟 TPDB 一样，搜索在下面，头像/遮罩/语言/主题/日志/设置在最底下一排），点右上角 × 立刻关闭；头部跟 TPDB 一样是贴顶全宽的深蓝实色栏（无圆角、无悬浮边距）；页面加载时屏幕最顶部有一条粉色进度条（切页、翻页、筛选、进详情、搜资源时走动，加载完走满消失，后台轮询和提前备数据不触发，缓存秒显时不闪），详情/演员/设置页加载中是居中的粉色双环转圈加呼吸三点，列表骨架卡片有柔和扫光；顶部进度条是粉色流光渐变带发光；菜单是原地展开的，打开时左上角字标和右上角按钮的位置都不动，只有按钮图标变成 ×，菜单图标和「搜索」文字左对齐，底部一排图标按钮都是正圆/正方形不变形、不换行。在页面中间点右上角菜单按钮也能直接打开，不用滑回最上面，关闭后回到原来的位置。主题面板在导航栏下方留了间距、不会贴着顶栏，里面的主题色圆点是正圆不变形；手机菜单里点主题，面板会降到菜单底部工具行上方打开。点左上角字标回首页（场景页），菜单打开时点字标也会先关菜单再回首页。导航栏高度和 TPDB 一样（64px）；在任何页面往下滚动导航栏会自动隐藏，往上滚动马上显示，不用滑回最上面（电脑版侧边导航的侧栏不隐藏）；双击导航栏空白处可快速回到页面顶部（点左上角字标、菜单和工具按钮仍是各自原来的功能，不会误触发）。从详情从筛选页点进场景再返回，列表会按离开时的样子直接显示（包括返回第 2 页以后），不用再点「应用」筛选；后台刷新失败或返回空页时也不会把列表清空，会自动重试。界面会按设备宽度自适应：小屏手机、折叠屏、平板、电脑和超宽屏的卡片列数、边距和字号都会自动调整，横屏和刘海屏也不会被遮挡；平板上筛选框收窄成左侧一列、不挤压卡片，顶栏保持一行不换行；左侧筛选框滚动时距屏幕顶部和底部的距离固定（导航栏出现时在导航下方、丝滑变矮，隐藏时滑到顶部变高，底部始终留同样间距），不跳来跳去，筛选框顶部不再有单独的「筛选」标题行，导航栏的按钮改叫「搜索」；演员/片商行可以左右滑动（手机手指滑、电脑鼠标按住拖）看其余的，鼠标经过会放大；选中后两行收起、头像/logo 放大到左上方并在右侧显示详情（固定高度不乱跳），点返回动画恢复两行原位置，右边的设置按钮固定不动，遮罩模式下演员头像只在圆形内部模糊、片商 logo 只在方块内部模糊，不会溢到外面；筛选框里的「应用」按钮和左边的下拉框一样高，列表工具栏的按钮调矮了、占的空间更少，第一行是多选/卡片/排序/刷新（多选操作也在第一行、不多占一行），第二行左边弱化显示条数和拉取时间、右边是分页（手机上不显示条数，分页靠左不挤出）；列表底部的分页条居中显示、不再显示条数，顶部和底部的页码输入框都和左边的每页条数下拉框一样长；多选栏的「目录：默认」下拉框和旁边的按钮一样高、文字完整显示不被遮挡，所有按钮的文字都上下左右居中；有资源的卡片有明显细边框区分、发光更明显。</li>
+ <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / 最近，点卡片进详情。「最近」页显示 RSS 和手动搜索（详情页搜索、批量搜索、插件测试）收录到资源的场景，按收录时间倒序、最新收录的在最前面，卡片下面写了来源和收录时间；历史收录（RSS、批量搜索和已缓存资源的场景）启动时自动全量补进去，卡片封面和场景列表页完全一样：收录当时就把完整资料含封面存好，打开时浏览器直连 TPDB CDN 加载封面，不走 NAS 拉取、也没有后台补封面；旧的历史收录如果还没封面，打开「最近」时浏览器自己直连 TPDB 取封面显示并存回，下次打开直接显示。Wiki 使用说明不在导航栏了，在设置页最下面的「Wiki 使用说明」按钮进。左上角品牌是粉色 THEPornS 字标（透明底，登录页也是这个字标）。手机上顶栏只留字标和右上角菜单按钮，点开立刻全屏铺满显示（跟 TPDB 一样不淡入、不滑动，底下页面不会透出来）、无圆角的菜单（场景/表演者/表演者网站/网站/标签/最近 竖排、字号和间距跟 TPDB 一样，搜索在下面，头像/遮罩/语言/主题/日志/设置在最底下一排），点右上角 × 立刻关闭；头部跟 TPDB 一样是贴顶全宽的深蓝实色栏（无圆角、无悬浮边距）；页面加载时屏幕最顶部有一条粉色进度条（切页、翻页、筛选、进详情、搜资源时走动，加载完走满消失，后台轮询和提前备数据不触发，缓存秒显时不闪），详情/演员/设置页加载中是居中的粉色双环转圈加呼吸三点，列表骨架卡片有柔和扫光；顶部进度条是粉色流光渐变带发光；菜单是原地展开的，打开时左上角字标和右上角按钮的位置都不动，只有按钮图标变成 ×，菜单图标和「搜索」文字左对齐，底部一排图标按钮都是正圆/正方形不变形、不换行。在页面中间点右上角菜单按钮也能直接打开，不用滑回最上面，关闭后回到原来的位置。主题面板在导航栏下方留了间距、不会贴着顶栏，里面的主题色圆点是正圆不变形；手机菜单里点主题，面板会降到菜单底部工具行上方打开。点左上角字标回首页（场景页），菜单打开时点字标也会先关菜单再回首页。导航栏高度和 TPDB 一样（64px）；在任何页面往下滚动导航栏会自动隐藏，往上滚动马上显示，不用滑回最上面（电脑版侧边导航的侧栏不隐藏）；双击导航栏空白处可快速回到页面顶部（点左上角字标、菜单和工具按钮仍是各自原来的功能，不会误触发）。从详情从筛选页点进场景再返回，列表会按离开时的样子直接显示（包括返回第 2 页以后），不用再点「应用」筛选；后台刷新失败或返回空页时也不会把列表清空，会自动重试。界面会按设备宽度自适应：小屏手机、折叠屏、平板、电脑和超宽屏的卡片列数、边距和字号都会自动调整，横屏和刘海屏也不会被遮挡；平板上筛选框收窄成左侧一列、不挤压卡片，顶栏保持一行不换行；左侧筛选框滚动时距屏幕顶部和底部的距离固定（导航栏出现时在导航下方、丝滑变矮，隐藏时滑到顶部变高，底部始终留同样间距），不跳来跳去，筛选框顶部不再有单独的「筛选」标题行，导航栏的按钮改叫「搜索」；演员/片商行可以左右滑动（手机手指滑、电脑鼠标按住拖）看其余的，鼠标经过会放大；选中后两行收起、头像/logo 放大到左上方并在右侧显示详情（固定高度不乱跳），点返回动画恢复两行原位置，右边的设置按钮固定不动，遮罩模式下演员头像只在圆形内部模糊、片商 logo 只在方块内部模糊，不会溢到外面；筛选框里的「应用」按钮和左边的下拉框一样高，列表工具栏的按钮调矮了、占的空间更少，第一行是多选/卡片/排序/刷新（多选操作也在第一行、不多占一行），第二行左边弱化显示条数和拉取时间、右边是分页（手机上不显示条数，分页靠左不挤出）；列表底部的分页条居中显示、不再显示条数，顶部和底部的页码输入框都和左边的每页条数下拉框一样长；多选栏的「目录：默认」下拉框和旁边的按钮一样高、文字完整显示不被遮挡，所有按钮的文字都上下左右居中；有资源的卡片有明显细边框区分、发光更明显。</li>
  <li>左侧筛选可按关键词、标签、表演者、性别、日期、网站、导演、时长筛，选好点上面的「应用」（筛选框底部不再有「应用筛选」按钮）；日期是年、月、日三个框，填满年份自动跳到月份、填满月份自动跳到日期，月和日都能输两位数，月只输一位时按回车或右方向键跳到日框，日框按回车直接应用，也可以点开日历选；演员性别颜色永远固定、不随主题变化：女粉、男蓝、跨性别紫、非二元黄、间性青、未知灰，十九套主题白天黑夜都一样。</li>
  <li>列表上方是紧凑的两行工具栏：第一行多选、卡片/表格切换、排序和圆形刷新按钮，第二行左边弱化显示条数和拉取时间、右边分页（页码、每页条数、跳页都在一行，手机上不显示条数、页码自动收少保证不换行）；所有下拉箭头是同一种小箭头，每页条数的「页」字不会被箭头挡住。卡片/表格两种视图可切换；每页 25/50/100 条；排序跟 TPDB 一样，排序菜单打开时完整显示在卡片上方、不会被卡片遮挡。登录密码输错会回到登录页并提示密码错误，可直接重新输入。</li>
  <li>场景数据永久缓存到 NAS：看过的场景列表页和影片详情都存在 NAS 数据库里不过期，打开、翻页、筛选先读 NAS 秒显，不用现等 TPDB；NAS 每 5 分钟后台定时拉最新场景页（25/50/100 每页都备好），旧筛选页也会轮换刷新；打开旧场景先秒显缓存、后台拉 TPDB 最新详情换上，下次打开就是新的。手机网络加载到的场景也会存回 NAS。升级时旧数据库的场景缓存表会自动补齐新列，不用清库。看过的列表页另外还存在这台手机/浏览器的本地缓存里（最多留一天），重新打开 TPS、来回翻页、重复同一筛选都先秒显备好的页面，再在后台悄悄拉最新数据换上，不用干等（已有资源标记仍实时刷新）；打开 TPS 后空闲时还会用手机网络提前备好场景前两页和表演者/表演者网站/网站/标签的第一页，切换标签不用现等；一页加载完会提前备好后面 3 页和上一页（连封面一起），手指碰到页码按钮也会先备那一页，点「下一页」通常已经准备好。提前备数据只走手机网络，手机没开代理直连不了时不备、不占 NAS 上传流量；代价是会多用一点手机流量（备了没看的页）。每页 50/100 条时几个分块同时拉；卡片先显示、已有资源标记随后补上。点「刷新」仍是强制拉最新。</li>
@@ -4804,7 +4804,32 @@ async function loadLatest(p,keepURL){if(p<1)p=1;
    return `<div class="latestcell">${sceneCard(sc,i,false)}<div class="latestmeta"><span class="lsrc">${esc(sc.collect_source||'')}</span><span>${when} 收录</span></div></div>`}).join('')
    :'<div class="latestempty">还没有收录记录。RSS 刷新匹配到场景、或在详情页手动搜索到资源后，场景会出现在这里，最新收录的排最前面。</div>';
   if(p!==prev)window.scrollTo(0,0);
+  loadLatestPosters(seq);
  }catch(e){if(seq===latestSeq&&$('lerr'))$('lerr').textContent='加载失败：'+e.message}}
+// 最近 covers load exactly like the scene list page: the card
+// poster URL is in the collected snapshot and the browser
+// loads the image straight from the TPDB CDN. Snapshots
+// seeded bare by the old historical backfill have no poster
+// URL yet; for those the browser itself fetches the scene
+// from TPDB over the client network (never the NAS, no
+// background repair), shows the CDN cover, and posts the
+// complete scene back so the snapshot is complete next time.
+async function loadLatestPosters(seq){
+ const missing=scenes.map((sc,i)=>({sc,i})).filter(x=>!x.sc.poster&&(x.sc.slug||x.sc.id));
+ if(!missing.length||tpdbDirectDown())return;
+ await mapLimitClient(missing,4,async({sc,i})=>{
+  try{
+   const d=await tpdbFetchInner('/scenes/'+encodeURIComponent(sc.slug||sc.id),new URLSearchParams(),false);
+   if(!d.data)return;
+   const full=normScene(d.data);
+   if(!full.poster)return;
+   sc.poster=full.poster;
+   if(seq===latestSeq&&$('lgrid')){
+    const cell=$('lgrid').children[i];
+    const img=cell&&cell.querySelector('img.poster');
+    if(img)img.src=full.poster}
+   storeClientScenes({scene:full});
+  }catch(e){}})}
 // ---- browse pages ----
 let curTab='scenes',bpage=1,blast=1,bq='',bgender='',bletter='',bitems=[],bsort='';
 const tabTitles={performers:'Performers','performer-sites':'Performer-Sites',sites:'Sites',tags:'Tags'};

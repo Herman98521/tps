@@ -1,3 +1,14 @@
+# Release ledger — 2027.01.02-0214（最近页封面不要补、客户端直连，直接发版）
+
+原话：「不是，不要用补的啊。」（2027-01-02 02:12）「跟打开场景页一样啊。最近页封面加载方式与场景列表页完全一致（客户端直连TPDB CDN），不要后台补、不要NAS拉。」0205 已发，本批在其上叠加，版号实际 2027.01.02-0214。
+
+- [x] 去掉 0205 打开时 fillCollectedPosters + 启动后台 repairCollectedPosters 逐部补封面（含 NAS fetchSceneDetailUpstream 拉 TPDB），latest.go 无残留、测试加禁用断言
+- [x] 收录当时存完整快照含封面：recordCollectedScene（RSS/手动/批量/插件测试共用）存完整匹配场景，无封面时只用 NAS 本地 scene_cache/已有快照补全，不外部拉取
+- [x] 已有无封面旧收录升级时一次性 rebuildCollectedSnapshotsOnce（collected_snapshot_v3 标记）从本地 scene_cache 重建完整快照，之后不再补
+- [x] 最近页封面同场景列表：快照 poster URL + 浏览器直连 TPDB CDN；仍无封面的旧收录打开最近页时浏览器 tpdbFetchInner 直连 TPDB 取场景、normScene 显示 CDN 封面、storeClientScenes 存回完成快照（updateCollectedSnapshot），不走 NAS
+- [x] 同步 Wiki/README/CHANGELOG 2027.01.02-0214；版号全处改 2027.01.02-0214；TestLatestCollectedPage 更新断言；前端 script node --check 通过
+- [ ] NAS 实机待验证：拉 latest 重建后打开「最近」封面与场景列表一致、日志无后台补封面、旧无封面卡片浏览器直连显示后下次直接有封面
+
 # Release ledger — 2027.01.02-0205（最近页封面 No Image 修复，用户报障直接发版）
 
 原话：「最近页都没有封面图，点进去后有，修一下。」（2027-01-02 02:04，附电脑端最近页截图：229 条卡片全 No Image）0146 已发，本批在其上叠加，版号实际 2027.01.02-0205。

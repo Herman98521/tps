@@ -50,11 +50,18 @@ func TestLatestCollectedPage(t *testing.T) {
 		case "latest.go":
 			for _, want := range []string{"collected_scenes", "ORDER BY collected_at DESC",
 				"backfillCollectedFromRSS", "recordCollectedScene", "collected_backfill_v2", "rss_magnets", "batch_search_items", "resource_cache", "已缓存资源",
-				// Poster repair: backfilled bare snapshots showed
-				// No Image on every 最近 card (detail had cover).
-				"fillCollectedPosters", "repairCollectedPosters", "fetchSceneDetailUpstream", "jsonb_set(scene, '{poster}'"} {
+				// Complete snapshot at collection time + one-time
+				// upgrade rebuild from local cache; no runtime
+				// poster repair, no NAS-side TPDB cover pull.
+				"rebuildCollectedSnapshotsOnce", "collected_snapshot_v3",
+				"updateCollectedSnapshot"} {
 				if !strings.Contains(src, want) {
 					t.Fatalf("latest.go missing %q", want)
+				}
+			}
+			for _, banned := range []string{"fillCollectedPosters", "repairCollectedPosters", "fetchSceneDetailUpstream"} {
+				if strings.Contains(src, banned) {
+					t.Fatalf("latest.go must not contain %q (no poster repair / NAS cover pull)", banned)
 				}
 			}
 		case "rss.go":
@@ -90,8 +97,11 @@ func TestLatestCollectedPage(t *testing.T) {
 			if strings.Index(src, "pool = p") > strings.Index(src, "backfillCollectedFromRSS()") {
 				t.Fatal("backfillCollectedFromRSS must be called after pool = p")
 			}
-			if !strings.Contains(src, "go repairCollectedPosters()") {
-				t.Fatal("startup must heal poster-less collected snapshots")
+			if !strings.Contains(src, "rebuildCollectedSnapshotsOnce()") {
+				t.Fatal("startup must run the one-time collected snapshot rebuild")
+			}
+			if strings.Contains(src, "repairCollectedPosters") {
+				t.Fatal("no background poster repair (user: 不要用补的)")
 			}
 		}
 	}

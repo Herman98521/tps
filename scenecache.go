@@ -439,6 +439,10 @@ func handleStoreClientScenes(w http.ResponseWriter, r *http.Request) {
 	}
 	if d.Scene != nil && d.Scene.Slug != "" {
 		storeSceneDetail(*d.Scene, true)
+		// A complete scene the browser loaded itself also
+		// completes a bare 最近 snapshot (cover included);
+		// the NAS does not pull TPDB for 最近 covers.
+		updateCollectedSnapshot(*d.Scene)
 		sendJSON(w, 200, map[string]any{"ok": true, "stored": 1})
 		return
 	}
