@@ -118,7 +118,7 @@ func queueMismatchRedirects(sc Scene, items []Resource) {
 	deleted := deletedResourceSet()
 	for _, r := range items {
 		if r.MatchStatus == "mismatch" && !r.Imported && !r.Uploaded &&
-			validBtihHash(r.Hash) && !deleted[normalizedInfoHash(r.Hash)] &&
+			resourceHashOf(r) != "" && !deleted[resourceHashOf(r)] &&
 			!strings.HasPrefix(r.Name, "未命名资源") {
 			mismatch = append(mismatch, r)
 		}
@@ -134,7 +134,7 @@ func queueMismatchRedirects(sc Scene, items []Resource) {
 	from := sceneSlugOf(sc)
 	fresh := mismatch[:0]
 	for _, r := range mismatch {
-		k := strings.ToLower(r.Hash) + "|" + from
+		k := resourceHashOf(r) + "|" + from
 		if !redirectQueue.queued[k] {
 			redirectQueue.queued[k] = true
 			fresh = append(fresh, r)
@@ -152,7 +152,7 @@ func queueMismatchRedirects(sc Scene, items []Resource) {
 		// them (nothing was recorded as checked).
 		redirectQueue.Lock()
 		for _, r := range fresh {
-			delete(redirectQueue.queued, strings.ToLower(r.Hash)+"|"+from)
+			delete(redirectQueue.queued, resourceHashOf(r)+"|"+from)
 		}
 		redirectQueue.Unlock()
 	}
@@ -182,7 +182,7 @@ func redirectMismatches(from Scene, items []Resource) {
 		var checked int64
 		err := pool.QueryRow(context.Background(),
 			`SELECT status,checked_at FROM mismatch_redirects WHERE hash=$1 AND from_slug=$2`,
-			strings.ToLower(r.Hash), fromSlug).Scan(&status, &checked)
+			resourceHashOf(r), fromSlug).Scan(&status, &checked)
 		if err == nil && (status == "matched" ||
 			time.Since(time.Unix(checked, 0)) < 30*24*time.Hour) {
 			continue
@@ -224,7 +224,7 @@ func redirectMismatches(from Scene, items []Resource) {
 					src = r.Sources[0]
 				}
 				bySource[src] = append(bySource[src], r)
-				matchedHashes[strings.ToLower(r.Hash)] = true
+				matchedHashes[resourceHashOf(r)] = true
 			}
 			stored := 0
 			storedRes := []Resource{}
@@ -237,7 +237,7 @@ func redirectMismatches(from Scene, items []Resource) {
 				if err := storeMatchedMagnets(sc, rs, label, ""); err != nil {
 					logWarn("不匹配资源转投写入失败：%s 里的资源本应属于 %s，原因 %v", sceneLogLabel(from), sceneLogLabel(sc), err)
 					for _, r := range rs {
-						delete(matchedHashes, strings.ToLower(r.Hash))
+						delete(matchedHashes, resourceHashOf(r))
 					}
 					continue
 				}
@@ -267,17 +267,17 @@ func redirectMismatches(from Scene, items []Resource) {
 		now := time.Now().Unix()
 		noteByHash := map[string]string{}
 		for _, r := range matched {
-			noteByHash[strings.ToLower(r.Hash)] = r.DateNote
+			noteByHash[resourceHashOf(r)] = r.DateNote
 		}
 		for _, r := range group {
 			status, toSlug, recReason := "unmatched", "", reason
-			if matchedHashes[strings.ToLower(r.Hash)] {
+			if matchedHashes[resourceHashOf(r)] {
 				// For a self match the reason column carries
 				// the weak-match label （缺日期/缺标题） so the
 				// detail annotation can flip the row to
 				// matched with its label on the next poll.
 				status, toSlug = "matched", sceneSlugOf(sc)
-				recReason = noteByHash[strings.ToLower(r.Hash)]
+				recReason = noteByHash[resourceHashOf(r)]
 			}
 			_, _ = pool.Exec(context.Background(),
 				`INSERT INTO mismatch_redirects(hash,from_slug,to_slug,status,checked_at,reason,name)
@@ -285,7 +285,7 @@ func redirectMismatches(from Scene, items []Resource) {
 				 ON CONFLICT(hash,from_slug) DO UPDATE SET to_slug=excluded.to_slug,
 				   status=excluded.status, checked_at=excluded.checked_at,
 				   reason=excluded.reason, name=excluded.name`,
-				strings.ToLower(r.Hash), fromSlug, toSlug, status, now, recReason, r.Name)
+				resourceHashOf(r), fromSlug, toSlug, status, now, recReason, r.Name)
 		}
 		if len(matchedHashes) == 0 && reason != "" {
 			logInfo("不匹配资源转投：%s 里的《%s》没匹配到其他场景（%s），只在本页列为不匹配",
@@ -318,9 +318,9 @@ func collectHistoricalMismatches(results []resourceResult) []Resource {
 	out := []Resource{}
 	for _, d := range results {
 		for _, r := range d.Items {
-			h := strings.ToLower(strings.TrimSpace(r.Hash))
+			h := resourceHashOf(r)
 			if r.MatchStatus != "mismatch" || r.Imported || r.Uploaded ||
-				!validBtihHash(h) || seen[h] ||
+				h == "" || seen[h] ||
 				strings.HasPrefix(r.Name, "未命名资源") {
 				continue
 			}
@@ -663,7 +663,7 @@ func rematchOneSweepItem(group []Resource, originKeys map[string][]string) {
 				src = r.Sources[0]
 			}
 			bySource[src] = append(bySource[src], r)
-			matchedHashes[strings.ToLower(r.Hash)] = true
+			matchedHashes[resourceHashOf(r)] = true
 		}
 		for src, rs := range bySource {
 			label := "转投"
@@ -673,7 +673,7 @@ func rematchOneSweepItem(group []Resource, originKeys map[string][]string) {
 			if err := storeMatchedMagnets(sc, rs, label, ""); err != nil {
 				logWarn("单条重新匹配写入失败：《%s》本应属于 %s，原因 %v", truncate(group[0].Name, 80), sceneLogLabel(sc), err)
 				for _, r := range rs {
-					delete(matchedHashes, strings.ToLower(r.Hash))
+					delete(matchedHashes, resourceHashOf(r))
 				}
 				continue
 			}
@@ -684,11 +684,11 @@ func rematchOneSweepItem(group []Resource, originKeys map[string][]string) {
 	}
 	unmatched := []Resource{}
 	for _, r := range group {
-		h := strings.ToLower(r.Hash)
+		h := resourceHashOf(r)
 		if matchedHashes[h] {
 			note := ""
 			for _, m := range matched {
-				if strings.ToLower(m.Hash) == h {
+				if resourceHashOf(m) == h {
 					note = m.DateNote
 				}
 			}
@@ -697,7 +697,7 @@ func rematchOneSweepItem(group []Resource, originKeys map[string][]string) {
 			kind, fr := "unmatched", reason
 			wasMatched := false
 			for _, m := range matched {
-				if strings.ToLower(m.Hash) == h {
+				if resourceHashOf(m) == h {
 					wasMatched = true
 				}
 			}
@@ -716,7 +716,7 @@ func rematchOneSweepItem(group []Resource, originKeys map[string][]string) {
 		for _, r := range unmatched {
 			wasMatched := false
 			for _, m := range matched {
-				if strings.ToLower(m.Hash) == strings.ToLower(r.Hash) {
+				if resourceHashOf(m) == resourceHashOf(r) {
 					wasMatched = true
 				}
 			}
@@ -750,7 +750,7 @@ func rematchOneSweepItem(group []Resource, originKeys map[string][]string) {
 					 ON CONFLICT(hash,from_slug) DO UPDATE SET to_slug=excluded.to_slug,
 					   status='matched', checked_at=excluded.checked_at,
 					   reason=excluded.reason, name=excluded.name`,
-					strings.ToLower(r.Hash), sceneSlugOf(origin), sceneSlugOf(sc), time.Now().Unix(), r.DateNote, r.Name)
+					resourceHashOf(r), sceneSlugOf(origin), sceneSlugOf(sc), time.Now().Unix(), r.DateNote, r.Name)
 			}
 		}
 		notifyRedirect(sc, origin, storedRes, storedLabel)
@@ -910,7 +910,7 @@ func recordSweepVerdict(hash, toSlug, status, reason, name string) {
 		 ON CONFLICT(hash,from_slug) DO UPDATE SET to_slug=excluded.to_slug,
 		   status=excluded.status, checked_at=excluded.checked_at,
 		   reason=excluded.reason, name=excluded.name`,
-		strings.ToLower(hash), historyRedirectFrom, toSlug, status, time.Now().Unix(), reason, name)
+		normalizedInfoHash(hash), historyRedirectFrom, toSlug, status, time.Now().Unix(), reason, name)
 }
 
 // resolveOriginScene maps a resource_cache row key back to
@@ -1084,8 +1084,8 @@ func runRedirectSweep(manual bool, retryKind string) {
 		if json.Unmarshal(data, &d) == nil {
 			results = append(results, d)
 			for _, r := range d.Items {
-				h := strings.ToLower(strings.TrimSpace(r.Hash))
-				if r.MatchStatus == "mismatch" && validBtihHash(h) {
+				h := resourceHashOf(r)
+				if r.MatchStatus == "mismatch" && h != "" {
 					originKeysByHash[h] = append(originKeysByHash[h], code)
 				}
 			}
@@ -1110,7 +1110,7 @@ func runRedirectSweep(manual bool, retryKind string) {
 			for jrows.Next() {
 				var h, st string
 				if jrows.Scan(&h, &st) == nil {
-					verdict[strings.ToLower(h)] = st
+					verdict[normalizedInfoHash(h)] = st
 				}
 			}
 			jrows.Close()
@@ -1129,7 +1129,7 @@ func runRedirectSweep(manual bool, retryKind string) {
 				for mrows.Next() {
 					var h string
 					if mrows.Scan(&h) == nil {
-						judged[strings.ToLower(h)] = true
+						judged[normalizedInfoHash(h)] = true
 					}
 				}
 				mrows.Close()
@@ -1138,7 +1138,7 @@ func runRedirectSweep(manual bool, retryKind string) {
 	}
 	pending := []Resource{}
 	for _, r := range items {
-		h := strings.ToLower(r.Hash)
+		h := resourceHashOf(r)
 		if judged[h] {
 			continue
 		}
@@ -1242,7 +1242,7 @@ func runRedirectSweep(manual bool, retryKind string) {
 							src = r.Sources[0]
 						}
 						bySource[src] = append(bySource[src], r)
-						matchedHashes[strings.ToLower(r.Hash)] = true
+						matchedHashes[resourceHashOf(r)] = true
 					}
 					for src, rs := range bySource {
 						label := "转投"
@@ -1252,7 +1252,7 @@ func runRedirectSweep(manual bool, retryKind string) {
 						if err := storeMatchedMagnets(sc, rs, label, ""); err != nil {
 							logWarn("历史不匹配资源转投写入失败：《%s》本应属于 %s，原因 %v；下次启动重试这一组", truncate(group[0].Name, 80), sceneLogLabel(sc), err)
 							for _, r := range rs {
-								delete(matchedHashes, strings.ToLower(r.Hash))
+								delete(matchedHashes, resourceHashOf(r))
 							}
 							failedCount += len(rs)
 							continue
@@ -1264,12 +1264,12 @@ func runRedirectSweep(manual bool, retryKind string) {
 				}
 				now := time.Now().Unix()
 				for _, r := range group {
-					h := strings.ToLower(r.Hash)
+					h := resourceHashOf(r)
 					// A matched hash whose store failed stays unrecorded
 					// so the next start retries it.
 					wasMatched := false
 					for _, m := range matched {
-						if strings.ToLower(m.Hash) == h {
+						if resourceHashOf(m) == h {
 							wasMatched = true
 						}
 					}
@@ -1283,7 +1283,7 @@ func runRedirectSweep(manual bool, retryKind string) {
 						matchedCount++
 						recReason = ""
 						for _, m := range matched {
-							if strings.ToLower(m.Hash) == h {
+							if resourceHashOf(m) == h {
 								recReason = m.DateNote
 							}
 						}
@@ -1305,7 +1305,7 @@ func runRedirectSweep(manual bool, retryKind string) {
 					}
 					rest := []Resource{}
 					for _, r := range group {
-						if !matchedHashes[strings.ToLower(r.Hash)] {
+						if !matchedHashes[resourceHashOf(r)] {
 							rest = append(rest, r)
 						}
 					}
@@ -1315,7 +1315,7 @@ func runRedirectSweep(manual bool, retryKind string) {
 					markRedirectSearchPending(sc)
 					origin := Scene{}
 					for _, r := range storedRes {
-						for _, key := range originKeysByHash[strings.ToLower(r.Hash)] {
+						for _, key := range originKeysByHash[resourceHashOf(r)] {
 							if o := resolveOriginScene(key); sceneSlugOf(o) != "" &&
 								sceneSlugOf(o) != sceneSlugOf(sc) {
 								origin = o
@@ -1334,7 +1334,7 @@ func runRedirectSweep(manual bool, retryKind string) {
 								 ON CONFLICT(hash,from_slug) DO UPDATE SET to_slug=excluded.to_slug,
 								   status='matched', checked_at=excluded.checked_at,
 								   reason=excluded.reason, name=excluded.name`,
-								strings.ToLower(r.Hash), sceneSlugOf(origin), sceneSlugOf(sc), time.Now().Unix(), r.DateNote, r.Name)
+								resourceHashOf(r), sceneSlugOf(origin), sceneSlugOf(sc), time.Now().Unix(), r.DateNote, r.Name)
 						}
 					}
 					notifyRedirect(sc, origin, storedRes, storedLabel)
@@ -1377,14 +1377,123 @@ func runRedirectSweep(manual bool, retryKind string) {
 // or parsed out of the magnet link (older cached rows may carry
 // the magnet only).
 func resourceHashOf(r Resource) string {
-	h := strings.ToLower(strings.TrimSpace(r.Hash))
-	if !validBtihHash(h) {
-		h = strings.ToLower(magnetHash(r.Magnet))
+	// Canonical hex: the same magnet arrives as 40-char hex from
+	// one source and 32-char base32 from another (TPB vs RSS).
+	// Every redirect verdict / tag lookup keyed on the raw
+	// spelling missed the other spelling, so a row that had
+	// already redirected (TG notified) showed no ✅ tag or
+	// 直达 button on the origin page (user, 2027-01-02, again).
+	if h := normalizedInfoHash(r.Hash); h != "" {
+		return h
 	}
-	if !validBtihHash(h) {
-		return ""
+	return normalizedInfoHash(r.Magnet)
+}
+
+// redirectHashSpellings expands normalized hashes to every
+// stored spelling (hex + base32) so verdict rows written
+// before normalization still match.
+func redirectHashSpellings(hashes []string) []string {
+	out := []string{}
+	seen := map[string]bool{}
+	for _, h := range hashes {
+		for _, sp := range hashSpellings(h) {
+			if !seen[sp] {
+				seen[sp] = true
+				out = append(out, sp)
+			}
+		}
 	}
-	return h
+	return out
+}
+
+// redirectCacheProofScore ranks slug-pinned cache proof that a
+// magnet belongs to that scene: an explicit 转投 source wins,
+// then RSS/插件测试 collection, then any other matched store.
+func redirectCacheProofScore(r Resource) int {
+	score := 0
+	for _, src := range append([]string{r.Source}, r.Sources...) {
+		src = strings.TrimSpace(src)
+		if strings.HasPrefix(src, "转投") {
+			return 3
+		}
+		if strings.HasPrefix(src, "RSS · ") || strings.HasPrefix(src, "插件测试 · ") {
+			score = 2
+		} else if src != "" && score == 0 {
+			score = 1
+		}
+	}
+	return score
+}
+
+// findRedirectTargetsInSlugCache is the decisive fallback when
+// no verdict row matches: a magnet already stored as matched
+// under another scene's slug key belongs to that scene, even
+// if its verdict was never recorded, was overwritten, or was
+// recorded under the other hash spelling. Targeted by hash
+// spelling in the JSON text, so it runs on every detail load
+// with a missing target — no startup-only / throttled backfill
+// can leave the tag missing again.
+func findRedirectTargetsInSlugCache(hashes []string, fromSlug string) map[string]string {
+	out := map[string]string{}
+	if pool == nil || len(hashes) == 0 {
+		return out
+	}
+	want := map[string]bool{}
+	patterns := []string{}
+	for _, h := range hashes {
+		want[h] = true
+		for _, sp := range hashSpellings(h) {
+			patterns = append(patterns, "%"+sp+"%")
+		}
+	}
+	rows, err := pool.Query(context.Background(),
+		`SELECT code, data FROM resource_cache
+		 WHERE code LIKE 'import:slug:%' AND data::text ILIKE ANY($1)`, patterns)
+	if err != nil {
+		logWarn("转投标签标注失败：查已缓存转投资源出错，原因 %v；不匹配行这次不带「✅ 转投成功」标签，下次打开详情页重试", err)
+		return out
+	}
+	type cand struct {
+		slug  string
+		score int
+	}
+	best := map[string]cand{}
+	for rows.Next() {
+		var code string
+		var data []byte
+		if rows.Scan(&code, &data) != nil {
+			continue
+		}
+		slug := strings.TrimPrefix(code, "import:slug:")
+		if slug == "" || slug == fromSlug {
+			continue
+		}
+		var d resourceResult
+		if json.Unmarshal(data, &d) != nil {
+			continue
+		}
+		for _, r := range d.Items {
+			h := resourceHashOf(r)
+			if !want[h] || r.MatchStatus == "mismatch" {
+				continue
+			}
+			score := redirectCacheProofScore(r)
+			if old, ok := best[h]; !ok || score > old.score {
+				best[h] = cand{slug, score}
+			}
+		}
+	}
+	rows.Close()
+	now := time.Now().Unix()
+	for h, c := range best {
+		out[h] = c.slug
+		_, _ = pool.Exec(context.Background(),
+			`INSERT INTO mismatch_redirects(hash,from_slug,to_slug,status,checked_at)
+			 VALUES($1,'backfill-v1',$2,'matched',$3)
+			 ON CONFLICT(hash,from_slug) DO UPDATE SET to_slug=excluded.to_slug,
+			   status='matched', checked_at=excluded.checked_at`, h, c.slug, now)
+	}
+	return out
 }
 
 // backfillRedirectRecordsFromCache rebuilds mismatch_redirects
@@ -1421,15 +1530,12 @@ func backfillRedirectRecordsFromCache() {
 			continue
 		}
 		for _, r := range d.Items {
-			srcs := append([]string{r.Source}, r.Sources...)
-			redirected := false
-			for _, src := range srcs {
-				if strings.HasPrefix(strings.TrimSpace(src), "转投") {
-					redirected = true
-				}
-			}
+			// Any matched store under a slug key is proof, not
+			// only 转投-sourced rows: RSS/插件测试/手动搜索先把
+			// 磁力存进对的场景时来源不是转投，旧补齐认不出，
+			// 原场景就一直没标签。
 			h := resourceHashOf(r)
-			if !redirected || h == "" || seen[h+"|"+slug] {
+			if r.MatchStatus == "mismatch" || h == "" || seen[h+"|"+slug] {
 				continue
 			}
 			seen[h+"|"+slug] = true
@@ -1446,7 +1552,7 @@ func backfillRedirectRecordsFromCache() {
 		tag, err := pool.Exec(context.Background(),
 			`INSERT INTO mismatch_redirects(hash,from_slug,to_slug,status,checked_at)
 			 VALUES($1,'backfill-v1',$2,'matched',$3)
-			 ON CONFLICT(hash,from_slug) DO NOTHING`, v.hash, v.slug, now)
+			 ON CONFLICT(hash,from_slug) DO UPDATE SET to_slug=excluded.to_slug, status='matched', checked_at=excluded.checked_at`, v.hash, v.slug, now)
 		if err == nil && tag.RowsAffected() > 0 {
 			added++
 		}
@@ -1454,147 +1560,6 @@ func backfillRedirectRecordsFromCache() {
 	if added > 0 {
 		logInfo("历史转投记录补齐：从已缓存的转投资源找回 %d 条以前转投成功的记录，原场景详情页的不匹配行也会显示「✅ 转投成功」标签和直达按钮", added)
 	}
-}
-
-// redirectBackfillMu throttles the live backfill below: at most
-// one scan of the slug-pinned 转投 cache rows per minute.
-var redirectBackfillMu = struct {
-	sync.Mutex
-	last time.Time
-}{}
-
-// annotateRedirectTargets marks mismatch rows that already
-// redirected successfully: the row keeps its mismatch badge on
-// this page and gains a ✅ 转投成功 tag plus a direct button to
-// the matched scene (user, 2027-01-02). Records come from
-// mismatch_redirects (this scene or the history sweep).
-//
-// User screenshot 2027-01-02 (HookupHotshot row on the Tushy
-// origin page, TG had just reported 转投成功, no tag/button):
-// two gaps could hide the tag — the detail result was a manual
-// -search snapshot built before the verdict landed (served
-// stale for up to 2 minutes, polling already stopped because
-// an older unmatched verdict counted as judged), and a magnet
-// stored into its scene with a 转投 source but no verdict row
-// (backfill only ran at startup). Fixes: every serve path
-// re-annotates fresh (refreshRedirectAnnotation), a missing
-// target triggers the cache backfill live (throttled) and a
-// re-query, and while a full sweep is running an untargeted
-// mismatch row counts as pending so the page keeps polling
-// until its verdict lands.
-func annotateRedirectTargets(items []Resource, fromSlug string) int {
-	if pool == nil {
-		return 0
-	}
-	hashes := []string{}
-	seenHash := map[string]bool{}
-	for _, r := range items {
-		if r.MatchStatus != "mismatch" {
-			continue
-		}
-		if h := resourceHashOf(r); h != "" && !seenHash[h] {
-			seenHash[h] = true
-			hashes = append(hashes, h)
-		}
-	}
-	if len(hashes) == 0 {
-		return 0
-	}
-	query := func() (map[string][2]string, map[string]bool, map[string]string) {
-		targets := map[string][2]string{}
-		judged := map[string]bool{}
-		// Matched back to this scene itself (site+cast-unique,
-		// missing date/title): hash -> weak-match label.
-		selfNotes := map[string]string{}
-		rows, err := pool.Query(context.Background(),
-			`SELECT mr.hash, mr.to_slug, mr.status, mr.checked_at, COALESCE(sc.data->>'title',''), COALESCE(mr.reason,'')
-			 FROM mismatch_redirects mr
-			 LEFT JOIN scene_cache sc ON sc.slug=mr.to_slug
-			 WHERE mr.hash = ANY($1)`, hashes)
-		if err != nil {
-			logWarn("转投标签标注失败：读取转投记录出错，原因 %v；不匹配行这次不带「✅ 转投成功」标签，下次打开详情页重试", err)
-			return targets, judged, selfNotes
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var h, slug, status, title, recReason string
-			var checked int64
-			if rows.Scan(&h, &slug, &status, &checked, &title, &recReason) != nil {
-				continue
-			}
-			h = strings.ToLower(h)
-			if status == "matched" && slug != "" {
-				judged[h] = true
-				if slug != fromSlug {
-					if _, ok := targets[h]; !ok {
-						targets[h] = [2]string{slug, title}
-					}
-				} else if isMatchNote(recReason) {
-					selfNotes[h] = recReason
-				}
-			} else if status == "unmatched" && time.Since(time.Unix(checked, 0)) < 30*24*time.Hour {
-				judged[h] = true
-			}
-		}
-		return targets, judged, selfNotes
-	}
-	targets, judged, selfNotes := query()
-	missing := false
-	for _, h := range hashes {
-		if _, ok := targets[h]; !ok {
-			missing = true
-		}
-	}
-	if missing {
-		redirectBackfillMu.Lock()
-		if time.Since(redirectBackfillMu.last) > time.Minute {
-			redirectBackfillMu.last = time.Now()
-			redirectBackfillMu.Unlock()
-			backfillRedirectRecordsFromCache()
-			targets, judged, selfNotes = query()
-		} else {
-			redirectBackfillMu.Unlock()
-		}
-	}
-	redirectSweepState.Lock()
-	sweepRunning := redirectSweepState.Running
-	redirectSweepState.Unlock()
-	pending := 0
-	for _, h := range hashes {
-		if _, ok := targets[h]; ok {
-			continue
-		}
-		if !judged[h] || sweepRunning {
-			pending++
-		}
-	}
-	flipped := false
-	for i := range items {
-		items[i].RedirectSlug, items[i].RedirectLabel = "", ""
-		if items[i].MatchStatus != "mismatch" {
-			continue
-		}
-		h := resourceHashOf(items[i])
-		if note, ok := selfNotes[h]; ok {
-			// Proven to belong to this scene by the
-			// site+cast-unique rule: flip to matched with
-			// its 缺日期/缺标题 label, seamless on the
-			// open detail page.
-			items[i].MatchStatus = "ok"
-			items[i].MismatchReasons = nil
-			items[i].DateNote = note
-			flipped = true
-			continue
-		}
-		if t, ok := targets[h]; ok {
-			items[i].RedirectSlug = t[0]
-			items[i].RedirectLabel = t[1]
-		}
-	}
-	if flipped {
-		sortResources(items)
-	}
-	return pending
 }
 
 // refreshRedirectAnnotation re-annotates a result about to be

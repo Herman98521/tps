@@ -34,7 +34,7 @@ func TestMismatchRedirect(t *testing.T) {
 		"resources.go":   {"queueMismatchRedirects(sc, items)", "queueMismatchRedirects(sc, d.Items)", "annotateRedirectTargets(d.Items", "annotateRedirectTargets(result.Items", "refreshRedirectAnnotation(run.waitEarly(), sc)", "refreshRedirectAnnotation(result, sc)"},
 		"web/index.html": {"✅ 转投成功", "直达匹配场景 →", "redirect_slug", "redirect_pending", "无感刷新", "未匹配列表", "失败列表", "重试所有未匹配", "重试所有失败", "重新匹配", "删除", "rematchOneSweepItem", "deleteOneSweepItem", "数据库不再存此资源", "取消全量转投"},
 		"rss.go":         {"origin_link", "原场景：", "lookupRedirectOrigin"},
-		"redirect.go":    {"matchRSSScene(rssEntry{Title: group[0].Name}, group)", "storeMatchedMagnets(sc, rs, label", "recordCollectedScene(sc, label)", `"转投"`, "mismatch_redirects", "backfillRedirectRecordsFromCache", "backfill-v1", "resourceHashOf", "refreshRedirectAnnotation", "redirectBackfillMu", "sweepRunning", "recordSweepFailure", "redirectSweepFailure"},
+		"redirect.go":    {"matchRSSScene(rssEntry{Title: group[0].Name}, group)", "storeMatchedMagnets(sc, rs, label", "recordCollectedScene(sc, label)", `"转投"`, "mismatch_redirects", "backfillRedirectRecordsFromCache", "backfill-v1", "resourceHashOf", "refreshRedirectAnnotation", "findRedirectTargetsInSlugCache", "redirectHashSpellings", "sweepRunning", "recordSweepFailure", "redirectSweepFailure"},
 		"main.go":        {"redirectDDL", "backfillRedirectRecordsFromCache()"},
 	} {
 		raw, err := os.ReadFile(file)
@@ -256,5 +256,53 @@ func TestSweepItemRematchDeleteButtons(t *testing.T) {
 	}
 	if !strings.Contains(string(raw), "items = filterDeletedResources(items)") {
 		t.Fatal("search result does not filter deleted resources")
+	}
+}
+
+
+// 已转投标签/直达按钮缺失 (user, 2027-01-02, again, phone+
+// desktop): the same magnet spelled hex on one page and
+// base32 on another never matched its verdict row, and the
+// cache backfill only recognised 转投-sourced slug rows, so
+// RSS/插件测试-first stores left no tag. Hash identity is now
+// canonical hex everywhere, verdict lookup expands both
+// spellings, and a missing verdict falls back to slug-cache
+// proof on every detail load (no throttle).
+func TestRedirectTagHashSpellingsAndCacheProof(t *testing.T) {
+	hexHash := "0123456789abcdef0123456789abcdef01234567"
+	spellings := hashSpellings(hexHash)
+	if len(spellings) != 2 {
+		t.Fatalf("spellings = %v, want hex+base32", spellings)
+	}
+	base32Hash := spellings[1]
+	if got := resourceHashOf(Resource{Hash: base32Hash}); got != hexHash {
+		t.Fatalf("resourceHashOf(base32) = %q, want %q", got, hexHash)
+	}
+	if got := resourceHashOf(Resource{Magnet: "magnet:?xt=urn:btih:" + base32Hash}); got != hexHash {
+		t.Fatalf("resourceHashOf(magnet base32) = %q, want %q", got, hexHash)
+	}
+	expanded := redirectHashSpellings([]string{hexHash})
+	if len(expanded) != 2 || expanded[0] != hexHash || expanded[1] != base32Hash {
+		t.Fatalf("redirectHashSpellings = %v, want both spellings", expanded)
+	}
+	if redirectCacheProofScore(Resource{Source: "转投 · ThePirateBay"}) <=
+		redirectCacheProofScore(Resource{Source: "RSS · pornrips"}) {
+		t.Fatal("转投 source must outrank RSS cache proof")
+	}
+	if redirectCacheProofScore(Resource{Source: "RSS · pornrips"}) == 0 {
+		t.Fatal("RSS slug store must count as cache proof")
+	}
+	raw, err := os.ReadFile("redirect.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"findRedirectTargetsInSlugCache(missHashes, fromSlug)",
+		"lower(mr.hash) = ANY($1)",
+		"data::text ILIKE ANY($1)",
+	} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("redirect.go missing %q", want)
+		}
 	}
 }

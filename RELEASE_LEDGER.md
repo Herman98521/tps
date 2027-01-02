@@ -1,3 +1,12 @@
+# Release ledger — 2027.01.02-1448（已转投标签直达按钮缺失根因修）
+
+原话：「手机版桌面版都没有已转投标签和直达场景按钮。都修了这么多次了怎么还是没有？」（2027-01-02 14:46，附 1436 详情页不匹配行截图）1443 已发，本批在其上叠加。
+
+- [x] 根因：同一磁力 hex/base32 两种 hash 写法，mismatch_redirects 按原始写法存、annotateRedirectTargets 按详情行写法精确查，对不上；backfill 只认转投来源 slug 行且节流 1 分钟，RSS/插件测试先存入对的场景的磁力补不回来
+- [x] 修：resourceHashOf 全统一 normalizedInfoHash hex；annotate 查判定展开两种写法、DB hash 归一比对；判定缺失时 findRedirectTargetsInSlugCache 当场按两种写法查 slug 缓存证明（转投来源优先、RSS/插件测试也认、不限来源），写回判定；backfill 同步放宽+归一+冲突更新；全量转投已判定/队列/记录 hash 全归一
+- [x] TestRedirectTagHashSpellingsAndCacheProof 防回归（base32 归一、两种写法展开、缓存证明排序、兜底接线）；Wiki/README/CHANGELOG 同步
+- [ ] NAS 实机待验证：拉 latest 重建后打开原场景详情，已转投行显示「✅ 转投成功」标签和「直达匹配场景」按钮（手机电脑都看）
+
 # Release ledger — 2027.01.02-1443（TG 演员折叠不是遮住）
 
 原话：「不是遮住，是折叠起来。」（2027-01-02 14:42，附 1436 转投通知截图：演员块前 2 位露出、第 3 位起防偷窥遮住）1436 已发，本批在其上叠加。
