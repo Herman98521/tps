@@ -1895,7 +1895,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <div id="topprogress" aria-hidden="true"></div>
 <canvas id="snowbg" aria-hidden="true"></canvas>
 
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1151</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1202</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -3635,7 +3635,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <li><b>片商+演员要小心：</b>同一片商同一演员可能有很多部，所以第 11 条只找候选，最后必须再用日期或标题关键词定具体哪一部。例：<code>Slayed 25 04 29 Angel Youngs And Hazel Heart</code>，片商+两个演员先找到候选，再用日期 2025-04-29 定到那一部，转投成功。</li>
  <li><b>多个演员要全部对上：</b>名字里写了几个演员，候选场景里必须全有，少一个就不算这一部。例：名字写 Angel Youngs 和 Hazel Heart，候选里只有 Angel Youngs，哪怕标题对上一半也不认。反过来，名字里没写演员不单独判不匹配，片商+日期+标题对上照样算。</li>
  <li><b>标题完全对上也要看冲突：</b>同名片很多。标题全对，但名字里的片商、演员或日期跟这部冲突时，光标题不算，要有片商+日期、演员等组合佐证。例：同名《Good Time Girl》，Stefania 那条不会挂到 Helina Dream 那部上。</li>
- <li><b>日期必须顺序正确：</b>日期对不上、或年月日写反（如 16.05.20 不是 2020-05-16），判日期不一致；哪怕标题词对上也不认。例外：月日写反（如名字写 24.11.12、场景是 2024-12-11）或日期差一天，但片商、标题、演员全部对上时，按写错日期认这一部。括号欧洲日期（如 (21.11.2025)）按日.月.年认；演员拼写变体（如 Charlie/Charli）按同一人算。</li>
+ <li><b>日期必须顺序正确：</b>日期对不上、或年月日写反（如 16.05.20 不是 2020-05-16），判日期不一致；哪怕标题词对上也不认。例外：月日写反（如名字写 24.11.12、场景是 2024-12-11）或日期差一天，但片商、标题、演员全部对上时，按写错日期认这一部。括号欧洲日期（如 (21.11.2025)）按日.月.年认；演员拼写变体（如 Charlie/Charli）按同一人算。日期差一天认下的资源排在已匹配的最后（不匹配之前），行上写明「日期早一天」或「日期晚一天」。</li>
  <li><b>演员名写法不同也认：</b>名字里演员姓被截断（Ellie Tay 是 Ellie Taylor）、前缀没写（Heidi Haze 是 Hotwife Heidi Haze）、多写中间名（Silvia Sylvia Saige 是 Silvia Saige），都按同一演员算，不再因此把候选排除。名字里带的是别的番号，判番号不一致。合集/打包、多视频、图片包也判不匹配并写明。</li>
  <li><b>辅助信号只帮忙确认：</b>导演名对上、文件名时长和场景时长接近、预览里是单个主视频，这些只加分帮确认，不单独判匹配、也不单独判不匹配。时长差太多（不到一半或两倍以上）只在已有其他不一致原因时备注。</li>
  <li><b>不匹配怎么处理：</b>整行暗淡弱化、沉底、标明原因（日期不一致、片名不一致、演员不一致、番号未对上等），仍可预览、复制磁链、下载到 115，但不计入「已有资源」、不自动解包。后台会按同一套规则去对其他场景：对上哪部就转投存进那部详情页（标「转投」来源、进「最近」、发转投通知），本页仍显示不匹配并出现「✅ 转投成功」标签和直达按钮；哪部都对不上的不存任何地方。升级后历史不匹配资源会自动全量重匹配一遍。</li>
@@ -5389,7 +5389,7 @@ async function loadRes(force,silent){const box=$('res');if(!box||!cur)return;
  return stats?`<div class="ressummary">${stats}</div>`:''})()+
  ((!d.attempts||!d.attempts.length)&&(d.notes||[]).length?`<p>${esc(d.notes.join('；'))}</p>`:'')+
  (curRes.map((r,i)=>{const isMag=!r.link_type||r.link_type==='magnet';
-  return `<div class="res${r.match_status==='mismatch'?' mismatch':''}${r.date_note?`<span class="badge datenote">${esc(r.date_note)}</span>`:''}${r.redirect_slug?' redirected':''}" id="resrow${i}" onclick="selectResourceRow(this,event)"><div class="resrow">${r.uploaded?`<span class="uavatar" title="${esc(r.uploader||'随机用户')} 上传"><img src="${avatarSVG(r.uploader||'随机用户')}" alt=""></span>`:`<span class="magicon" title="磁力链接">🧲</span>`}
+  return `<div class="res${r.match_status==='mismatch'?' mismatch':''}${r.date_note?' datenote-row':''}${r.redirect_slug?' redirected':''}" id="resrow${i}" onclick="selectResourceRow(this,event)"><div class="resrow">${r.uploaded?`<span class="uavatar" title="${esc(r.uploader||'随机用户')} 上传"><img src="${avatarSVG(r.uploader||'随机用户')}" alt=""></span>`:`<span class="magicon" title="磁力链接">🧲</span>`}
   <div class="resmain"><div class="resname mq" title="${esc(r.name)}（点一下选中，太长时滚动看全名；再点取消）" onclick="toggleMarquee(this,event)"><span class="mq-in">${highlightMatch(r.name)}</span></div>
   <div class="restags">${r.uploaded?`<span class="badge upload">用户上传 · ${esc(r.uploader||'随机用户')}${r.created?' · '+new Date(r.created*1000).toLocaleDateString():''}</span>`:''}
   ${r.link_type&&r.link_type!=='magnet'?`<span class="badge ltype">${esc(r.link_type.toUpperCase())}</span>`:''}
@@ -5403,7 +5403,7 @@ async function loadRes(force,silent){const box=$('res');if(!box||!cur)return;
   ${(r.sources&&r.sources.length?r.sources:[r.source]).filter(x=>x&&x!=='用户上传').map(x=>`<span class="badge src">${esc(SRC_LABEL[x]||x)}</span>`).join('')}
   ${r.match_status==='mismatch'?`<span class="badge mismatch" id="mmbadge${i}">⚠ 与本片不一致：${esc((r.mismatch_reasons||[]).join('、')||'未对上强组合')}</span>`:''}${r.date_note?`<span class="badge datenote">${esc(r.date_note)}</span>`:''}${r.redirect_slug?`<span class="badge redirectok" title="已转投到匹配场景${r.redirect_label?'《'+esc(r.redirect_label)+'》':''}">✅ 转投成功</span>`:''}</div>
   ${r.note?`<div class="uresnote">${esc(r.note)}</div>`:''}</div>
-  <div class="resbtns">${r.date_note?`<span class="badge datenote">${esc(r.date_note)}</span>`:''}${r.redirect_slug?`<a class="ghost redirectgo" href="/scenes/${encodeURIComponent(r.redirect_slug)}" title="直达转投到的匹配场景详情页">直达匹配场景 →</a>`:''}${isMag?`<button class="ghost" id="pvbtn${i}" onclick="togglePreview(${i})">预览</button>`:''}${(r.page_url||r.page)?`<a class="ghost" style="text-decoration:none;background:var(--muted-bg);color:var(--text)" href="${esc(r.page_url||r.page)}" target="_blank" rel="noopener">原站</a>`:''}
+  <div class="resbtns">${r.redirect_slug?`<a class="ghost redirectgo" href="/scenes/${encodeURIComponent(r.redirect_slug)}" title="直达转投到的匹配场景详情页">直达匹配场景 →</a>`:''}${isMag?`<button class="ghost" id="pvbtn${i}" onclick="togglePreview(${i})">预览</button>`:''}${(r.page_url||r.page)?`<a class="ghost" style="text-decoration:none;background:var(--muted-bg);color:var(--text)" href="${esc(r.page_url||r.page)}" target="_blank" rel="noopener">原站</a>`:''}
   <button class="ghost" onclick="navigator.clipboard.writeText(curRes[${i}].magnet);toast('链接已复制')">${isMag?'复制磁链':'复制链接'}</button>
   ${isMag?`<button onclick="downloadOne(${i})">下载到 115</button>`:(r.link_type==='http'?`<a href="${esc(r.magnet)}" target="_blank" rel="noopener"><button>打开链接</button></a>`:'')}
   ${r.uploaded?`<button class="ghost" onclick="delUpload(${i})">删除</button>`:''}</div></div><div class="preview" id="pv${i}" hidden></div></div>`}).join('')||(d.searching?'<p>搜索中…慢的源还在后台继续搜，搜到自动显示。</p>':((d.attempts&&d.attempts.length)?'<p>没找到资源，失败原因见下方搜索记录，可稍后重新搜索，或点「我来分享」上传。</p>':'')))+

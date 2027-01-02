@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"os"
+	"strings"
+	"testing"
+)
 
 // Tag combinations are auto-generated and sorted; the user can
 // reorder, toggle and add his own (2027-01-02).
@@ -120,7 +124,7 @@ func TestDateNearEuroAndSpelling(t *testing.T) {
 	}
 }
 
-func TestDateOffByOneNoteAndSortLast(t *testing.T) {
+func TestDateOffByOneNoteAndSortLastOfMatched(t *testing.T) {
 	sc := Scene{Title: "Busty Cougar Loves Deep Anal", Date: "2024-12-12", Site: "MILFY",
 		Performers: []string{"Silvia Saige", "Dante Colle"}}
 	r := Resource{Name: "Milfy 24 12 11 Silvia Saige Busty Cougar Loves Deep Anal"}
@@ -133,9 +137,24 @@ func TestDateOffByOneNoteAndSortLast(t *testing.T) {
 	if r2.DateNote != "日期晚一天" {
 		t.Fatalf("late: note=%q", r2.DateNote)
 	}
-	items := []Resource{r, {Name: "x", MatchStatus: "mismatch"}, {Name: "y", MatchStatus: "ok", Unpacked: true}}
+	// Date-off-by-one is last of the MATCHED, before mismatch
+	// (user, 2027-01-02: 不是未匹配的最后面).
+	items := []Resource{{Name: "x", MatchStatus: "mismatch"}, r, {Name: "y", MatchStatus: "ok", Unpacked: true}}
 	sortResources(items)
-	if items[len(items)-1].DateNote == "" {
-		t.Fatalf("date-off resource not last: %+v", items)
+	if items[0].Name != "y" || items[1].DateNote == "" || items[2].MatchStatus != "mismatch" {
+		t.Fatalf("want ok, date-off, mismatch; got %+v", items)
+	}
+	// The date-note badge must render once, in the tags row — never
+	// inside the row's class attribute, where its markup leaked as
+	// visible text (user screenshot, 2027-01-02).
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(html), `<span class="badge datenote">`); n != 1 {
+		t.Fatalf("date-note badge rendered %d times, want 1", n)
+	}
+	if strings.Contains(string(html), `class="res${r.match_status==='mismatch'?' mismatch':''}${r.date_note?`+"`"+`<span`) {
+		t.Fatal("date-note badge markup inside class attribute")
 	}
 }

@@ -49,7 +49,7 @@ type Resource struct {
 	Created         int64    `json:"created,omitempty"`
 	MatchStatus     string   `json:"match_status,omitempty"`
 	MismatchReasons []string `json:"mismatch_reasons,omitempty"`
-	DateNote        string   `json:"date_note,omitempty"` // 日期早一天/晚一天： matched, sorted last
+	DateNote        string   `json:"date_note,omitempty"` // 日期早一天/晚一天： matched, last of the matched (before mismatch)
 	// Unpacked/FileCount/PreviewHint are filled from preview_cache
 	// when a result is served (background unpack matched back to
 	// the resource): SizeBytes becomes the real unpacked total,
@@ -145,16 +145,17 @@ func rankResource(r *Resource) {
 // unpackSortGroup orders by unpack/content-match state first
 // (user, 2026-12-30): unpacked and content-matched first, then
 // unpacked but not content-confirmed, then still unpacking,
-// then cannot-unpack (retries exhausted) near the back, and
-// content mismatch last of all. Within a group the existing
+// then cannot-unpack (retries exhausted), then date-off-by-one
+// matched resources (last of the matched), and content mismatch
+// last of all. Within a group the existing
 // priority (4K中字>4K>1080p中字>1080p>720p...) and larger-size
 // order applies.
 func unpackSortGroup(r Resource) int {
 	switch {
-	case r.DateNote != "":
-		return 5 // date off by one: matched but last of all
 	case r.MatchStatus == "mismatch":
-		return 4
+		return 5
+	case r.DateNote != "":
+		return 4 // date off by one: last of the matched, before mismatch (user, 2027-01-02)
 	case r.Unpacked && r.MatchStatus == "ok":
 		return 0
 	case r.Unpacked:

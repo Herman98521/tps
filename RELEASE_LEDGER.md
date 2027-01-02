@@ -1572,3 +1572,11 @@
 - [x] 追加：全量转投并发 10 改默认 8 防 TPDB 限流，并发数可设置（1–20，存 NAS）
 
 - [x] 追加：日期差一天资源排最后，写明早一天/晚一天（DateNote 标签+排序组最后）
+
+## 2027.01.02-1202 日期标签露码 + 差一天排已匹配最后
+
+- [x] 李总截图（1151，LANewGirl Episode 473）：「ui修一下。还有我说的放最后面是放在已匹配的最后面，不是未匹配的最后面。」
+- [x] 根因：web/index.html 资源行 class 属性里塞了 date_note 的 span 标签 HTML，属性被截断露代码，标签又在标签行和按钮行重复两次。修：class 只加 datenote-row 类名，标签只留标签行一个，按钮行不再放标签
+- [x] 排序：unpackSortGroup 日期差一天组 5→4、不匹配 4→5，差一天排已匹配最后、不匹配之前；Wiki 同步
+- [x] TestDateOffByOneNoteAndSortLastOfMatched 防回归（顺序 ok→差一天→不匹配、标签只渲染一次、不在 class 属性里）；前端 script node --check 通过；真实 CSS 手机端渲染核对标签一个、无露码、按钮整齐
+- [ ] NAS 实机待验证：拉 latest 重建后 Episode 473 详情差一天行无露码、排在已匹配最后
