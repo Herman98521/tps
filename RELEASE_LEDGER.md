@@ -1,3 +1,12 @@
+# Release ledger — 2027.01.02-1533（全选本页下拉没法选择）
+
+原话：「这里没法选择」（2027-01-02 15:32，附 Vixen 场景页多选栏截图，红框圈「全选本页」下拉）；追加：「所有页都修。」
+
+- [x] 根因：.toolbar #batchbar{overflow-x:auto} 横向滚动容器把绝对定位的 .pickmenu 纵向裁掉，菜单打开了但被栏高裁没、点不到；场景页与演员场景页两处 pickmenu 同病
+- [x] 修：.pickmenu 改 position:fixed，togglePickMenu 按按钮 getBoundingClientRect 定位在按钮下方并 clamp 进视口；滚动（capture）/resize 自动收起；两处入口共用同一函数，所有页一起修
+- [x] TestMultiSelectClickAndPickMenu 加防回归断言（fixed 定位+按钮下方定位）；前端 2 script node --check 通过；本机无 Go/浏览器，Go 测试靠 CI
+- [ ] NAS 实机待验证：拉 latest 重建后场景页/演员场景页点「全选本页」菜单弹出、三项可选
+
 # Release ledger — 2027.01.02-1502（转投成功行跟未匹配一样弱化）
 
 原话：「转投成功的也要跟未匹配一样弱化显示啊。」（2027-01-02 15:01，附 1453 电脑端详情页截图：转投成功行亮、圈出 Dark Matter 未匹配行暗）1453 已发，本批在其上叠加。
