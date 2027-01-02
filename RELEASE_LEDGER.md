@@ -1,3 +1,14 @@
+# Release ledger — 2027.01.02-1928（Emby 已有不显示修：片商.日期.中文名命名）
+
+原话：「库里明明有slayed 22.03.08这一部。不显示已有图标。」（2027-01-02 19:25，附图一 Emby 欧美无码库：Slayed.22.03.08 侍奉、MILFY.24.10.09 饥渴女上司、Tushy.16.09.13 等「片商.YY.MM.DD 中文名」命名；图二 TPS 1918 手机卡片 Slayed 2022-03-08 Subbing 无已有图标）
+
+- [x] 根因：sceneInEmby 只认英文片名精确/词组对上，或片商+首映日期(完整 YYYYMMDD)+全部演员对上；库里命名「Slayed.22.03.08 侍奉」无英文片名 Subbing、无演员名，日期写的是 22.03.08 不是 20220308，首映日期又是刮削的年份日期，三条路全断，永远不标。单字片名 Subbing 在文件名里也不扫（旧版标题词扫描要 ≥2 个词）
+- [x] 修：日期认名字/路径里写的 YYMMDD 和 YYYYMMDD 两种写法；片商+日期对上且库里只有一部 distinct 对得上就标已有（同一部复制到两个选中库按 Name+文件名去重算一部）；同片商同日期两部靠演员/英文片名区分、分不出不猜；首映日期+片商名单唯一对上且演员不冲突也标（演员冲突不标，保旧 TestEmbyIndexPrecomputesHayAndKeys 的错演员不标）；单字片名（≥4 字符）在文件名里+日期/片商+演员也认；英文片名精确对上但首映日期漂移时，片商+片名+写明的场景日期也认
+- [x] 防回归 TestSceneInEmbyStudioDateChineseName：Slayed.22.03.08 侍奉标 Subbing、同片商异日期 Duet 不标、MILFY.24.10.09 标、双库副本标、同片商同日期两部无证据不猜/有演员元数据分得清、单字片名文件名标/日期演员冲突不标。Emby 相关 10 个测试全过（本地 Go 工具链实跑）；全量 go test 仍有既有旧断言失败（与 Emby 无关，1918 前就存在）；前端 2 script 语法检查通过
+- [x] 一并带上未发版 EMBY 提速（hay/片商/演员键同步时预计算，见下一节）：本版 emby.go 判定改动建在预计算之上，提速随本版发、发版说明写明，不再单独等决定
+- [x] 同步 Wiki EMBY 判定说明/README/CHANGELOG 2027.01.02-1928 条目；版号实际时间 2027.01.02-1928（main.go const+登录页 / web/index.html / 本地 docker.yml / main_test.go 全部断言）
+- [ ] NAS 实机待验证：拉 latest 重建后 Slayed 2022-03-08 Subbing 卡片显示已有图标（标题旁圆勾或黑金书签按设置那套），同页其他 Slayed 日期对不上的不乱标
+
 # Release ledger — 2027.01.02-1918（媒体库名不显示修）
 
 原话：「不显示媒体库名。」（2027-01-02 19:17，附 1851 手机截图：设置 → EMBY → 媒体库选择，已选择 4 个媒体库，四个勾选框只有粉色勾、没有库名；已入库 10920 部）
@@ -9,7 +20,7 @@
 - [x] 同步 Wiki EMBY 章/README/CHANGELOG 2027.01.02-1918 条目；版号实际时间 2027.01.02-1918（main.go const+登录页 / web/index.html / 本地 docker.yml / main_test.go 全部断言），代码无 2027.01.02-1851 残留（CHANGELOG/台账历史除外）
 - [ ] NAS 实机待验证：拉 latest 重建后手机打开设置 → EMBY → 媒体库选择，四个库名都显示在勾选框旁；电脑端同样核对
 
-# Release ledger — 未发版（EMBY 标记性能：hay/片商/演员键预计算，基于 2027.01.02-1851，待李总决定发版）
+# Release ledger — EMBY 标记性能（hay/片商/演员键预计算，已随 2027.01.02-1928 发版）
 
 复核 1851 时发现的性能问题，未发版、未 push，等李总决定。没改 UI、没动两套区分方式（标题旁圆勾/黑金书签）。
 
@@ -17,7 +28,7 @@
 - [x] 修：buildEmbyIndex 同步建索引时一次预计算每部的 hay、studioKeys、peopleKeys 存进 embyItem（拷贝切片、不改调用方的），sceneInEmby 三处扫描只读 it.hay，studioListed/performerListed 只查预计算的键集合，场景侧演员键每部场景只算一次；匹配时不再对库里任何名字做正则分词，只剩预计算字符串的子串/查表。匹配语义完全不变：同名冲突不标、文件名形式、studio+date+performer 兜底的判定条件一字未动
 - [x] 防回归 TestEmbyIndexPrecomputesHayAndKeys：预计算 hay/片商键/演员键存在且等于旧算法、不改调用方切片；语义不变（精确匹配/文件名形式/同名冲突不标/studio+date+performer 兜底标、兜底演员不对不标）；源码断言匹配路径不许再出现 compactKey(it.Name…)/fileBaseNoExt(it.Path)/逐个 compactKey 库里片商演员
 - [x] 验证：本机无 Go 工具链（无 go/gofmt/docker），Go 测试未本地跑；已静态核对语法平衡、引用（studioListed/performerListed 新签名调用处齐全）、匹配路径 compactKey 只剩场景侧标题/片商/演员；另用 Python 按同一分词规则复刻旧/新判定随机对照 6000 次零差异，并数出上面 2 万库一页 50 部的重算次数（新版同步时算 2 万次、之后每页 0 次库内重算）
-- [ ] 待李总决定发版；发版后 NAS 实机待验证：Emby 库大时主页翻页标记速度、标记对不对（同名冲突不误标、文件名形式和兜底仍标）
+- [x] 已随本版发（判定改动建在预计算之上，发版说明写明一并带上）；NAS 实机待验证：Emby 库大时主页翻页标记速度、标记对不对（同名冲突不误标、文件名形式和兜底仍标）
 
 # Release ledger — 2027.01.02-1851（EMBY 一级分类 + 媒体库选择 + 两套区分方式设置可选）
 

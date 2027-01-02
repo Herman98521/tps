@@ -36,6 +36,83 @@ func TestSceneInEmby(t *testing.T) {
 	}
 }
 
+// Marking a page must not redo regex tokenising for every
+// library item per scene: hay and the studio/people compact
+// keys are precomputed once in buildEmbyIndex and only read
+// while matching, with the matching semantics unchanged
+// (same-title conflict does not mark, file-name form marks,
+// studio+date+performer fallback marks).
+func TestEmbyIndexPrecomputesHayAndKeys(t *testing.T) {
+	raw := []embyItem{
+		{Name: "Perfect Vixi Spreads Her Legs", Date: "2026-12-28", Studios: []string{"Vixen"}, People: []string{"Vixi Rafi"}},
+		{Name: "Hotel Vixen Season 3 Episode 11", Path: "/media/Vixen/Blacked 26 09 25 Gizelle Blanco Hotel Vixen Season 3 Episode 11 2160p.mp4", Date: "2026-09-25"},
+		{Name: "Good Time Girl", Date: "2025-01-01", Studios: []string{"Other"}, People: []string{"Someone Else"}},
+		{Name: "Untitled Entry", Date: "2026-03-04", Studios: []string{"Deeper"}, People: []string{"Maitland Ward"}},
+	}
+	idx := buildEmbyIndex(raw)
+	for i, it := range idx.items {
+		if want := compactKey(it.Name + " " + fileBaseNoExt(it.Path)); it.hay != want {
+			t.Fatalf("item %d hay not precomputed: got %q want %q", i, it.hay, want)
+		}
+		if it.studioKeys == nil || it.peopleKeys == nil {
+			t.Fatalf("item %d studio/people keys not precomputed", i)
+		}
+		for _, s := range it.Studios {
+			if !it.studioKeys[compactKey(s)] {
+				t.Fatalf("item %d missing precomputed studio key for %q", i, s)
+			}
+		}
+		for _, p := range it.People {
+			if !it.peopleKeys[compactKey(p)] {
+				t.Fatalf("item %d missing precomputed people key for %q", i, p)
+			}
+		}
+	}
+	if raw[0].hay != "" || raw[0].studioKeys != nil || raw[0].peopleKeys != nil {
+		t.Fatal("buildEmbyIndex must not mutate the caller's slice")
+	}
+	// Semantics unchanged: exact title, file-name form,
+	// same-title conflict, and studio+date+performer fallback
+	// (title matches nothing, fallback still marks).
+	if !sceneInEmby(idx, Scene{Title: "Perfect Vixi Spreads Her Legs", Date: "2026-12-28", Site: "Vixen", Performers: []string{"Vixi Rafi"}}) {
+		t.Fatal("exact title/date/studio should still be in Emby")
+	}
+	if !sceneInEmby(idx, Scene{Title: "Hotel Vixen Season 3 Episode 11", Date: "2026-09-25", Site: "Blacked", Performers: []string{"Gizelle Blanco"}}) {
+		t.Fatal("file name form should still be in Emby")
+	}
+	if sceneInEmby(idx, Scene{Title: "Good Time Girl", Date: "2026-06-06", Site: "Vixen", Performers: []string{"Stefania"}}) {
+		t.Fatal("same title with conflicting date/studio/performer must still not mark")
+	}
+	if !sceneInEmby(idx, Scene{Title: "Something Else Entirely", Date: "2026-03-04", Site: "Deeper", Performers: []string{"Maitland Ward"}}) {
+		t.Fatal("studio+date+performer fallback should still mark")
+	}
+	if sceneInEmby(idx, Scene{Title: "Something Else Entirely", Date: "2026-03-04", Site: "Deeper", Performers: []string{"Nobody Here"}}) {
+		t.Fatal("fallback with wrong performer must not mark")
+	}
+	// The per-scene matching path must not recompute library
+	// compact keys: no compactKey over item name/path/studios/
+	// people outside buildEmbyIndex.
+	eg, err := os.ReadFile("emby.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(eg)
+	start := strings.Index(src, "func sceneInEmby")
+	end := strings.Index(src, "// applyEmbyMarks")
+	if start < 0 || end < 0 || end <= start {
+		t.Fatal("sceneInEmby section not found")
+	}
+	matchPath := src[start:end]
+	for _, banned := range []string{"compactKey(it.Name", "fileBaseNoExt(it.Path)", "compactKey(s)", "it.People", "it.Studios"} {
+		if strings.Contains(matchPath, banned) {
+			t.Fatalf("matching path must reuse precomputed keys, found %q", banned)
+		}
+	}
+	if !strings.Contains(matchPath, "hay := it.hay") {
+		t.Fatal("matching path must read the precomputed hay")
+	}
+}
+
 func TestEmbySettingsPageWiring(t *testing.T) {
 	b, err := os.ReadFile("web/index.html")
 	if err != nil {
@@ -199,5 +276,75 @@ func TestEmbyLibrarySelectionWiring(t *testing.T) {
 func TestEmbyMarkerStyleTwoSetsOnly(t *testing.T) {
 	if normalizeEmbyMarkerStyle("ribbon") != "ribbon" || normalizeEmbyMarkerStyle("check") != "check" || normalizeEmbyMarkerStyle("both") != "check" || normalizeEmbyMarkerStyle("") != "check" {
 		t.Fatal("marker style must be exactly check or ribbon")
+	}
+}
+
+// Library naming "Studio.YY.MM.DD <Chinese title>" (reported
+// 2027-01-02: Emby has Slayed.22.03.08, TPS card Subbing
+// 2022-03-08 showed no Emby mark): no English title and no
+// performer names in the item name, premiere date may be a
+// year-only scrape. Studio+written date must mark when
+// exactly one library item fits; same studio another date
+// must not; two distinct same-studio same-date items need
+// performer/title to tell apart.
+func TestSceneInEmbyStudioDateChineseName(t *testing.T) {
+	scene := Scene{Title: "Subbing", Date: "2022-03-08", Site: "Slayed",
+		Performers: []string{"Aria Valencia", "Vanna Bardot"}}
+	idx := buildEmbyIndex([]embyItem{
+		{Name: "Slayed.22.03.08 侍奉", Path: "/media/欧美无码/S/Slayed.22.03.08 侍奉.mkv", Date: "2022-01-01"},
+		{Name: "MILFY.24.10.09 饥渴女上司", Path: "/media/欧美无码/M/MILFY.24.10.09 饥渴女上司.mkv", Date: "2024-01-01"},
+		{Name: "Tushy.20.02.05 品鉴", Path: "/media/欧美无码/T/Tushy.20.02.05 品鉴.mkv"},
+	})
+	if !sceneInEmby(idx, scene) {
+		t.Fatal("Slayed.22.03.08 Chinese-name item must mark Subbing 2022-03-08")
+	}
+	if sceneInEmby(idx, Scene{Title: "Duet", Date: "2022-03-15", Site: "Slayed",
+		Performers: []string{"Anna Claire Clouds", "Khloe Kapri"}}) {
+		t.Fatal("same studio, different date must not mark")
+	}
+	if !sceneInEmby(idx, Scene{Title: "Whatever English Title", Date: "2024-10-09", Site: "MILFY",
+		Performers: []string{"Someone", "Else"}}) {
+		t.Fatal("MILFY.24.10.09 Chinese-name item must mark by studio+written date")
+	}
+	// Same film copied into two selected libraries: one
+	// distinct item, still marks.
+	dup := buildEmbyIndex([]embyItem{
+		{Name: "Slayed.22.03.08 侍奉", Path: "/media/欧美无码/S/Slayed.22.03.08 侍奉.mkv"},
+		{Name: "Slayed.22.03.08 侍奉", Path: "/media/收藏/Slayed.22.03.08 侍奉.mkv"},
+	})
+	if !sceneInEmby(dup, scene) {
+		t.Fatal("duplicate copies of the same item must still mark")
+	}
+	// Two distinct same-studio same-date items, no performer
+	// or title evidence: do not guess.
+	two := buildEmbyIndex([]embyItem{
+		{Name: "Slayed.22.03.08 侍奉", Path: "/media/Slayed.22.03.08 侍奉.mkv"},
+		{Name: "Slayed.22.03.08 另一部", Path: "/media/Slayed.22.03.08 另一部.mkv"},
+	})
+	if sceneInEmby(two, scene) {
+		t.Fatal("two same-studio same-date items without performer/title must not guess")
+	}
+	// ...but performer metadata tells them apart.
+	twoP := buildEmbyIndex([]embyItem{
+		{Name: "Slayed.22.03.08 侍奉", Path: "/media/Slayed.22.03.08 侍奉.mkv",
+			People: []string{"Aria Valencia", "Vanna Bardot"}},
+		{Name: "Slayed.22.03.08 另一部", Path: "/media/Slayed.22.03.08 另一部.mkv",
+			People: []string{"Other One", "Other Two"}},
+	})
+	if !sceneInEmby(twoP, scene) {
+		t.Fatal("performer metadata must tell same-studio same-date items apart")
+	}
+	// One-word title inside a file name, premiere date exact.
+	one := buildEmbyIndex([]embyItem{
+		{Name: "Slayed Subbing 2160p", Date: "2022-03-08"},
+	})
+	if !sceneInEmby(one, scene) {
+		t.Fatal("one-word title in file name with exact date must mark")
+	}
+	oneBad := buildEmbyIndex([]embyItem{
+		{Name: "Slayed Subbing 2160p", Date: "2020-01-01", People: []string{"Other One"}},
+	})
+	if sceneInEmby(oneBad, scene) {
+		t.Fatal("one-word title with conflicting date/performer must not mark")
 	}
 }

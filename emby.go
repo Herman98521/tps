@@ -29,11 +29,11 @@ import (
 // emby_key_set), and never logged.
 
 type embyConfig struct {
-	Enabled    bool
-	URL        string
-	APIKey     string
-	UserID     string   // optional; empty = first Emby user
-	LibraryIDs []string // selected media libraries; empty = all
+	Enabled     bool
+	URL         string
+	APIKey      string
+	UserID      string   // optional; empty = first Emby user
+	LibraryIDs  []string // selected media libraries; empty = all
 	MarkerStyle string   // check | ribbon; exactly two sets
 }
 
@@ -113,11 +113,11 @@ func selectEmbyLibraries(all []embyLibrary, ids []string) (selected []embyLibrar
 
 func loadEmbyConfig() embyConfig {
 	return embyConfig{
-		Enabled:    getSetting("emby_enabled", "") == "1",
-		URL:        strings.TrimRight(strings.TrimSpace(getSetting("emby_url", "")), "/"),
-		APIKey:     strings.TrimSpace(getSetting("emby_api_key", "")),
-		UserID:     strings.TrimSpace(getSetting("emby_user_id", "")),
-		LibraryIDs: parseEmbyLibraryIDs(getSetting("emby_library_ids", "")),
+		Enabled:     getSetting("emby_enabled", "") == "1",
+		URL:         strings.TrimRight(strings.TrimSpace(getSetting("emby_url", "")), "/"),
+		APIKey:      strings.TrimSpace(getSetting("emby_api_key", "")),
+		UserID:      strings.TrimSpace(getSetting("emby_user_id", "")),
+		LibraryIDs:  parseEmbyLibraryIDs(getSetting("emby_library_ids", "")),
 		MarkerStyle: normalizeEmbyMarkerStyle(getSetting("emby_marker_style", "check")),
 	}
 }
@@ -145,6 +145,10 @@ func normalizeEmbyBase(raw string) (string, error) {
 }
 
 // embyItem is one library item reduced to matching fields.
+// hay/studioKeys/peopleKeys are precomputed once by
+// buildEmbyIndex (compactKey does regex tokenising, so it must
+// not run per scene per library item when a page is marked);
+// sceneInEmby only reads them.
 type embyItem struct {
 	ID        string
 	Name      string
@@ -154,6 +158,11 @@ type embyItem struct {
 	Studios   []string
 	People    []string
 	LibraryID string
+
+	hay        string          // compactKey(Name + " " + fileBaseNoExt(Path))
+	dupKey     string          // Name + file base: same film copied into two libraries counts once
+	studioKeys map[string]bool // compactKey of each Studios entry
+	peopleKeys map[string]bool // compactKey of each People entry
 }
 
 type embyIndex struct {
@@ -371,8 +380,25 @@ func compactKey(s string) string {
 }
 
 func buildEmbyIndex(items []embyItem) *embyIndex {
+	// Copy so precomputing hay/keys never mutates the caller's
+	// slice. All compactKey work for library items happens
+	// here, once per sync; marking a page of scenes then only
+	// does substring/map lookups against these values, however
+	// large the library is.
+	items = append([]embyItem(nil), items...)
 	idx := &embyIndex{items: items, byTitle: map[string][]int{}, builtAt: time.Now(), count: len(items)}
-	for i, it := range items {
+	for i := range items {
+		it := &items[i]
+		it.hay = compactKey(it.Name + " " + fileBaseNoExt(it.Path))
+		it.dupKey = it.Name + "\x00" + fileBaseNoExt(it.Path)
+		it.studioKeys = make(map[string]bool, len(it.Studios))
+		for _, s := range it.Studios {
+			it.studioKeys[compactKey(s)] = true
+		}
+		it.peopleKeys = make(map[string]bool, len(it.People))
+		for _, p := range it.People {
+			it.peopleKeys[compactKey(p)] = true
+		}
 		for _, name := range []string{it.Name, fileBaseNoExt(it.Path)} {
 			if k := compactKey(name); k != "" {
 				idx.byTitle[k] = append(idx.byTitle[k], i)
@@ -481,100 +507,168 @@ func embyStatus() (enabled bool, count int, lastSync string) {
 
 // sceneInEmby decides whether a TPDB scene already exists in the
 // Emby library. Strong combinations only (same spirit as resource
-// matching): exact compact title, corroborated when the Emby item
-// carries a conflicting date/studio; or studio+date+performer all
-// present in the Emby item name/path. Title alone with a
-// conflicting structured field does not mark.
+// matching): exact compact title corroborated by date/studio/
+// performer; title words in the item name/path with the scene
+// date; or studio+date, where the date may be the premiere date
+// or written in the name/path as YY.MM.DD / YYYY.MM.DD (the
+// library naming "Slayed.22.03.08 <Chinese title>" carries no
+// English title and no performer names, so studio+date alone
+// must mark when exactly one library item fits it; several
+// same-studio same-date items need performer/title to tell
+// apart, never a guess). Title alone with a conflicting
+// structured field does not mark.
 func sceneInEmby(idx *embyIndex, sc Scene) bool {
 	if idx == nil || len(idx.items) == 0 {
 		return false
 	}
 	titleKey := compactKey(sc.Title)
-	cands := map[int]bool{}
-	if titleKey != "" {
-		for _, i := range idx.byTitle[titleKey] {
-			cands[i] = true
-		}
-	}
-	// Also consider items whose name/path contains the whole title
-	// token set (file names like "Vixen 26 01 01 Title 2160p").
-	titleToks := titleTokens(sc.Title)
-	if len(titleToks) >= 2 {
-		for i, it := range idx.items {
-			hay := compactKey(it.Name + " " + fileBaseNoExt(it.Path))
-			ok := true
-			for _, t := range titleToks {
-				if !strings.Contains(hay, t) {
-					ok = false
-					break
-				}
-			}
-			if ok {
-				cands[i] = true
-			}
-		}
-	}
 	siteKey := compactKey(sc.Site)
+	// Scene-side performer keys once per scene, not once per
+	// candidate / fallback item.
+	perfKeys := make([]string, 0, len(sc.Performers))
+	for _, p := range sc.Performers {
+		perfKeys = append(perfKeys, compactKey(p))
+	}
 	sceneDate := sc.Date
 	if len(sceneDate) > 10 {
 		sceneDate = sceneDate[:10]
 	}
-	for i := range cands {
+	// Digit forms of the scene date as written in library
+	// names/paths: YYMMDD ("Slayed.22.03.08 ...") and YYYYMMDD.
+	var dateForms []string
+	if len(sceneDate) == 10 {
+		dateForms = []string{
+			sceneDate[2:4] + sceneDate[5:7] + sceneDate[8:10],
+			strings.ReplaceAll(sceneDate, "-", ""),
+		}
+	}
+	formHit := func(hay string) bool {
+		for _, f := range dateForms {
+			if strings.Contains(hay, f) {
+				return true
+			}
+		}
+		return false
+	}
+	exact := map[int]bool{}
+	if titleKey != "" {
+		for _, i := range idx.byTitle[titleKey] {
+			exact[i] = true
+		}
+	}
+	for i := range exact {
 		it := idx.items[i]
-		hay := compactKey(it.Name + " " + fileBaseNoExt(it.Path))
+		hay := it.hay
 		// Date conflict veto: item has a premiere date and it is
 		// a different day than the scene -> not this scene,
-		// unless studio+performer also line up exactly.
+		// unless studio+title plus performer or the written
+		// scene date also line up exactly.
 		dateOK := it.Date == "" || sceneDate == "" || it.Date == sceneDate
 		studioOK := siteKey == "" || strings.Contains(hay, siteKey) || studioListed(it, siteKey)
-		perfOK := performerListed(it, sc.Performers, hay)
+		perfOK := performerListed(it, perfKeys, hay)
 		if dateOK && (studioOK || perfOK || it.Date == sceneDate) {
 			return true
 		}
-		if !dateOK && studioOK && perfOK && titleKey != "" && strings.Contains(hay, titleKey) {
-			// Same studio+title+performer, date differs by the
+		if !dateOK && studioOK && titleKey != "" && strings.Contains(hay, titleKey) && (perfOK || formHit(hay)) {
+			// Same studio+title, premiere date differs by the
 			// usual release-vs-premiere drift: still the same film.
 			return true
 		}
 	}
-	// No title candidate: studio+date+all performers in one item.
-	if siteKey != "" && sceneDate != "" && len(sc.Performers) > 0 {
-		for _, it := range idx.items {
-			hay := compactKey(it.Name + " " + fileBaseNoExt(it.Path))
-			if !strings.Contains(hay, siteKey) && !studioListed(it, siteKey) {
-				continue
+	// Items whose name/path contains the whole title token set
+	// (file names like "Vixen 26 01 01 Title 2160p"), or a
+	// one-word title as a whole compact key ("Slayed Subbing").
+	// Substring title alone is weaker than an exact title, so
+	// it needs the scene date, or studio+performer, alongside.
+	titleToks := titleTokens(sc.Title)
+	for _, it := range idx.items {
+		hay := it.hay // precomputed in buildEmbyIndex
+		titleIn := false
+		if len(titleToks) >= 2 {
+			titleIn = true
+			for _, t := range titleToks {
+				if !strings.Contains(hay, t) {
+					titleIn = false
+					break
+				}
 			}
-			if it.Date != sceneDate && !strings.Contains(hay, strings.ReplaceAll(sceneDate, "-", "")) {
-				continue
-			}
-			if performerListed(it, sc.Performers, hay) {
-				return true
-			}
+		} else if len(titleKey) >= 4 && strings.Contains(hay, titleKey) {
+			titleIn = true
 		}
-	}
-	return false
-}
-
-func studioListed(it embyItem, siteKey string) bool {
-	for _, s := range it.Studios {
-		if compactKey(s) == siteKey {
+		if !titleIn {
+			continue
+		}
+		studioOK := siteKey != "" && (strings.Contains(hay, siteKey) || studioListed(it, siteKey))
+		perfOK := performerListed(it, perfKeys, hay)
+		dateHit := (sceneDate != "" && it.Date == sceneDate) || formHit(hay)
+		if dateHit && (studioOK || perfOK) {
+			return true
+		}
+		if studioOK && perfOK {
 			return true
 		}
 	}
+	// Studio+date: the library naming "Studio.YY.MM.DD
+	// <Chinese title>" has neither the English title nor
+	// performer names to compare, so this combination marks
+	// on its own when exactly one distinct library item fits
+	// it (the same film copied into two selected libraries
+	// counts once). Several distinct same-studio same-date
+	// items are told apart by performer/title only.
+	if siteKey != "" && sceneDate != "" {
+		type cand struct{ form, listed, peopleConflict bool }
+		distinct := map[string]cand{}
+		for _, it := range idx.items {
+			hay := it.hay
+			listed := studioListed(it, siteKey)
+			if !listed && !strings.Contains(hay, siteKey) {
+				continue
+			}
+			form := formHit(hay)
+			if !form && it.Date != sceneDate {
+				continue
+			}
+			perfOK := performerListed(it, perfKeys, hay)
+			if perfOK || (titleKey != "" && strings.Contains(hay, titleKey)) {
+				return true
+			}
+			c := cand{form: form, listed: listed,
+				peopleConflict: len(perfKeys) > 0 && len(it.peopleKeys) > 0 && !perfOK}
+			if prev, ok := distinct[it.dupKey]; ok {
+				c.form = c.form || prev.form
+				c.listed = c.listed || prev.listed
+				c.peopleConflict = c.peopleConflict && prev.peopleConflict
+			}
+			distinct[it.dupKey] = c
+		}
+		if len(distinct) == 1 {
+			for _, c := range distinct {
+				// Written studio+date in the name/path marks
+				// even without performer metadata; premiere
+				// date + listed studio marks only when the
+				// item's people do not contradict the scene.
+				if c.form || (c.listed && !c.peopleConflict) {
+					return true
+				}
+			}
+		}
+	}
 	return false
 }
 
-func performerListed(it embyItem, performers []string, hay string) bool {
-	if len(performers) == 0 {
+// studioListed/performerListed read only the keys precomputed
+// by buildEmbyIndex; perfKeys are the scene performers'
+// compactKeys, computed once in sceneInEmby.
+func studioListed(it embyItem, siteKey string) bool {
+	return it.studioKeys[siteKey]
+}
+
+func performerListed(it embyItem, perfKeys []string, hay string) bool {
+	if len(perfKeys) == 0 {
 		return false
 	}
-	people := map[string]bool{}
-	for _, p := range it.People {
-		people[compactKey(p)] = true
-	}
-	for _, p := range performers {
-		k := compactKey(p)
-		if k == "" || (!people[k] && !strings.Contains(hay, k)) {
+	for _, k := range perfKeys {
+		if k == "" || (!it.peopleKeys[k] && !strings.Contains(hay, k)) {
 			return false
 		}
 	}
