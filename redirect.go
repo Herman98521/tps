@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -298,14 +299,69 @@ func collectHistoricalMismatches(results []resourceResult) []Resource {
 	return out
 }
 
-func sweepHistoricalMismatchRedirects() {
+// Manual full redirect sweep (user, 2027-01-02: 转投通知旁边
+// 加全量转投按钮，点击对所有不匹配资源全量转投，带进度条).
+var redirectSweepState = struct {
+	sync.Mutex
+	Running   bool `json:"running"`
+	Total     int  `json:"total"`
+	Done      int  `json:"done"`
+	Matched   int  `json:"matched"`
+	Unmatched int  `json:"unmatched"`
+	Failed    int  `json:"failed"`
+}{}
+
+func redirectSweepStatus() map[string]any {
+	redirectSweepState.Lock()
+	defer redirectSweepState.Unlock()
+	pct := 0
+	if redirectSweepState.Total > 0 {
+		pct = redirectSweepState.Done * 100 / redirectSweepState.Total
+	}
+	return map[string]any{"running": redirectSweepState.Running,
+		"total": redirectSweepState.Total, "done": redirectSweepState.Done,
+		"matched": redirectSweepState.Matched, "unmatched": redirectSweepState.Unmatched,
+		"failed": redirectSweepState.Failed, "percent": pct}
+}
+
+func redirectSweepHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method == "POST" {
+		redirectSweepState.Lock()
+		running := redirectSweepState.Running
+		redirectSweepState.Unlock()
+		if !running {
+			go runRedirectSweep(true)
+		}
+	}
+	sendJSON(w, 200, redirectSweepStatus())
+}
+
+func sweepHistoricalMismatchRedirects() { runRedirectSweep(false) }
+
+func runRedirectSweep(manual bool) {
 	if pool == nil {
 		return
 	}
-	var done string
-	if err := pool.QueryRow(context.Background(),
-		`SELECT v FROM settings WHERE k=$1`, historyRedirectMarker).Scan(&done); err == nil && done == "1" {
+	redirectSweepState.Lock()
+	if redirectSweepState.Running {
+		redirectSweepState.Unlock()
 		return
+	}
+	redirectSweepState.Running = true
+	redirectSweepState.Total, redirectSweepState.Done = 0, 0
+	redirectSweepState.Matched, redirectSweepState.Unmatched, redirectSweepState.Failed = 0, 0, 0
+	redirectSweepState.Unlock()
+	defer func() {
+		redirectSweepState.Lock()
+		redirectSweepState.Running = false
+		redirectSweepState.Unlock()
+	}()
+	if !manual {
+		var done string
+		if err := pool.QueryRow(context.Background(),
+			`SELECT v FROM settings WHERE k=$1`, historyRedirectMarker).Scan(&done); err == nil && done == "1" {
+			return
+		}
 	}
 	rows, err := pool.Query(context.Background(),
 		`SELECT data FROM resource_cache`)
@@ -334,12 +390,22 @@ func sweepHistoricalMismatchRedirects() {
 	// of this sweep.
 	pending := []Resource{}
 	for _, r := range items {
-		var status string
-		err := pool.QueryRow(context.Background(),
-			`SELECT status FROM mismatch_redirects WHERE hash=$1 AND from_slug=$2`,
-			strings.ToLower(r.Hash), historyRedirectFrom).Scan(&status)
-		if err == nil {
-			continue
+		if manual {
+			var n int
+			_ = pool.QueryRow(context.Background(),
+				`SELECT count(*) FROM mismatch_redirects WHERE hash=$1 AND status='matched'`,
+				strings.ToLower(r.Hash)).Scan(&n)
+			if n > 0 {
+				continue
+			}
+		} else {
+			var status string
+			err := pool.QueryRow(context.Background(),
+				`SELECT status FROM mismatch_redirects WHERE hash=$1 AND from_slug=$2`,
+				strings.ToLower(r.Hash), historyRedirectFrom).Scan(&status)
+			if err == nil {
+				continue
+			}
 		}
 		pending = append(pending, r)
 	}
@@ -359,6 +425,9 @@ func sweepHistoricalMismatchRedirects() {
 		}
 		groups[k] = append(groups[k], r)
 	}
+	redirectSweepState.Lock()
+	redirectSweepState.Total = len(order)
+	redirectSweepState.Unlock()
 	logInfo("历史不匹配资源重匹配开始：缓存里共 %d 条不匹配磁力（去重后），按新规则逐组匹配其他场景，匹配到的转投缓存进对的场景、没匹配到的不存；后台运行不影响使用", len(pending))
 	matchedCount, unmatchedCount, failedCount := 0, 0, 0
 	// Aggregate redirected magnets per scene so each scene gets
@@ -441,6 +510,12 @@ func sweepHistoricalMismatchRedirects() {
 				   status=excluded.status, checked_at=excluded.checked_at`,
 				h, historyRedirectFrom, toSlug, status, now)
 		}
+		redirectSweepState.Lock()
+		redirectSweepState.Done = i + 1
+		redirectSweepState.Matched = matchedCount
+		redirectSweepState.Unmatched = unmatchedCount
+		redirectSweepState.Failed = failedCount
+		redirectSweepState.Unlock()
 		if (i+1)%50 == 0 {
 			logInfo("历史不匹配资源重匹配进度：已处理 %d/%d 组，已转投 %d 条、没匹配到 %d 条", i+1, len(order), matchedCount, unmatchedCount)
 		}

@@ -130,3 +130,24 @@ func TestRedirectSearchPendingOnce(t *testing.T) {
 		}
 	}
 }
+
+func TestRedirectSweepWiring(t *testing.T) {
+	raw, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"全量转投", "redirectSweepBtn", "redirectSweepBar", "/api/redirect/sweep", "pollRedirectSweep"} {
+		if !strings.Contains(string(raw), want) {
+			t.Fatalf("frontend missing %s", want)
+		}
+	}
+	raw, err = os.ReadFile("redirect.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"runRedirectSweep(true)", "redirectSweepHandler"} {
+		if !strings.Contains(string(raw), want) {
+			t.Fatalf("redirect.go missing %s", want)
+		}
+	}
+}

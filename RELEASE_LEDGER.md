@@ -1488,7 +1488,7 @@
 - [x] 测试：新增 TestSpaceDateAndCandidateDistinction（Slayed 例子全链路断言）通过，相关匹配/转投测试通过，go vet/build、前端 2 script node --check 通过；全量既有失败（首页箭头 CSS、雪花断言、preview_speed 排队数、torrent 解析）与本批无关未动；Wiki/README/CHANGELOG 同步
 - [ ] NAS 实机待验证：该条转投成功、片商+演员多部不误投
 
-## 2027.01.02-1026 去掉番号/编码单独认
+## 2027.01.02-1028 去掉番号/编码单独认
 
 - [x] 李总：「第一个去掉。」（排列组合第 1 条番号/编码完全对上）
 - [x] verifyMatch corroborated 去 idStrong/codeHit，加演员+日期组合；rssDistinguishScore 去 code/hash/slug 单独定候选（完整片名仍定）；code 分数 100→25 只排序不单独过线；设置匹配逻辑/Wiki/README/CHANGELOG 同步
@@ -1496,3 +1496,4 @@
 - [ ] NAS 实机待验证
 - [x] 追加：匹配优先级 12 条列进 Wiki + 设置匹配逻辑页，随本版发
 - [x] 追加：Wiki「资源匹配逻辑（完整版）」通俗写全所有逻辑/规则/优先级
+- [x] 追加：转投通知旁「全量转投」按钮+进度条（/api/redirect/sweep，后台跑、已匹配跳过、未匹配重判），预览图已给

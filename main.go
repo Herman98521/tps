@@ -70,7 +70,7 @@ var favicon192PNG []byte
 //go:embed assets/favicon.svg
 var faviconSVG []byte
 
-const version = "2027.01.02-1026"
+const version = "2027.01.02-1028"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -549,7 +549,7 @@ body{margin:0;background:radial-gradient(920px 560px at 85% -10%,rgba(124,58,237
 .card button:hover{filter:brightness(1.1)}
 @media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}
 </style></head><body>
-<form class="card" method="post" action="/login"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><div class="ver">2027.01.02-1026</div>
+<form class="card" method="post" action="/login"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><div class="ver">2027.01.02-1028</div>
 <div class="err" id="loginerr" hidden>密码错误，请重新输入</div>
 <input type="password" name="password" placeholder="访问密码" autocomplete="current-password" autofocus>
 <button type="submit">登录</button></form></body></html>`
@@ -698,7 +698,6 @@ func serveIndex(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Length", strconv.Itoa(len(indexHTML)))
 	_, _ = w.Write([]byte(indexHTML))
 }
-
 
 // captureSiteOrigin remembers the address the user opens TPS at
 // (scheme + host, honouring reverse-proxy forwarded headers) so
@@ -1136,6 +1135,8 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		notifyHandler(w, r)
 	case path == "/api/notify/test" && r.Method == "POST":
 		notifyTestHandler(w, r)
+	case path == "/api/redirect/sweep":
+		redirectSweepHandler(w, r)
 	case path == "/api/plugins" && r.Method == "GET":
 		sendJSON(w, 200, listPlugins(false))
 	case path == "/api/plugins" && r.Method == "POST":
