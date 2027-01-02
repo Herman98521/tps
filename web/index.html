@@ -1869,7 +1869,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <div id="topprogress" aria-hidden="true"></div>
 <canvas id="snowbg" aria-hidden="true"></canvas>
 
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1021</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1024</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -5659,7 +5659,7 @@ function renderSettings(){const s=window._set,rules=window._rules;
   · 只有片商+日期且完全对得上（日期顺序正确，如 BrazzersExxtra.20.05.16、16.05.2020）<br>
   · 演员+片名对得上；演员+片商+日期对得上（多个演员要全部对上，只对上其中一个不算；片商+演员可能有多部，最后按日期或片名关键词判定具体哪一部，分不出不猜）<br>
   · 欧美名字点分隔和空格分隔都认（如 Slayed.25.04.29 和 Slayed 25 04 29 一样拆片商+日期）；找候选时还有一路「片商+演员名」普通关键词兜底搜索<br>
-  · 番号精确命中；TPDB 场景 hash、sku、external_id、原站 slug 出现在资源名/预览文件里</small></p>
+  · 番号/编码（hash、sku、external_id、slug）单独对上不算匹配，只用来找候选和排序；要靠上面片商/日期/演员/标题的组合判定</small></p>
   <p><small><b>辅助信号（只加分确认，不单独判不一致）</b><br>
   · 导演名对上；文件名时长与场景时长接近（±15%）；预览里是单个主视频结构</small></p>
   <p><small><b>不一致判定（整行暗淡弱化+备注原因，排序沉底，仍可下载）</b><br>

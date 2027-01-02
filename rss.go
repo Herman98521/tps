@@ -653,27 +653,16 @@ func namedPerformersAllInScene(named []string, sc Scene) bool {
 // and how strongly (user, 2027-01-02: 片商加演员有可能出现
 // 多部，最后还是要根据日期或者关键词判定具体哪一部).
 // Site+performers alone never distinguishes: the name must also
-// carry the candidate's exact date, title keywords covering at
-// least half the title (or half the leftover title segment), or
-// an exact code. Score orders candidates; equal top scores are
+// carry the candidate's exact date or title keywords covering
+// at least half the title (or half the leftover title segment).
+// An exact code / hash / slug alone never distinguishes (user,
+// 2027-01-02). Score orders candidates; equal top scores are
 // ambiguous and must not be guessed.
 func rssDistinguishScore(sc Scene, ids []rssIdentity, restTitles, names []string) (int, bool) {
-	codes := deriveCodes(sc)
-	for _, n := range names {
-		if exactDetailMatch(sc, codes, n) {
-			return 300, true // exact code or full title pins it down
-		}
-	}
+	// Full title pins it down; a code/hash/slug alone does not.
 	hay := normKey(strings.Join(names, " "))
-	for _, h := range append([]string{sc.Hash, sc.Slug}, sc.Hashes...) {
-		if hk := normKey(h); len(hk) >= 8 && strings.Contains(hay, hk) {
-			return 300, true // scene hash/slug in the name
-		}
-	}
-	for _, id := range []string{sc.Code, sc.ExternalID} {
-		if ik := normKey(id); len(ik) >= 5 && containsIDToken(hay, ik) {
-			return 300, true
-		}
+	if tk := normKey(sc.Title); len(tk) >= 6 && strings.Contains(hay, tk) {
+		return 300, true
 	}
 	score, ok := 0, false
 	for _, id := range ids {
@@ -903,7 +892,7 @@ picked:
 		if searchErr != nil {
 			return Scene{}, nil, "TPDB 搜索失败：" + searchErr.Error()
 		}
-		return Scene{}, nil, "TPDB 没搜到对应场景（片商+日期/演员/片名/番号都对不上，太新的片 TPDB 可能还没收录）"
+		return Scene{}, nil, "TPDB 没搜到对应场景（片商+日期/演员/片名都对不上，太新的片 TPDB 可能还没收录）"
 	}
 	if len(bestMatched) == 0 {
 		reason := "搜到候选场景但强组合没对上"

@@ -258,7 +258,7 @@ func scoreMatch(sc Scene, codes []string, name, context string) int {
 	}
 	score := 0
 	if codeHit(sc, codes, hay) {
-		score += 100
+		score += 25 // code only ranks candidates, never matches alone
 	}
 	score += titleScore(sc.Title, hay)
 	score += performerScore(sc.Performers, hay)
@@ -499,7 +499,7 @@ func matchedResource(sc Scene, codes []string, r Resource) bool {
 	st, _ := verifyMatch(sc, codes, []string{r.Name})
 	if st == "mismatch" {
 		// No strong combination (title exact / site+date /
-		// performer+title / performer+site+date / exact code):
+		// performer+title / performer+date):
 		// partial title words + performer + site piling past
 		// the score threshold is still not this scene.
 		return false
@@ -552,7 +552,7 @@ func lowScoreMismatchReasons(sc Scene, codes []string, r Resource) []string {
 		reasons = append(reasons, "番号未对上")
 	}
 	if len(reasons) == 0 {
-		reasons = append(reasons, "未对上强组合（番号/片商+日期/完整片名/演员+片名）")
+		reasons = append(reasons, "未对上强组合（片商+日期/完整片名/演员+片名/演员+日期）")
 	}
 	return reasons
 }
@@ -898,8 +898,10 @@ func titleOnlyConflict(sc Scene, names []string) string {
 //     site/performer/date conflict in the name (same-title
 //     scenes by other performers/sites exist);
 //   - site + date alone, both exact (correct date order);
-//   - performer + title; performer + site + date;
-//   - exact derived code (site alias + accepted-order date / JP code).
+//   - performer + title; performer + site + date; performer + date.
+//   - A code / hash / sku / external_id / slug alone never
+//     matches (user, 2027-01-02: 番号/编码完全对上这一条去掉);
+//     it only helps find candidates and rank them.
 //
 // A missing performer never mismatches by itself (site+date+title
 // names are common); 演员不一致 is only noted when the title also
@@ -907,8 +909,8 @@ func titleOnlyConflict(sc Scene, names []string) string {
 // strong combination hits. Explicit conflicts (permuted/other date,
 // other JP code, collection/image pack) still mark mismatch.
 //
-// More identity signals: a TPDB scene hash, sku, external_id or
-// origin slug appearing in the name/file list is strong on its own.
+// A TPDB scene hash, sku, external_id or origin slug in the
+// name is not a match on its own either.
 // Director name, filename duration close to the scene duration, and
 // single-main-video preview structure are auxiliary only: they add
 // points toward ok but never mismatch alone (a wildly different
@@ -980,7 +982,7 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 	// (user, 2027-01-02: 多个演员的话要多个演员都匹配上).
 	// One of two performers plus a partial title is another
 	// scene sharing that performer; site+date / exact title /
-	// exact code above can still corroborate on their own, so
+	// the combinations above can still corroborate on their own, so
 	// a missing performer alone still never mismatches.
 	namedPerf := 0
 	for _, p := range sc.Performers {
@@ -989,24 +991,6 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 		}
 	}
 	perfOK := len(sc.Performers) > 0 && namedPerf == len(sc.Performers)
-	// strong identity tokens: scene hash / sku / external_id / slug
-	idStrong := false
-	for _, h := range append([]string{sc.Hash}, sc.Hashes...) {
-		if hk := normKey(h); len(hk) >= 8 && strings.Contains(hay, hk) {
-			idStrong = true
-		}
-	}
-	for _, id := range []string{sc.Code, sc.ExternalID} {
-		// sku/external_id may be glued to the site name
-		// (BrazzersExxtra8097330); only digit neighbours disqualify,
-		// so it is not a substring of a longer number.
-		if ik := normKey(id); len(ik) >= 5 && containsIDToken(hay, ik) {
-			idStrong = true
-		}
-	}
-	if sk := normKey(sc.Slug); len(sk) >= 8 && strings.Contains(hay, sk) {
-		idStrong = true
-	}
 	// auxiliary signals (points only, never mismatch alone)
 	aux := 0
 	if performerScore(sc.Directors, hay) >= 22 {
@@ -1033,9 +1017,12 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 	if videos == 0 && images >= 3 {
 		addReason("图片包")
 	}
-	corroborated := idStrong || codeHit(sc, codes, hay) ||
-		(siteOK && dateOK) || (perfOK && cov >= 0.5) ||
-		(perfOK && siteOK && dateOK)
+	// The 12 combinations (user, 2027-01-02), code removed:
+	// site+date(+performers/title), title exact,
+	// performers+title, performers+date. Site+performers alone
+	// only finds candidates; date/title must pin it down.
+	corroborated := (siteOK && dateOK) || (perfOK && cov >= 0.5) ||
+		(perfOK && dateOK)
 	conflict := ""
 	if titleExact && !corroborated {
 		conflict = titleOnlyConflict(sc, names)

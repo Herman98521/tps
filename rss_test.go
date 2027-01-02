@@ -292,3 +292,33 @@ func TestSpaceDateAndCandidateDistinction(t *testing.T) {
 		}
 	}
 }
+
+// User 2027-01-02: 番号/编码完全对上这一条去掉. A code/hash/
+// sku/slug alone never matches; the other combinations decide.
+func TestCodeAloneNotMatched(t *testing.T) {
+	sc := Scene{Slug: "xyzzy-scene-98765", Site: "Slayed", SiteShort: "Slayed",
+		Date: "2025-04-29", Title: "All Natural Babe", Code: "ABC-12345",
+		ExternalID: "987654321", Hash: "abcdef1234567890",
+		Performers: []string{"Angel Youngs", "Hazel Heart"}}
+	for _, name := range []string{
+		"ABC-12345 1080p", "987654321 1080p",
+		"abcdef1234567890 1080p", "xyzzy-scene-98765 1080p",
+	} {
+		if st, _ := verifyMatch(sc, deriveCodes(sc), []string{name}); st == "ok" {
+			t.Fatalf("code alone %q matched", name)
+		}
+		if _, ok := rssDistinguishScore(sc, nil, nil, []string{name}); ok {
+			t.Fatalf("code alone %q distinguished candidate", name)
+		}
+	}
+	// Performers + date (combination 13) still matches.
+	if st, reasons := verifyMatch(sc, deriveCodes(sc),
+		[]string{"Angel Youngs Hazel Heart 25.04.29 1080p"}); st != "ok" {
+		t.Fatalf("performers+date want ok got %s %v", st, reasons)
+	}
+	// Code plus a real combination still matches via that combo.
+	if st, reasons := verifyMatch(sc, deriveCodes(sc),
+		[]string{"ABC-12345 Slayed 25.04.29 1080p"}); st != "ok" {
+		t.Fatalf("code+site+date want ok got %s %v", st, reasons)
+	}
+}

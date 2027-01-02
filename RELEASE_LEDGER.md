@@ -1487,3 +1487,10 @@
 - [x] verifyMatch 演员组合要全部场景演员都命名对上，只对上一个加部分片名判演员不一致；片商/演员单独无日期无片名关键词判片名不一致堵分数过线；片商+日期/完整片名/番号仍单独佐证
 - [x] 测试：新增 TestSpaceDateAndCandidateDistinction（Slayed 例子全链路断言）通过，相关匹配/转投测试通过，go vet/build、前端 2 script node --check 通过；全量既有失败（首页箭头 CSS、雪花断言、preview_speed 排队数、torrent 解析）与本批无关未动；Wiki/README/CHANGELOG 同步
 - [ ] NAS 实机待验证：该条转投成功、片商+演员多部不误投
+
+## 2027.01.02-1024 去掉番号/编码单独认
+
+- [x] 李总：「第一个去掉。」（排列组合第 1 条番号/编码完全对上）
+- [x] verifyMatch corroborated 去 idStrong/codeHit，加演员+日期组合；rssDistinguishScore 去 code/hash/slug 单独定候选（完整片名仍定）；code 分数 100→25 只排序不单独过线；设置匹配逻辑/Wiki/README/CHANGELOG 同步
+- [x] TestCodeAloneNotMatched（番号/sku/hash/slug 单独不匹配、演员+日期匹配、番号+片商+日期靠组合匹配）及相关匹配测试通过
+- [ ] NAS 实机待验证
