@@ -325,7 +325,16 @@ func (s matchSignals) tagOK(tag string, comboHasPerformers bool) bool {
 // count — 片商+标题 must not挂 Stefania's resource onto the
 // Helina Dream scene of the same title.
 func evalMatchRules(cfg matchRuleConfig, sig matchSignals, conflict bool) (strong bool, hit []string) {
-	for _, r := range cfg.Rules {
+	strong, hit, _ = evalMatchRulesAt(cfg, sig, conflict)
+	return strong, hit
+}
+
+// evalMatchRulesAt also reports the hit rule's position in
+// cfg.Rules, which is the number shown on the settings page
+// （第几条规则）, so 测试匹配 can name the rule that matched
+// (user, 2027-01-02: 测试匹配要说明到第几条规则匹配成功).
+func evalMatchRulesAt(cfg matchRuleConfig, sig matchSignals, conflict bool) (strong bool, hit []string, hitIdx int) {
+	for i, r := range cfg.Rules {
 		if !r.Enabled || r.Mode == "candidate" {
 			continue
 		}
@@ -353,8 +362,146 @@ func evalMatchRules(cfg matchRuleConfig, sig matchSignals, conflict bool) (stron
 			}
 		}
 		if ok {
-			return true, r.Tags
+			return true, r.Tags, i
 		}
 	}
-	return false, nil
+	return false, nil, -1
+}
+
+// comboRuleText names a hit combination by its settings-page
+// number: 第3条组合规则「片商+日期+全部演员」匹配成功.
+func comboRuleText(idx int, tags []string) string {
+	labels := []string{}
+	for _, t := range matchTagOrder {
+		for _, x := range tags {
+			if x == t {
+				labels = append(labels, matchTagLabels[t])
+			}
+		}
+	}
+	return "第" + itoa(idx+1) + "条组合规则「" + strings.Join(labels, "+") + "」匹配成功"
+}
+
+// weakRuleText names the weak-match exception(s) behind a
+// matched row label, numbered in the order they are listed
+// under 例外和辅助规则 on the settings page.
+func weakRuleText(label string) string {
+	type weakRule struct {
+		no   int
+		name string
+	}
+	seen := map[int]bool{}
+	parts := []string{}
+	add := func(no int, name string) {
+		if seen[no] {
+			return
+		}
+		seen[no] = true
+		parts = append(parts, "弱匹配第"+itoa(no)+"条「"+name+"」")
+	}
+	for _, part := range strings.Split(label, "、") {
+		switch {
+		case part == "片商+全部演员唯一":
+			add(1, "片商+全部演员只有一部也认")
+		case part == "缺日期":
+			add(2, "缺日期也认")
+		case part == "缺标题":
+			add(3, "缺标题也认")
+		case strings.HasPrefix(part, "日期早"), strings.HasPrefix(part, "日期晚"),
+			strings.HasPrefix(part, "日期差"):
+			add(4, "日期差也认")
+		case part == "月日写反":
+			add(5, "月日写反也认")
+		case part == "演员名不全":
+			add(6, "演员名不全也认")
+		case part == "片商不一致":
+			add(7, "片商不一致也认")
+		case part == "片商不全":
+			add(8, "片商不全也认")
+		case part == "辅助信号":
+			add(9, "辅助信号帮忙确认")
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return strings.Join(parts, "、") + "匹配成功"
+}
+
+// explainMatchedRule says which rule matched a test name:
+// the numbered combination rule when a strong combination
+// hit (plus any weak exception that forgave a defect), or
+// the numbered weak-match exception when only that认下 it
+// （片商+全部演员唯一 path in matchRSSScene, which
+// verifyMatch alone cannot re-prove).
+func explainMatchedRule(sc Scene, name, label string) string {
+	st, _, explain := verifyMatchDetail(sc, deriveCodes(sc), []string{name, name})
+	if st == "ok" && explain != "" {
+		// A label part the verdict text does not mention
+		// （缺日期/缺标题 from the unique-cast path) still
+		// gets its weak rule named.
+		missing := []string{}
+		for _, part := range strings.Split(label, "、") {
+			if part != "" && !strings.Contains(explain, part) &&
+				!strings.Contains(explain, strings.TrimSuffix(part, "也认")) {
+				missing = append(missing, part)
+			}
+		}
+		if extra := weakRuleText(strings.Join(missing, "、")); extra != "" {
+			explain += "；" + extra
+		}
+		return explain
+	}
+	// Only the weak unique-cast rule认下 it.
+	text := weakRuleText("片商+全部演员唯一")
+	if extra := weakRuleText(label); extra != "" {
+		// weakRuleText re-adds its own 匹配成功 suffix;
+		// merge the rule names under one suffix.
+		text = strings.TrimSuffix(text, "匹配成功") + "、" +
+			strings.TrimSuffix(extra, "匹配成功") + "匹配成功"
+	}
+	return text
+}
+
+// testMatchResourceName runs one resource name through the
+// same candidate lookup and verdict as RSS / redirect matching
+// (user, 2027-01-02: 资源匹配逻辑页加测试匹配入口，内置几个
+// 用于测试的资源名）. It stores nothing: no resource cache, no
+// 最近 entry, no unpack — it only reports what the name would
+// match, so the settings page can show 资源名 -> 匹配到哪一部.
+func testMatchResourceName(name string) map[string]any {
+	name = strings.TrimSpace(name)
+	id := guessRSSIdentity(name)
+	out := map[string]any{
+		"name": name, "matched": false,
+		"parsed": map[string]any{
+			"site": id.Site, "date": id.Date, "title": id.Title,
+		},
+	}
+	if name == "" {
+		out["reason"] = "先填资源名"
+		return out
+	}
+	sc, matched, reason := matchRSSScene(
+		rssEntry{Title: name},
+		[]Resource{{Name: name, Source: "测试匹配"}},
+	)
+	if len(matched) == 0 || sc.Slug == "" && sc.Title == "" {
+		if reason == "" {
+			reason = "没匹配到对应场景"
+		}
+		out["reason"] = reason
+		return out
+	}
+	out["matched"] = true
+	out["label"] = matched[0].DateNote
+	out["rule"] = explainMatchedRule(sc, name, matched[0].DateNote)
+	out["scene"] = map[string]any{
+		"site":       firstNonEmpty(sc.SiteShort, sc.Site),
+		"date":       dateOnly(sc.Date),
+		"title":      sc.Title,
+		"slug":       sc.Slug,
+		"performers": sc.Performers,
+	}
+	return out
 }

@@ -70,7 +70,7 @@ var favicon192PNG []byte
 //go:embed assets/favicon.svg
 var faviconSVG []byte
 
-const version = "2027.01.02-1355"
+const version = "2027.01.02-1414"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -554,7 +554,7 @@ body{margin:0;background:radial-gradient(920px 560px at 85% -10%,rgba(124,58,237
 .card button:hover{filter:brightness(1.1)}
 @media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}
 </style></head><body>
-<form class="card" method="post" action="/login"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><div class="ver">2027.01.02-1355</div>
+<form class="card" method="post" action="/login"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><div class="ver">2027.01.02-1414</div>
 <div class="err" id="loginerr" hidden>密码错误，请重新输入</div>
 <input type="password" name="password" placeholder="访问密码" autocomplete="current-password" autofocus>
 <button type="submit">登录</button></form></body></html>`
@@ -1356,6 +1356,22 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		}
 		logInfo("资源匹配规则已保存：共 %d 条组合（开启 %d 条），弱匹配开关：缺日期%s、缺标题%s、日期差%s、月日写反%s、演员名不全%s、片商不一致%s、片商不全%s，辅助信号%s；新规则对之后的手动搜索、批量搜索、RSS、转投判定生效，已缓存资源不重判", len(saved.Rules), enabled, logOnOff(saved.missingDateOn()), logOnOff(saved.missingTitleOn()), logOnOff(saved.dateDiffOn()), logOnOff(saved.SwappedDate), logOnOff(saved.performerIncompleteOn()), logOnOff(saved.siteMismatchOn()), logOnOff(saved.siteIncompleteOn()), logOnOff(saved.Aux))
 		sendJSON(w, 200, saved)
+	case path == "/api/matchrules/test" && r.Method == "POST":
+		var in struct {
+			Name string `json:"name"`
+		}
+		if err := bodyJSON(r, &in); err != nil {
+			sendErr(w, fmt.Errorf("测试参数错误"))
+			return
+		}
+		result := testMatchResourceName(in.Name)
+		if result["matched"] == true {
+			sc, _ := result["scene"].(map[string]any)
+			logInfo("测试匹配完成：资源名《%s》匹配到 %v %v《%v》%s，命中规则：%v；只测试不保存资源", truncate(in.Name, 80), sc["site"], sc["date"], sc["title"], result["label"], result["rule"])
+		} else {
+			logInfo("测试匹配完成：资源名《%s》没匹配到，原因：%v；只测试不保存资源", truncate(in.Name, 80), result["reason"])
+		}
+		sendJSON(w, 200, result)
 	case path == "/api/rules" && r.Method == "GET":
 		sendJSON(w, 200, listRules())
 	case path == "/api/rules" && r.Method == "POST":

@@ -293,3 +293,99 @@ func TestWeakMatchSwitchesEachOwn(t *testing.T) {
 		}
 	}
 }
+
+// Weak-match examples + test-match entry (user, 2027-01-02:
+// 这几个都要举例，第一行资源名、第二行匹配什么；这一页加
+// 测试匹配入口并内置几个测试资源名).
+func TestWeakExamplesAndMatchTestEntry(t *testing.T) {
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"MR_WEAK_EXAMPLES", "mrExampleHTML(k)",
+		"<b>资源名：</b>", "<b>匹配到：</b>",
+		"Milfy - Maitland Ward, Phoenix Marie, Brandi Love, Christy Canyon, Serenity Cox",
+		"American MILF Episode 5", "日期差9天", "月日写反",
+		"Charlie Phoenix And Rachael Cavalli", "RickysResort 26 09 10 Roxie Sinner Episode",
+		"[Bellesa] Sky Pierce Episode 211 (26.10.23)",
+		"测试匹配", "MR_TEST_SAMPLES", "mrRunMatchTest",
+		"/api/matchrules/test", "只测试，不保存资源、不进「最近」",
+		"Slayed 25 04 29 Angel Youngs And Hazel Heart",
+		// 资源名和匹配场景按字段分色、缺的红字，全局同字段同色
+		// (2027-01-02)：片商橙/日期蓝/演员粉/片名绿，同资源名分色
+		"mrDiffPair", "mrLegendHTML", "mrmiss", "缺的/不同的红字",
+		"全局同字段同色", "fld-site", "fld-date", "fld-perf", "fld-title",
+		"hl-site", "hl-date", "hl-perf", "hl-title",
+	} {
+		if !strings.Contains(string(html), want) {
+			t.Errorf("web/index.html missing %q", want)
+		}
+	}
+	main, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(main), `path == "/api/matchrules/test"`) {
+		t.Error("main.go missing match test endpoint")
+	}
+	// Empty name is answered locally, no TPDB lookup.
+	if got := testMatchResourceName("  "); got["matched"] != false ||
+		got["reason"] != "先填资源名" {
+		t.Errorf("empty test name = %+v", got)
+	}
+}
+
+// 测试匹配要说明到第几条规则匹配成功 (user, 2027-01-02):
+// combination hits are numbered as listed on the settings
+// page, weak exceptions by their 例外和辅助规则 order.
+func TestMatchTestNamesHitRuleNumber(t *testing.T) {
+	if _, _, idx := evalMatchRulesAt(defaultMatchRules(),
+		matchSignals{Site: true, Date: true}, false); idx != 3 {
+		t.Fatalf("site+date hit idx=%d, want 3 （第4条）", idx)
+	}
+	slayed := Scene{Site: "Slayed", Date: "2025-04-29",
+		Title:      "All-Natural Babe Angel Youngs Devours Hazel Hearts Tasty Pussy",
+		Performers: []string{"Angel Youngs", "Hazel Heart"}}
+	if got := explainMatchedRule(slayed,
+		"Slayed 25 04 29 Angel Youngs And Hazel Heart", ""); !strings.Contains(got,
+		"第3条组合规则「片商+日期+全部演员」匹配成功") {
+		t.Errorf("slayed rule = %q", got)
+	}
+	lauren := Scene{Site: "MILFY", Date: "2023-05-31",
+		Title:      "Anal Obsessed Housewife Has A Taste For BBC",
+		Performers: []string{"Lauren Phillips", "Isiah Maxwell"}}
+	if got := explainMatchedRule(lauren,
+		"Milfy.23.05.22.Lauren.Phillips.Anal.Obsessed.Housewife.Has.A.Taste.For.BBC",
+		"日期差9天"); !strings.Contains(got, "弱匹配第4条「日期差也认」匹配成功") {
+		t.Errorf("date-diff rule = %q", got)
+	}
+	milf := Scene{Site: "MILFY", Date: "2024-09-18",
+		Title: "American MILF Episode 5",
+		Performers: []string{"Maiitland Ward", "Phoenix Marie", "Brandi Love",
+			"Christy Canyon", "Serenity Cox", "Jason Luv"}}
+	got := explainMatchedRule(milf,
+		"Milfy - Maitland Ward, Phoenix Marie, Brandi Love, Christy Canyon, Serenity Cox",
+		"缺日期、缺标题、演员名不全")
+	for _, want := range []string{
+		"弱匹配第1条「片商+全部演员只有一部也认」",
+		"弱匹配第2条「缺日期也认」",
+		"弱匹配第3条「缺标题也认」",
+		"弱匹配第6条「演员名不全也认」",
+		"匹配成功",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("unique-cast rule = %q, missing %q", got, want)
+		}
+	}
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"<b>命中规则：</b>", "r.rule",
+		"结果会写明到第几条规则匹配成功"} {
+		if !strings.Contains(string(html), want) {
+			t.Errorf("web/index.html missing %q", want)
+		}
+	}
+}

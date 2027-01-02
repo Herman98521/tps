@@ -647,7 +647,7 @@ body.lp-dragging *{cursor:grabbing!important}
 .mrtools button{flex:1 1 auto;white-space:nowrap}
 .mrtags{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
 .mrtag{border:1px solid var(--border);background:var(--muted-bg);color:var(--muted);border-radius:999px;padding:7px 14px;font-size:14px;cursor:pointer;user-select:none}
-.mrtag.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:700}
+.mrtag.on{font-weight:700;box-shadow:inset 0 0 0 2px currentColor}
 .mrgroup{font-weight:700;color:var(--heading);font-size:14px;margin:18px 0 4px}
 .mrrow{display:flex;align-items:center;gap:8px;padding:9px 2px;border-bottom:1px solid var(--border);min-width:0}
 .mrrow:last-child{border-bottom:none}
@@ -664,6 +664,35 @@ body.lp-dragging *{cursor:grabbing!important}
 .mrmode.cand{color:var(--accent-dark);border-color:var(--accent-border);background:var(--accent-soft);font-weight:700}
 .mrdel{flex:none;border:none;background:none;color:var(--faint);font-size:17px;cursor:pointer;padding:4px 2px;line-height:1}
 .mrnote{color:var(--muted);font-size:13px;line-height:1.7}
+.mrexample{margin-top:8px;background:var(--muted-bg);border:1px solid var(--border);border-radius:12px;padding:10px 12px;color:var(--muted);font-size:13px;line-height:1.65;overflow-wrap:anywhere}
+.mrexample b{display:inline;color:var(--text)}
+.mrtest{margin:14px 0;padding:14px;border:1px solid var(--accent-border);background:var(--accent-soft);border-radius:16px}
+.mrtest h3{margin:0 0 6px;color:var(--heading);font-size:17px}
+.mrtest .mrnote{margin:0 0 10px}
+.mrtestrow{display:flex;gap:8px;flex-wrap:wrap}
+.mrtestrow input{flex:1 1 260px;min-width:0;border-radius:10px;padding:11px 14px}
+.mrtestrow button{flex:none}
+.mrsamples{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.mrsample{border:1px solid var(--border);background:var(--card);color:var(--muted);border-radius:999px;padding:6px 11px;font-size:12.5px;cursor:pointer}
+.mrsample:hover{color:var(--accent-dark);border-color:var(--accent-border)}
+.mrtestresult{margin-top:10px;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:11px 12px;color:var(--muted);font-size:13px;line-height:1.7;overflow-wrap:anywhere}
+.mrtestresult b{display:inline;color:var(--text)}
+.mrtestresult a{color:var(--accent-dark);font-weight:700}
+/* 全局同字段同色：片商橙、日期蓝、演员粉、片名绿、分辨率黄，
+   与资源名分色（.hl-site/.hl-date/.hl-perf/.hl-title/.hl-res）同一套，
+   匹配组合标签、添加组合标签、举例、测试结果都用这套；缺的/不同红字 */
+.fld-site{background:#ffedd5;color:#9a3412;border-color:#fed7aa}
+.fld-date{background:#cfdff2;color:#1e40af;border-color:#a9c4e4}
+.fld-perf{background:#f2d7e4;color:#9d174d;border-color:#e3aec6}
+.fld-title{background:#cfe8d8;color:#14532d;border-color:#a3cbb0}
+.fld-res{background:#f2e7b8;color:#854d0e;border-color:#e0cd85}
+html[data-mode="night"] .fld-site{background:#7c2d12;color:#ffedd5;border-color:#9a3412}
+html[data-mode="night"] .fld-date{background:#1e3a8a;color:#dbeafe;border-color:#2563eb}
+html[data-mode="night"] .fld-perf{background:#831843;color:#fce7f3;border-color:#be185d}
+html[data-mode="night"] .fld-title{background:#14532d;color:#dcfce7;border-color:#22c55e}
+html[data-mode="night"] .fld-res{background:#713f12;color:#fef9c3;border-color:#ca8a04}
+.mrmiss{color:#f04438;font-weight:700}
+.mrlegend .hl{margin-right:2px}
 .savebar{display:flex;justify-content:flex-end;margin:6px 0 24px}
 .selabel{font-style:italic;color:var(--muted);font-size:13px;margin:2px 0 8px}
 .addlabel{font-weight:700;color:var(--heading);font-size:14px;margin:8px 0 6px}
@@ -1903,7 +1932,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <div id="topprogress" aria-hidden="true"></div>
 <canvas id="snowbg" aria-hidden="true"></canvas>
 
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1355</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1414</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -3637,6 +3666,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <li><b>第一步，拆资源名：</b>从名字里拆片商、日期、演员、标题。点分隔和空格分隔都认，如 <code>Slayed.25.04.29.Angel.Youngs</code> 和 <code>Slayed 25 04 29 Angel Youngs</code> 一样拆出片商 Slayed、日期 2025-04-29。1080p、4K、XXX、MP4、NBQ、PRT 这类画质和发布组标记会先清掉，不当标题。点「预览」解包后，还会用解包出来的文件名再核对一次，文件名对不上会改判不匹配。</li>
  <li><b>第二步，找候选场景：</b>转投和 RSS 要先去 TPDB 找可能是哪一部。找法有几路：片商+日期筛当天的场景、演员找、片商+演员找、标题找，还有一路普通关键词兜底（如直接搜「Slayed Angel Youngs Hazel Heart」）。找候选只是把可能的几部找出来，<b>找到候选不等于匹配</b>，最后还要按下面的优先级判定具体哪一部；几部都分不出就不猜、不存，日志会写明。</li>
  <li><b>匹配组合可以自己改：</b>设置 → 插件 → 资源匹配逻辑里只有片商、日期、全部演员、标题四个标签（番号不是匹配字段），组合列表只留启用的、默认下面 11 条按这个顺序判，未启用的组合已删掉不列；可以长按整个卡片拖动改优先级、切换「认 / 只找候选」、点选标签自己加组合、删除组合、按标签自动排序、恢复默认。改完自动保存，对之后的搜索、RSS、转投判定生效，已缓存资源不重判。弱匹配（片商+全部演员只有一部、缺日期、缺标题、日期差、月日写反、演员名不全、片商不一致、片商不全）每一个单独一个开关、默认全开，关掉哪条哪类就不再认；辅助信号也有开关。</li>
+ <li><b>测试匹配：</b>设置 → 插件 → 资源匹配逻辑顶部有「测试匹配」入口，粘贴资源名即可按当前规则实际找候选并判定，结果先写明到第几条规则匹配成功（组合规则按设置页从上到下的条数，如「第3条组合规则「片商+日期+全部演员」匹配成功」；弱匹配按「例外和辅助规则」的条数，如「弱匹配第4条「日期差也认」匹配成功」），再写资源名、匹配到的片商/日期/演员/标题和标签，资源名和匹配到的场景按字段分色（片商橙、日期蓝、演员粉、片名绿，全局同字段同色，和资源名分色同一套）、缺的/不同的红字；内置片商+演员唯一、缺日期、缺标题、日期差、月日写反、演员名不全、片商不一致、片商不全、正常匹配等测试资源名，点一下填入并测试。只测试，不保存资源、不进「最近」。下面每条弱匹配也都按「资源名 / 匹配到」举例。</li>
  <li><b>默认匹配优先级 11 条（从强到弱，任一成立就算匹配）：</b><br>1. 片商 + 日期 + 全部演员 + 标题<br>2. 片商 + 日期 + 标题<br>3. 片商 + 日期 + 全部演员<br>4. 片商 + 日期<br>5. 标题完全对上<br>6. 片商 + 全部演员 + 标题<br>7. 日期 + 全部演员 + 标题<br>8. 片商 + 标题<br>9. 日期 + 标题<br>10. 全部演员 + 标题<br>11. 全部演员 + 日期<br>原来的第 11 条「片商 + 全部演员」不在这个排序里，放在弱相关（例外和辅助规则）单独一个开关，不参与组合排序。</li>
  <li><b>番号不是匹配字段：</b>番号、hash、sku、external_id、slug 都不算匹配，只用来找候选和排序。名字里只有番号、没有片商/日期/演员/标题组合的，不算匹配；番号加上片商+日期等组合的，靠组合认。</li>
  <li><b>单独一项不认：</b>只有片商、只有日期、只有演员、只有标题一部分，都可能对应很多部，只用来找候选，不直接认。标题关键词大半对上再加片商、或再加日期，也不在上面 11 条里，不单独认。</li>
@@ -6174,29 +6204,188 @@ function mrCfg(){if(!window._matchRules||!Array.isArray(window._matchRules.rules
  for(const k of ['site_cast_unique','missing_date','missing_title','date_diff','swapped_date','performer_incomplete','site_mismatch','site_incomplete','aux'])
   if(window._matchRules[k]===undefined)window._matchRules[k]=true;
  return window._matchRules}
-function mrRowHTML(r,i){const chips=r.tags.map(t=>`<span class="mrchip">${MR_LABEL[t]||t}</span>`).join('<span class="mrplus">+</span>');
+const MR_FIELD_CLASS={site:'fld-site',date:'fld-date',performers:'fld-perf',title:'fld-title'};
+function mrLegendHTML(){return `<span class="mrlegend"><span class="hl hl-site">片商</span><span class="hl hl-date">日期</span><span class="hl hl-perf">演员</span><span class="hl hl-title">片名</span></span>，<span class="mrmiss">缺的/不同的红字</span>`}
+function mrRowHTML(r,i){const chips=r.tags.map(t=>`<span class="mrchip ${MR_FIELD_CLASS[t]||''}">${MR_LABEL[t]||t}</span>`).join('<span class="mrplus">+</span>');
  return `<div class="mrrow" data-idx="${i}" onpointerdown="longPressDrag(event,this,mrDragStart)">
   <span class="draghandle" title="长按整个卡片拖动排序" aria-label="拖动排序">⠿</span>
   <span class="mrno">${i+1}</span><div class="mrchips">${chips}</div>
   <button type="button" class="mrmode${r.mode==='candidate'?' cand':''}" title="点一下切换：认 = 对上就算匹配；只找候选 = 只用来找候选，还要靠日期/标题定具体哪一部" onclick="mrToggleMode(${i})">${r.mode==='candidate'?'只找候选':'认'}</button>
   <button type="button" class="mrdel" title="删除这条组合（恢复默认可找回）" onclick="mrDelete(${i})">×</button></div>`}
+const MR_WEAK_EXAMPLES={
+ site_cast_unique:['Milfy - Maitland Ward, Phoenix Marie, Brandi Love, Christy Canyon, Serenity Cox','MILFY · 2024-09-18 · Maitland Ward、Phoenix Marie、Brandi Love、Christy Canyon、Serenity Cox、Jason Luv · 《American MILF Episode 5》','缺日期、缺标题'],
+ missing_date:['Milfy - Maitland Ward, Phoenix Marie, Brandi Love, Christy Canyon, Serenity Cox American MILF Episode 5','MILFY · 2024-09-18 · Maitland Ward、Phoenix Marie、Brandi Love、Christy Canyon、Serenity Cox、Jason Luv · 《American MILF Episode 5》','缺日期'],
+ missing_title:['Milfy 24 09 18 Maitland Ward, Phoenix Marie, Brandi Love, Christy Canyon, Serenity Cox','MILFY · 2024-09-18 · Maitland Ward、Phoenix Marie、Brandi Love、Christy Canyon、Serenity Cox、Jason Luv · 《American MILF Episode 5》','缺标题'],
+ date_diff:['Milfy.23.05.22.Lauren.Phillips.Anal.Obsessed.Housewife.Has.A.Taste.For.BBC','MILFY · 2023-05-31 · Lauren Phillips、Isiah Maxwell · 《Anal Obsessed Housewife Has A Taste For BBC》','日期差9天'],
+ swapped_date:['Milfy 24 11 12 Silvia Saige Busty Cougar Loves Deep Anal','MILFY · 2024-12-11 · Silvia Saige、Dante Colle · 《Busty Cougar Loves Deep Anal》','月日写反'],
+ performer_incomplete:['Milfy 23 11 15 Charlie Phoenix And Rachael Cavalli','MILFY · 2023-11-15 · Charli Phoenix、Rachael Cavalli、Anton Harden · 《Sexy MILF Models Charli and Rachael Share Fans BBC》','演员名不全'],
+ site_mismatch:['RickysResort 26 09 10 Roxie Sinner Episode','Ricky\'s Room · 2026-09-10 · Princess Emily、Roxie Sinner、Chocolate God、Ricky Johnson · 《Roxie Sinner Episode》','片商不一致'],
+ site_incomplete:['[Bellesa] Sky Pierce Episode 211 (26.10.23)','Bellesa Blind Date · 2026-10-23 · Sky Pierce、Joey Avalon · 《Episode 211: Sky & Joey》','片商不全'],
+ aux:['Jumping For Jizz 30min（预览只有一个主视频）','BrazzersExxtra · 2020-05-16 · Valentina Nappi · 《Jumping For Jizz》','辅助信号只加分，不单独认'],
+};
+const MR_TEST_SAMPLES=[
+ ['片商+演员唯一','Milfy - Maitland Ward, Phoenix Marie, Brandi Love, Christy Canyon, Serenity Cox'],
+ ['缺日期','Milfy - Maitland Ward, Phoenix Marie, Brandi Love, Christy Canyon, Serenity Cox American MILF Episode 5'],
+ ['缺标题','Milfy 24 09 18 Maitland Ward, Phoenix Marie, Brandi Love, Christy Canyon, Serenity Cox'],
+ ['日期差9天','Milfy.23.05.22.Lauren.Phillips.Anal.Obsessed.Housewife.Has.A.Taste.For.BBC'],
+ ['月日写反','Milfy 24 11 12 Silvia Saige Busty Cougar Loves Deep Anal'],
+ ['演员名不全','Milfy 23 11 15 Charlie Phoenix And Rachael Cavalli'],
+ ['片商不一致','RickysResort 26 09 10 Roxie Sinner Episode'],
+ ['片商不全','[Bellesa] Sky Pierce Episode 211 (26.10.23)'],
+ ['正常匹配','Slayed 25 04 29 Angel Youngs And Hazel Heart'],
+];
+/* 资源名和匹配到的场景逐词对比，全局同字段同色（和资源名
+   分色同一套）：片商橙、日期蓝、演员粉、片名绿、分辨率黄；
+   只有一边有（缺的/写得不一样的）红字。日期按年月日逐项对
+   （24 11 12 对 2024-12-11：年蓝、月日红字；括号日期两种
+   读法取对得上的那种）。 */
+function mrNormTok(t){t=t.toLowerCase();
+ if(/^\d+$/.test(t))t=t.replace(/^0+(?=\d)/,'');return t}
+function mrTokList(s){return (String(s||'').match(/[A-Za-z0-9]+|[^A-Za-z0-9]+/g)||[])
+ .map(t=>({t,word:/^[A-Za-z0-9]+$/.test(t),n:mrNormTok(t)}))}
+function mrDateTriple(toks){
+ for(let i=0;i<toks.length;i++){
+  if(!toks[i].word||!/^\d+$/.test(toks[i].t))continue;
+  const idx=[i];let j=i+1;
+  while(idx.length<3&&j<toks.length){
+   if(toks[j].word){if(!/^\d+$/.test(toks[j].t))break;idx.push(j)}
+   else if(!/^[\s.\-\/]+$/.test(toks[j].t))break;
+   j++}
+  if(idx.length<3)continue;
+  const v=idx.map(x=>+toks[x].t);
+  const yr=y=>y>=1900&&y<=2099||y>=0&&y<=99&&String(y).length<=2;
+  const ok=(y,m,d)=>yr(y)&&m>=1&&m<=12&&d>=1&&d<=31;
+  if(ok(v[0],v[1],v[2])||ok(v[2],v[1],v[0]))return{idx,vals:v}}
+ return null}
+function mrFieldSets(f){
+ const set=v=>new Set(mrTokList(v).filter(x=>x.word).map(x=>x.n));
+ const glued=v=>String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+ const site=set(f.site);if(glued(f.site))site.add(glued(f.site));
+ const perf=new Set();
+ for(const name of (Array.isArray(f.performers)?f.performers:String(f.performers||'').split('、')))
+  {set(name).forEach(x=>perf.add(x));if(glued(name))perf.add(glued(name))}
+ return{site,perf,title:set(f.title)}}
+function mrParseMatched(b){
+ const parts=String(b||'').split(' · ');
+ if(parts.length>=4)return{site:parts[0],date:parts[1],performers:parts[2],
+  title:parts.slice(3).join(' · ').replace(/^《|》$/g,'')};
+ return{site:'',date:'',performers:'',title:String(b||'')}}
+/* items: [{t,word,cls}]，同色相邻词连分隔符拼成一个色块，
+   和资源名分色一样（如 Blake.Blossom、23.01.03 一整块） */
+function mrRenderDiff(items){
+ let out='',i=0;
+ while(i<items.length){
+  const x=items[i];
+  if(!x.word||!x.cls){out+=esc(x.t);i++;continue}
+  let text=x.t,j=i;
+  while(j+2<items.length&&!items[j+1].word&&items[j+2].word&&
+   items[j+2].cls===x.cls&&/^[\s.\-']+$/.test(items[j+1].t))
+   {text+=items[j+1].t+items[j+2].t;j+=2}
+  out+=x.cls==='mrmiss'?`<span class="mrmiss">${esc(text)}</span>`
+   :`<span class="hl ${x.cls}">${esc(text)}</span>`;
+  i=j+1}
+ return out}
+function mrDiffPair(a,b,fields){
+ const f=fields||mrParseMatched(b);
+ const A=mrTokList(a);
+ const matched=[f.site,f.date,Array.isArray(f.performers)?f.performers.join('、'):f.performers,
+  f.title?'《'+f.title+'》':''].filter(Boolean).join(' · ');
+ const B=mrTokList(matched);
+ const aW=A.filter(x=>x.word),bW=B.filter(x=>x.word);
+ const inOther=(tok,others)=>others.some(o=>o.n===tok.n);
+ const sets=mrFieldSets(f);
+ const da=mrDateTriple(A),db=mrDateTriple(B);
+ const dateA={},dateB={};
+ if(da&&db){
+  const scene=db.vals.map((v,i)=>i===0&&v<100?2000+v:v);
+  const cand=[{map:[0,1,2],vals:da.vals.map((v,i)=>i===0&&v<100?2000+v:v)},
+   {map:[2,1,0],vals:[da.vals[2]<100?2000+da.vals[2]:da.vals[2],da.vals[1],da.vals[0]]}];
+  cand.forEach(c=>c.score=c.vals.filter((v,i)=>v===scene[i]).length);
+  const best=cand[1].score>cand[0].score?cand[1]:cand[0];
+  da.idx.forEach((ti,pos)=>{dateA[ti]=best.vals[best.map.indexOf(pos)]===scene[best.map.indexOf(pos)]});
+  db.idx.forEach((ti,pos)=>{dateB[ti]=best.vals[pos]===scene[pos]});
+ }else if(db){db.idx.forEach(ti=>dateB[ti]=false)}
+ else if(da){da.idx.forEach(ti=>dateA[ti]=false)}
+ const stop=new Set(['the','for','of','and','with','a','an','in','on','to']);
+ const resRe=/^(2160p|1080p|720p|480p|360p|4k|8k|sd)$/i;
+ const aItems=A.map((x,i)=>{
+  if(!x.word)return{t:x.t,word:false,cls:null};
+  if(dateA[i]!==undefined)return{t:x.t,word:true,cls:dateA[i]?'hl-date':'mrmiss'};
+  if(resRe.test(x.t))return{t:x.t,word:true,cls:'hl-res'};
+  if(stop.has(x.t.toLowerCase()))
+   return{t:x.t,word:true,cls:sets.title.has(x.n)?'hl-title':null};
+  if(!inOther(x,bW))return{t:x.t,word:true,cls:'mrmiss'};
+  const cls=sets.site.has(x.n)?'hl-site':sets.perf.has(x.n)?'hl-perf'
+   :sets.title.has(x.n)?'hl-title':null;
+  return{t:x.t,word:true,cls}});
+ /* And/The 这类小词夹在演员之间不染色（同资源名分色），
+    夹在片名中间才跟片名同色 */
+ aItems.forEach((x,i)=>{
+  if(!x.word||x.cls!=='hl-title'||!stop.has(x.t.toLowerCase()))return;
+  const prev=aItems.slice(0,i).filter(y=>y.word).pop();
+  const next=aItems.slice(i+1).find(y=>y.word);
+  if(!next||next.cls!=='hl-title')x.cls=null});
+ /* 匹配到那边按字段段染色：片商段橙、日期段蓝、演员段粉、片名段绿 */
+ const segCls=[];let seg=0;
+ B.forEach(x=>{segCls.push(['hl-site','hl-date','hl-perf','hl-title'][Math.min(seg,3)]);
+  if(!x.word&&x.t.includes('·'))seg++});
+ const bItems=B.map((x,i)=>{
+  if(!x.word)return{t:x.t,word:false,cls:null};
+  if(dateB[i]!==undefined)return{t:x.t,word:true,cls:dateB[i]?'hl-date':'mrmiss'};
+  return{t:x.t,word:true,cls:inOther(x,aW)?segCls[i]:'mrmiss'}});
+ return [mrRenderDiff(aItems),mrRenderDiff(bItems)]}
+function mrExampleHTML(k){const e=MR_WEAK_EXAMPLES[k];if(!e)return '';
+ const [res,matched]=mrDiffPair(e[0],e[1]);
+ return `<div class="mrexample"><div><b>资源名：</b>${res}</div><div><b>匹配到：</b>${matched}</div><div><b>标签：</b>${esc(e[2])}${k==='aux'?'':'，排已匹配最后'}</div></div>`}
+function mrTestResultHTML(r){if(!r)return '';
+ if(!r.matched)return `<div class="mrtestresult"><b>❌ 没匹配到</b><div><b>资源名：</b>${esc(r.name||'')}</div><div><b>原因：</b>${esc(r.reason||'没匹配到对应场景')}</div></div>`;
+ const sc=r.scene||{};const perfs=(sc.performers||[]).join('、');
+ const matched=[sc.site,sc.date,perfs,sc.title?'《'+sc.title+'》':''].filter(Boolean).join(' · ');
+ const [resName,matchedHTML]=mrDiffPair(r.name||'',matched,
+  {site:sc.site,date:sc.date,performers:sc.performers||[],title:sc.title});
+ return `<div class="mrtestresult"><b>✅ 匹配到</b>${r.rule?`<div><b>命中规则：</b>${esc(r.rule)}</div>`:''}<div><b>资源名：</b>${resName}</div><div><b>匹配到：</b>${matchedHTML}</div><div>${mrLegendHTML()}</div>${r.label?`<div><b>标签：</b>${esc(r.label)}，排已匹配最后</div>`:''}${sc.slug?`<div><a href="/scenes/${esc(sc.slug)}">打开场景详情 →</a></div>`:''}</div>`}
+function mrTestHTML(){const name=window._mrTestName||MR_TEST_SAMPLES[0][1];
+ return `<div class="mrtest"><h3>测试匹配</h3>
+  <p class="mrnote">粘贴一条资源名，点「开始测试」，按现在这套规则实际找候选并判定，结果会写明到第几条规则匹配成功（组合规则按上面从上到下的条数，弱匹配按下面「例外和辅助规则」的条数）。只测试，不保存资源、不进「最近」。结果里资源名和匹配到的场景按字段分色（${mrLegendHTML()}），全局同字段同色。下面是内置测试资源名，点一下就填入并测试。</p>
+  <div class="mrtestrow"><input id="mrtestname" value="${esc(name)}" placeholder="粘贴资源名" oninput="window._mrTestName=this.value" onkeydown="if(event.key==='Enter')mrRunMatchTest()">
+  <button type="button" id="mrtestbtn" onclick="mrRunMatchTest()">${window._mrTestBusy?'测试中…':'开始测试'}</button></div>
+  <div class="mrsamples">${MR_TEST_SAMPLES.map(([label],i)=>`<button type="button" class="mrsample" title="${esc(MR_TEST_SAMPLES[i][1])}" onclick="mrTestSample(${i})">${esc(label)}</button>`).join('')}</div>
+  <div id="mrtestresult">${mrTestResultHTML(window._mrTestResult)}</div></div>`}
+function mrTestSample(i){window._mrTestName=MR_TEST_SAMPLES[i][1];
+ const input=$('mrtestname');if(input)input.value=window._mrTestName;
+ mrRunMatchTest()}
+async function mrRunMatchTest(){const input=$('mrtestname');
+ const name=(input?input.value:window._mrTestName||'').trim();
+ if(!name){toast('先填资源名');return}
+ window._mrTestName=name;window._mrTestBusy=true;
+ const btn=$('mrtestbtn'),box=$('mrtestresult');
+ if(btn){btn.disabled=true;btn.textContent='测试中…'}
+ if(box)box.innerHTML='<div class="mrtestresult">正在按当前规则找候选并判定…</div>';
+ try{window._mrTestResult=await api('/api/matchrules/test',{method:'POST',
+  headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
+  if(box)box.innerHTML=mrTestResultHTML(window._mrTestResult)}
+ catch(e){window._mrTestResult={name,matched:false,reason:e.message};
+  if(box)box.innerHTML=mrTestResultHTML(window._mrTestResult);toast(e.message)}
+ finally{window._mrTestBusy=false;
+  if(btn){btn.disabled=false;btn.textContent='开始测试'}}}
 function matchRulesHTML(){const cfg=mrCfg();const pick=window._mrPick||[];
   return `<div class="setcard"><h2>资源匹配逻辑</h2>
   <p class="mrnote">一部场景由<b>片商、日期、全部演员、标题</b>四个标签共同确定（番号不是匹配字段）。抓到资源后先把资源名拆开（点分隔、空格分隔都认，1080p/XXX/NBQ 这类标记先清掉），再按下面组合<b>从上到下</b>逐条对：任一「认」组合全部对上，就算这部片的资源；对不上列为不匹配并写明原因。手动搜索、批量搜索、自动获取、RSS、插件测试、不匹配转投用的都是这套规则。</p>
   <p class="mrnote">下面只列<b>启用的组合</b>，默认定好的 <b>11 条</b>按这个顺序判，未启用的组合已删掉不列。<b>长按整个组合卡片上下拖</b>改优先级（也可以按住 ⠿ 立即拖），「认 / 只找候选」点一下切换（只找候选 = 只把可能的几部找出来，还要靠日期或标题定具体哪一部，分不出不猜），× 删除组合（删掉就是不用这条，恢复默认可找回）。原来的第 11 条「片商+全部演员」不在这里排序，放在下面弱相关里单独一个开关。改完自动保存、无感刷新，对之后的判定生效；已缓存的资源不重判。</p>
+  ${mrTestHTML()}
   <div class="mrtools">
    <button type="button" class="ghost" onclick="mrAutoSortSave()">按标签自动排序</button>
    <button type="button" class="ghost" onclick="mrRestore()">恢复默认 11 条</button>
   </div>
   <div class="addlabel">自己加一条组合：点选标签，再点添加</div>
-  <div class="mrtags">${MR_TAGS.map(([k,label])=>`<button type="button" class="mrtag${pick.includes(k)?' on':''}" onclick="mrPick('${k}')">${label}</button>`).join('')}
+  <div class="mrtags">${MR_TAGS.map(([k,label])=>`<button type="button" class="mrtag ${MR_FIELD_CLASS[k]||''}${pick.includes(k)?' on':''}" onclick="mrPick('${k}')">${label}</button>`).join('')}
    <button type="button" class="ghost" onclick="mrAdd()">＋ 添加组合</button></div>
   <div class="mrgroup">匹配组合（共 ${cfg.rules.length} 条，从上到下是优先级）</div>
   <div id="mrlist">${cfg.rules.map(mrRowHTML).join('')}</div>
   <p class="mrnote">说明：「全部演员」是名字里写的演员在场景里<b>全部</b>对上（截断名 Ellie Tay、少前缀 Heidi Haze、多中间名都算同一人），少一个不算；名字里没写演员不单独判不匹配。「标题」在带演员的组合里关键词对上一大半（≥50%）就算对上，没有演员的组合里必须完全对上。同名片很多：标题对上但名字里的片商/演员跟这部冲突时，靠标题的组合不认，要有片商+日期或演员佐证（Stefania 的《Good Time Girl》不会挂到 Helina Dream 那部）。</p>
  </div>
  <div class="setcard"><h2>例外和辅助规则</h2>
-  <p class="mrnote">下面都是<b>弱匹配</b>：认下的资源排在已匹配的最后（不匹配之前）、行上写明标签。<b>每一个单独一个开关</b>，关掉哪条，哪类弱匹配就不再认（判不匹配并写明原因），不影响其他条。默认全部开。</p>
+  <p class="mrnote">下面都是<b>弱匹配</b>：认下的资源排在已匹配的最后（不匹配之前）、行上写明标签。<b>每一个单独一个开关</b>，关掉哪条，哪类弱匹配就不再认（判不匹配并写明原因），不影响其他条。默认全部开。每条举例里按字段分色（${mrLegendHTML()}），全局同字段同色。</p>
   ${[
    ['site_cast_unique','片商+全部演员只有一部也认','片商+名字里全部演员在 TPDB 只有一部，就是他，认这一部（缺日期、缺标题、日期或片名对不上也认），标签「缺日期」「缺标题」或「片商+全部演员唯一」，排已匹配最后；有多部时看片名和日期定一部，片名、日期都对不上不匹配，分不出不猜。这条不参与上面组合排序；关掉则片商+全部演员不再单独认。'],
    ['missing_date','缺日期也认','名字没写日期、只写片商和多个演员，且这个演员组合在该片商下只有一部时认这一部，标签「缺日期」；关掉则缺日期不认。'],
@@ -6207,7 +6396,7 @@ function matchRulesHTML(){const cfg=mrCfg();const pick=window._mrPick||[];
    ['site_mismatch','片商不一致也认','片商写成别的牌子，但日期、标题、演员全部对上且只有一部时认这一部（如 RickysResort 名字对 Ricky\'s Room 场景），标签「片商不一致」；关掉则判片商不一致。'],
    ['site_incomplete','片商不全也认','片商写短了（如 [Bellesa] 对 Bellesa Blind Date）算片商对上，标签「片商不全」；关掉则判片商不一致。'],
    ['aux','辅助信号帮忙确认','导演名对上、文件名时长与场景接近（±15%）、预览是单个主视频，只加分确认，不单独判匹配、也不单独判不匹配。'],
-  ].map(([k,t,d])=>`<div class="setrow"><div class="lab"><b>${t}</b><small>${d}</small></div>
+  ].map(([k,t,d])=>`<div class="setrow"><div class="lab"><b>${t}</b><small>${d}</small>${mrExampleHTML(k)}</div>
   <div class="ctl"><span class="switch ${cfg[k]?'on':''}" onclick="mrToggleOpt('${k}')"></span></div></div>`).join('')}
  </div>
  <div class="setcard"><h2>全部判定规则</h2>

@@ -1111,10 +1111,19 @@ func sitePrefixNote(sc Scene, names []string) bool {
 }
 
 func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
+	st, reasons, _ := verifyMatchDetail(sc, codes, names)
+	return st, reasons
+}
+
+// verifyMatchDetail is verifyMatch plus, on an ok verdict, a
+// plain-words name of the rule that matched — 第几条组合规则
+// and/or 弱匹配第几条 — for 测试匹配 (user, 2027-01-02:
+// 测试匹配要说明到第几条规则匹配成功).
+func verifyMatchDetail(sc Scene, codes []string, names []string) (string, []string, string) {
 	joined := strings.Join(names, " ")
 	hay := normKey(joined)
 	if hay == "" || strings.HasPrefix(joined, "未命名资源") {
-		return "unknown", nil
+		return "unknown", nil, ""
 	}
 	cfg := loadMatchRules()
 	reasons := []string{}
@@ -1344,11 +1353,18 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 	if titleExact {
 		conflict = titleOnlyConflict(sc, names)
 	}
-	strong, _ := evalMatchRules(cfg, sig, conflict != "")
+	strong, hitTags, hitIdx := evalMatchRulesAt(cfg, sig, conflict != "")
 	if strong {
 		// A corroborating combination hit, so the same-title
 		// conflict note no longer applies.
 		conflict = ""
+	}
+	comboText := ""
+	if strong {
+		comboText = comboRuleText(hitIdx, hitTags)
+		if matchNote != "" {
+			comboText += "；" + weakRuleText(matchNote)
+		}
 	}
 	// Date off by many days but site + title + a named
 	// performer all match: the bracket/trailing date is a
@@ -1369,7 +1385,7 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 		if perfVariant {
 			note += "、演员名不全"
 		}
-		return "ok", []string{note}
+		return "ok", []string{note}, weakRuleText(note)
 	}
 	// A swapped month/day must not sneak back in as 日期差N天
 	// when the 月日写反 switch is off: they are separate switches.
@@ -1382,7 +1398,7 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 		if siteShort {
 			note += "、片商不全"
 		}
-		return "ok", []string{note}
+		return "ok", []string{note}, weakRuleText(note)
 	}
 	// explicit conflicts override a strong hit: a name carrying a
 	// different/permuted date is a different scene even if the
@@ -1394,9 +1410,9 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 			// the row is labelled 月日写反 / 早/晚一天
 			// and sorted last among the matched
 			// (user, 2027-01-02).
-			return "ok", []string{matchNote}
+			return "ok", []string{matchNote}, comboText
 		}
-		return "ok", nil
+		return "ok", nil, comboText
 	}
 	if dateBad && !dateOK {
 		addReason("日期不一致")
@@ -1451,23 +1467,23 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 				}
 			}
 		}
-		return "mismatch", reasons
+		return "mismatch", reasons, ""
 	}
 	if strong {
 		if matchNote != "" {
-			return "ok", []string{matchNote}
+			return "ok", []string{matchNote}, comboText
 		}
-		return "ok", nil
+		return "ok", nil, comboText
 	}
 	// auxiliary points can confirm a partial match, never create one
 	// from nothing and never mismatch alone.
 	if cfg.Aux && aux >= 2 && (cov >= 0.5 || siteOK || perfOK) {
-		return "ok", nil
+		return "ok", nil, weakRuleText("辅助信号")
 	}
 	if cfg.Aux && aux >= 1 && cov >= 0.5 && perf > 0 {
-		return "ok", nil
+		return "ok", nil, weakRuleText("辅助信号")
 	}
-	return "unknown", nil
+	return "unknown", nil, ""
 }
 
 var (
