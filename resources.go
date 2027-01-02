@@ -64,6 +64,11 @@ type Resource struct {
 	UnpackError    string `json:"unpack_error,omitempty"`
 	UnpackRetrying bool   `json:"unpack_retrying,omitempty"` // failed, quick auto-retry still left
 	UnpackAttempts int    `json:"unpack_attempts,omitempty"` // failed attempts so far (1 + retries)
+	// RedirectSlug/RedirectLabel: mismatch row already redirected
+	// to the scene it belongs to; filled when served, not persisted
+	// as identity (mismatch_redirects is the record).
+	RedirectSlug  string `json:"redirect_slug,omitempty"`
+	RedirectLabel string `json:"redirect_label,omitempty"`
 }
 
 var sizeRe = regexp.MustCompile(`(?i)(\d+(?:\.\d+)?)\s*(TB|GB|MB|KB|G|M)\b`)
@@ -1505,6 +1510,7 @@ func lookupCachedResources(sc Scene, codes []string, plugins []Plugin, crawl, qu
 			if !crawl {
 				queueMismatchRedirects(sc, d.Items)
 			}
+			annotateRedirectTargets(d.Items, sceneSlugOf(sc))
 			d.Cached = true
 			d.CachedAt = hit.created
 			d.Notice = notice
@@ -1901,6 +1907,7 @@ func buildResourceResultSeeded(sc Scene, codes []string, plugins []Plugin,
 		// there （转投）; this page keeps showing them mismatch.
 		queueMismatchRedirects(sc, items)
 	}
+	annotateRedirectTargets(result.Items, sceneSlugOf(sc))
 	result.Unpacked, result.UnpackPending, result.UnpackFailed = enrichResourcesFromPreview(result.Items, sc, codes)
 	result.UnpackQueued = prefetchPreviewResourcesPrio(result.Items, !crawl, sceneLogLabel(sc))
 	if final && !quiet {

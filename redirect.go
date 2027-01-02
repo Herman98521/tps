@@ -461,3 +461,49 @@ func sweepHistoricalMismatchRedirects() {
 	settingCache.Store(historyRedirectMarker, "1")
 	logInfo("历史不匹配资源重匹配完成：%d 条已转投到对的场景（缓存进详情页、后台解包、进「最近」），%d 条没匹配到任何场景、没有存到任何地方", matchedCount, unmatchedCount)
 }
+
+// annotateRedirectTargets marks mismatch rows that already
+// redirected successfully: the row keeps its mismatch badge on
+// this page and gains a ✅ 转投成功 tag plus a direct button to
+// the matched scene (user, 2027-01-02). Records come from
+// mismatch_redirects (this scene or the history sweep).
+func annotateRedirectTargets(items []Resource, fromSlug string) {
+	if pool == nil {
+		return
+	}
+	hashes := []string{}
+	for _, r := range items {
+		if r.MatchStatus == "mismatch" && validBtihHash(r.Hash) {
+			hashes = append(hashes, strings.ToLower(r.Hash))
+		}
+	}
+	if len(hashes) == 0 {
+		return
+	}
+	rows, err := pool.Query(context.Background(),
+		`SELECT mr.hash, mr.to_slug, COALESCE(sc.data->>'title','')
+		 FROM mismatch_redirects mr
+		 LEFT JOIN scene_cache sc ON sc.slug=mr.to_slug
+		 WHERE mr.status='matched' AND mr.to_slug<>'' AND mr.to_slug<>$1
+		   AND mr.hash = ANY($2)`, fromSlug, hashes)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	targets := map[string][2]string{}
+	for rows.Next() {
+		var h, slug, title string
+		if rows.Scan(&h, &slug, &title) == nil {
+			if _, ok := targets[h]; !ok {
+				targets[h] = [2]string{slug, title}
+			}
+		}
+	}
+	for i := range items {
+		if t, ok := targets[strings.ToLower(items[i].Hash)]; ok &&
+			items[i].MatchStatus == "mismatch" {
+			items[i].RedirectSlug = t[0]
+			items[i].RedirectLabel = t[1]
+		}
+	}
+}
