@@ -259,7 +259,6 @@ func TestSweepItemRematchDeleteButtons(t *testing.T) {
 	}
 }
 
-
 // 已转投标签/直达按钮缺失 (user, 2027-01-02, again, phone+
 // desktop): the same magnet spelled hex on one page and
 // base32 on another never matched its verdict row, and the

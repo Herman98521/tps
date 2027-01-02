@@ -1562,6 +1562,113 @@ func backfillRedirectRecordsFromCache() {
 	}
 }
 
+// annotateRedirectTargets marks mismatch rows that already
+// redirected successfully: ✅ 转投成功 tag + 直达 button.
+// Verdict lookup expands both hash spellings; a missing
+// verdict falls back to slug-cache proof on every load.
+func annotateRedirectTargets(items []Resource, fromSlug string) int {
+	if pool == nil {
+		return 0
+	}
+	hashes := []string{}
+	seenHash := map[string]bool{}
+	for _, r := range items {
+		if r.MatchStatus != "mismatch" {
+			continue
+		}
+		if h := resourceHashOf(r); h != "" && !seenHash[h] {
+			seenHash[h] = true
+			hashes = append(hashes, h)
+		}
+	}
+	if len(hashes) == 0 {
+		return 0
+	}
+	targets := map[string][2]string{}
+	judged := map[string]bool{}
+	selfNotes := map[string]string{}
+	rows, err := pool.Query(context.Background(),
+		`SELECT mr.hash, mr.to_slug, mr.status, mr.checked_at, COALESCE(sc.data->>'title',''), COALESCE(mr.reason,'')
+		 FROM mismatch_redirects mr
+		 LEFT JOIN scene_cache sc ON sc.slug=mr.to_slug
+		 WHERE lower(mr.hash) = ANY($1)`, redirectHashSpellings(hashes))
+	if err != nil {
+		logWarn("转投标签标注失败：读取转投记录出错，原因 %v；不匹配行这次不带「✅ 转投成功」标签，下次打开详情页重试", err)
+	} else {
+		for rows.Next() {
+			var h, slug, status, title, recReason string
+			var checked int64
+			if rows.Scan(&h, &slug, &status, &checked, &title, &recReason) != nil {
+				continue
+			}
+			h = normalizedInfoHash(h)
+			if h == "" {
+				continue
+			}
+			if status == "matched" && slug != "" {
+				judged[h] = true
+				if slug != fromSlug {
+					if _, ok := targets[h]; !ok {
+						targets[h] = [2]string{slug, title}
+					}
+				} else if isMatchNote(recReason) {
+					selfNotes[h] = recReason
+				}
+			} else if status == "unmatched" && time.Since(time.Unix(checked, 0)) < 30*24*time.Hour {
+				judged[h] = true
+			}
+		}
+		rows.Close()
+	}
+	missHashes := []string{}
+	for _, h := range hashes {
+		if _, ok := targets[h]; !ok {
+			missHashes = append(missHashes, h)
+		}
+	}
+	if len(missHashes) > 0 {
+		for h, slug := range findRedirectTargetsInSlugCache(missHashes, fromSlug) {
+			targets[h] = [2]string{slug, targets[h][1]}
+			judged[h] = true
+		}
+	}
+	redirectSweepState.Lock()
+	sweepRunning := redirectSweepState.Running
+	redirectSweepState.Unlock()
+	pending := 0
+	for _, h := range hashes {
+		if _, ok := targets[h]; ok {
+			continue
+		}
+		if !judged[h] || sweepRunning {
+			pending++
+		}
+	}
+	flipped := false
+	for i := range items {
+		items[i].RedirectSlug, items[i].RedirectLabel = "", ""
+		if items[i].MatchStatus != "mismatch" {
+			continue
+		}
+		h := resourceHashOf(items[i])
+		if note, ok := selfNotes[h]; ok {
+			items[i].MatchStatus = "ok"
+			items[i].MismatchReasons = nil
+			items[i].DateNote = note
+			flipped = true
+			continue
+		}
+		if t, ok := targets[h]; ok {
+			items[i].RedirectSlug = t[0]
+			items[i].RedirectLabel = t[1]
+		}
+	}
+	if flipped {
+		sortResources(items)
+	}
+	return pending
+}
+
 // refreshRedirectAnnotation re-annotates a result about to be
 // served, on a copy of its items, so a snapshot built before a
 // redirect verdict landed still shows the ✅ 转投成功 tag and
