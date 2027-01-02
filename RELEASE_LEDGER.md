@@ -1,3 +1,12 @@
+# Release ledger — 2027.01.03-0017（顶部任务进度遮挡修 + 瘦身索引改简表）
+
+李总 2027-01-03 00:16 截图（2358 设置→数据库→初始数据库，红圈圈顶栏任务区与「瘦身索引」一词）：「什么是瘦身索引？还有任务进度条有遮挡。」截图实证：版本号 2027.01.02-2358 折两行，进度行「12,530 / 8,441,327 部 · 0.1% · 正在拉 2000-12…」被截断，发丝条贴到菜单按钮。
+
+- [x] 根因：#headertask flex:1 把 .brandrow 挤窄（brand 无 flex:none、version 无 nowrap）；crawl 消息「正在拉 X 到 Y」太长超顶栏空位。修：.brandrow{flex:none}、.version{white-space:nowrap}、#headertask overflow:hidden 且右边距 6px 不贴菜单按钮；tasks.go 正在拉日期段只留起始日「正在拉 2000-12-08起」
+- [x] 「瘦身索引」改「简表」：设置页/Wiki/README 写明只存片名/日期/片商/演员/标签/封面地址，不存封面图片/详情/密钥/磁力
+- [x] 防回归 TestHeaderTaskIndicator：crawl 消息截短断言 + brandrow/version CSS 断言；前端 2 script node --check 过；本机无 Go，Go 测试靠 CI
+- [ ] NAS 实机待验证：顶栏版本号一行、进度行完整不截、条不贴菜单按钮
+
 # Release ledger — 2027.01.02-2358（顶部任务进度小字）
 
 李总 23:57「可以发版。以后有任何任务就在这里显示进度。」定稿发版，版号实际时间 2027.01.02-2358；补 Emby 同步进任务汇总（任何任务），Wiki/README/CHANGELOG 同步；前端 2 script node --check 过，本机无 Go，Go 测试靠 CI

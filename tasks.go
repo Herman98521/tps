@@ -103,6 +103,15 @@ func initialDBHeaderTask(job initialDBJob, count int64, ready bool) *headerTask 
 		if i := strings.Index(msg, "，已入库"); i >= 0 {
 			msg = msg[:i]
 		}
+		// "正在拉 2000-12-08 到 2002-07-02" is too long for
+		// the narrow header and got cut off under the menu
+		// button; keep only the segment start.
+		if strings.HasPrefix(msg, "正在拉 ") {
+			rest := strings.TrimPrefix(msg, "正在拉 ")
+			if i := strings.Index(rest, " 到 "); i > 0 {
+				msg = "正在拉 " + rest[:i] + "起"
+			}
+		}
 		detail += " · " + msg
 	} else if !ready {
 		detail += " · 补齐中"
