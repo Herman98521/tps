@@ -150,4 +150,15 @@ func TestRedirectSweepWiring(t *testing.T) {
 			t.Fatalf("redirect.go missing %s", want)
 		}
 	}
+	// 全量转投成功一个发一个通知 (user, 2027-01-02): the sweep
+	// notifies inside the group loop, never aggregates to the end.
+	src := string(raw)
+	if strings.Contains(src, "notifyAgg") {
+		t.Fatal("sweep still aggregates notifications until the end")
+	}
+	notifyAt := strings.Index(src, "notifyRedirect(sc, Scene{}, storedRes, storedLabel)")
+	progressAt := strings.Index(src, "redirectSweepState.Done = i + 1")
+	if notifyAt < 0 || progressAt < 0 || notifyAt > progressAt {
+		t.Fatal("sweep does not notify immediately per successful group")
+	}
 }

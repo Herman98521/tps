@@ -430,16 +430,13 @@ func runRedirectSweep(manual bool) {
 	redirectSweepState.Unlock()
 	logInfo("历史不匹配资源重匹配开始：缓存里共 %d 条不匹配磁力（去重后），按新规则逐组匹配其他场景，匹配到的转投缓存进对的场景、没匹配到的不存；后台运行不影响使用", len(pending))
 	matchedCount, unmatchedCount, failedCount := 0, 0, 0
-	// Aggregate redirected magnets per scene so each scene gets
-	// exactly one TG 转投通知 listing all its magnets (e.g. the
-	// 4 old resources that matched one scene), not one per group.
-	type redirectNotifyAgg struct {
-		sc    Scene
-		res   []Resource
-		label string
-	}
-	notifyAgg := map[string]*redirectNotifyAgg{}
-	notifyOrder := []string{}
+	// Notify immediately as each group redirects successfully
+	// (user, 2027-01-02: 全量转投成功一个发一个通知) instead of
+	// aggregating every scene until the whole sweep finishes —
+	// a 771-group sweep would otherwise stay silent for its
+	// entire run. One notification per successful group/scene,
+	// sent right after its verdicts are recorded (so the
+	// 原场景 lookup in notifyRedirect can find the origin).
 	for i, k := range order {
 		group := groups[k]
 		sc, matched, reason := matchRSSScene(rssEntry{Title: group[0].Name}, group)
@@ -448,6 +445,8 @@ func runRedirectSweep(manual bool) {
 			continue // not recorded: retried on next start
 		}
 		matchedHashes := map[string]bool{}
+		storedRes := []Resource{}
+		storedLabel := ""
 		if len(matched) > 0 {
 			bySource := map[string][]Resource{}
 			for _, r := range matched {
@@ -472,14 +471,8 @@ func runRedirectSweep(manual bool) {
 					continue
 				}
 				recordCollectedScene(sc, label)
-				slug := sceneSlugOf(sc)
-				agg, ok := notifyAgg[slug]
-				if !ok {
-					agg = &redirectNotifyAgg{sc: sc, label: label}
-					notifyAgg[slug] = agg
-					notifyOrder = append(notifyOrder, slug)
-				}
-				agg.res = append(agg.res, rs...)
+				storedRes = append(storedRes, rs...)
+				storedLabel = label
 			}
 		}
 		now := time.Now().Unix()
@@ -510,6 +503,10 @@ func runRedirectSweep(manual bool) {
 				   status=excluded.status, checked_at=excluded.checked_at`,
 				h, historyRedirectFrom, toSlug, status, now)
 		}
+		if len(storedRes) > 0 {
+			markRedirectSearchPending(sc)
+			notifyRedirect(sc, Scene{}, storedRes, storedLabel)
+		}
 		redirectSweepState.Lock()
 		redirectSweepState.Done = i + 1
 		redirectSweepState.Matched = matchedCount
@@ -520,11 +517,6 @@ func runRedirectSweep(manual bool) {
 			logInfo("历史不匹配资源重匹配进度：已处理 %d/%d 组，已转投 %d 条、没匹配到 %d 条", i+1, len(order), matchedCount, unmatchedCount)
 		}
 		time.Sleep(200 * time.Millisecond) // pace TPDB candidate searches
-	}
-	for _, slug := range notifyOrder {
-		agg := notifyAgg[slug]
-		markRedirectSearchPending(agg.sc)
-		notifyRedirect(agg.sc, Scene{}, agg.res, agg.label)
 	}
 	if failedCount > 0 {
 		logWarn("历史不匹配资源重匹配未全部完成：已转投 %d 条、没匹配到 %d 条、%d 条因搜索/写入失败待下次启动重试", matchedCount, unmatchedCount, failedCount)

@@ -1503,3 +1503,10 @@
 - [x] 李总截图：手机端搜索记录关键词列被挤断、结果列超出（1028）
 - [x] 根因：手机端 .attempts overflow-x:auto + table min-width:520px 横向滚动；改堆叠：表头隐藏、每行 block、资源站/关键词/结果各一行换行，overflow-x:hidden，via 换行，源站单元格去掉 nowrap
 - [ ] NAS/手机实机待验证
+
+## 2027.01.02-1044 全量转投成功一个发一个通知
+
+- [x] 李总：「这个成功一个你要发一个通知。」（全量转投 16/771 组、已转投 31 条时无通知）
+- [x] 根因：runRedirectSweep 把各场景通知聚合到全部跑完才发（notifyAgg）；改每组存储+判定记录后立刻 markRedirectSearchPending+notifyRedirect，成功一个发一个，不等全部跑完；判定先记录保证原场景链接能找回；转投通知开关仍控制
+- [x] Wiki/设置小问号/README 同步「成功一个立刻发一个，全量转投也一样，不等全部跑完」；TestRedirectSweepWiring 加防回归（无 notifyAgg、通知在进度更新前）
+- [ ] NAS 实机待验证：全量转投中途 TG 逐条收到转投通知
