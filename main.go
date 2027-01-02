@@ -70,7 +70,7 @@ var favicon192PNG []byte
 //go:embed assets/favicon.svg
 var faviconSVG []byte
 
-const version = "2027.01.02-1533"
+const version = "2027.01.02-1851"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -554,7 +554,7 @@ body{margin:0;background:radial-gradient(920px 560px at 85% -10%,rgba(124,58,237
 .card button:hover{filter:brightness(1.1)}
 @media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}
 </style></head><body>
-<form class="card" method="post" action="/login"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><div class="ver">2027.01.02-1533</div>
+<form class="card" method="post" action="/login"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><div class="ver">2027.01.02-1851</div>
 <div class="err" id="loginerr" hidden>密码错误，请重新输入</div>
 <input type="password" name="password" placeholder="访问密码" autocomplete="current-password" autofocus>
 <button type="submit">登录</button></form></body></html>`
@@ -839,6 +839,7 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		}
 		one := []Scene{sc}
 		applyMarks(one)
+		applyEmbyMarks(one)
 		// Similar Scenes is a second upstream request; the detail
 		// page passes similar=0 and loads it async via /api/similar
 		// so the detail itself renders first instead of waiting.
@@ -895,12 +896,17 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		marksWG.Add(1)
 		go func() { defer marksWG.Done(); counts = resourceCounts(d.Items) }()
 		applyMarks(d.Items)
+		applyEmbyMarks(d.Items)
 		marksWG.Wait()
 		marks := make([][2]bool, len(d.Items))
+		emby := make([]bool, len(d.Items))
+		embyKnown := make([]bool, len(d.Items))
 		for i, it := range d.Items {
 			marks[i] = [2]bool{it.Favourite, it.Collected}
+			emby[i] = it.InEmby
+			embyKnown[i] = it.EmbyKnown
 		}
-		sendJSON(w, 200, map[string]any{"counts": counts, "marks": marks})
+		sendJSON(w, 200, map[string]any{"counts": counts, "marks": marks, "emby": emby, "emby_known": embyKnown})
 	case path == "/api/preview":
 		handlePreview(w, r)
 	case path == "/api/avatar" && r.Method == "GET":
@@ -937,6 +943,15 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			"db_source_cron":         loadDBShareConfig().SourceCron,
 			"db_source_cron_next":    nextSourceUpdate(),
 			"db_source_result":       getSetting("db_source_result", ""),
+			"emby_enabled":           loadEmbyConfig().Enabled,
+			"emby_url":               loadEmbyConfig().URL,
+			"emby_key_set":           loadEmbyConfig().APIKey != "",
+			"emby_user_id":           loadEmbyConfig().UserID,
+			"emby_libraries":         loadEmbyLibraryCatalog(),
+			"emby_library_ids":       loadEmbyConfig().LibraryIDs,
+			"emby_marker_style":      loadEmbyConfig().MarkerStyle,
+			"emby_count":             func() int { _, c, _ := embyStatus(); return c }(),
+			"emby_last_sync":         func() string { _, _, t := embyStatus(); return t }(),
 		})
 	case path == "/api/settings" && r.Method == "POST":
 		var d map[string]string
@@ -1086,6 +1101,47 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			markSetting("avatar")
 			setSetting("avatar", v)
 		}
+		// Emby: api key 留空不改、不回显; present-but-empty url/user clears.
+		if v, ok := d["emby_enabled"]; ok {
+			n, valid := normalizeSwitchSetting(v)
+			if !valid {
+				sendErr(w, fmt.Errorf("emby_enabled 只能是 1/0（开/关）"))
+				return
+			}
+			markSetting("emby_enabled")
+			setSetting("emby_enabled", n)
+		}
+		if v, ok := d["emby_url"]; ok {
+			base, err := normalizeEmbyBase(v)
+			if err != nil {
+				sendErr(w, err)
+				return
+			}
+			markSetting("emby_url")
+			setSetting("emby_url", base)
+		}
+		if strings.TrimSpace(d["emby_api_key"]) != "" {
+			markSetting("emby_api_key")
+			setSetting("emby_api_key", strings.TrimSpace(d["emby_api_key"]))
+		}
+		if v, ok := d["emby_user_id"]; ok {
+			markSetting("emby_user_id")
+			setSetting("emby_user_id", strings.TrimSpace(v))
+		}
+		if v, ok := d["emby_marker_style"]; ok {
+			markSetting("emby_marker_style")
+			setSetting("emby_marker_style", normalizeEmbyMarkerStyle(v))
+		}
+		_, embyLibsTouched := d["emby_library_ids"]
+		if v, ok := d["emby_library_ids"]; ok {
+			// Empty = all libraries. IDs come from the ticked
+			// checkboxes; stored comma-joined, deduped.
+			markSetting("emby_library_ids")
+			setSetting("emby_library_ids", formatEmbyLibraryIDs(parseEmbyLibraryIDs(v)))
+		}
+		if d["emby_enabled"] == "1" || d["emby_url"] != "" || d["emby_api_key"] != "" || embyLibsTouched {
+			embySyncAsync()
+		}
 		invalidateNetConfig()
 		cfg := loadNetConfig()
 		logInfo("设置已保存：本次更新 %s；当前 NAS 代理%s（%s），trawl %s，FlareSolverr %s，qBittorrent %s，磁力预览方式 %s，UDP 中继%s；GitHub 自动导出%s（下次 %s），数据库源自动更新%s（下次 %s）。密码、Key、Token 只记录已更新，不记录内容", settingNamesLog(changedSettings), logConfigured(cfg.ProxyURL != ""), logHostPath(cfg.ProxyURL), logConfigured(cfg.TrawlURL != ""), logConfigured(cfg.FlareURL != ""), logConfigured(cfg.QBURL != ""), cfg.PreviewMode, logOnOff(cfg.PreviewUDPRelay), logOnOff(loadDBShareConfig().GitHubEnabled), nextGitHubExport(), logOnOff(loadDBShareConfig().SourceEnabled), nextSourceUpdate())
@@ -1132,6 +1188,53 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			logWarn("网络测试失败：%s，%s；先检查该服务是否启动、地址端口是否正确，再检查 NAS 代理", kindName, msg)
 		}
 		sendJSON(w, 200, map[string]any{"ok": ok, "message": msg})
+	case (path == "/api/emby/test" || path == "/api/emby/libraries") && r.Method == "POST":
+		// Test connection + sync, or just fetch the library list
+		// for the selection checkboxes, with the values currently
+		// filled in (unsaved allowed, key 留空用已保存的).
+		// Key never echoed/logged.
+		var d map[string]string
+		_ = bodyJSON(r, &d)
+		cfg := loadEmbyConfig()
+		if v, ok := d["emby_url"]; ok && strings.TrimSpace(v) != "" {
+			base, err := normalizeEmbyBase(v)
+			if err != nil {
+				sendJSON(w, 200, map[string]any{"ok": false, "message": err.Error()})
+				return
+			}
+			cfg.URL = base
+		}
+		if strings.TrimSpace(d["emby_api_key"]) != "" {
+			cfg.APIKey = strings.TrimSpace(d["emby_api_key"])
+		}
+		if v, ok := d["emby_user_id"]; ok {
+			cfg.UserID = strings.TrimSpace(v)
+		}
+		if v, ok := d["emby_library_ids"]; ok {
+			cfg.LibraryIDs = parseEmbyLibraryIDs(v)
+		}
+		if path == "/api/emby/libraries" {
+			libs, err := embyListLibraries(cfg)
+			if err != nil {
+				logWarn("Emby 获取媒体库失败：%s；检查设置 → EMBY 的服务器地址和 API 密钥", err.Error())
+				sendJSON(w, 200, map[string]any{"ok": false, "message": err.Error()})
+				return
+			}
+			sendJSON(w, 200, map[string]any{"ok": true,
+				"message":          fmt.Sprintf("已获取 %d 个媒体库，勾选要同步的库后保存（全勾=全部）", len(libs)),
+				"libraries":        libs,
+				"emby_library_ids": cfg.LibraryIDs})
+			return
+		}
+		msg, err := embySync(cfg)
+		if err != nil {
+			logWarn("Emby 连接测试失败：%s；检查设置 → EMBY 的服务器地址和 API 密钥", err.Error())
+			sendJSON(w, 200, map[string]any{"ok": false, "message": err.Error()})
+			return
+		}
+		_, count, last := embyStatus()
+		sendJSON(w, 200, map[string]any{"ok": true, "message": msg, "count": count, "last_sync": last,
+			"libraries": loadEmbyLibraryCatalog(), "emby_library_ids": cfg.LibraryIDs})
 	case path == "/api/rss":
 		rssHandler(w, r)
 	case path == "/api/rss/refresh" && r.Method == "POST":

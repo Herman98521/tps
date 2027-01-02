@@ -47,6 +47,7 @@ func handleClientConfig(w http.ResponseWriter, r *http.Request) {
 		"tpdb_key":      getSetting("tpdb_key", "TPDB_API_KEY"),
 		"tpdb_base":     "https://api.theporndb.net",
 		"client_direct": true,
+		"emby_marker_style": loadEmbyConfig().MarkerStyle,
 	})
 }
 

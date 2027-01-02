@@ -398,6 +398,23 @@ body.multi .resbadge{left:38px}
 .resmagnet{right:8px;width:32px;height:32px;border-radius:50%;background:rgba(255,255,255,.92);color:var(--accent-dark);align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.35)}
 .resmagnet svg{width:19px;height:19px}
 .rescountbadge{right:8px;background:var(--accent);color:var(--on-accent);border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+/* Emby marks, exactly two sets and settings picks one:
+   (1) a frosted-glass circle check left of the title, or
+   (2) a black-gold bookmark ribbon on the cover top.
+   Never both on one card. Only when Emby has it; absent no
+   text. No resources shows no badge either; has resources
+   keeps the pink frame and top-right "N条". */
+.titlerow{display:flex;align-items:center;gap:7px;min-width:0}
+.titlerow>h3{flex:1;min-width:0}
+.embycheck{flex:none;display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:50%;background:rgba(10,12,16,.55);-webkit-backdrop-filter:blur(6px) saturate(1.2);backdrop-filter:blur(6px) saturate(1.2);border:1px solid rgba(255,255,255,.65);color:#fff;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.embycheck svg{width:11px;height:11px}
+.embyribbon{position:absolute;top:0;left:14px;z-index:3;width:22px;height:36px;pointer-events:none;display:flex;justify-content:center;padding-top:6px;color:#d8b25c;background:linear-gradient(180deg,#1a1a1e,#0c0c0f);clip-path:polygon(0 0,100% 0,100% 100%,50% calc(100% - 7px),0 100%);filter:drop-shadow(0 2px 4px rgba(0,0,0,.45))}
+.embyribbon svg{width:12px;height:12px}
+body.multi .embyribbon{left:42px}
+/* Emby marker: exactly two sets, settings picks one; never both on one card. */
+body:not([data-emby-marker="ribbon"]) .embyribbon{display:none}
+body[data-emby-marker="ribbon"] .embycheck{display:none}
+.embymarkerpick{display:flex;gap:8px;flex-wrap:wrap}.embymarkerpick button{border:1px solid var(--border);background:var(--card);color:var(--text);border-radius:999px;padding:7px 13px;cursor:pointer}.embymarkerpick button.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
 .resdot{width:9px;height:9px;border-radius:50%;background:#22c55e;margin-right:7px;vertical-align:2px;flex:none}
 .restitlecount{color:var(--ok);font-size:13px;font-weight:600}
 html[data-cardmark="a"] .card.hasres{box-shadow:0 0 0 3px var(--accent),0 0 18px var(--focus),0 1px 3px rgba(0,0,0,.12)}
@@ -617,6 +634,11 @@ html[data-mode="night"] .badge.sub{background:#0d3f3a;border-color:#14524b;color
 .setrow .ctl{flex:1;min-width:260px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .setrow .ctl input,.setrow .ctl select,.setrow .ctl textarea{flex:1;min-width:180px;border-radius:10px;padding:11px 14px}
 .setrow .ctl.crawlctl{gap:18px;flex-wrap:nowrap}
+.embylibs{flex-basis:100%;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:4px}
+.embylibs label{display:flex;align-items:center;gap:8px;padding:9px 12px;border:1px solid var(--border);border-radius:10px;background:var(--muted-bg);cursor:pointer;font-size:14px;color:var(--text);min-width:0}
+.embylibs label span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.embylibs input{flex:none!important;min-width:0!important;width:17px;height:17px;accent-color:var(--accent)}
+.embylibs .none{grid-column:1/-1;color:var(--faint);font-size:13px}
 .setrow .ctl.crawlctl label{display:flex;align-items:center;gap:8px;white-space:nowrap}
 .setrow .ctl.crawlctl input{flex:none;min-width:0;width:76px}
 @media(max-width:900px){.setrow .ctl.crawlctl{flex-wrap:wrap}}
@@ -1932,7 +1954,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <div id="topprogress" aria-hidden="true"></div>
 <canvas id="snowbg" aria-hidden="true"></canvas>
 
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1533</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1851</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -2397,7 +2419,9 @@ function reportClientLog(level,msg){const now=Date.now();
  if(now-(_clientLogSeen[msg]||0)<300000)return;_clientLogSeen[msg]=now;
  try{fetch('/api/logs/client',{method:'POST',headers:{'Content-Type':'application/json'},
   body:JSON.stringify({level,msg}),keepalive:true}).catch(()=>{})}catch(e){}}
-function tpdbConfig(){if(!tpdbCfgP)tpdbCfgP=api('/api/client-config')
+function applyEmbyMarkerStyle(v){v=v==='ribbon'?'ribbon':'check';document.body.dataset.embyMarker=v;try{localStorage.setItem('tps_emby_marker',v)}catch(e){}return v}
+try{applyEmbyMarkerStyle(localStorage.getItem('tps_emby_marker')||'check')}catch(e){applyEmbyMarkerStyle('check')}
+function tpdbConfig(){if(!tpdbCfgP)tpdbCfgP=api('/api/client-config').then(cfg=>{if(cfg&&cfg.emby_marker_style)applyEmbyMarkerStyle(cfg.emby_marker_style);return cfg})
  .catch(e=>{tpdbCfgP=null;throw e});return tpdbCfgP}
 function tpdbDirectDown(){return Date.now()<tpdbDirectDownUntil}
 async function tpdbFetch(path,params,force){progressStart();
@@ -2481,12 +2505,14 @@ const knownSceneMarks=new Map();
 function rememberSceneMarks(items){for(const sc of items||[]){
  const k=sc&&(sc.slug||sc.id);if(!k)continue;
  knownSceneMarks.set(k,{count:sc.resource_count||0,
-  favourite:!!sc.favourite,collected:!!sc.collected})}
+  favourite:!!sc.favourite,collected:!!sc.collected,
+  in_emby:!!sc.in_emby,emby_known:!!sc.emby_known})}
  if(knownSceneMarks.size>2000)knownSceneMarks.clear()}
 function applyKnownSceneMarks(items){for(const sc of items||[]){
  const m=knownSceneMarks.get(sc&&(sc.slug||sc.id));
  if(m){sc.resource_count=m.count;sc.favourite=m.favourite;
-  sc.collected=m.collected}}}
+  sc.collected=m.collected;sc.in_emby=!!m.in_emby;
+  sc.emby_known=!!m.emby_known}}}
 // List pages are prepared ahead of time, like the TPDB site:
 // every loaded list page (scenes / browse / performer scenes)
 // is kept in memory for 2 minutes and persisted in this
@@ -2805,7 +2831,9 @@ async function applyNasMarksCounts(items,required){
    body:JSON.stringify({items:items.map(minimalSceneIdentity)})});
   items.forEach((sc,i)=>{sc.resource_count=(d.counts||[])[i]||0;
    const m=(d.marks||[])[i];
-   if(m){sc.favourite=!!m[0];sc.collected=!!m[1]}});
+   if(m){sc.favourite=!!m[0];sc.collected=!!m[1]}
+   sc.in_emby=!!(d.emby||[])[i];
+   sc.emby_known=!!(d.emby_known||[])[i]});
   rememberSceneMarks(items)}
  catch(e){if(required)throw e}}
 function timeNowClient(){const d=new Date(),p=n=>String(n).padStart(2,'0');
@@ -3644,7 +3672,7 @@ function route(){const path=location.pathname;
 function wikiGo(id){const el=document.getElementById(id);if(el)el.scrollIntoView({behavior:'smooth',block:'start'})}
 const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <p>TPS 是 ThePornDB 的镜像浏览站：场景、表演者、网站、标签跟官网一样看，另外能搜资源、后台解包看真实体积、下载到 115。下面按功能说明，点目录可跳到对应章节。</p>
- <div class="toc">${[['wiki-browse','浏览与筛选'],['wiki-res','资源与解包'],['wiki-net','客户端网络'],['wiki-plugin','插件'],['wiki-115','115 下载'],['wiki-auto','自动获取'],['wiki-db','数据库'],['wiki-ui','界面与主题'],['wiki-faq','常见问题']].map(([id,t])=>`<button onclick="wikiGo('${id}')">${t}</button>`).join('')}</div>
+ <div class="toc">${[['wiki-browse','浏览与筛选'],['wiki-res','资源与解包'],['wiki-net','客户端网络'],['wiki-plugin','插件'],['wiki-115','115 下载'],['wiki-emby','EMBY'],['wiki-auto','自动获取'],['wiki-db','数据库'],['wiki-ui','界面与主题'],['wiki-faq','常见问题']].map(([id,t])=>`<button onclick="wikiGo('${id}')">${t}</button>`).join('')}</div>
  <div class="wikicard" id="wiki-browse"><h2>浏览与筛选</h2><ul>
 <li>场景页工具栏上方有一行演员（圆形头像加名字）和一行片商（横方块只放 logo、不写名字），左右滑动看其余的（手机手指滑、电脑鼠标按住拖、电脑鼠标悬停在这两行上滚滚轮是左右滚这一行且页面不上下动（移开滚轮恢复滚页面，Ctrl+滚轮缩放照常），也可以点两边与头像/片商等高的低饱和主题色双重 ‹‹ ›› 箭头滑一屏，演员头像和名字、片商图标和名字滑到箭头底下重叠时从贴边全透明渐变到不透明，滑动后会保留上一页的最后一个在边上、不会跳过，滑到头箭头隐藏），演员默认 16 个填满整行，鼠标经过会放大，点演员/片商后两行会丝滑收起，选中的头像/logo 放大移到左上方，右侧显示名称、全部场景数和详情，下面就是筛选后的全部场景；点「返回」会动画回到原来的两行和位置，返回按钮鼠标经过不会被裁剪，左侧大头像鼠标经过会放大显示。每行最右边同形状的齿轮按钮（演员圆形、片商方块）可设置显示谁：设置里已选的演员/片商都是小标签、长按整个标签拖动排序（也可以按住 ⠿ 立即拖，手机电脑都行）；搜索添加、移除、隐藏整行，保存到 NAS 数据库、手机电脑多端同步（顺序存在 NAS 不存在本机，手机上改完保存，电脑上已经打开的页面几秒内自动变成新顺序不用刷新，切回页面也会立刻同步；打开设置时会先拉最新顺序再编辑，不会拿旧顺序覆盖别的设备）；演员详情页和选中演员/片商后的详情区都有「＋ 加入首页」按钮（按钮放在演员名/片商名的右边），点一下就把这位演员/这个片商加到首页对应行的最前面（最后添加的排最前，已经在行里的会移到最前、不会重复），保存到 NAS、其他设备几秒内同步；从网站列表或场景点进还没在首页行里的片商/演员，也会显示详情区可以加入；一台设备开着演员/片商设置弹窗时，另一台设备刚加入首页的人不会被这台的旧名单保存冲掉（加入的人留在行最前面，这台的排序/移除照常生效，隐藏的行被加入自动显示后也不会被旧弹窗重新隐藏），两台设备同时加入也不会互相覆盖。恢复默认还原 TPDB 首页最佳表演者/本周热门网站前列名单（TPDB 接口不开放首页榜单，默认名单按官网首页前列、头像和 logo 由 NAS 解析缓存，不会跟着官网每周自动变）。</li>
  <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / 最近，点卡片进详情。「最近」页显示 RSS 和手动搜索（详情页搜索、批量搜索、插件测试）收录到资源的场景，按收录时间倒序、最新收录的在最前面，卡片下面写了来源和收录时间；历史收录（RSS、批量搜索和已缓存资源的场景）启动时自动全量补进去，卡片封面和场景列表页完全一样：收录当时就把完整资料含封面存好，打开时浏览器直连 TPDB CDN 加载封面，不走 NAS 拉取、也没有后台补封面；旧的历史收录如果还没封面，打开「最近」时浏览器一次批量请求直连 TPDB 取回整页封面显示并存回（不逐部请求、不走 NAS），下次打开直接显示。Wiki 使用说明不在导航栏了，在设置页最下面的「Wiki 使用说明」按钮进。左上角品牌是粉色 THEPornS 字标（透明底，登录页也是这个字标）。手机上顶栏只留字标和右上角菜单按钮，点开立刻全屏铺满显示（跟 TPDB 一样不淡入、不滑动，底下页面不会透出来）、无圆角的菜单（场景/表演者/表演者网站/网站/标签/最近 竖排、字号和间距跟 TPDB 一样，搜索在下面，头像/遮罩/语言/主题/日志/设置在最底下一排），点右上角 × 立刻关闭；头部跟 TPDB 一样是贴顶全宽的深蓝实色栏（无圆角、无悬浮边距）；页面加载时屏幕最顶部有一条粉色进度条（切页、翻页、筛选、进详情、搜资源时走动，加载完走满消失，后台轮询和提前备数据不触发，缓存秒显时不闪），详情/演员/设置页加载中是居中的粉色双环转圈加呼吸三点，列表骨架卡片有柔和扫光；顶部进度条是粉色流光渐变带发光；菜单是原地展开的，打开时左上角字标和右上角按钮的位置都不动，只有按钮图标变成 ×，菜单图标和「搜索」文字左对齐，底部一排图标按钮都是正圆/正方形不变形、不换行。在页面中间点右上角菜单按钮也能直接打开，不用滑回最上面，关闭后回到原来的位置。主题面板在导航栏下方留了间距、不会贴着顶栏，里面的主题色圆点是正圆不变形；手机菜单里点主题，面板会降到菜单底部工具行上方打开。点左上角字标回首页（场景页），菜单打开时点字标也会先关菜单再回首页。导航栏高度和 TPDB 一样（64px）；在任何页面往下滚动导航栏会自动隐藏，往上滚动马上显示，不用滑回最上面（电脑版侧边导航的侧栏不隐藏）；双击导航栏空白处可快速回到页面顶部（点左上角字标、菜单和工具按钮仍是各自原来的功能，不会误触发）。从详情从筛选页点进场景再返回，列表会按离开时的样子直接显示（包括返回第 2 页以后），不用再点「应用」筛选；后台刷新失败或返回空页时也不会把列表清空，会自动重试。界面会按设备宽度自适应：小屏手机、折叠屏、平板、电脑和超宽屏的卡片列数、边距和字号都会自动调整，横屏和刘海屏也不会被遮挡；平板上筛选框收窄成左侧一列、不挤压卡片，顶栏保持一行不换行；左侧筛选框滚动时距屏幕顶部和底部的距离固定（导航栏出现时在导航下方、丝滑变矮，隐藏时滑到顶部变高，底部始终留同样间距），不跳来跳去，筛选框顶部不再有单独的「筛选」标题行，导航栏的按钮改叫「搜索」；演员/片商行可以左右滑动（手机手指滑、电脑鼠标按住拖）看其余的，鼠标经过会放大；选中后两行收起、头像/logo 放大到左上方并在右侧显示详情（固定高度不乱跳），点返回动画恢复两行原位置，右边的设置按钮固定不动，遮罩模式下演员头像只在圆形内部模糊、片商 logo 只在方块内部模糊，不会溢到外面；筛选框里的「应用」按钮和左边的下拉框一样高，列表工具栏的按钮调矮了、占的空间更少，第一行是多选/卡片/排序/刷新（多选操作也在第一行、不多占一行），第二行左边弱化显示条数和拉取时间、右边是分页（手机上不显示条数，分页靠左不挤出）；列表底部的分页条居中显示、不再显示条数，顶部和底部的页码输入框都和左边的每页条数下拉框一样长；多选栏的「目录：默认」下拉框和旁边的按钮一样高、文字完整显示不被遮挡，所有按钮的文字都上下左右居中；有资源的卡片有明显细边框区分、发光更明显。</li>
@@ -3695,6 +3723,9 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <li>设置 → RSS：可添加多个 RSS（名称、链接地址、启用/停用、删除），每个都有自己的自动刷新时间（5 位 cron 可视化编辑，默认每 6 小时整点），也可手动刷新单个或全部；已添加的 RSS 默认只显示名称、启用开关、「通知」开关和手动刷新/编辑/删除，点「编辑」才展开名称、链接、自动刷新时间和保存，启用和通知开关点一下即保存；每条 RSS 的「通知」开关默认开，开启后每次处理完都发一条汇总到 Telegram（没新收录、全部未匹配也发），关掉则这个 RSS 不发；手机上名称和开关一行、手动刷新/编辑/删除整齐一行，刷新进度里的长文件名会自动换行不会超出屏幕。刷新时逐条进入资源链接页抓磁力（给 .torrent 种子文件而不是磁力文本的也会解析算出磁力），按强组合匹配规则匹配场景（片名完全对上 / 片商+日期 / 演员+片名等，缺演员一项不单独判不一致；找候选场景时先把片商名对到 TPDB 片商、按日期筛当天的场景，名字里演员那段按演员找，PRT 这类发布组标记会先清掉，所以「片商.日期.演员名」这种没带真片名的条目也能匹配），匹配上的磁力放进对应场景详情页、来源标「RSS · 订阅名」，重复磁力自动去重；没匹配上或抓取失败的记在「收录记录」里写明原因，手动刷新会重试。自动刷新只处理新条目，手动刷新全部重新处理；刷新在 NAS 后台跑，关掉页面也不停，设置页能看进度。</li>
  <li>设置 → 通知：接入 Telegram 通知，填机器人 API Token（BotFather 提供）和聊天 ID（个人/群组 ID 或 @频道用户名），话题 ID 可选。成功/失败/转投通知可分别开关；成功、失败、转投模板开箱就有默认模板，可编辑、预览、点变量插入、恢复默认。RSS 一批刷新发一条汇总（共几条、新收录几部几条、未匹配/失败几条、逐条明细），只要该 RSS 的「通知」开关开着，处理完就发——没新收录或全部未匹配也发汇总，不会静默；有失败条目时另发失败汇总，不逐条刷屏。转投通知开着时，不匹配资源转投成功一个就立刻发一条（全量转投多组同时匹配（并发数可设置，默认 8 防 TPDB 限流）提速、同片商/演员和重复候选查询缓存复用、本地场景缓存优先匹配少打 TPDB、成功一个立刻发一个，不等全部跑完；进度条下面分成「未匹配列表」和「失败列表」两个，逐组写明原因，打开后保持展开、无感刷新不会自动折叠，各自有「重试所有未匹配」「重试所有失败」按钮只重试那一类、已转投成功的跳过；列表里每条还有「重新匹配」和「删除」按钮——重新匹配只重判这一条（匹配到转投缓存并通知，没匹配到回到列表写明原因），删除把这一条资源从数据库删掉（资源缓存、转投记录、RSS、解包缓存都清掉），以后搜索、RSS、转投再搜到同一磁力也不会再存进来；跑的时候有「取消全量转投」按钮，正在匹配的几组跑完就停）：防偷窥封面图在上（TG 星点粒子遮罩，点开才显示封面），下面第一行是片商.日期 片名（如 Blacked.25.08.01 片名）带链接、点开用浏览器跳到 TPS 对应场景详情页，标题正下方是演员块（每行性别图标+演员名链接、点开跳 TPS 演员详情页，女♀️/男♂️/跨性别⚧️/非二元◐/间性⚥/未知?；全部演员同一块不断开，最多先露 2 位，其余折叠、展开看全部），演员块下面「✅ 转投成功」后面带原场景链接（点开跳原来不匹配的场景详情页）、接着写共转投几条磁力链接、接下来只显示最优一条「🧲 名称」、下面代码块是磁力链接（在 Telegram 里点按代码块即可复制）；转投模板可在通知设置里编辑、预览、恢复默认。Token 只存在 NAS 数据库里，页面不回显、日志不记录；保存前可先点「测试连接」发一条示例消息验证。</li>
  <li>设置一级分类一行、二级分类一行，一共两行，中间一条横线顶到最左最右分开，一级分类选中是浅色块深字、二级分类未选中是纯文字没有框框、选中是深色块浅字加下划线，两级选中色都跟随当前主题色深浅区分，放不下左右滑动；设置页顶部不再有单独的「设置」标题行。页面最下面的 GitHub / Issues / Wiki 三个按钮滑到最底部才出现，不会浮在页面上挡内容。设置里点保存或任何按钮都是无感操作：不跳到最顶部、不整页刷新，停在原来的位置，保存成功才弹提示（通知模板点变量插入也停在原处）。</li></ul></div>
+ <div class="wikicard" id="wiki-emby"><h2>EMBY</h2><ul>
+ <li>设置 → EMBY → 媒体服务器：填 Emby 服务器地址（如 http://10.10.10.10:18303）和 API 密钥（Emby 设置 → API 密钥里生成，保存后不回显），点「获取媒体库」勾选要同步的媒体库（只有选中库里的才算 Emby有，全勾就是全部），点「测试连接」会连上并同步选中的媒体库；保存后也会自动同步，之后每 30 分钟自动刷新一次。同步走 NAS 局域网流量。</li>
+ <li>主页/场景卡片怎么看：有资源的封面右上角粉色「N条」加粉色细框，无资源什么都不标；Emby 已入库的一共两套区分方式，设置 → EMBY → 媒体服务器里二选一：方式一标题左边磨砂玻璃圆勾图标，方式二封面顶部黑金书签（金勾）；同一张卡只显示选中的那一套，Emby 还没有的什么都不显示（同步成功后才标，没同步不乱标）。判定按片名+日期/片商/演员强组合对，片名相同但日期片商演员都对不上的不会误标。</li></ul></div>
  <div class="wikicard" id="wiki-115"><h2>115 下载</h2><ul>
  <li>设置 → 115下载：扫码或 Cookie 登录，选下载目录，可设多目录和目录规则自动分流。</li>
  <li>资源行点「下载到 115」即离线下载到所选目录。115 接受离线任务后按钮变成「已下载」（TPS 能确认的是 115 已接受任务；115 后台下载完没下完 TPS 看不到，进度去 115 看），下载记录存在 NAS 数据库里（设置 → 数据库 → tasks，含场景、资源名、目录、成功/失败，升级前的历史下载也会认出来），刷新、换设备、重启都还在；鼠标经过「已下载」按钮会变成「再次下载」，点一下即可再提交一次（悬停提示里有上次提交时间和次数）。批量下载提交成功的同样记为已下载；提交失败的不变已下载。</li></ul></div>
@@ -3836,7 +3867,8 @@ function restoreMulti(){if(!pickedScenes.size)return;
 function updateSceneResourceCount(slug,count){
  const known=knownSceneMarks.get(slug);
  knownSceneMarks.set(slug,{count,favourite:!!(known&&known.favourite),
-  collected:!!(known&&known.collected)});
+  collected:!!(known&&known.collected),
+  in_emby:!!(known&&known.in_emby),emby_known:!!(known&&known.emby_known)});
  for(const list of [scenes,listCache&&listCache.scenes,
   perfListCache&&perfListCache.scenes,cur&&cur.similar])
   for(const sc of (list||[]))if(sceneKeyOf(sc)===slug)sc.resource_count=count}
@@ -3864,6 +3896,10 @@ async function refreshResourceMarks(){
    targets[i].resource_count=c;changed=true}});
   (d.marks||[]).forEach((m,i)=>{if(targets[i]&&m){
    targets[i].favourite=!!m[0];targets[i].collected=!!m[1]}});
+  (d.emby||[]).forEach((v,i)=>{if(targets[i]&&!!targets[i].in_emby!==!!v){
+   targets[i].in_emby=!!v;changed=true}});
+  (d.emby_known||[]).forEach((v,i)=>{if(targets[i]&&!!targets[i].emby_known!==!!v){
+   targets[i].emby_known=!!v;changed=true}});
   rememberSceneMarks(targets);
   if(changed){
    if($('grid'))renderGridPreservePicks('grid',
@@ -4785,15 +4821,21 @@ function bindSuggest(){for(const kind of entityKinds){const inp=$('f_'+kind),dro
 function posterLarge(u){if(!u)return u;
  return u.replace(/(cdn\.theporndb\.net\/scene\/.+\/background)\/([^\/]+)\.(?:jpe?g|png|webp)$/i,'$1/c/$2-large.jpg')}
 function sceneCard(s,i,pick){const rc=s.resource_count||0;
+ const embyCheckSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5l5 5L19.5 7"/></svg>';
+ const embyMark=(s.emby_known&&s.in_emby)
+  ?'<span class="embycheck" title="Emby 媒体库已有">'+embyCheckSvg+'</span>':'';
+ const embyRibbon=(s.emby_known&&s.in_emby)
+  ?'<span class="embyribbon" title="Emby 媒体库已有">'+embyCheckSvg+'</span>':'';
  const marks=rc?`<span class="resbadge">有资源 · ${rc}条</span>
  <span class="resmagnet" title="已有资源 ${rc} 条"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 3v8a6 6 0 0 0 12 0V3"/><path d="M6 3h4v5H6zM14 3h4v5h-4z" fill="currentColor" stroke="none"/></svg></span>
- <span class="rescountbadge">${rc}条</span>`:'';
- return `<div class="card ${rc?'hasres':'nores'}${isPicked(s)?' picked':''}"${rc?` title="已有资源 ${rc} 条"`:''} onclick="sceneCardClick(event,${i},'${encodeURIComponent(s.slug||s.id)}',${pick?'true':'false'})">
+ <span class="rescountbadge">${rc}条</span>`
+  :'';
+ return `<div class="card ${rc?'hasres':'nores'}${s.emby_known?(s.in_emby?' inemby':' noemby'):''}"${isPicked(s)?' picked':''}"${rc?` title="已有资源 ${rc} 条"`:''} onclick="sceneCardClick(event,${i},'${encodeURIComponent(s.slug||s.id)}',${pick?'true':'false'})">
  <div class="thumb">${pick?`<input class="pick" type="checkbox" data-i="${i}" ${isPicked(s)?'checked':''} onclick="event.stopPropagation();togglePick(${i},this.checked)">`:''}
- <img class="poster" loading="${i<10?'eager':'lazy'}"${i<10?' fetchpriority="high"':''} decoding="async" src="${posterLarge(s.poster)||placeholder}" onerror="imgErr(this)">${marks}
+ <img class="poster" loading="${i<10?'eager':'lazy'}"${i<10?' fetchpriority="high"':''} decoding="async" src="${posterLarge(s.poster)||placeholder}" onerror="imgErr(this)">${embyRibbon}${marks}
  <div class="overlay"><span>${esc(fmtDate(s.date))}${s.duration?'&nbsp;&nbsp;'+fmtDur(s.duration):''}</span>
  <span class="site" title="按片商筛选" onclick="sceneSiteClick(event,${s.site_id||0},'${encodeURIComponent(s.site||'')}',${pick?'true':'false'})">${(s.site_favicon||s.site_logo)?`<img src="${s.site_favicon||s.site_logo}" alt="" onerror="this.remove()">`:''}${esc(s.site)}</span></div></div>
- <div class="body"><h3 class="mq" title="${esc(s.title)}（太长时点标题滚动看全名）" onclick="sceneTitleClick(this,event,${i},${pick?'true':'false'})"><span class="mq-in">${rc?'<span class="resdot"></span>':''}${esc(s.title)}${rc?` <span class="restitlecount">· ${rc}条</span>`:''}</span></h3>
+ <div class="body"><div class="titlerow">${embyMark}<h3 class="mq" title="${esc(s.title)}（太长时点标题滚动看全名）" onclick="sceneTitleClick(this,event,${i},${pick?'true':'false'})"><span class="mq-in">${rc?'<span class="resdot"></span>':''}${esc(s.title)}${rc?` <span class="restitlecount">· ${rc}条</span>`:''}</span></h3></div>
  <div class="divider"></div><div class="pills">${performerPills(s,pick)}</div></div></div>`}
 let loadSeq=0;
 async function load(p,keepURL,force,silent,retry){
@@ -5772,10 +5814,11 @@ async function testTG(){
  msg.textContent=d.message||(d.ok?'已发送':'发送失败')}catch(e){msg.textContent=e.message}}
 // ---- settings page (Yori style) ----
 let setTab='network';
-const SET_TABS=[['network','网络'],['download','115下载'],['plugins','插件'],['rss','RSS'],['notify','通知'],['database','数据库'],['system','系统']];
-const SETICONS={network:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/>',download:'<path d="M12 3v11m0 0l-4.5-4.5M12 14l4.5-4.5"/><path d="M4 17v2.5A1.5 1.5 0 0 0 5.5 21h13A1.5 1.5 0 0 0 20 19.5V17"/>',plugins:'<path d="M9 3.5a2.5 2.5 0 0 1 5 0V6h4.5v4.5H21a2.5 2.5 0 0 1 0 5h-2.5V20H13v-2.5a2.5 2.5 0 0 1-5 0V20H3.5v-4.5H6a2.5 2.5 0 0 1 0-5H3.5V6H9z" transform="scale(.92) translate(1 1)"/>',rss:'<path d="M5 19a1 1 0 1 0 0 .01"/><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/>',notify:'<path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M10.3 21a2 2 0 0 0 3.4 0"/>',database:'<ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.6 3.4 2.8 7.5 2.8s7.5-1.2 7.5-2.8v-13"/><path d="M4.5 12c0 1.6 3.4 2.8 7.5 2.8s7.5-1.2 7.5-2.8"/>',system:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>'};
+const SET_TABS=[['network','网络'],['download','115下载'],['emby','EMBY'],['plugins','插件'],['rss','RSS'],['notify','通知'],['database','数据库'],['system','系统']];
+const SETICONS={network:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/>',emby:'<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M10 9.5l5 2.5-5 2.5z" fill="currentColor" stroke="none"/>',download:'<path d="M12 3v11m0 0l-4.5-4.5M12 14l4.5-4.5"/><path d="M4 17v2.5A1.5 1.5 0 0 0 5.5 21h13A1.5 1.5 0 0 0 20 19.5V17"/>',plugins:'<path d="M9 3.5a2.5 2.5 0 0 1 5 0V6h4.5v4.5H21a2.5 2.5 0 0 1 0 5h-2.5V20H13v-2.5a2.5 2.5 0 0 1-5 0V20H3.5v-4.5H6a2.5 2.5 0 0 1 0-5H3.5V6H9z" transform="scale(.92) translate(1 1)"/>',rss:'<path d="M5 19a1 1 0 1 0 0 .01"/><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/>',notify:'<path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M10.3 21a2 2 0 0 0 3.4 0"/>',database:'<ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.6 3.4 2.8 7.5 2.8s7.5-1.2 7.5-2.8v-13"/><path d="M4.5 12c0 1.6 3.4 2.8 7.5 2.8s7.5-1.2 7.5-2.8"/>',system:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>'};
 const SET_SUB={network:[['api','API'],['proxy','代理'],['bypass','过 CF'],['qb','qBittorrent']],
  download:[['login','115 登录'],['dirs','下载目录'],['rules','目录规则']],
+ emby:[['emby','媒体服务器']],
  plugins:[['plugins','资源站插件'],['match','资源匹配逻辑']],
  rss:[['feeds','RSS订阅'],['records','收录记录']],
  notify:[['telegram','Telegram通知']],
@@ -5801,7 +5844,7 @@ async function settingsPage(tab,sub){renderTabs('');$('filterbtn').style.display
  catch(e){$('app').innerHTML=`<div class="settingswrap"><div class="setcard">
  <p class="err">设置加载失败：${esc(e.message)}</p>
  <button class="ghost" onclick="settingsPage('${tab}','${setSub}')">重试</button></div></div>`;return}
- window._set=s;window._rules=rules;window._onSettingsPage=true;renderSettings();if(tab==='notify')pollRedirectSweep();
+ window._set=s;if(s.emby_marker_style)applyEmbyMarkerStyle(s.emby_marker_style);window._rules=rules;window._onSettingsPage=true;renderSettings();if(tab==='notify')pollRedirectSweep();
  if(keepScroll){if(window.scrollY!==keepY)window.scrollTo(0,keepY);
   requestAnimationFrame(()=>{if(window.scrollY!==keepY)window.scrollTo(0,keepY)})}
  else window.scrollTo(0,0)}
@@ -5814,6 +5857,23 @@ function renderSettings(){const s=window._set,rules=window._rules;
  if(setTab==='network'&&setSub==='api')body=`<div class="setcard"><h2>API</h2>
   <div class="setrow"><div class="lab"><b>ThePornDB API Key</b><small>${s.tpdb_key_set?'已设置，留空不改':'必填，TPDB 镜像站唯一数据源'}；影片数据和资源搜索优先用手机/浏览器网络直连（需开代理，跟直连 TPDB 官网一样快），没开代理自动改 NAS 加载/搜索；搜到的资源永久缓存 NAS 数据库。Key 会下发到已登录的浏览器。</small></div>
   <div class="ctl"><input id="tpdb_key" placeholder="留空不改"></div></div></div>
+  <div class="savebar"><button class="savebtn" onclick="saveSettings()">保存修改</button></div>`;
+ else if(setTab==='emby')body=`<div class="setcard"><h2>媒体服务器</h2>
+  <p><small>接入你的 Emby：填服务器地址和 API 密钥，TPS 会把选中的 Emby 媒体库同步过来，主页卡片：有资源右上角「N条」加粉框、无资源不标；Emby 已入库的一共两套区分方式，下面二选一：方式一标题左边磨砂玻璃圆勾，方式二封面顶部黑金书签；同一张卡只显示选中的那一套，没有的不显示（同步成功后才标）。同步走 NAS 局域网，不耗手机流量。</small></p>
+  <div class="setrow"><div class="lab"><b>启用 Emby 标记</b><small>关掉后主页不再显示 Emby 标记</small></div>
+  <div class="ctl"><span class="switch ${s.emby_enabled?'on':''}" id="emby_enabled" title="启用 Emby 标记" onclick="this.classList.toggle('on')"></span></div></div>
+  <div class="setrow"><div class="lab"><b>Emby 区分方式（一共两套）</b><small>二选一，同一张卡只显示选中的那一套：方式一标题旁圆勾，方式二封面黑金书签。点选立即预览，保存后手机电脑同步</small></div>
+  <div class="ctl"><div class="embymarkerpick" id="emby_marker_style" data-v="${s.emby_marker_style==='ribbon'?'ribbon':'check'}"><button type="button" class="${s.emby_marker_style==='ribbon'?'':'on'}" onclick="pickEmbyMarkerStyle(this,'check')">方式一 · 标题旁圆勾</button><button type="button" class="${s.emby_marker_style==='ribbon'?'on':''}" onclick="pickEmbyMarkerStyle(this,'ribbon')">方式二 · 黑金书签</button></div></div></div>
+  <div class="setrow"><div class="lab"><b>Emby 服务器地址</b><small>如 http://10.10.10.10:18303，填 NAS 局域网地址最稳</small></div>
+  <div class="ctl"><input id="emby_url" value="${esc(s.emby_url||'')}" placeholder="http://10.10.10.10:18303"></div></div>
+  <div class="setrow"><div class="lab"><b>Emby API 密钥</b><small>${s.emby_key_set?'已设置，留空不改，保存后不回显':'在 Emby 设置 → API 密钥里生成，保存后不回显'}</small></div>
+  <div class="ctl"><input id="emby_api_key" type="password" placeholder="留空不改" autocomplete="new-password"></div></div>
+  <div class="setrow"><div class="lab"><b>Emby 用户 ID（可选）</b><small>留空自动用第一个用户；多用户且媒体库权限不同时才填</small></div>
+  <div class="ctl"><input id="emby_user_id" value="${esc(s.emby_user_id||'')}" placeholder="留空自动"></div></div>
+  <div class="setrow"><div class="lab"><b>媒体库选择</b><small>勾选要同步的媒体库，只有选中库里的才算「Emby有」；全勾就是全部。改完点保存修改会自动重新同步</small></div>
+  <div class="ctl"><button class="ghost" onclick="loadEmbyLibraries()">获取媒体库</button><span id="emby-libsummary">${embyLibSummaryText(s.emby_libraries,s.emby_library_ids)}</span><span id="emby-libmsg" style="flex-basis:100%"></span><div class="embylibs" id="emby-libs">${embyLibsHTML(s.emby_libraries,s.emby_library_ids)}</div></div></div>
+  <div class="setrow"><div class="lab"><b>测试连接并同步</b><small>用当前填写（未保存也可测）连 Emby 并同步媒体库${s.emby_last_sync?'；上次同步 '+esc(s.emby_last_sync)+'，已入库 '+s.emby_count+' 部':''}</small></div>
+  <div class="ctl"><button class="ghost" onclick="testEmby()">测试连接</button><span id="test-emby" style="flex-basis:100%"></span></div></div></div>
   <div class="savebar"><button class="savebtn" onclick="saveSettings()">保存修改</button></div>`;
  else if(setTab==='plugins'&&setSub==='match')body=matchRulesHTML();
  else if(setTab==='network'&&setSub==='proxy')body=`<div class="setcard"><h2>代理</h2>
@@ -5997,8 +6057,52 @@ function renderSettings(){const s=window._set,rules=window._rules;
  if(_on){const _row=_on.parentElement;_row.scrollLeft=Math.max(0,_on.offsetLeft-(_row.clientWidth-_on.offsetWidth)/2)}
  if(keepY!==null&&window.scrollY!==keepY){window.scrollTo(0,keepY);
   requestAnimationFrame(()=>{if(window.scrollY!==keepY)window.scrollTo(0,keepY)})}}
+function embyLibsHTML(libs,selected){libs=libs||[];selected=selected||[];
+ if(!libs.length)return '<span class="none">还没获取媒体库，填好地址和密钥后点「获取媒体库」（不选就是全部媒体库）</span>';
+ const all=!selected.length;
+ return libs.map(l=>`<label title="${esc(l.name)}"><input type="checkbox" class="embylib" value="${esc(l.id)}" ${all||selected.includes(l.id)?'checked':''} onchange="embyLibSummary()"><span>${esc(l.name)}</span></label>`).join('')}
+function embyLibSummaryText(libs,selected){libs=libs||[];selected=selected||[];
+ if(!libs.length)return '全部媒体库';
+ const n=selected.length?libs.filter(l=>selected.includes(l.id)).length:libs.length;
+ return '已选择 '+n+' 个媒体库'}
+function embyLibSummary(){const boxes=[...document.querySelectorAll('.embylib')];
+ const el=$('emby-libsummary');if(el&&boxes.length)
+  el.textContent='已选择 '+boxes.filter(b=>b.checked).length+' 个媒体库'}
+// Selected library IDs for save/test: '' means all (every box
+// ticked, or no list fetched yet); null means none ticked.
+function selectedEmbyLibraryIDs(){const boxes=[...document.querySelectorAll('.embylib')];
+ if(!boxes.length)return (window._set.emby_library_ids||[]).join(',');
+ const on=boxes.filter(b=>b.checked);
+ if(!on.length)return null;
+ return on.length===boxes.length?'':on.map(b=>b.value).join(',')}
+function embyFormValues(){return{
+ emby_url:$('emby_url')?$('emby_url').value:'',emby_api_key:$('emby_api_key')?$('emby_api_key').value:'',
+ emby_user_id:$('emby_user_id')?$('emby_user_id').value:''}}
+function pickEmbyMarkerStyle(btn,v){const box=$('emby_marker_style');if(box){box.dataset.v=v;box.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===btn))}applyEmbyMarkerStyle(v)}
+async function loadEmbyLibraries(){const msg=$('emby-libmsg');if(msg)msg.textContent='获取中…';
+ try{const d=await api('/api/emby/libraries',{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify(embyFormValues())});
+  if(msg){msg.textContent=d.message;msg.style.color=d.ok?'var(--ok)':'var(--danger)'}
+  if(d.ok){window._set.emby_libraries=d.libraries||[];
+   const box=$('emby-libs');
+   if(box)box.innerHTML=embyLibsHTML(d.libraries,selectedEmbyLibraryIDs()===null?[]:(selectedEmbyLibraryIDs()||'').split(',').filter(Boolean));
+   embyLibSummary();toast('已获取媒体库，勾选后保存')}}
+ catch(e){if(msg){msg.textContent=e.message;msg.style.color='var(--danger)'}}}
+async function testEmby(){const box=$('test-emby');const ids=selectedEmbyLibraryIDs();
+ if(ids===null){if(box){box.textContent='媒体库一个都没勾，至少勾一个（全勾就是全部）';box.style.color='var(--danger)'}return}
+ if(box)box.textContent='连接中…';
+ try{const d=await api('/api/emby/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+  ...embyFormValues(),emby_library_ids:ids})});
+  if(box){box.textContent=d.message;box.style.color=d.ok?'var(--ok)':'var(--danger)'}
+  if(d.ok){window._set.emby_libraries=d.libraries||window._set.emby_libraries;
+   const libBox=$('emby-libs');
+   if(libBox&&d.libraries)libBox.innerHTML=embyLibsHTML(d.libraries,d.emby_library_ids||[]);
+   embyLibSummary();toast('Emby 已连接并同步')}}
+ catch(e){if(box){box.textContent=e.message;box.style.color='var(--danger)'}}}
 async function saveSettings(){const v=id=>$(id)?$(id).value:'';
  const sw=id=>$(id)?($(id).classList.contains('on')?'1':'0'):(window._set[id]===false?'0':'1');
+ const embyLibIDs=selectedEmbyLibraryIDs();
+ if(embyLibIDs===null){toast('媒体库一个都没勾，至少勾一个（全勾就是全部）');return}
  try{await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
  tpdb_key:v('tpdb_key'),cookie115:v('cookie115'),
  preview_udp_relay:sw('preview_udp_relay'),
@@ -6009,7 +6113,11 @@ async function saveSettings(){const v=id=>$(id)?$(id).value:'';
  gh_token:v('gh_token'),gh_cron:$('gh_cron')?v('gh_cron'):window._set.gh_cron,gh_repo:$('gh_repo')?v('gh_repo'):window._set.gh_repo,gh_branch:$('gh_branch')?v('gh_branch'):window._set.gh_branch,gh_path:$('gh_path')?v('gh_path'):window._set.gh_path,
  db_source_url:$('db_source_url')?v('db_source_url'):window._set.db_source_url,db_source_token:v('db_source_token'),
  db_source_cron_enabled:$('db_source_cron_enabled')?($('db_source_cron_enabled').classList.contains('on')?'1':'0'):(window._set.db_source_cron_enabled?'1':'0'),
- db_source_cron:$('db_source_cron')?v('db_source_cron'):window._set.db_source_cron})});
+ db_source_cron:$('db_source_cron')?v('db_source_cron'):window._set.db_source_cron,
+ emby_enabled:$('emby_enabled')?($('emby_enabled').classList.contains('on')?'1':'0'):(window._set.emby_enabled?'1':'0'),
+ emby_url:$('emby_url')?v('emby_url'):window._set.emby_url,emby_api_key:v('emby_api_key'),
+ emby_user_id:$('emby_user_id')?v('emby_user_id'):window._set.emby_user_id,emby_marker_style:$('emby_marker_style')?$('emby_marker_style').dataset.v:(window._set.emby_marker_style||'check'),
+ emby_library_ids:embyLibIDs})});
  toast('已保存');settingsPage(setTab,setSub)}catch(e){toast(e.message)}}
 // ---- import/export database: export/import, GitHub cron export, source update ----
 async function importCacheFile(){const f=$('dbimportfile')&&$('dbimportfile').files[0];const msg=$('dbimportmsg');

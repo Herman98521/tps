@@ -46,6 +46,13 @@ type Scene struct {
 	// serve without searching (0 = nothing cached yet); drives
 	// the scene-card mark template. Filled by applyResourceCounts.
 	ResourceCount int `json:"resource_count,omitempty"`
+	// InEmby/EmbyKnown: Emby library state for the card's
+	// four-way distinction (has/no resources x in/not in
+	// Emby). EmbyKnown is true only after a successful Emby
+	// sync, so "Emby没有" is never shown before TPS actually
+	// knows the library contents. Filled by applyEmbyMarks.
+	InEmby    bool `json:"in_emby,omitempty"`
+	EmbyKnown bool `json:"emby_known,omitempty"`
 	// CollectedAt/CollectSource: 最近 page only — when this
 	// scene's resources were collected (RSS / manual search)
 	// and from where. Transient, filled by latestCollectedScenes.
@@ -1001,6 +1008,7 @@ func similarScenes(sc Scene) []Scene {
 	}
 	applyMarks(out)
 	applyResourceCounts(out)
+	applyEmbyMarks(out)
 	return out
 }
 
@@ -1062,6 +1070,7 @@ func listScenes(page, perPage int, f Filters, force bool) map[string]any {
 	marksWG.Add(1)
 	go func() { defer marksWG.Done(); applyResourceCounts(items) }()
 	applyMarks(items)
+	applyEmbyMarks(items)
 	marksWG.Wait()
 	filtered := applyFilters(items, f)
 	firstCreated := ""
