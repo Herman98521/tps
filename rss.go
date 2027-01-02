@@ -100,7 +100,7 @@ var notifyVariables = []struct {
 	{"scene_url", "场景链接"},
 	{"scene_label", "转投场景（片商.日期 片名，如 Blacked.25.08.01 片名）"},
 	{"scene_link", "转投场景标题带链接（点开跳 TPS 场景详情页）"},
-	{"performers_block", "演员块（标题下，每行性别图标+演员名链接跳演员详情页；同一块里最多先露 2 位，其余遮住、点开看全部）"},
+	{"performers_block", "演员块（标题下，每行性别图标+演员名链接跳演员详情页；同一块里最多先露 2 位，其余折叠、展开看全部）"},
 	{"origin_link", "原场景链接（转投成功后显示，点开跳原来不匹配的场景详情页）"},
 	{"origin_label", "原场景（片商.日期 片名）"},
 	{"origin_url", "原场景链接地址"},
@@ -2464,10 +2464,11 @@ func tgGenderIcon(gender string) string {
 // performersBlockHTML is the performer block under the redirect
 // title (user, 2027-01-02): one line per performer, gender icon
 // + name linking to the TPS performer detail page. Everyone sits
-// in ONE blockquote so the block never breaks in two: the first
-// 2 performers show directly and everyone else is wrapped in a
-// Telegram spoiler, hidden until tapped. (An expandable
-// blockquote always reveals 3 lines, which would show 3.)
+// in ONE expandable blockquote so the block never breaks in two
+// and the rest folds away (not spoiler-masked). Telegram folds
+// an expandable blockquote to its first 3 lines, so line 3 is a
+// zero-width placeholder: collapsed, only the first 2 performers
+// show; expanding reveals everyone else below the blank line.
 // The block carries its own leading newline so the default
 // template can sit it right after {{scene_link}} with no blank
 // line when a scene has no performers.
@@ -2502,8 +2503,8 @@ func performersBlockHTML(sc Scene) string {
 	if len(lines) <= 2 {
 		return "\n<blockquote>" + strings.Join(lines, "\n") + "</blockquote>"
 	}
-	return "\n<blockquote>" + strings.Join(lines[:2], "\n") +
-		"\n<tg-spoiler>" + strings.Join(lines[2:], "\n") + "</tg-spoiler></blockquote>"
+	return "\n<blockquote expandable>" + strings.Join(lines[:2], "\n") +
+		"\n\u200b\n" + strings.Join(lines[2:], "\n") + "</blockquote>"
 }
 
 // ensurePerformersBlock puts the performer block under the
@@ -2600,7 +2601,7 @@ WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(
 
 // notifyRedirect sends one Telegram message per redirected
 // scene: cover photo on top, then the redirect template
-// (default: 片商.日期 片名 / 演员块（同一块最多露2位、其余遮住）/ ✅转投成功 / 共转投N条 /
+// (default: 片商.日期 片名 / 演员块（同一块最多露2位、其余折叠）/ ✅转投成功 / 共转投N条 /
 // 最优一条🧲名称+代码块磁力). Gated by the master switch and its own
 // 转投通知 switch.
 func notifyRedirect(sc Scene, from Scene, magnets []Resource, source string) {
