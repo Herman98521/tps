@@ -1394,7 +1394,7 @@ func manualRunSnapshot(sc Scene) (resourceResult, bool, bool) {
 		return resourceResult{}, false, false
 	}
 	result, done := run.snapshot()
-	return result, done, true
+	return refreshRedirectAnnotation(result, sc), done, true
 }
 
 // fetchResourcesLimited is the auto-crawl path: per-source
@@ -2248,7 +2248,7 @@ func fetchResourcesManual(sc Scene, codes []string, plugins []Plugin,
 					run, _ := getManualRunSeeded(sc, codes, plugins, cacheKey,
 						notice, false, d.Items, d.Attempts, inc)
 					run.startUnresolvedNAS()
-					return run.waitEarly()
+					return refreshRedirectAnnotation(run.waitEarly(), sc)
 				}
 				return d
 			}
@@ -2268,10 +2268,10 @@ func fetchResourcesManual(sc Scene, codes []string, plugins []Plugin,
 		run.startUnresolvedNAS()
 	}
 	if wait {
-		return run.waitEarly()
+		return refreshRedirectAnnotation(run.waitEarly(), sc)
 	}
 	result, _ := run.snapshot()
-	return result
+	return refreshRedirectAnnotation(result, sc)
 }
 
 // ---------- 115 ----------

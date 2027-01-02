@@ -1528,3 +1528,10 @@
 
 - [x] 有的转投通知没有原场景链接（如 Vixen 那条）：sweep 记 originKeyByHash→resolveOriginScene，notify 带 origin 并补 mismatch_redirects 记录；lookupRedirectOrigin 不再限 status=matched
 - [ ] NAS 实机待验证
+
+## 2027.01.02-1056 原场景转投标签缺失 + 全量转投失败列表
+
+- [x] 李总截图：HookupHotshot 已转投成功（TG 已通知），原场景详情不匹配行没有转投成功标签和直达按钮
+- [x] 根因：手动搜索快照判定落地前建好、2 分钟内下发旧标注，旧 unmatched 判定让轮询停掉；磁力已存对的场景但判定记录缺失时补记录只在启动跑。修：refreshRedirectAnnotation 每次下发/轮询重新标注、缺失目标当场节流补记录再查、全量转投运行时未定行计 pending 保持轮询、标注查库失败写日志
+- [x] 追加：全量转投失败要能看到失败列表和原因，可选重试。进度条下「失败 / 没匹配到列表」逐组名+原因+条数，判定记录存 reason/name 重启可恢复，「重试失败 / 没匹配到的」按钮只重试未匹配/失败、已匹配跳过
+- [ ] NAS 实机待验证：原场景标签/直达按钮出现、失败列表与重试

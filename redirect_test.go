@@ -31,10 +31,10 @@ func TestMismatchRedirect(t *testing.T) {
 	// background redirect; storage reuses storeMatchedMagnets
 	// (alias cache + background unpack) and 最近 recording.
 	for file, wants := range map[string][]string{
-		"resources.go":   {"queueMismatchRedirects(sc, items)", "queueMismatchRedirects(sc, d.Items)", "annotateRedirectTargets(d.Items", "annotateRedirectTargets(result.Items"},
-		"web/index.html": {"✅ 转投成功", "直达匹配场景 →", "redirect_slug", "redirect_pending", "无感刷新"},
+		"resources.go":   {"queueMismatchRedirects(sc, items)", "queueMismatchRedirects(sc, d.Items)", "annotateRedirectTargets(d.Items", "annotateRedirectTargets(result.Items", "refreshRedirectAnnotation(run.waitEarly(), sc)", "refreshRedirectAnnotation(result, sc)"},
+		"web/index.html": {"✅ 转投成功", "直达匹配场景 →", "redirect_slug", "redirect_pending", "无感刷新", "失败 / 没匹配到列表", "重试失败 / 没匹配到的"},
 		"rss.go":         {"origin_link", "原场景：", "lookupRedirectOrigin"},
-		"redirect.go":    {"matchRSSScene(rssEntry{Title: group[0].Name}, group)", "storeMatchedMagnets(sc, rs, label", "recordCollectedScene(sc, label)", `"转投"`, "mismatch_redirects", "backfillRedirectRecordsFromCache", "backfill-v1", "resourceHashOf"},
+		"redirect.go":    {"matchRSSScene(rssEntry{Title: group[0].Name}, group)", "storeMatchedMagnets(sc, rs, label", "recordCollectedScene(sc, label)", `"转投"`, "mismatch_redirects", "backfillRedirectRecordsFromCache", "backfill-v1", "resourceHashOf", "refreshRedirectAnnotation", "redirectBackfillMu", "sweepRunning", "recordSweepFailure", "redirectSweepFailure"},
 		"main.go":        {"redirectDDL", "backfillRedirectRecordsFromCache()"},
 	} {
 		raw, err := os.ReadFile(file)

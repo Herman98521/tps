@@ -33,6 +33,8 @@ import (
 const redirectDDL = `
 CREATE TABLE IF NOT EXISTS mismatch_redirects(hash TEXT NOT NULL, from_slug TEXT NOT NULL DEFAULT '', to_slug TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '', checked_at BIGINT NOT NULL DEFAULT 0, PRIMARY KEY(hash, from_slug));
 CREATE TABLE IF NOT EXISTS redirect_search_pending(slug TEXT PRIMARY KEY, pending_at BIGINT NOT NULL DEFAULT 0, searched_at BIGINT NOT NULL DEFAULT 0);
+ALTER TABLE mismatch_redirects ADD COLUMN IF NOT EXISTS reason TEXT NOT NULL DEFAULT '';
+ALTER TABLE mismatch_redirects ADD COLUMN IF NOT EXISTS name TEXT NOT NULL DEFAULT '';
 `
 
 type redirectJob struct {
@@ -301,27 +303,67 @@ func collectHistoricalMismatches(results []resourceResult) []Resource {
 
 // Manual full redirect sweep (user, 2027-01-02: 转投通知旁边
 // 加全量转投按钮，点击对所有不匹配资源全量转投，带进度条).
+type redirectSweepFailure struct {
+	Name   string `json:"name"`
+	Reason string `json:"reason"`
+	Count  int    `json:"count"`
+}
+
 var redirectSweepState = struct {
 	sync.Mutex
-	Running   bool `json:"running"`
-	Total     int  `json:"total"`
-	Done      int  `json:"done"`
-	Matched   int  `json:"matched"`
-	Unmatched int  `json:"unmatched"`
-	Failed    int  `json:"failed"`
+	Running   bool                   `json:"running"`
+	Total     int                    `json:"total"`
+	Done      int                    `json:"done"`
+	Matched   int                    `json:"matched"`
+	Unmatched int                    `json:"unmatched"`
+	Failed    int                    `json:"failed"`
+	Failures  []redirectSweepFailure `json:"failures"`
 }{}
 
 func redirectSweepStatus() map[string]any {
+	redirectSweepState.Lock()
+	needLoad := redirectSweepState.Failures == nil && !redirectSweepState.Running
+	redirectSweepState.Unlock()
+	if needLoad && pool != nil {
+		// After a restart the in-memory list is gone; rebuild it
+		// from the recorded unmatched verdicts (name + reason).
+		if rows, err := pool.Query(context.Background(),
+			`SELECT name, reason, COUNT(*) FROM mismatch_redirects
+			 WHERE status='unmatched' AND name<>''
+			 GROUP BY name, reason ORDER BY MAX(checked_at) DESC LIMIT 1000`); err == nil {
+			loaded := []redirectSweepFailure{}
+			for rows.Next() {
+				var f redirectSweepFailure
+				if rows.Scan(&f.Name, &f.Reason, &f.Count) == nil {
+					if f.Reason == "" {
+						f.Reason = "没匹配到其他场景"
+					}
+					loaded = append(loaded, f)
+				}
+			}
+			rows.Close()
+			redirectSweepState.Lock()
+			if redirectSweepState.Failures == nil {
+				redirectSweepState.Failures = loaded
+			}
+			redirectSweepState.Unlock()
+		}
+	}
 	redirectSweepState.Lock()
 	defer redirectSweepState.Unlock()
 	pct := 0
 	if redirectSweepState.Total > 0 {
 		pct = redirectSweepState.Done * 100 / redirectSweepState.Total
 	}
+	failures := redirectSweepState.Failures
+	if failures == nil {
+		failures = []redirectSweepFailure{}
+	}
 	return map[string]any{"running": redirectSweepState.Running,
 		"total": redirectSweepState.Total, "done": redirectSweepState.Done,
 		"matched": redirectSweepState.Matched, "unmatched": redirectSweepState.Unmatched,
-		"failed": redirectSweepState.Failed, "percent": pct}
+		"failed": redirectSweepState.Failed, "percent": pct,
+		"failures": failures}
 }
 
 func redirectSweepHandler(w http.ResponseWriter, r *http.Request) {
@@ -337,6 +379,21 @@ func redirectSweepHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func sweepHistoricalMismatchRedirects() { runRedirectSweep(false) }
+
+// recordSweepFailure adds one group to the visible failure list
+// (user, 2027-01-02: 全量转投失败要能看到失败列表和原因，可选
+// 重试). Unmatched groups and hard failures both list, with the
+// plain reason; the retry button re-runs the sweep, which only
+// re-judges unmatched/failed (matched hashes are skipped).
+func recordSweepFailure(name, reason string, count int) {
+	if reason == "" {
+		reason = "没匹配到其他场景"
+	}
+	redirectSweepState.Lock()
+	redirectSweepState.Failures = append(redirectSweepState.Failures,
+		redirectSweepFailure{Name: name, Reason: reason, Count: count})
+	redirectSweepState.Unlock()
+}
 
 // resolveOriginScene maps a resource_cache row key back to
 // its scene: slug-pinned rows carry the slug directly, search
@@ -405,6 +462,7 @@ func runRedirectSweep(manual bool) {
 	redirectSweepState.Running = true
 	redirectSweepState.Total, redirectSweepState.Done = 0, 0
 	redirectSweepState.Matched, redirectSweepState.Unmatched, redirectSweepState.Failed = 0, 0, 0
+	redirectSweepState.Failures = nil
 	redirectSweepState.Unlock()
 	defer func() {
 		redirectSweepState.Lock()
@@ -538,6 +596,7 @@ func runRedirectSweep(manual bool) {
 				sc, matched, reason := matchRSSScene(rssEntry{Title: group[0].Name}, group)
 				if len(matched) == 0 && strings.Contains(reason, "TPDB 搜索失败") {
 					storeMu.Lock()
+					recordSweepFailure(group[0].Name, reason, len(group))
 					failedCount += len(group)
 					doneCount++
 					redirectSweepState.Lock()
@@ -603,11 +662,20 @@ func runRedirectSweep(manual bool) {
 						unmatchedCount++
 					}
 					_, _ = pool.Exec(context.Background(),
-						`INSERT INTO mismatch_redirects(hash,from_slug,to_slug,status,checked_at)
-				 VALUES($1,$2,$3,$4,$5)
+						`INSERT INTO mismatch_redirects(hash,from_slug,to_slug,status,checked_at,reason,name)
+				 VALUES($1,$2,$3,$4,$5,$6,$7)
 				 ON CONFLICT(hash,from_slug) DO UPDATE SET to_slug=excluded.to_slug,
-				   status=excluded.status, checked_at=excluded.checked_at`,
-						h, historyRedirectFrom, toSlug, status, now)
+				   status=excluded.status, checked_at=excluded.checked_at,
+				   reason=excluded.reason, name=excluded.name`,
+						h, historyRedirectFrom, toSlug, status, now,
+						map[bool]string{true: "", false: reason}[status == "matched"], r.Name)
+				}
+				if len(matchedHashes) < len(group) {
+					fr := reason
+					if len(matched) > 0 && len(matchedHashes) == 0 {
+						fr = "匹配到了但写入对的场景失败，下次重试"
+					}
+					recordSweepFailure(group[0].Name, fr, len(group)-len(matchedHashes))
 				}
 				if len(storedRes) > 0 {
 					markRedirectSearchPending(sc)
@@ -746,11 +814,32 @@ func backfillRedirectRecordsFromCache() {
 	}
 }
 
+// redirectBackfillMu throttles the live backfill below: at most
+// one scan of the slug-pinned 转投 cache rows per minute.
+var redirectBackfillMu = struct {
+	sync.Mutex
+	last time.Time
+}{}
+
 // annotateRedirectTargets marks mismatch rows that already
 // redirected successfully: the row keeps its mismatch badge on
 // this page and gains a ✅ 转投成功 tag plus a direct button to
 // the matched scene (user, 2027-01-02). Records come from
 // mismatch_redirects (this scene or the history sweep).
+//
+// User screenshot 2027-01-02 (HookupHotshot row on the Tushy
+// origin page, TG had just reported 转投成功, no tag/button):
+// two gaps could hide the tag — the detail result was a manual
+// -search snapshot built before the verdict landed (served
+// stale for up to 2 minutes, polling already stopped because
+// an older unmatched verdict counted as judged), and a magnet
+// stored into its scene with a 转投 source but no verdict row
+// (backfill only ran at startup). Fixes: every serve path
+// re-annotates fresh (refreshRedirectAnnotation), a missing
+// target triggers the cache backfill live (throttled) and a
+// re-query, and while a full sweep is running an untargeted
+// mismatch row counts as pending so the page keeps polling
+// until its verdict lands.
 func annotateRedirectTargets(items []Resource, fromSlug string) int {
 	if pool == nil {
 		return 0
@@ -769,46 +858,71 @@ func annotateRedirectTargets(items []Resource, fromSlug string) int {
 	if len(hashes) == 0 {
 		return 0
 	}
-	// All verdicts for these hashes: matched rows get the tag;
-	// a hash with no verdict yet (or an unmatched verdict older
-	// than the 30-day recheck window, which queueMismatchRedirects
-	// re-queues) counts as pending so the detail page keeps
-	// silently polling until the verdict lands.
-	rows, err := pool.Query(context.Background(),
-		`SELECT mr.hash, mr.to_slug, mr.status, mr.checked_at, COALESCE(sc.data->>'title','')
-		 FROM mismatch_redirects mr
-		 LEFT JOIN scene_cache sc ON sc.slug=mr.to_slug
-		 WHERE mr.hash = ANY($1)`, hashes)
-	if err != nil {
-		return 0
-	}
-	defer rows.Close()
-	targets := map[string][2]string{}
-	judged := map[string]bool{}
-	for rows.Next() {
-		var h, slug, status, title string
-		var checked int64
-		if rows.Scan(&h, &slug, &status, &checked, &title) != nil {
-			continue
+	query := func() (map[string][2]string, map[string]bool) {
+		targets := map[string][2]string{}
+		judged := map[string]bool{}
+		rows, err := pool.Query(context.Background(),
+			`SELECT mr.hash, mr.to_slug, mr.status, mr.checked_at, COALESCE(sc.data->>'title','')
+			 FROM mismatch_redirects mr
+			 LEFT JOIN scene_cache sc ON sc.slug=mr.to_slug
+			 WHERE mr.hash = ANY($1)`, hashes)
+		if err != nil {
+			logWarn("转投标签标注失败：读取转投记录出错，原因 %v；不匹配行这次不带「✅ 转投成功」标签，下次打开详情页重试", err)
+			return targets, judged
 		}
-		if status == "matched" && slug != "" {
-			judged[h] = true
-			if slug != fromSlug {
-				if _, ok := targets[h]; !ok {
-					targets[h] = [2]string{slug, title}
-				}
+		defer rows.Close()
+		for rows.Next() {
+			var h, slug, status, title string
+			var checked int64
+			if rows.Scan(&h, &slug, &status, &checked, &title) != nil {
+				continue
 			}
-		} else if status == "unmatched" && time.Since(time.Unix(checked, 0)) < 30*24*time.Hour {
-			judged[h] = true
+			h = strings.ToLower(h)
+			if status == "matched" && slug != "" {
+				judged[h] = true
+				if slug != fromSlug {
+					if _, ok := targets[h]; !ok {
+						targets[h] = [2]string{slug, title}
+					}
+				}
+			} else if status == "unmatched" && time.Since(time.Unix(checked, 0)) < 30*24*time.Hour {
+				judged[h] = true
+			}
+		}
+		return targets, judged
+	}
+	targets, judged := query()
+	missing := false
+	for _, h := range hashes {
+		if _, ok := targets[h]; !ok {
+			missing = true
 		}
 	}
+	if missing {
+		redirectBackfillMu.Lock()
+		if time.Since(redirectBackfillMu.last) > time.Minute {
+			redirectBackfillMu.last = time.Now()
+			redirectBackfillMu.Unlock()
+			backfillRedirectRecordsFromCache()
+			targets, judged = query()
+		} else {
+			redirectBackfillMu.Unlock()
+		}
+	}
+	redirectSweepState.Lock()
+	sweepRunning := redirectSweepState.Running
+	redirectSweepState.Unlock()
 	pending := 0
 	for _, h := range hashes {
-		if !judged[h] {
+		if _, ok := targets[h]; ok {
+			continue
+		}
+		if !judged[h] || sweepRunning {
 			pending++
 		}
 	}
 	for i := range items {
+		items[i].RedirectSlug, items[i].RedirectLabel = "", ""
 		if t, ok := targets[resourceHashOf(items[i])]; ok &&
 			items[i].MatchStatus == "mismatch" {
 			items[i].RedirectSlug = t[0]
@@ -816,4 +930,19 @@ func annotateRedirectTargets(items []Resource, fromSlug string) int {
 		}
 	}
 	return pending
+}
+
+// refreshRedirectAnnotation re-annotates a result about to be
+// served, on a copy of its items, so a snapshot built before a
+// redirect verdict landed still shows the ✅ 转投成功 tag and
+// 直达 button on the next poll/open instead of serving the
+// stale annotation (user screenshot 2027-01-02).
+func refreshRedirectAnnotation(result resourceResult, sc Scene) resourceResult {
+	if len(result.Items) == 0 {
+		return result
+	}
+	items := append([]Resource(nil), result.Items...)
+	result.Items = items
+	result.RedirectPending = annotateRedirectTargets(items, sceneSlugOf(sc))
+	return result
 }
