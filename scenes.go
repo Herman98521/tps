@@ -1294,6 +1294,13 @@ func listScenesGlobal(page, perPage int, f Filters, force bool) map[string]any {
 	if page < 1 {
 		page = 1
 	}
+	// 初始数据库完整时全局筛选走本地查表（AVDB 已入库式），
+	// 不完整时回退逐页扫描，绝不拿半截索引冒充全量。
+	if !force {
+		if res, ok := localListScenesGlobal(page, perPage, f); ok {
+			return res
+		}
+	}
 	res := scanGlobalMatches(f, force)
 	total := len(res.items)
 	lastPage := lastPageFor(total, perPage)

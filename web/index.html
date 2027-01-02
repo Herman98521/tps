@@ -1960,7 +1960,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <div id="topprogress" aria-hidden="true"></div>
 <canvas id="snowbg" aria-hidden="true"></canvas>
 
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-2311</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-2328</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -1985,6 +1985,16 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
  <div id="logbody">加载中…</div>
 </div></div>
 
+<div class="modal" id="initialdbmodal"><div class="sheet" style="max-width:620px">
+ <h3 style="margin:0 0 6px">拉取初始数据库？</h3>
+ <p><small>本地还没有 TPDB 全量场景索引。拉取公开初始数据库（GitHub 分片，带校验）后，全局筛选有资源/Emby已有都是本地查表秒出。也可以先跳过正常使用，后台会全量拉取慢慢补齐，之后在设置 → 数据库 → 初始数据库随时能拉。</small></p>
+ <p id="initialdb-modal-status"><small></small></p>
+ <div class="crawlbar" id="initialdb-modal-bar" style="display:none"><i id="initialdb-modal-fill" style="width:0%"></i></div>
+ <div class="crawlstats" id="initialdb-modal-stats" style="display:none"></div>
+ <div class="row"><button onclick="initialDBModalImport()">拉取初始数据库</button>
+ <button class="ghost" onclick="initialDBModalSkip()">跳过，先正常用</button></div>
+</div></div>
+
 <div class="modal" id="sharemodal" onclick="if(event.target===this)closeShare()"><div class="sheet" style="max-width:760px">
  <h3 style="margin:0 0 6px">我来分享</h3>
  <small>不用注册账号，填好链接保存就行；每次上传都会随机生成一个头像和昵称。分享与本片无关的链接会被删除。</small>
@@ -2003,6 +2013,10 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
   <button class="ghost" onclick="closeHomeRowEdit()">关闭</button>
  </div>
 </div></div>
+<div id="initialdb-strip" style="display:none;position:fixed;left:12px;right:12px;bottom:12px;z-index:60;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:10px 14px;box-shadow:0 8px 30px rgba(0,0,0,.35);cursor:pointer" onclick="navTo('/settings/database/initialdb')" title="初始数据库进度，点开看详情">
+ <div style="display:flex;justify-content:space-between;gap:10px;font-size:13px"><b>初始数据库</b><span id="initialdb-strip-text">加载中…</span></div>
+ <div class="crawlbar" style="margin:8px 0 2px"><i id="initialdb-strip-fill" style="width:0%"></i></div>
+</div>
 <div id="toast"></div>
 <script>
 const $=id=>document.getElementById(id);
@@ -3804,7 +3818,8 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <div class="wikicard" id="wiki-db"><h2>数据库</h2><ul>
  <li>设置 → 数据库：可只读预览各表（可排序、每页 25/50/100，密钥和磁链打码）。</li>
  <li>可导出缓存的资源和解包结果分享给别人，也可导入别人分享的，导入的匹配资源自动后台解包。</li>
- <li>自动导出到 GitHub、从自定义数据库源更新都用 cron 定时表达式设置，页面上有可视化对照和下次运行预览。</li></ul></div>
+ <li>自动导出到 GitHub、从自定义数据库源更新都用 cron 定时表达式设置，页面上有可视化对照和下次运行预览。</li>
+ <li>初始数据库（设置 → 数据库 → 初始数据库）：TPDB 全部场景的瘦身索引存在本地 Postgres（片名、日期、片商、演员、标签、封面地址；封面仍走 TPDB CDN 直连不存 NAS，详情打开再拉，不含任何密钥和磁力）。新建 Docker 登录后会提示拉取公开初始数据库（GitHub Release 分片+清单校验），可以跳过先正常用、后台全量拉取慢慢补齐；填好 TPDB Key 后后台自动按日期分区全量拉取（断点续爬、重启接着拉、撞 TPDB 限流自动暂停降速），拉完每 5 分钟增量补新场景、每天复查近 30 天。索引完整后全局筛选有资源/无资源、Emby已有/没有走本地查表秒出（Emby 同步后把已有状态落成本地表）；索引还没完整时仍走原来的逐页扫描，不会拿半截索引冒充全量。拉完可在设置里点「导出并发布到公开 GitHub」，把分片发布到公开仓库，别人新建 Docker 就能直接拉。</li></ul></div>
  <div class="wikicard" id="wiki-ui"><h2>界面与主题</h2><ul>
  <li>十九套主题、白天/黑夜自动切换（7:00–19:00 白天），顶栏调色板或设置 → 系统里选；其中「黑」是黑色主题（纯黑顶栏、纯黑背景、深灰卡片，强调色是 TPS logo 的粉色，白天黑夜完全一样、背景纯黑）。演员性别颜色不跟主题走，永远是女粉、男蓝、跨性别紫、非二元黄、间性青、未知灰。</li>
  <li>导航可放顶部或侧边（设置 → 系统），侧栏可折叠；语言中/英/日只显示国旗。</li>
@@ -5923,7 +5938,7 @@ const SET_SUB={network:[['api','API'],['proxy','代理'],['bypass','过 CF'],['q
  plugins:[['plugins','资源站插件'],['match','资源匹配逻辑']],
  rss:[['feeds','RSS订阅'],['records','收录记录']],
  notify:[['telegram','Telegram通知']],
- database:[['db','数据库预览'],['dbshare','导入导出数据库']],
+ database:[['db','数据库预览'],['dbshare','导入导出数据库'],['initialdb','初始数据库']],
  system:[['system','系统'],['crawl','自动获取资源']]};
 let setSub='';
 async function settingsPage(tab,sub){renderTabs('');$('filterbtn').style.display='none';
@@ -6088,6 +6103,21 @@ function renderSettings(){const s=window._set,rules=window._rules;
  else if(setTab==='database'&&setSub==='db')body=`<div class="setcard"><h2>数据库预览 <span class="dbbadge">只读</span></h2>
   <p><small>只能看，不能下载、不能导出、不能修改：接口只接受 GET 且在只读事务里查询；密钥、Cookie、密码和磁链在服务端打码，不会发到浏览器。点表名看表结构和数据，点列名表头可升/降序排序。</small></p>
   <div id="dbbox">加载中…</div></div>`;
+ else if(setTab==='database'&&setSub==='initialdb')body=`<div class="setcard"><h2>初始数据库（TPDB 全量本地索引）</h2>
+  <p><small>把 TPDB 全部场景的瘦身索引（片名、日期、片商、演员、标签、封面地址，不含封面图片、不含任何密钥和磁力）存到本地 Postgres，之后全局筛选有资源/无资源、Emby已有/没有都是本地查表秒出，跟 AVDB 已入库筛选一个道理。新建 Docker 登录后会提示拉取公开初始数据库（GitHub Release 分片，带校验），可以跳过先正常用、后台全量拉取慢慢补齐；填好 TPDB Key 后后台会自动按日期分区全量拉取（断点续爬、撞限流自动暂停），拉完每 5 分钟增量补新、每天复查近 30 天。索引完整之前全局筛选仍走原来的逐页扫描，不会拿半截索引冒充全量。</small></p>
+  <div class="setrow"><div class="lab"><b>当前状态</b><small id="initialdb-status">加载中…</small></div>
+  <div class="ctl"><button class="ghost" onclick="loadInitialDB()">刷新状态</button></div></div>
+  <div class="crawlbar" id="initialdb-bar" style="display:none"><i id="initialdb-bar-fill" style="width:0%"></i></div>
+  <div class="crawlstats" id="initialdb-stats" style="display:none"></div>
+  <div class="setrow"><div class="lab"><b>拉取公开初始数据库</b><small>从公开 GitHub 仓库的 initialdb 发布分片下载导入（校验不过会写明，再点一次修复）；还没发布时会写明，可以先跳过</small></div>
+  <div class="ctl"><button onclick="initialDBAction('import')">拉取初始数据库</button></div></div>
+  <div class="setrow"><div class="lab"><b>后台全量拉取 TPDB</b><small>按日期分区拉全部场景存本地，断点续爬、重启接着拉，撞 TPDB 限流自动暂停降速；需要先填 TPDB Key</small></div>
+  <div class="ctl"><button class="ghost" onclick="initialDBAction('crawl')">开始/继续全量拉取</button>
+  <button class="ghost" onclick="initialDBAction('stop')">停止</button></div></div>
+  <div class="setrow"><div class="lab"><b>导出并发布到公开 GitHub</b><small>把本地全量索引打包成分片+清单，发布到公开仓库的 Release（initialdb-日期），别人新建 Docker 就能拉；需要先在「导入导出数据库」填 GitHub Token</small></div>
+  <div class="ctl"><button class="ghost" onclick="initialDBAction('export')">导出并发布</button></div></div>
+  <div class="setrow"><div class="lab"><b>跳过</b><small>先正常使用，不拉公开初始数据库；后台全量拉取仍会补齐，之后随时能回来拉</small></div>
+  <div class="ctl"><button class="ghost" onclick="initialDBAction('skip')">跳过</button><span id="initialdb-msg" style="flex-basis:100%"></span></div></div></div>`;
  else if(setTab==='database'&&setSub==='dbshare')body=`<div class="setcard"><h2>导入导出数据库</h2>
   <p><small>把缓存资源（含用户上传的资源，和爬到的存同一个表）导出成一个文件，迁移站点或重装 Docker 后导入就不用重新搜索。导入是合并不是覆盖：原来已有的数据不会被清掉。注意：导出文件含全部资源链接，只能自己备份，不要公开分享。</small></p>
   <div class="setrow"><div class="lab"><b>导出数据库</b><small>下载完整备份文件（含上传资源），自己备份或迁移站点用，不要公开分享</small></div>
@@ -6153,7 +6183,7 @@ function renderSettings(){const s=window._set,rules=window._rules;
  $('app').innerHTML=`<div class="settingswrap">
  <div class="settabs"><div class="row1">${row1}</div><div class="row2">${row2}</div></div>${body}
  <div class="setfoot"><a href="https://github.com/Herman98521/tps" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.55v-2.17c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.76 2.69 1.25 3.35.96.1-.75.4-1.25.72-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.25 1.27.41.36.78 1.06.78 2.14v3.17c0 .3.2.67.8.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>项目地址 GitHub</a><a href="https://github.com/Herman98521/tps/issues" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/></svg>反馈问题 Issues</a><a href="/wiki" onclick="event.preventDefault();navTo('/wiki')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4a2 2 0 0 0-2-2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>Wiki 使用说明</a></div></div>`;
- if(setTab==='database'&&setSub==='db')loadDbPreview();if(setTab==='system'&&setSub==='crawl')loadCrawl();if(setTab==='rss')pollRSS();initCronEditors();
+ if(setTab==='database'&&setSub==='db')loadDbPreview();if(setTab==='database'&&setSub==='initialdb')loadInitialDB();if(setTab==='system'&&setSub==='crawl')loadCrawl();if(setTab==='rss')pollRSS();initCronEditors();
  const _on=document.querySelector('.settabs .row1 button.on');
  if(_on){const _row=_on.parentElement;_row.scrollLeft=Math.max(0,_on.offsetLeft-(_row.clientWidth-_on.offsetWidth)/2)}
  if(keepY!==null&&window.scrollY!==keepY){window.scrollTo(0,keepY);
@@ -6232,6 +6262,73 @@ async function importCacheFile(){const f=$('dbimportfile')&&$('dbimportfile').fi
    ?`导入完成：认出场景 ${d.scenes}、资源 ${d.resources} 条；无法匹配 ${d.unmatched}、坏磁力 ${d.bad_magnets}、重复 hash ${d.duplicate_hashes}（认不出来的多为只有演员/片商/日期/磁力，或片名少词、番号多零、日期写反）`
    :`导入完成：资源 新增 ${d.resource_inserted}、更新 ${d.resource_updated}、跳过 ${d.resource_skipped}；预览 新增 ${d.preview_inserted}、跳过 ${d.preview_skipped}；旧版上传资源 合并 ${d.user_resources_inserted||0}`;
   toast('导入完成')}catch(e){msg.textContent='导入失败：'+e.message}}
+let initialDBTimer=null;
+function initialDBStatusText(st){if(!st)return '';
+ const job=st.job||{};
+ let t='本地已入库 '+(st.count||0)+' 部';
+ t+=st.ready?'，索引完整，全局筛选走本地查表':'，索引还没完整，全局筛选先走逐页扫描';
+ if(st.crawl_done_at)t+='；全量拉取完成于 '+st.crawl_done_at;
+ if(st.imported_at)t+='；初始数据库拉取于 '+st.imported_at;
+ if(st.skipped)t+='；已选择跳过（后台仍在补齐）';
+ if(job.running)t+='；正在'+(job.message||'处理中');
+ else if(st.last_result)t+='；'+st.last_result;
+ return t}
+function initialDBPaint(st,barId,fillId,statsId){
+ const bar=$(barId),fill=$(fillId),stats=$(statsId);if(!bar||!fill||!stats)return;
+ const job=(st&&st.job)||{};const running=!!job.running;
+ const total=job.total>0?job.total:8441327;
+ const done=job.kind==='export'?(job.done||0):(st.count||job.done||0);
+ const pct=st.ready?100:Math.max(0,Math.min(100,total?done/total*100:0));
+ const show=true; // 进度常显
+ bar.style.display=show?'':'none';stats.style.display=show?'':'none';
+ fill.style.width=pct.toFixed(pct<10?1:0)+'%';
+ stats.innerHTML='<span>已入库 <b>'+done+' 部</b></span><span>进度 <b>'+pct.toFixed(pct<10?1:0)+'%</b></span>'
+  +(job.total>0?'<span>共 <b>'+job.total+'</b></span>':'<span>全量约 <b>844 万部</b></span>')
+  +(running?'<span>'+esc(job.message||'正在处理')+'</span>':'')}
+async function loadInitialDB(){const el=$('initialdb-status');if(!el)return;
+ try{const st=await api('/api/initialdb/status');el.textContent=initialDBStatusText(st);
+  initialDBPaint(st,'initialdb-bar','initialdb-bar-fill','initialdb-stats');
+  clearTimeout(initialDBTimer);
+  if(st.job&&st.job.running)initialDBTimer=setTimeout(loadInitialDB,2000)}
+ catch(e){el.textContent='状态加载失败：'+e.message}}
+async function initialDBAction(act){const msg=$('initialdb-msg');
+ try{const d=await api('/api/initialdb/'+act,{method:'POST'});
+  if(msg){msg.textContent=d.message||'';msg.style.color=d.ok?'var(--ok)':'var(--danger)'}
+  toast(d.message||'');loadInitialDB()}
+ catch(e){if(msg){msg.textContent=e.message;msg.style.color='var(--danger)'}toast(e.message)}}
+let initialDBStripTimer=null;
+async function initialDBStripPoll(){const strip=$('initialdb-strip');if(!strip)return;
+ try{const st=await api('/api/initialdb/status');
+  if(st.ready){strip.style.display='none';return}
+  strip.style.display='';
+  const job=st.job||{};const total=job.total>0?job.total:8441327;
+  const done=st.count||job.done||0;
+  const pct=Math.max(0,Math.min(100,total?done/total*100:0));
+  $('initialdb-strip-fill').style.width=pct.toFixed(pct<10?1:0)+'%';
+  $('initialdb-strip-text').textContent='已入库 '+done+' 部 · '+pct.toFixed(pct<10?1:0)+'%'
+   +(job.running?' · '+(job.message||'正在拉取'):' · 后台补齐中，点开看详情');
+  clearTimeout(initialDBStripTimer);
+  initialDBStripTimer=setTimeout(initialDBStripPoll,job.running?3000:15000)}
+ catch(e){clearTimeout(initialDBStripTimer);initialDBStripTimer=setTimeout(initialDBStripPoll,15000)}}
+async function initialDBPrompt(){try{const st=await api('/api/initialdb/status');
+  if(st.prompt){const m=$('initialdbmodal');if(m)m.classList.add('open')}}
+ catch(e){}}
+let initialDBModalTimer=null;
+async function initialDBModalPoll(){const el=$('initialdb-modal-status');
+ try{const st=await api('/api/initialdb/status');
+  initialDBPaint(st,'initialdb-modal-bar','initialdb-modal-fill','initialdb-modal-stats');
+  if(el)el.innerHTML='<small>'+esc(initialDBStatusText(st))+'</small>';
+  clearTimeout(initialDBModalTimer);
+  if(st.job&&st.job.running)initialDBModalTimer=setTimeout(initialDBModalPoll,2000);
+  else if(st.ready)setTimeout(()=>{$('initialdbmodal').classList.remove('open')},2000)}
+ catch(e){}}
+async function initialDBModalImport(){const el=$('initialdb-modal-status');
+ try{const d=await api('/api/initialdb/import',{method:'POST'});
+  if(el)el.innerHTML='<small>'+esc(d.message||'')+'</small>';
+  initialDBModalPoll()}
+ catch(e){if(el)el.innerHTML='<small>'+esc(e.message)+'，可以先跳过正常使用</small>'}}
+async function initialDBModalSkip(){try{await api('/api/initialdb/skip',{method:'POST'})}catch(e){}
+ $('initialdbmodal').classList.remove('open');toast('已跳过，先正常用，后台会慢慢补齐初始数据库')}
 async function githubExportNow(){const msg=$('ghexportmsg');msg.textContent='导出中…';
  try{const d=await api('/api/dbshare/github-export',{method:'POST'});msg.textContent=d.message;toast('已导出到 GitHub')}
  catch(e){msg.textContent='导出失败：'+e.message}}
@@ -6990,6 +7087,7 @@ applyTheme();
 applyNav();applyNavCollapse();
 tpdbConfig().catch(()=>{}); // config in parallel with first render
 route();
+initialDBPrompt();initialDBStripPoll();
 prewarmTab('latest',0); // 最近 covers ready before first tap
 if(window.requestIdleCallback)requestIdleCallback(()=>prewarmLists(),{timeout:2500});
 else setTimeout(prewarmLists,1200);

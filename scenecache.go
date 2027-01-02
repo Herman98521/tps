@@ -126,6 +126,7 @@ func storeSceneDetail(sc Scene, complete bool) {
 	if err != nil {
 		return
 	}
+	indexScenesAsync([]Scene{sc})
 	_, _ = pool.Exec(context.Background(), `
 INSERT INTO scene_cache(slug,scene_id,data,detail,updated) VALUES($1,$2,$3,$4,$5)
 ON CONFLICT(slug) DO UPDATE SET scene_id=excluded.scene_id,
@@ -186,6 +187,9 @@ func storeSceneListMode(f Filters, page, perPage int, items []Scene, lastPage, t
 		if storeScenes {
 			storeSceneDetail(sc, false)
 		}
+	}
+	if storeScenes {
+		indexScenesAsync(clean)
 	}
 	now := time.Now()
 	entry := cachedSceneList{Items: clean, LastPage: lastPage, Total: total,

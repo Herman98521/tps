@@ -560,6 +560,7 @@ func embySync(cfg embyConfig) (string, error) {
 			libNote += fmt.Sprintf("，另有 %d 个选中的库已不存在", len(missing))
 		}
 	}
+	go rebuildSceneIndexEmby()
 	msg := fmt.Sprintf("已连接 %s%s，%s，共 %d 部已入库，主页卡片会按设置里选的那一套给已入库的显示标记（标题旁圆勾或封面黑金书签，二选一）",
 		serverName, map[bool]string{true: "（用户 " + userName + "）", false: ""}[userName != ""], libNote, len(items))
 	logInfo("Emby 同步完成：%s；走 NAS 局域网流量", msg)
