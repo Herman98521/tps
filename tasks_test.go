@@ -21,7 +21,7 @@ func TestHeaderTaskIndicator(t *testing.T) {
 	// Running crawl names itself and carries the job message.
 	tk = initialDBHeaderTask(initialDBJob{Kind: "crawl", Running: true, Message: "正在拉 2000-12-08 到 2002-07-02，已入库 12530 部"}, 410, false)
 	if tk == nil || tk.Name != "初始数据库全量拉取" ||
-		!strings.Contains(tk.Detail, "正在拉 2000-12-08起") || strings.Contains(tk.Detail, "2002-07-02") {
+		!strings.Contains(tk.Detail, "正在拉 2000-12-08 到 2002-07-02") {
 		t.Fatalf("crawl task = %+v", tk)
 	}
 	// Complete and idle: nothing in the header.
@@ -66,6 +66,8 @@ func TestHeaderTaskIndicator(t *testing.T) {
 		`id="headertask"`, "ht-name", "ht-detail", "ht-bar",
 		"pointer-events:none", "/api/tasks/status", "pollHeaderTasks",
 		".brandrow{flex:none}", ".version{white-space:nowrap}",
+		// Long header lines scroll instead of truncating.
+		"htmarquee", "ht-scroll", "--ht-shift", "htSetLine",
 	} {
 		if !strings.Contains(string(html), want) {
 			t.Errorf("index.html missing %q", want)
