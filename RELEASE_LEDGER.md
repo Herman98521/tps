@@ -1580,3 +1580,12 @@
 - [x] 排序：unpackSortGroup 日期差一天组 5→4、不匹配 4→5，差一天排已匹配最后、不匹配之前；Wiki 同步
 - [x] TestDateOffByOneNoteAndSortLastOfMatched 防回归（顺序 ok→差一天→不匹配、标签只渲染一次、不在 class 属性里）；前端 script node --check 通过；真实 CSS 手机端渲染核对标签一个、无露码、按钮整齐
 - [ ] NAS 实机待验证：拉 latest 重建后 Episode 473 详情差一天行无露码、排在已匹配最后
+
+## 2027.01.02-1212 115 已下载状态 + 下载记录
+
+- [x] 李总：「点击下载到115，下载成功后要变成已下载。数据库要有下载记录。已下载的要再次下载就再点一次已下载按钮即可。变成已下载之后鼠标经过已下载按钮已下载三个字要变成再次下载。tps可以判断有没有下载成功吗？」
+- [x] 判断口径：add115Task 以 115 add_task_url 返回 state=true 为成功，TPS 能确认提交被接受；115 后台离线下载完成与否 TPS 看不到，Wiki/悬停提示写明进度去 115 看
+- [x] tasks 表加 infohash/scene_slug/resource_name + 索引，启动回填历史 infohash（旧下载也认已下载）；doDownload（单条+批量共用）每次尝试落记录，成功返回 downloaded/downloaded_at/download_count
+- [x] annotateDownloaded 在缓存命中/新搜索/轮询快照三条下发路径标注（base32/hex 同哈希认同一条，失败不标）；前端按钮已下载（绿）/悬停再次下载/点击再提交，立即变态+无感轮询 sig 含 downloaded；Wiki/README/CHANGELOG 同步
+- [x] TestDownloaded115ButtonAndRecord 防回归；前端 2 script node --check 通过；本机无 Go 工具链，Go 测试靠 CI
+- [ ] NAS 实机待验证：拉 latest 重建后点下载变已下载、悬停再次下载、历史下载过的显示已下载

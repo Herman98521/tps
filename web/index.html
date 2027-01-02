@@ -535,6 +535,11 @@ label{font-size:13px;color:var(--text2)}
 .res .resbtns a,.res .resbtns button{white-space:nowrap;padding:5px 10px;font-size:13px;border-radius:6px}
 .res .resbtns a,.res .resbtns button{transition:transform .15s,filter .15s,box-shadow .15s}
 .res .resbtns a:hover,.res .resbtns button:hover{transform:scale(1.05);filter:brightness(1.08);box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.res .resbtns button.dl-done{background:var(--ok);color:#fff}
+.res .resbtns button.dl-done .dl-hover{display:none}
+.res .resbtns button.dl-done:hover .dl-label{display:none}
+.res .resbtns button.dl-done:hover .dl-hover{display:inline}
+.res .resbtns button:disabled{opacity:.6;cursor:wait}
 .res.mismatch{border-color:#a93226;background:var(--accent-bg)}
 .res.mismatch:hover,.res.mismatch:focus-within{border-color:#a93226;box-shadow:0 1px 6px rgba(169,50,38,.18)}
 .res.mismatch .resname,.res.mismatch:hover .resname,.res.mismatch:focus-within .resname{color:var(--danger)}
@@ -1895,7 +1900,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <div id="topprogress" aria-hidden="true"></div>
 <canvas id="snowbg" aria-hidden="true"></canvas>
 
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1202</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1212</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -3657,7 +3662,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <li>设置一级分类一行、二级分类一行，一共两行，中间一条横线顶到最左最右分开，一级分类选中是浅色块深字、二级分类未选中是纯文字没有框框、选中是深色块浅字加下划线，两级选中色都跟随当前主题色深浅区分，放不下左右滑动；设置页顶部不再有单独的「设置」标题行。页面最下面的 GitHub / Issues / Wiki 三个按钮滑到最底部才出现，不会浮在页面上挡内容。设置里点保存或任何按钮都是无感操作：不跳到最顶部、不整页刷新，停在原来的位置，保存成功才弹提示（通知模板点变量插入也停在原处）。</li></ul></div>
  <div class="wikicard" id="wiki-115"><h2>115 下载</h2><ul>
  <li>设置 → 115下载：扫码或 Cookie 登录，选下载目录，可设多目录和目录规则自动分流。</li>
- <li>资源行点「下载到 115」即离线下载到所选目录。</li></ul></div>
+ <li>资源行点「下载到 115」即离线下载到所选目录。115 接受离线任务后按钮变成「已下载」（TPS 能确认的是 115 已接受任务；115 后台下载完没下完 TPS 看不到，进度去 115 看），下载记录存在 NAS 数据库里（设置 → 数据库 → tasks，含场景、资源名、目录、成功/失败，升级前的历史下载也会认出来），刷新、换设备、重启都还在；鼠标经过「已下载」按钮会变成「再次下载」，点一下即可再提交一次（悬停提示里有上次提交时间和次数）。批量下载提交成功的同样记为已下载；提交失败的不变已下载。</li></ul></div>
  <div class="wikicard" id="wiki-auto"><h2>自动获取</h2><ul>
  <li>设置 → 系统 → 自动获取资源：手动开始后按发布日期从新到旧一直爬，手动停才停，可看进度和历史。</li>
  <li>每个来源可单独设线程、冷却和启用开关，插件关着这里启用也能爬。</li></ul></div>
@@ -5367,7 +5372,7 @@ async function loadRes(force,silent){const box=$('res');if(!box||!cur)return;
  if(seq!==resSeq||!cur||(cur.slug||cur.id)!==slug||!$('res'))return false;
  curRes=d.items||[];curCodes=d.codes||[];
  // 无感刷新：identical silent response = no DOM touch at all.
- const sig=JSON.stringify([d.unpacked||0,d.unpack_pending||0,d.unpack_failed||0,d.redirect_pending||0,d.searching?1:0,(d.attempts||[]).length,curRes.map(r=>[r.magnet,r.match_status,r.unpacked?1:0,r.size_bytes||0,r.file_count||0,r.redirect_slug||'',r.unpack_error||'',r.unpack_retrying?1:0])]);
+ const sig=JSON.stringify([d.unpacked||0,d.unpack_pending||0,d.unpack_failed||0,d.redirect_pending||0,d.searching?1:0,(d.attempts||[]).length,curRes.map(r=>[r.magnet,r.match_status,r.unpacked?1:0,r.size_bytes||0,r.file_count||0,r.redirect_slug||'',r.unpack_error||'',r.unpack_retrying?1:0,r.downloaded?1:0,r.download_count||0])]);
  const sigChanged=sig!==resLastSig||resSigSlug!==String(slug);
  resLastSig=sig;resSigSlug=String(slug);
  if(silent&&!sigChanged){scheduleResPoll(slug,(d.unpack_pending||0)+(d.redirect_pending||0)+(d.searching?1:0),d.unpack_failed||0);return true}
@@ -5405,7 +5410,7 @@ async function loadRes(force,silent){const box=$('res');if(!box||!cur)return;
   ${r.note?`<div class="uresnote">${esc(r.note)}</div>`:''}</div>
   <div class="resbtns">${r.redirect_slug?`<a class="ghost redirectgo" href="/scenes/${encodeURIComponent(r.redirect_slug)}" title="直达转投到的匹配场景详情页">直达匹配场景 →</a>`:''}${isMag?`<button class="ghost" id="pvbtn${i}" onclick="togglePreview(${i})">预览</button>`:''}${(r.page_url||r.page)?`<a class="ghost" style="text-decoration:none;background:var(--muted-bg);color:var(--text)" href="${esc(r.page_url||r.page)}" target="_blank" rel="noopener">原站</a>`:''}
   <button class="ghost" onclick="navigator.clipboard.writeText(curRes[${i}].magnet);toast('链接已复制')">${isMag?'复制磁链':'复制链接'}</button>
-  ${isMag?`<button onclick="downloadOne(${i})">下载到 115</button>`:(r.link_type==='http'?`<a href="${esc(r.magnet)}" target="_blank" rel="noopener"><button>打开链接</button></a>`:'')}
+  ${isMag?(r.downloaded?`<button class="dl-done" title="115 已接受离线任务${r.downloaded_at?' · '+new Date(r.downloaded_at*1000).toLocaleString():''}${r.download_count>1?' · 已提交 '+r.download_count+' 次':''}（115 后台下载进度去 115 看），点一下再次下载" onclick="downloadOne(${i},this)"><span class="dl-label">已下载</span><span class="dl-hover">再次下载</span></button>`:`<button onclick="downloadOne(${i},this)">下载到 115</button>`):(r.link_type==='http'?`<a href="${esc(r.magnet)}" target="_blank" rel="noopener"><button>打开链接</button></a>`:'')}
   ${r.uploaded?`<button class="ghost" onclick="delUpload(${i})">删除</button>`:''}</div></div><div class="preview" id="pv${i}" hidden></div></div>`}).join('')||(d.searching?'<p>搜索中…慢的源还在后台继续搜，搜到自动显示。</p>':((d.attempts&&d.attempts.length)?'<p>没找到资源，失败原因见下方搜索记录，可稍后重新搜索，或点「我来分享」上传。</p>':'')))+
  attemptsHTML(d,slug);
  if(silent&&Math.abs(window.scrollY-scrollY)>1)window.scrollTo(0,scrollY);
@@ -5471,10 +5476,15 @@ async function togglePreview(i,keepSelection){const box=$('pv'+i),btn=$('pvbtn'+
   const j=curRes.findIndex(r=>r.magnet===magnet);
   const b=j>=0?$('pv'+j):box;
   if(b)b.innerHTML=`<div class="pverr">预览失败：${esc(e.message)}</div> <button class="ghost" onclick="togglePreview(${j>=0?j:i});togglePreview(${j>=0?j:i})">重试</button>`}}
-async function downloadOne(i){toast('正在添加 115 离线任务…');
+async function downloadOne(i,btn){const again=!!(curRes[i]&&curRes[i].downloaded);
+ toast(again?'正在再次添加 115 离线任务…':'正在添加 115 离线任务…');
+ if(btn)btn.disabled=true;
  try{const d=await api('/api/download',{method:'POST',headers:{'Content-Type':'application/json'},
  body:JSON.stringify({scene:cur,magnet:curRes[i].magnet,resource:curRes[i],dir_id:$('dldir').value?+$('dldir').value:null})});
- toast(d.status==='ok'?`已添加 → ${d.dir}${d.rule?'（规则：'+d.rule+'）':''}`:'失败：'+d.message)}catch(e){toast(e.message)}}
+ if(d.status==='ok'&&d.downloaded){curRes[i].downloaded=true;curRes[i].downloaded_at=d.downloaded_at||Math.floor(Date.now()/1000);curRes[i].download_count=d.download_count||((curRes[i].download_count||0)+1);
+  if(btn){btn.classList.add('dl-done');btn.innerHTML='<span class="dl-label">已下载</span><span class="dl-hover">再次下载</span>';btn.title='115 已接受离线任务 · '+new Date(curRes[i].downloaded_at*1000).toLocaleString()+(curRes[i].download_count>1?' · 已提交 '+curRes[i].download_count+' 次':'')+'（115 后台下载进度去 115 看），点一下再次下载'}}
+ toast(d.status==='ok'?`已下载（115 已接受离线任务）→ ${d.dir}${d.rule?'（规则：'+d.rule+'）':''}`:'失败：'+d.message)}catch(e){toast(e.message)}
+ finally{if(btn)btn.disabled=false}}
 // ---- RSS subscriptions + Telegram notification settings ----
 let rssPollTimer=null;
 function rssProgressHTML(p){

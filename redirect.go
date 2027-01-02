@@ -1108,5 +1108,6 @@ func refreshRedirectAnnotation(result resourceResult, sc Scene) resourceResult {
 	items := append([]Resource(nil), result.Items...)
 	result.Items = items
 	result.RedirectPending = annotateRedirectTargets(items, sceneSlugOf(sc))
+	annotateDownloaded(items)
 	return result
 }

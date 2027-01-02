@@ -70,6 +70,12 @@ type Resource struct {
 	// as identity (mismatch_redirects is the record).
 	RedirectSlug  string `json:"redirect_slug,omitempty"`
 	RedirectLabel string `json:"redirect_label,omitempty"`
+	// Downloaded: a 115 offline task for this magnet was accepted
+	// by 115 (tasks table, status ok). Filled when served, like
+	// RedirectSlug; the record in tasks is the source of truth.
+	Downloaded    bool  `json:"downloaded,omitempty"`
+	DownloadedAt  int64 `json:"downloaded_at,omitempty"`
+	DownloadCount int   `json:"download_count,omitempty"`
 }
 
 var sizeRe = regexp.MustCompile(`(?i)(\d+(?:\.\d+)?)\s*(TB|GB|MB|KB|G|M)\b`)
@@ -1534,6 +1540,7 @@ func lookupCachedResources(sc Scene, codes []string, plugins []Plugin, crawl, qu
 			// and re-sort priority/volume; queue the rest.
 			d.Unpacked, d.UnpackPending, d.UnpackFailed = enrichResourcesFromPreview(d.Items, sc, codes)
 			d.RedirectPending = annotateRedirectTargets(d.Items, sceneSlugOf(sc))
+		annotateDownloaded(d.Items)
 			d.UnpackQueued = prefetchPreviewResourcesPrio(d.Items, !crawl, sceneLogLabel(sc))
 			if !quiet {
 				logInfo("%s，不重新搜索；缓存于 %s，已解包 %d 条，后台解包中 %d 条，解包失败 %d 条，已排队解包 %d 条", cacheLine, time.Unix(hit.created, 0).Format("2006-01-02 15:04"), d.Unpacked, d.UnpackPending, d.UnpackFailed, d.UnpackQueued)
@@ -1919,6 +1926,7 @@ func buildResourceResultSeeded(sc Scene, codes []string, plugins []Plugin,
 	}
 	result.Unpacked, result.UnpackPending, result.UnpackFailed = enrichResourcesFromPreview(result.Items, sc, codes)
 	result.RedirectPending = annotateRedirectTargets(result.Items, sceneSlugOf(sc))
+	annotateDownloaded(result.Items)
 	result.UnpackQueued = prefetchPreviewResourcesPrio(result.Items, !crawl, sceneLogLabel(sc))
 	if final && !quiet {
 		if len(items) > 0 {
@@ -2741,10 +2749,27 @@ func doDownload(sc Scene, magnet string, dirID *int64, resource *Resource) map[s
 		msg = truncate(string(b), 300)
 		logInfo("115 离线下载已提交：%s，资源《%s》%s %s，目标目录《%s》（115 路径 %s）%s；115 后台下载，进度去 115 看", sceneLogLabel(sc), resourceNameForLog(resource), resourceSizeForLog(resource), resourceResolutionForLog(resource), d.Name, d.PathName, ruleLogSuffix(rule))
 	}
-	_, _ = pool.Exec(context.Background(),
-		`INSERT INTO tasks(created,title,magnet,dir_name,status,message) VALUES($1,$2,$3,$4,$5,$6)`,
-		time.Now().Unix(), sc.Title, magnet, d.Name, status, msg)
+	now := time.Now().Unix()
+	hash := normalizedInfoHash(magnet)
+	resName := ""
+	if resource != nil {
+		resName = resource.Name
+	}
+	if pool != nil {
+		_, _ = pool.Exec(context.Background(),
+			`INSERT INTO tasks(created,title,magnet,dir_name,status,message,infohash,scene_slug,resource_name) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+			now, sc.Title, magnet, d.Name, status, msg, hash, sceneSlugOf(sc), resName)
+	}
 	out := map[string]any{"status": status, "message": msg, "dir": d.Name, "title": sc.Title}
+	if status == "ok" {
+		// 115 accepted the offline task (state=true): that is the
+		// success TPS can confirm. 115 downloads in its own
+		// background afterwards; completion there is not visible
+		// to TPS, so 已下载 means submitted-and-accepted.
+		out["downloaded"] = true
+		out["downloaded_at"] = now
+		out["download_count"] = downloadCountFor(hash)
+	}
 	if rule != nil {
 		out["rule"] = rule.Name
 	}

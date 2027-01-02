@@ -70,7 +70,7 @@ var favicon192PNG []byte
 //go:embed assets/favicon.svg
 var faviconSVG []byte
 
-const version = "2027.01.02-1202"
+const version = "2027.01.02-1212"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -164,6 +164,11 @@ CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT NOT NULL DEFAULT 
 CREATE TABLE IF NOT EXISTS dirs(id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL, path_id TEXT NOT NULL, path_name TEXT NOT NULL DEFAULT '', is_default BOOLEAN NOT NULL DEFAULT FALSE);
 CREATE TABLE IF NOT EXISTS rules(id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL DEFAULT '', field TEXT NOT NULL, operator TEXT NOT NULL DEFAULT 'contains', value TEXT NOT NULL DEFAULT '', dir_id BIGINT NOT NULL, priority INT NOT NULL DEFAULT 100, enabled BOOLEAN NOT NULL DEFAULT TRUE);
 CREATE TABLE IF NOT EXISTS tasks(id BIGSERIAL PRIMARY KEY, created BIGINT NOT NULL, title TEXT, magnet TEXT, dir_name TEXT, status TEXT, message TEXT);
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS infohash TEXT NOT NULL DEFAULT '';
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS scene_slug TEXT NOT NULL DEFAULT '';
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS resource_name TEXT NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS tasks_infohash_idx ON tasks(infohash);
+UPDATE tasks SET infohash=COALESCE(lower(substring(lower(magnet) from 'btih:([a-z0-9]{32,40})')),'') WHERE infohash='' AND magnet LIKE '%btih:%';
 CREATE TABLE IF NOT EXISTS resource_cache(code TEXT PRIMARY KEY, data JSONB NOT NULL, created BIGINT NOT NULL);
 CREATE TABLE IF NOT EXISTS preview_cache(infohash TEXT PRIMARY KEY, data JSONB NOT NULL, created BIGINT NOT NULL);
 CREATE TABLE IF NOT EXISTS preview_failures(infohash TEXT PRIMARY KEY, reason TEXT NOT NULL DEFAULT '', failed BIGINT NOT NULL DEFAULT 0, attempts INT NOT NULL DEFAULT 0);
@@ -549,7 +554,7 @@ body{margin:0;background:radial-gradient(920px 560px at 85% -10%,rgba(124,58,237
 .card button:hover{filter:brightness(1.1)}
 @media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}
 </style></head><body>
-<form class="card" method="post" action="/login"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><div class="ver">2027.01.02-1202</div>
+<form class="card" method="post" action="/login"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><div class="ver">2027.01.02-1212</div>
 <div class="err" id="loginerr" hidden>密码错误，请重新输入</div>
 <input type="password" name="password" placeholder="访问密码" autocomplete="current-password" autofocus>
 <button type="submit">登录</button></form></body></html>`
