@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"sync"
 	"time"
@@ -201,4 +202,182 @@ func redirectMismatches(from Scene, items []Resource) {
 				sceneLogLabel(from), truncate(group[0].Name, 80), reason)
 		}
 	}
+}
+
+// ---------- 历史不匹配资源全量重匹配 ----------
+//
+// Upgrade sweep (user, 2027-01-02): every mismatch resource
+// already sitting in resource_cache is re-matched under the
+// current rules and redirected to the scene it actually belongs
+// to. Only a verified match is stored (slug-pinned, background
+// unpack, 最近); a resource matching nothing is stored nowhere
+// new. Runs once in the background after upgrade; per-hash
+// verdicts under from_slug='history-v2' checkpoint progress so
+// a restart resumes instead of redoing TPDB searches. A TPDB
+// search failure is not recorded and keeps the sweep unfinished
+// for the next start.
+
+const historyRedirectFrom = "history-v2"
+const historyRedirectMarker = "mismatch_redirect_history_v2"
+
+// collectHistoricalMismatches dedupes cached mismatch rows by
+// hash across all cache rows (the same magnet can sit as a
+// mismatch under several scenes).
+func collectHistoricalMismatches(results []resourceResult) []Resource {
+	seen := map[string]bool{}
+	out := []Resource{}
+	for _, d := range results {
+		for _, r := range d.Items {
+			h := strings.ToLower(strings.TrimSpace(r.Hash))
+			if r.MatchStatus != "mismatch" || r.Imported || r.Uploaded ||
+				!validBtihHash(h) || seen[h] ||
+				strings.HasPrefix(r.Name, "未命名资源") {
+				continue
+			}
+			seen[h] = true
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func sweepHistoricalMismatchRedirects() {
+	if pool == nil {
+		return
+	}
+	var done string
+	if err := pool.QueryRow(context.Background(),
+		`SELECT v FROM settings WHERE k=$1`, historyRedirectMarker).Scan(&done); err == nil && done == "1" {
+		return
+	}
+	rows, err := pool.Query(context.Background(),
+		`SELECT data FROM resource_cache`)
+	if err != nil {
+		logWarn("历史不匹配资源重匹配未执行：读取资源缓存失败，原因 %v；下次启动再试", err)
+		return
+	}
+	results := []resourceResult{}
+	for rows.Next() {
+		var data []byte
+		if rows.Scan(&data) != nil {
+			continue
+		}
+		var d resourceResult
+		if json.Unmarshal(data, &d) == nil {
+			results = append(results, d)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		logWarn("历史不匹配资源重匹配未执行：读取资源缓存失败，原因 %v；下次启动再试", err)
+		return
+	}
+	items := collectHistoricalMismatches(results)
+	// Skip hashes already judged by an earlier (interrupted) run
+	// of this sweep.
+	pending := []Resource{}
+	for _, r := range items {
+		var status string
+		err := pool.QueryRow(context.Background(),
+			`SELECT status FROM mismatch_redirects WHERE hash=$1 AND from_slug=$2`,
+			strings.ToLower(r.Hash), historyRedirectFrom).Scan(&status)
+		if err == nil {
+			continue
+		}
+		pending = append(pending, r)
+	}
+	if len(pending) == 0 {
+		_, _ = pool.Exec(context.Background(),
+			`INSERT INTO settings(k,v) VALUES($1,'1') ON CONFLICT(k) DO UPDATE SET v='1'`,
+			historyRedirectMarker)
+		settingCache.Store(historyRedirectMarker, "1")
+		return
+	}
+	groups := map[string][]Resource{}
+	order := []string{}
+	for _, r := range pending {
+		k := redirectGroupKey(r)
+		if _, ok := groups[k]; !ok {
+			order = append(order, k)
+		}
+		groups[k] = append(groups[k], r)
+	}
+	logInfo("历史不匹配资源重匹配开始：缓存里共 %d 条不匹配磁力（去重后），按新规则逐组匹配其他场景，匹配到的转投缓存进对的场景、没匹配到的不存；后台运行不影响使用", len(pending))
+	matchedCount, unmatchedCount, failedCount := 0, 0, 0
+	for i, k := range order {
+		group := groups[k]
+		sc, matched, reason := matchRSSScene(rssEntry{Title: group[0].Name}, group)
+		if len(matched) == 0 && strings.Contains(reason, "TPDB 搜索失败") {
+			failedCount += len(group)
+			continue // not recorded: retried on next start
+		}
+		matchedHashes := map[string]bool{}
+		if len(matched) > 0 {
+			bySource := map[string][]Resource{}
+			for _, r := range matched {
+				src := r.Source
+				if src == "" && len(r.Sources) > 0 {
+					src = r.Sources[0]
+				}
+				bySource[src] = append(bySource[src], r)
+				matchedHashes[strings.ToLower(r.Hash)] = true
+			}
+			for src, rs := range bySource {
+				label := "转投"
+				if src != "" {
+					label += " · " + src
+				}
+				if err := storeMatchedMagnets(sc, rs, label, ""); err != nil {
+					logWarn("历史不匹配资源转投写入失败：《%s》本应属于 %s，原因 %v；下次启动重试这一组", truncate(group[0].Name, 80), sceneLogLabel(sc), err)
+					for _, r := range rs {
+						delete(matchedHashes, strings.ToLower(r.Hash))
+					}
+					failedCount += len(rs)
+					continue
+				}
+				recordCollectedScene(sc, label)
+			}
+		}
+		now := time.Now().Unix()
+		for _, r := range group {
+			h := strings.ToLower(r.Hash)
+			// A matched hash whose store failed stays unrecorded
+			// so the next start retries it.
+			wasMatched := false
+			for _, m := range matched {
+				if strings.ToLower(m.Hash) == h {
+					wasMatched = true
+				}
+			}
+			if wasMatched && !matchedHashes[h] {
+				continue
+			}
+			status, toSlug := "unmatched", ""
+			if matchedHashes[h] {
+				status, toSlug = "matched", sceneSlugOf(sc)
+				matchedCount++
+			} else {
+				unmatchedCount++
+			}
+			_, _ = pool.Exec(context.Background(),
+				`INSERT INTO mismatch_redirects(hash,from_slug,to_slug,status,checked_at)
+				 VALUES($1,$2,$3,$4,$5)
+				 ON CONFLICT(hash,from_slug) DO UPDATE SET to_slug=excluded.to_slug,
+				   status=excluded.status, checked_at=excluded.checked_at`,
+				h, historyRedirectFrom, toSlug, status, now)
+		}
+		if (i+1)%50 == 0 {
+			logInfo("历史不匹配资源重匹配进度：已处理 %d/%d 组，已转投 %d 条、没匹配到 %d 条", i+1, len(order), matchedCount, unmatchedCount)
+		}
+		time.Sleep(200 * time.Millisecond) // pace TPDB candidate searches
+	}
+	if failedCount > 0 {
+		logWarn("历史不匹配资源重匹配未全部完成：已转投 %d 条、没匹配到 %d 条、%d 条因搜索/写入失败待下次启动重试", matchedCount, unmatchedCount, failedCount)
+		return
+	}
+	_, _ = pool.Exec(context.Background(),
+		`INSERT INTO settings(k,v) VALUES($1,'1') ON CONFLICT(k) DO UPDATE SET v='1'`,
+		historyRedirectMarker)
+	settingCache.Store(historyRedirectMarker, "1")
+	logInfo("历史不匹配资源重匹配完成：%d 条已转投到对的场景（缓存进详情页、后台解包、进「最近」），%d 条没匹配到任何场景、没有存到任何地方", matchedCount, unmatchedCount)
 }

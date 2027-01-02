@@ -22,6 +22,7 @@ import (
 	_ "embed"
 	"encoding/csv"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -30,6 +31,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 //go:embed examples/import-template.json
@@ -117,6 +120,20 @@ type externalEntry struct {
 	Resources  []externalEntry `json:"resources"`
 	Note       string          `json:"note"`
 	Expect     string          `json:"expect"`
+	// SceneSlug is internal only (never read from an import
+	// file): RSS / plugin-test / mismatch-redirect collection
+	// already knows the exact TPDB scene it matched, so its
+	// magnets must be stored under that scene alone. Storing
+	// them under the fuzzy identity aliases (title, site+date,
+	// performer+title...) leaked them onto OTHER scenes that
+	// share a title or a site+date: opening such a scene merged
+	// the alias row in and migrateCachedResult marked the
+	// imported row "ok" without re-verifying, so a different
+	// film showed this magnet as a matched resource.
+	SceneSlug string `json:"-"`
+	// SceneID is the same pin by TPDB uuid, for scenes whose
+	// slug is missing on one side (list card vs matched scene).
+	SceneID string `json:"-"`
 }
 
 type externalImport struct {
@@ -156,6 +173,12 @@ func (e externalEntry) flatten() []externalEntry {
 		}
 		if r.Source == "" {
 			r.Source = e.Source
+		}
+		if r.SceneSlug == "" {
+			r.SceneSlug = e.SceneSlug
+		}
+		if r.SceneID == "" {
+			r.SceneID = e.SceneID
 		}
 		out = append(out, r.flatten()...)
 	}
@@ -243,10 +266,36 @@ func identityAliases(code, title, site, date string, performers []string) []stri
 	return out
 }
 
+// sceneSlugAliasKey is the one cache key for magnets collected
+// for a known TPDB scene (RSS / plugin test / redirect). Only
+// that scene's own slug/id derives it on the read side, so the
+// magnet can never surface on a same-title or same-site+date
+// scene the way the fuzzy identity aliases could.
+func sceneSlugAliasKey(slug string) string {
+	return "import:slug:" + strings.ToLower(strings.TrimSpace(slug))
+}
+
 // entryAliases: identity from the fields, plus a code extracted
 // from the resource name when no identity field is given
 // ("ABC-123 1080p" or "BrazzersExxtra.20.11.11 ..." in the name).
+// An entry that already knows its exact scene (SceneSlug set by
+// RSS/plugin-test/redirect collection) gets only that scene's
+// slug key — never the fuzzy aliases.
 func entryAliases(e externalEntry) []string {
+	if strings.TrimSpace(e.SceneSlug) != "" || strings.TrimSpace(e.SceneID) != "" {
+		keys := []string{}
+		seen := map[string]bool{}
+		for _, id := range []string{e.SceneSlug, e.SceneID} {
+			if strings.TrimSpace(id) == "" {
+				continue
+			}
+			if k := sceneSlugAliasKey(id); !seen[k] {
+				seen[k] = true
+				keys = append(keys, k)
+			}
+		}
+		return keys
+	}
 	aliases := identityAliases(e.Code, e.Title, e.site(), e.Date, e.performers())
 	if len(aliases) > 0 {
 		return aliases
@@ -263,7 +312,9 @@ func entryAliases(e externalEntry) []string {
 }
 
 // sceneImportAliases derives the same alias keys from a TPDB scene
-// (both site short and full name, all performers, derived codes).
+// (both site short and full name, all performers, derived codes),
+// plus the scene's own slug/id key that known-scene collection
+// (RSS / plugin test / redirect) stores under.
 func sceneImportAliases(sc Scene, codes []string) []string {
 	seen := map[string]bool{}
 	out := []string{}
@@ -273,6 +324,11 @@ func sceneImportAliases(sc Scene, codes []string) []string {
 				seen[a] = true
 				out = append(out, a)
 			}
+		}
+	}
+	for _, id := range []string{sc.Slug, sc.ID} {
+		if strings.TrimSpace(id) != "" {
+			addAll([]string{sceneSlugAliasKey(id)})
 		}
 	}
 	for _, site := range []string{sc.SiteShort, sc.Site} {
@@ -515,6 +571,238 @@ ON CONFLICT(code) DO UPDATE SET data=excluded.data, created=excluded.created`,
 	res.ResourceSkipped = res.Unmatched + res.BadMagnets + res.DuplicateHashes
 	logInfo("外部资源导入完成：文件里 %d 条，识别出 %d 部影片、%d 条资源；新增缓存行 %d 行，合并到已有缓存 %d 行，无法匹配影片 %d 条，坏磁力 %d 条，重复磁力 %d 条。导入只合并、不删除已有资源，已排队解包 %d 条", len(entries), res.Scenes, res.Resources, res.Inserted, res.Updated, res.Unmatched, res.BadMagnets, res.DuplicateHashes, queued)
 	return res, nil
+}
+
+// knownSceneCollectedSource reports whether a cached resource was
+// collected for one exact known scene by RSS or mismatch
+// redirect (the two flows that also recorded hash -> scene slug,
+// so old alias rows can be migrated). Plugin-test rows carry no
+// such record and external-import rows assert identity by file;
+// both stay where they are.
+func knownSceneCollectedSource(r Resource) bool {
+	for _, s := range append([]string{r.Source}, r.Sources...) {
+		if strings.HasPrefix(s, "RSS · ") || s == "转投" ||
+			strings.HasPrefix(s, "转投 · ") {
+			return true
+		}
+	}
+	return false
+}
+
+// splitKnownSceneItems partitions one old alias row's items into
+// those that stay and those that move to their recorded scene's
+// slug key. An item moves only when its source is RSS/redirect
+// AND slugByHash knows exactly which scene it was collected for.
+func splitKnownSceneItems(items []Resource, slugByHash map[string]string) (keep []Resource, moved map[string][]Resource) {
+	keep = []Resource{}
+	moved = map[string][]Resource{}
+	for _, r := range items {
+		slug := slugByHash[strings.ToLower(r.Hash)]
+		if slug != "" && knownSceneCollectedSource(r) {
+			moved[slug] = append(moved[slug], r)
+			continue
+		}
+		keep = append(keep, r)
+	}
+	return keep, moved
+}
+
+// migrateKnownSceneAliasRows is a one-time upgrade fix: before
+// SceneSlug pinning, RSS/redirect magnets were stored under the
+// fuzzy identity aliases (title, site+date, performer+title...),
+// so a different scene sharing that title or site+date showed
+// the magnet as its own matched resource. This moves those rows'
+// RSS/redirect items onto their recorded scene's slug key (hash
+// -> slug from rss_magnets / mismatch_redirects) and removes
+// them from the alias rows, in one transaction: any failure
+// rolls everything back and the next start retries. Items whose
+// scene is not recorded (plugin test, external import) are left
+// untouched, and no resource is deleted without first landing
+// on its scene's slug row in the same transaction.
+func migrateKnownSceneAliasRows() {
+	if pool == nil {
+		return
+	}
+	var done string
+	if err := pool.QueryRow(context.Background(),
+		`SELECT v FROM settings WHERE k='known_scene_slug_alias_v1'`).Scan(&done); err == nil && done == "1" {
+		return
+	}
+	slugByHash := map[string]string{}
+	ambiguous := map[string]bool{}
+	note := func(hash, slug string) {
+		hash = strings.ToLower(strings.TrimSpace(hash))
+		slug = strings.TrimSpace(slug)
+		if hash == "" || slug == "" {
+			return
+		}
+		if prev, ok := slugByHash[hash]; ok && prev != slug {
+			ambiguous[hash] = true
+			return
+		}
+		slugByHash[hash] = slug
+	}
+	for _, q := range []string{
+		`SELECT hash,scene_slug FROM rss_magnets WHERE scene_slug<>''`,
+		`SELECT hash,to_slug FROM mismatch_redirects WHERE status='matched' AND to_slug<>''`,
+	} {
+		rows, err := pool.Query(context.Background(), q)
+		if err != nil {
+			logWarn("收录资源归位迁移未执行：读取收录记录失败，原因 %v；旧数据不动，下次启动再试", err)
+			return
+		}
+		for rows.Next() {
+			var hash, slug string
+			if rows.Scan(&hash, &slug) == nil {
+				note(hash, slug)
+			}
+		}
+		rows.Close()
+	}
+	for hash := range ambiguous {
+		delete(slugByHash, hash)
+	}
+	ctx := context.Background()
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		logWarn("收录资源归位迁移未执行：开启事务失败，原因 %v；旧数据不动，下次启动再试", err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	type aliasRow struct {
+		key     string
+		data    resourceResult
+		keep    []Resource
+		created int64
+	}
+	changed := []aliasRow{}
+	movedBySlug := map[string][]Resource{}
+	movedCreated := map[string]int64{}
+	rows, err := tx.Query(ctx, `
+SELECT code,data,created FROM resource_cache
+WHERE code LIKE 'import:%' AND code NOT LIKE 'import:slug:%'`)
+	if err != nil {
+		logWarn("收录资源归位迁移未执行：读取旧收录行失败，原因 %v；旧数据不动，下次启动再试", err)
+		return
+	}
+	for rows.Next() {
+		var key string
+		var data []byte
+		var created int64
+		if rows.Scan(&key, &data, &created) != nil {
+			continue
+		}
+		var d resourceResult
+		if json.Unmarshal(data, &d) != nil || len(d.Items) == 0 {
+			continue
+		}
+		keep, moved := splitKnownSceneItems(d.Items, slugByHash)
+		if len(moved) == 0 {
+			continue
+		}
+		changed = append(changed, aliasRow{key: key, data: d, keep: keep, created: created})
+		for slug, items := range moved {
+			movedBySlug[slug] = append(movedBySlug[slug], items...)
+			if created > movedCreated[slug] {
+				movedCreated[slug] = created
+			}
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		logWarn("收录资源归位迁移未执行：读取旧收录行失败，原因 %v；旧数据不动，下次启动再试", err)
+		return
+	}
+	movedCount := 0
+	// Land every moved magnet on its scene's slug row first.
+	for slug, items := range movedBySlug {
+		key := sceneSlugAliasKey(slug)
+		result := resourceResult{Codes: []string{slug}, Items: []Resource{},
+			Errors: []string{}, Cached: true,
+			Notes: []string{"外部导入资源（按番号/片名/片商+日期/演员匹配合并）"}}
+		created := movedCreated[slug]
+		var data []byte
+		var oldCreated int64
+		err := tx.QueryRow(ctx,
+			`SELECT data,created FROM resource_cache WHERE code=$1`, key).Scan(&data, &oldCreated)
+		if err == nil {
+			var old resourceResult
+			if json.Unmarshal(data, &old) == nil {
+				result = old
+			}
+			if oldCreated > created {
+				created = oldCreated
+			}
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			logWarn("收录资源归位迁移未执行：读取场景收录行失败，原因 %v；旧数据不动，下次启动再试", err)
+			return
+		}
+		if result.Items == nil {
+			result.Items = []Resource{}
+		}
+		if result.Errors == nil {
+			result.Errors = []string{}
+		}
+		result.Items, _ = mergeResourceItems(result.Items, items)
+		result.Cached = true
+		result.CachedAt = created
+		b, merr := json.Marshal(result)
+		if merr != nil {
+			logWarn("收录资源归位迁移未执行：整理收录数据失败，原因 %v；旧数据不动，下次启动再试", merr)
+			return
+		}
+		if _, err := tx.Exec(ctx, `
+INSERT INTO resource_cache(code,data,created) VALUES($1,$2,$3)
+ON CONFLICT(code) DO UPDATE SET data=excluded.data, created=excluded.created`,
+			key, b, created); err != nil {
+			logWarn("收录资源归位迁移未执行：写入场景收录行失败，原因 %v；旧数据不动，下次启动再试", err)
+			return
+		}
+		seen := map[string]bool{}
+		for _, r := range items {
+			if h := strings.ToLower(r.Hash); !seen[h] {
+				seen[h] = true
+				movedCount++
+			}
+		}
+	}
+	// Then take the moved items out of the fuzzy alias rows.
+	for _, row := range changed {
+		if len(row.keep) == 0 {
+			if _, err := tx.Exec(ctx,
+				`DELETE FROM resource_cache WHERE code=$1`, row.key); err != nil {
+				logWarn("收录资源归位迁移未执行：清理旧收录行失败，原因 %v；旧数据不动，下次启动再试", err)
+				return
+			}
+			continue
+		}
+		d := row.data
+		d.Items = row.keep
+		b, merr := json.Marshal(d)
+		if merr != nil {
+			logWarn("收录资源归位迁移未执行：整理收录数据失败，原因 %v；旧数据不动，下次启动再试", merr)
+			return
+		}
+		if _, err := tx.Exec(ctx,
+			`UPDATE resource_cache SET data=$2 WHERE code=$1`, row.key, b); err != nil {
+			logWarn("收录资源归位迁移未执行：清理旧收录行失败，原因 %v；旧数据不动，下次启动再试", err)
+			return
+		}
+	}
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO settings(k,v) VALUES('known_scene_slug_alias_v1','1')
+		 ON CONFLICT(k) DO UPDATE SET v='1'`); err != nil {
+		logWarn("收录资源归位迁移未执行：记录迁移状态失败，原因 %v；旧数据不动，下次启动再试", err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		logWarn("收录资源归位迁移未执行：提交失败，原因 %v；旧数据不动，下次启动再试", err)
+		return
+	}
+	settingCache.Store("known_scene_slug_alias_v1", "1")
+	if movedCount > 0 {
+		logInfo("收录资源归位：%d 条 RSS/转投收录的磁力已从片名/片商+日期等模糊行移到各自场景名下（共 %d 部），同名或同片商同日期的其他场景不会再显示这些磁力、卡片标记也不会再串", movedCount, len(movedBySlug))
+	}
 }
 
 // ---------- parsing ----------

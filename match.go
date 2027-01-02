@@ -789,13 +789,114 @@ func titleCoverage(title, hay string) float64 {
 	return float64(hit) / float64(len(toks))
 }
 
+// titleOnlyConflict reports an explicit identity conflict in a
+// name whose title matches exactly: a different site in the
+// structured Site.Date / [Site] prefix, or a performer segment
+// before the title naming nobody in this scene (Anilos Stefania
+// Good Time Girl is not the Helina Dream scene of the same
+// title). Same-title scenes are common, so an exact title alone
+// must not override those conflicts; a corroborating strong
+// combination (site+date, performer, exact code, scene id) still
+// can, since performer lists are sometimes incomplete.
+func titleOnlyConflict(sc Scene, names []string) string {
+	aliases := siteAliases(sc)
+	aliasSet := map[string]bool{}
+	for _, a := range aliases {
+		aliasSet[a] = true
+	}
+	perfTokens := map[string]bool{}
+	for _, perf := range sc.Performers {
+		for _, tok := range normTokens(perf) {
+			if len(tok) >= 3 {
+				perfTokens[tok] = true
+			}
+		}
+	}
+	titleToks := normTokens(sc.Title)
+	if len(titleToks) == 0 {
+		return ""
+	}
+	for _, name := range names {
+		id := guessRSSIdentity(name)
+		// Structured site prefix (western Site.YY.MM.DD or
+		// [Site]) naming a different site conflicts. Dash
+		// prefixes are not trusted this far: the segment
+		// before a dash can be a performer or series.
+		if id.Site != "" && (rssWesternRe.MatchString(name) || rssBracketRe.MatchString(name)) {
+			siteKey := normKey(id.Site)
+			siteMatch := false
+			for _, a := range aliases {
+				if a == siteKey || strings.Contains(a, siteKey) || strings.Contains(siteKey, a) {
+					siteMatch = true
+				}
+			}
+			if len(aliases) > 0 && !siteMatch {
+				return "片商不一致"
+			}
+		}
+		if len(sc.Performers) == 0 {
+			continue
+		}
+		words := normTokens(id.Title)
+		// Locate the title token sequence; words before it are
+		// the site/performer segment.
+		at := -1
+		for i := 0; i+len(titleToks) <= len(words); i++ {
+			ok := true
+			for j, tok := range titleToks {
+				if words[i+j] != tok {
+					ok = false
+					break
+				}
+			}
+			if ok {
+				at = i
+				break
+			}
+		}
+		if at <= 0 {
+			continue
+		}
+		segment := []string{}
+		for _, tok := range words[:at] {
+			if stopTokens[tok] || aliasSet[tok] || allDigits(tok) || len(tok) < 3 {
+				continue
+			}
+			// Site words glued or split (girls out west) and
+			// quality tags are not a performer segment.
+			siteWord := false
+			for _, a := range aliases {
+				if strings.Contains(a, tok) {
+					siteWord = true
+				}
+			}
+			if !siteWord {
+				segment = append(segment, tok)
+			}
+		}
+		if len(segment) == 0 {
+			continue
+		}
+		for _, tok := range segment {
+			if perfTokens[tok] {
+				segment = nil
+				break
+			}
+		}
+		if len(segment) > 0 {
+			return "演员不一致"
+		}
+	}
+	return ""
+}
+
 // verifyMatch: names is resource name plus (after preview) file
 // names. TPDB scene identity is site+date+title+performers jointly;
 // any one strong combination matching exactly is enough to call it
 // the same scene:
-//   - title alone, fully matching (Jumping.For.Jizz = Jumping for
-//     Jizz: compact title contained, or every meaningful title
-//     keyword present after stopword removal);
+//   - title alone, fully matching, only with no explicit
+//     site/performer/date conflict in the name (same-title
+//     scenes by other performers/sites exist);
 //   - site + date alone, both exact (correct date order);
 //   - performer + title; performer + site + date;
 //   - exact derived code (site alias + accepted-order date / JP code).
@@ -920,10 +1021,14 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 	if videos == 0 && images >= 3 {
 		addReason("图片包")
 	}
-	strong := codeOK || titleExact || idStrong ||
-		(siteOK && dateOK) ||
-		(perfOK && cov >= 0.5) ||
+	corroborated := idStrong || codeHit(sc, codes, hay) ||
+		(siteOK && dateOK) || (perfOK && cov >= 0.5) ||
 		(perfOK && siteOK && dateOK)
+	conflict := ""
+	if titleExact && !corroborated {
+		conflict = titleOnlyConflict(sc, names)
+	}
+	strong := corroborated || (titleExact && conflict == "")
 	// explicit conflicts override a strong hit: a name carrying a
 	// different/permuted date is a different scene even if the
 	// title words coincide.
@@ -932,6 +1037,9 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 	}
 	if dateBad && !dateOK {
 		addReason("日期不一致")
+	}
+	if conflict != "" {
+		addReason(conflict)
 	}
 	if cov >= 0 && cov < 0.5 && !strong {
 		addReason("片名不一致")
@@ -960,7 +1068,7 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 	}
 	if len(reasons) > 0 {
 		// order: 番号/日期/片名/演员/时长/合集/图片包
-		order := map[string]int{"番号不一致": 0, "日期不一致": 1, "片名不一致": 2, "演员不一致": 3, "时长不一致": 4, "合集/打包": 5, "图片包": 6}
+		order := map[string]int{"番号不一致": 0, "日期不一致": 1, "片名不一致": 2, "演员不一致": 3, "片商不一致": 4, "时长不一致": 5, "合集/打包": 6, "图片包": 7}
 		for i := 0; i < len(reasons); i++ {
 			for j := i + 1; j < len(reasons); j++ {
 				if order[reasons[j]] < order[reasons[i]] {

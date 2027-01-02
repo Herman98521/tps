@@ -19,7 +19,7 @@ func TestLatestCollectedPage(t *testing.T) {
 		"'Latest':['最近','Latest','最近']",
 		"if(path==='/latest')return latestPage();",
 		"function latestPage(){renderTabs('latest')",
-		"api('/api/latest?page='+p+'&per_page='+perPage)",
+		"api('/api/latest?'+params)",
 		"sceneCard(sc,i,false)",
 		// Covers: one batched GraphQL request for the whole
 		// page (aliases), posters stored back into snapshots.

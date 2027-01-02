@@ -1,3 +1,14 @@
+# Release ledger — 2027.01.02-0841（转投同名误匹配+串资源归位+历史不匹配全量重匹配）
+
+原话：「这个转投是错的吧？」（2027-01-02 08:38，附 0508 手机截图：Good Time Girl 详情页外部导入区有 Anilos.20.11.27.Stefania.Good.Time.Girl 转投磁力，不匹配区有 Helina Dream 同名资源）；追加：「历史资源里已缓存的不匹配资源，也全部按新规则重新匹配、转投到对的场景（只存匹配到的，没匹配到的不存）。升级后自动跑一遍历史。」0508 已发，本批含本地备好未发的串资源修复，版号实际 2027.01.02-0841。
+
+- [x] 根因一（串资源）：RSS/转投/插件测试明知确切场景却按片名/片商+日期等模糊别名行存磁力，同名/同片商同日期的其他场景详情页与卡片标记也对上。修：storeMatchedMagnets 带 SceneSlug 只存 import:slug:<slug> 钉死行；migrateKnownSceneAliasRows 升级一次性把旧 RSS/转投磁力按 rss_magnets/mismatch_redirects 记录移到各自 slug 行、从模糊行移除，单事务失败回滚下次重试，插件测试无记录/外部导入不动
+- [x] 根因二（标题单独判匹配）：verifyMatch titleExact 单独算强组合，同名片名字里演员/片商/日期冲突也判 ok。修：titleOnlyConflict——结构化片商前缀（Site.YY.MM.DD/[Site]）片商不同、或片名前演员段无人是本片演员时，光片名对上不算匹配（报片商/演员不一致）；片商+日期、演员、番号、场景 id 等强组合佐证仍可匹配；日期冲突原有否决不变。TestTitleAloneConflictNotMatched 覆盖截图例（Stefania 资源对 Helina 场景 mismatch、对 Stefania 场景 ok、纯片名 ok、片商+日期佐证 ok）
+- [x] 历史全量重匹配：sweepHistoricalMismatchRedirects 升级后后台自动跑一遍——扫 resource_cache 全部不匹配行按 hash 去重（导入/上传不算），逐组 matchRSSScene 新规则匹配，匹配到 storeMatchedMagnets 转投存对的场景+解包+进最近，没匹配到不存；from_slug=history-v2 逐 hash 记判定断点续跑，TPDB 搜索失败不记判定、下次启动重试，全部完成才写 settings 标记；日志报开始/进度/完成计数。TestCollectHistoricalMismatches 覆盖去重与启动钩子
+- [x] 顺带：离开设置页后换主题/关雪花跳回设置页——renderSettings 加 _onSettingsPage 守卫、RSS 轮询同样守卫（TestSettingsRerenderGuardedByPage）
+- [x] 同步 Wiki 匹配说明/README/CHANGELOG 2027.01.02-0841；版号全处改 2027.01.02-0841；go vet + 相关 test 通过（TestTitleAloneConflictNotMatched/TestKnownSceneSlugPinning/TestSplitKnownSceneItems/TestCollectHistoricalMismatches/TestMismatchRedirect/TestVerifyMatchEightRows/TestSitePerformerAloneNotMatched）；main_test.go 一处缺失反引号顺手修
+- [ ] NAS/手机实机待验证：拉 latest 重建后 Helina 版 Good Time Girl 详情页不再有 Stefania 转投磁力、Stefania 版有；日志出现历史重匹配开始/完成，转投的进最近页
+
 # Release ledger — 2027.01.02-0508（自动获取每源行手机端开关重叠+爬取历史长文本换行）
 
 原话：「手机端没修。」（2027-01-02 05:07，附手机截图：0434 版、开关压线程框）0501 已发，本批在其上叠加；李总说好了直接发版不用预览，2027-01-02 05:08 发版。

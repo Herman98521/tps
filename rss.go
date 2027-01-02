@@ -760,9 +760,13 @@ func matchRSSScene(entry rssEntry, magnets []Resource) (Scene, []Resource, strin
 }
 
 // storeMatchedMagnets writes matched magnets into the scene
-// resource cache (alias rows, merged, background-unpacked) under
-// the given source label. Shared by RSS collection and plugin
-// test collection.
+// resource cache (merged, background-unpacked) under the given
+// source label. Shared by RSS collection, plugin test
+// collection and mismatch redirect. The exact scene is known
+// here, so SceneSlug pins the magnets to this scene's slug key
+// only: the fuzzy identity aliases (title / site+date / ...)
+// would also surface them, marked matched, on other scenes
+// sharing that title or site+date.
 func storeMatchedMagnets(sc Scene, magnets []Resource, source, pageURL string) error {
 	entries := []externalEntry{}
 	for _, r := range magnets {
@@ -771,6 +775,8 @@ func storeMatchedMagnets(sc Scene, magnets []Resource, source, pageURL string) e
 			Date: sc.Date, Performers: sc.Performers,
 			Magnet: r.Magnet, Name: r.Name, SizeBytes: r.SizeBytes,
 			Source: source, PageURL: firstNonEmpty(r.PageURL, pageURL),
+			SceneSlug: strings.TrimSpace(sc.Slug),
+			SceneID:   strings.TrimSpace(sc.ID),
 		})
 	}
 	_, err := importExternalEntries(context.Background(), entries, source)

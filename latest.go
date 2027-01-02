@@ -2,8 +2,8 @@ package main
 
 import (
 	"context"
-	"regexp"
 	"encoding/json"
+	"regexp"
 	"strings"
 	"time"
 )

@@ -46,3 +46,65 @@ func TestMismatchRedirect(t *testing.T) {
 		}
 	}
 }
+
+// Same title, different scene: an exact title alone must not
+// match when the name carries a conflicting performer, site or
+// date (user screenshot 2027-01-02: Anilos Stefania "Good Time
+// Girl" surfaced on the Helina Dream scene of the same title).
+func TestTitleAloneConflictNotMatched(t *testing.T) {
+	helina := Scene{Slug: "anilos-good-time-girl-helina", Title: "Good Time Girl",
+		Site: "Anilos", SiteShort: "Anilos", Date: "2024-12-29",
+		Performers: []string{"Helina Dream"}}
+	stefania := Scene{Slug: "anilos-good-time-girl-stefania", Title: "Good Time Girl",
+		Site: "Anilos", SiteShort: "Anilos", Date: "2020-11-27",
+		Performers: []string{"Stefania"}}
+	cases := []struct {
+		sc   Scene
+		name string
+		want string
+	}{
+		{helina, "Anilos.20.11.27.Stefania.Good.Time.Girl.XXX.1080p", "mismatch"}, // date+performer conflict
+		{helina, "Anilos Stefania Good Time Girl XXX 1080p", "mismatch"},          // performer conflict, no date
+		{helina, "[OtherSite] Good Time Girl 1080p", "mismatch"},                  // site conflict
+		{helina, "Good Time Girl 1080p", "ok"},                                    // title alone, no conflict
+		{helina, "Anilos Helina Dream Good Time Girl 1080p", "ok"},                // performer corroborates
+		{helina, "Anilos.24.12.29.Stefania.Good.Time.Girl.XXX.1080p", "ok"},       // site+date corroborates
+		{stefania, "Anilos.20.11.27.Stefania.Good.Time.Girl.XXX.1080p", "ok"},     // the scene it belongs to
+	}
+	for _, c := range cases {
+		status, reasons := verifyMatch(c.sc, deriveCodes(c.sc), []string{c.name})
+		if status != c.want {
+			t.Errorf("verifyMatch(%s, %q) = %s %v, want %s", c.sc.Slug, c.name, status, reasons, c.want)
+		}
+	}
+}
+
+// Historical sweep collects every cached mismatch once, by hash,
+// skipping imported/uploaded rows whose identity is asserted.
+func TestCollectHistoricalMismatches(t *testing.T) {
+	h1 := "0123456789abcdef0123456789abcdef01234567"
+	h2 := "89abcdef0123456789abcdef0123456789abcdef"
+	results := []resourceResult{
+		{Items: []Resource{
+			{Hash: h1, Name: "Anilos Stefania Good Time Girl", MatchStatus: "mismatch"},
+			{Hash: h2, Name: "Matched One", MatchStatus: "ok"},
+			{Hash: h2, Name: "Imported", MatchStatus: "mismatch", Imported: true},
+		}},
+		{Items: []Resource{
+			{Hash: strings.ToUpper(h1), Name: "Anilos Stefania Good Time Girl 720p", MatchStatus: "mismatch"},
+			{Hash: h2, Name: "Other Mismatch", MatchStatus: "mismatch"},
+			{Hash: "bad", Name: "Bad Hash", MatchStatus: "mismatch"},
+		}},
+	}
+	got := collectHistoricalMismatches(results)
+	if len(got) != 2 || got[0].Hash != h1 || got[1].Hash != h2 {
+		t.Fatalf("collectHistoricalMismatches = %+v, want h1+h2 once each", got)
+	}
+	raw, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "go sweepHistoricalMismatchRedirects()") {
+		t.Fatal("startup does not launch the historical mismatch sweep")
+	}
+}

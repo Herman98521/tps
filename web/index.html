@@ -1866,7 +1866,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <div id="topprogress" aria-hidden="true"></div>
 <canvas id="snowbg" aria-hidden="true"></canvas>
 
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-0508</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-0841</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -3170,7 +3170,7 @@ function applyNav(){document.documentElement.dataset.navpos=navPref();
  if(document.body)document.body.classList.remove('nav-hidden');
  requestAnimationFrame(()=>{if(window.syncFilterPanel)syncFilterPanel()})}
 function setNavPos(v){try{localStorage.setItem('tps_navpos',v==='side'?'side':'top')}catch(e){}applyNav();
- if(setTab==='system')renderSettings()}
+ if(window._onSettingsPage&&setTab==='system')renderSettings()}
 function navCollapsed(){try{return localStorage.getItem('tps_nav_collapsed')==='1'}catch(e){return false}}
 function applyNavCollapse(){document.documentElement.dataset.navcollapsed=navCollapsed()?'1':'0';
  const b=$('navcollapse');if(b)b.title=navCollapsed()?'展开侧栏':'折叠侧栏'}
@@ -3473,7 +3473,7 @@ function applySnowBackground(){
 function setSnowBackground(on){
  try{localStorage.setItem('tps_snow_background',on?'1':'0')}catch(e){}
  applySnowBackground();
- if(setTab==='system')renderSettings()}
+ if(window._onSettingsPage&&setTab==='system')renderSettings()}
 function closeSnowBackground(){
  setSnowBackground(false);
  toast('雪花背景已关闭，可在设置 → 系统重新打开')}
@@ -3501,11 +3501,11 @@ function applyTheme(){
  renderThemePanel();
  applyFestival()}
 function setTheme(t){try{localStorage.setItem('tps_theme',t)}catch(e){}applyTheme();
- if(setTab==='system')renderSettings()}
+ if(window._onSettingsPage&&setTab==='system')renderSettings()}
 function setMode(m){try{localStorage.setItem('tps_mode',m)}catch(e){}applyTheme();
- if(setTab==='system')renderSettings()}
+ if(window._onSettingsPage&&setTab==='system')renderSettings()}
 function setFestival(on){try{localStorage.setItem('tps_festival',on?'1':'0')}catch(e){}applyTheme();
- if(setTab==='system')renderSettings()}
+ if(window._onSettingsPage&&setTab==='system')renderSettings()}
 function renderThemePanel(){const el=$('themepanel');if(!el||!el.classList.contains('open'))return;
  const m=modePref(),t=themePref();
  el.innerHTML=`<h3>主题</h3>
@@ -3603,7 +3603,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <li>设置 → 插件：上传插件文件启用后，详情页就用它搜资源；插件只定搜索词和页面选择器，搜索、抓磁力、匹配、排序、缓存都由 TPS 做，插件不执行代码。拖动插件左边的 ⠿ 手柄可排序（手机按住手柄上下拖），松开自动保存，靠前的源先搜。每个插件的启用开关在插件名称右边，测试关键词输入框单独一行全宽（长关键词看得清），测试搜索/导出/删除三个按钮一行。</li>
  <li>插件行点「测试搜索」不只是测试：搜到的磁力会按强组合匹配场景，匹配上的直接缓存进那个场景的详情页（来源标「插件测试 · 插件名」），场景也会出现在「最近」页；没匹配到场景则不缓存，测试结果里写明原因。测试关键词填番号、片商.日期.演员名或片名都可以。</li>
  <li>每个插件可单独导出，也可导出全部打包备份，换一台 TPS 上传即可导入。</li>
- <li>资源匹配逻辑在设置 → 插件里写明：片名完全对上、片商加日期、演员加片名等强组合任一成立就算匹配，缺演员一项不单独判不匹配。</li></ul></div>
+ <li>资源匹配逻辑在设置 → 插件里写明：片名完全对上、片商加日期、演员加片名等强组合任一成立就算匹配，缺演员一项不单独判不匹配；但同名片很多，名字里演员/片商/日期与本片冲突时，光片名对上不算匹配，要有片商+日期、演员等强组合佐证。升级后缓存里已有的不匹配资源会自动按新规则全部重匹配一遍，匹配到的转投到对的场景，没匹配到的不存。</li></ul></div>
  <div class="wikicard" id="wiki-rss"><h2>RSS 与通知</h2><ul>
  <li>设置 → RSS：可添加多个 RSS（名称、链接地址、启用/停用、删除），每个都有自己的自动刷新时间（5 位 cron 可视化编辑，默认每 6 小时整点），也可手动刷新单个或全部；已添加的 RSS 默认只显示名称、启用开关、「通知」开关和手动刷新/编辑/删除，点「编辑」才展开名称、链接、自动刷新时间和保存，启用和通知开关点一下即保存；每条 RSS 的「通知」开关默认开，开启后每次处理完都发一条汇总到 Telegram（没新收录、全部未匹配也发），关掉则这个 RSS 不发；手机上名称和开关一行、手动刷新/编辑/删除整齐一行，刷新进度里的长文件名会自动换行不会超出屏幕。刷新时逐条进入资源链接页抓磁力（给 .torrent 种子文件而不是磁力文本的也会解析算出磁力），按强组合匹配规则匹配场景（片名完全对上 / 片商+日期 / 演员+片名等，缺演员一项不单独判不一致；找候选场景时先把片商名对到 TPDB 片商、按日期筛当天的场景，名字里演员那段按演员找，PRT 这类发布组标记会先清掉，所以「片商.日期.演员名」这种没带真片名的条目也能匹配），匹配上的磁力放进对应场景详情页、来源标「RSS · 订阅名」，重复磁力自动去重；没匹配上或抓取失败的记在「收录记录」里写明原因，手动刷新会重试。自动刷新只处理新条目，手动刷新全部重新处理；刷新在 NAS 后台跑，关掉页面也不停，设置页能看进度。</li>
  <li>设置 → 通知：接入 Telegram 通知，填机器人 API Token（BotFather 提供）和聊天 ID（个人/群组 ID 或 @频道用户名），话题 ID 可选。成功/失败通知可分别开关；成功、失败模板开箱就有默认模板，可编辑、预览、点变量插入、恢复默认。RSS 一批刷新发一条汇总（共几条、新收录几部几条、未匹配/失败几条、逐条明细），只要该 RSS 的「通知」开关开着，处理完就发——没新收录或全部未匹配也发汇总，不会静默；有失败条目时另发失败汇总，不逐条刷屏。Token 只存在 NAS 数据库里，页面不回显、日志不记录；保存前可先点「测试连接」发一条示例消息验证。</li>
@@ -5489,7 +5489,7 @@ async function refreshRSS(id){
 let rssWasRunning=false;
 async function pollRSS(){
  clearTimeout(rssPollTimer);
- if(setTab!=='rss')return;
+ if(!window._onSettingsPage||setTab!=='rss')return;
  try{const d=await api('/api/rss');window._rss=d;
   let running=false;
   (d.feeds||[]).forEach(f=>{const p=(d.progress||{})[f.id];const box=$('rssprog-'+f.id);
@@ -5733,7 +5733,7 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <button onclick="testRules()">测试</button><span id="testresult" style="flex-basis:100%"></span></div></div></div>`;
  else if(setTab==='plugins'&&setSub==='plugins')body=`<div class="setcard"><h2>资源站插件<span class="qtip" data-tip="插件 JSON 里 use_bypass=true 时，该站被 Cloudflare 拦会自动经 trawl/FlareSolverr 过墙重试。&#10;不写或 false 则只直连/走代理。">?</span></h2>
   <p><small>声明式 JSON 插件（不执行代码）：keyword_templates 决定该源怎么搜。TPS 已无内置源，资源搜索只靠这里上传并启用的插件并发搜索；AvGood / JavDB / SkrBT 也一样，仓库 plugins/ 保留了这三个插件文件，上传启用即可。格式见仓库 PLUGIN.md。文件上限 256KB，同名插件上传会覆盖更新。拖动插件左边的 ⠿ 手柄可排序（手机按住手柄上下拖），松开自动保存，靠前的源先搜。</small></p>
-  <p><small><b>搜索流程（插件定规则，TPS 执行）：</b>① 插件的 keyword_templates 定搜索词模板 → ② TPS 按模板渲染搜索词、请求 search_url 搜索 → ③ 插件的 detail_regex / magnet_regex 等选择器定进哪个详情页、抓哪块磁力 → ④ TPS 执行抓取（进详情页、提取磁力/资源名/大小）→ ⑤ TPS 做匹配判断：抓到的全部磁力由 TPS 按强组合规则判断是不是本片资源（纯片名、片商+日期、演员+片名等任一强组合命中即匹配，缺演员一项不单独判不一致），插件不参与判断 → ⑥ TPS hash 去重、按 4K中字＞4K＞1080p中字＞1080p＞720p 排序展示。缓存规则：原来已有资源的场景，模板变了也不自动重搜，只有手动点「重新搜索资源」才重搜；原来没搜到的，模板/源变更后自动按新词重搜。</small></p>
+  <p><small><b>搜索流程（插件定规则，TPS 执行）：</b>① 插件的 keyword_templates 定搜索词模板 → ② TPS 按模板渲染搜索词、请求 search_url 搜索 → ③ 插件的 detail_regex / magnet_regex 等选择器定进哪个详情页、抓哪块磁力 → ④ TPS 执行抓取（进详情页、提取磁力/资源名/大小）→ ⑤ TPS 做匹配判断：抓到的全部磁力由 TPS 按强组合规则判断是不是本片资源（纯片名、片商+日期、演员+片名等任一强组合命中即匹配，缺演员一项不单独判不一致；同名片名字里演员/片商/日期冲突时光片名对上不算，要强组合佐证），插件不参与判断 → ⑥ TPS hash 去重、按 4K中字＞4K＞1080p中字＞1080p＞720p 排序展示。缓存规则：原来已有资源的场景，模板变了也不自动重搜，只有手动点「重新搜索资源」才重搜；原来没搜到的，模板/源变更后自动按新词重搜。</small></p>
   <div id="pluginlist">${(window._plugins||[]).map(p=>`<div class="setrow pluginrow" data-id="${p.id}"><div class="plughead"><span class="draghandle" title="拖动排序" aria-label="拖动排序" onpointerdown="pluginDragStart(event)">⠿</span><b>${esc(p.name)} <small>v${esc(p.version)}</small></b><span class="switch ${p.enabled?'on':''}" title="启用/停用" onclick="togglePlugin(${p.id},${p.enabled?'false':'true'})"></span></div>
   <small class="plugdesc">${esc(p.description||'')} · ${esc(p.search_url)}</small>
   <input class="plugkw" id="plugkw-${p.id}" placeholder="测试关键词">
