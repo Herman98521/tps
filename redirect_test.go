@@ -32,7 +32,7 @@ func TestMismatchRedirect(t *testing.T) {
 	// (alias cache + background unpack) and 最近 recording.
 	for file, wants := range map[string][]string{
 		"resources.go":   {"queueMismatchRedirects(sc, items)", "queueMismatchRedirects(sc, d.Items)", "annotateRedirectTargets(d.Items", "annotateRedirectTargets(result.Items", "refreshRedirectAnnotation(run.waitEarly(), sc)", "refreshRedirectAnnotation(result, sc)"},
-		"web/index.html": {"✅ 转投成功", "直达匹配场景 →", "redirect_slug", "redirect_pending", "无感刷新", "失败 / 没匹配到列表", "重试失败 / 没匹配到的"},
+		"web/index.html": {"✅ 转投成功", "直达匹配场景 →", "redirect_slug", "redirect_pending", "无感刷新", "未匹配列表", "失败列表", "重试未匹配的", "重试失败的", "取消全量转投"},
 		"rss.go":         {"origin_link", "原场景：", "lookupRedirectOrigin"},
 		"redirect.go":    {"matchRSSScene(rssEntry{Title: group[0].Name}, group)", "storeMatchedMagnets(sc, rs, label", "recordCollectedScene(sc, label)", `"转投"`, "mismatch_redirects", "backfillRedirectRecordsFromCache", "backfill-v1", "resourceHashOf", "refreshRedirectAnnotation", "redirectBackfillMu", "sweepRunning", "recordSweepFailure", "redirectSweepFailure"},
 		"main.go":        {"redirectDDL", "backfillRedirectRecordsFromCache()"},
@@ -143,7 +143,7 @@ func TestRedirectSweepWiring(t *testing.T) {
 	}
 	// 失败列表打开后自动折叠 (user, 2027-01-02): poll must keep
 	// the open state + list scroll, and skip redraw when unchanged.
-	for _, want := range []string{"redirectSweepFailOpen", "redirectSweepFailSig", "redirectSweepFailList", "ontoggle=\"redirectSweepFailOpen=this.open\""} {
+	for _, want := range []string{"redirectSweepOpen", "redirectSweepFailSig", "redirectSweepList-", "sweepListHTML", "cancelRedirectSweep", "redirectSweepCancelBtn", "redirectSweepProgress"} {
 		if !strings.Contains(string(raw), want) {
 			t.Fatalf("frontend missing sweep failure open-state %s", want)
 		}
@@ -152,7 +152,7 @@ func TestRedirectSweepWiring(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"runRedirectSweep(true)", "redirectSweepHandler"} {
+	for _, want := range []string{"runRedirectSweep(true, req.Retry)", "redirectSweepHandler", "sweepCancelled", "recordSweepVerdict", "originKeyMatches", "import:slug:"} {
 		if !strings.Contains(string(raw), want) {
 			t.Fatalf("redirect.go missing %s", want)
 		}
@@ -192,5 +192,22 @@ func TestRedirectSweepWiring(t *testing.T) {
 		!strings.Contains(string(rss), "matchLocalSceneCache") ||
 		!strings.Contains(string(rss), "60*time.Minute") {
 		t.Fatal("candidate/entity cache reuse missing")
+	}
+}
+
+func TestOriginKeyMatches(t *testing.T) {
+	sc := Scene{Slug: "vixen-insatiable-azul", Site: "Vixen", Date: "2024-01-26",
+		Title: "Insatiable Azul", Performers: []string{"Azul Hermosa"}}
+	for _, suffix := range []string{
+		"vixen240126", "vixen20240126", "insatiableazul",
+		"vixeninsatiableazul", "azulhermosainsatiableazul",
+		"azulhermosavixen20240126", "vixeninsatiableazul",
+	} {
+		if !originKeyMatches(sc, suffix) {
+			t.Fatalf("origin key %q should match", suffix)
+		}
+	}
+	if originKeyMatches(sc, "blacked250801") {
+		t.Fatal("unrelated origin key matched")
 	}
 }

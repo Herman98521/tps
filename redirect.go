@@ -307,6 +307,7 @@ type redirectSweepFailure struct {
 	Name   string `json:"name"`
 	Reason string `json:"reason"`
 	Count  int    `json:"count"`
+	Kind   string `json:"kind"` // unmatched | failed (user, 2027-01-02: 分成两个)
 }
 
 var redirectSweepState = struct {
@@ -318,6 +319,7 @@ var redirectSweepState = struct {
 	Unmatched int                    `json:"unmatched"`
 	Failed    int                    `json:"failed"`
 	Failures  []redirectSweepFailure `json:"failures"`
+	Cancelled bool                   `json:"cancelled"`
 }{}
 
 func redirectSweepStatus() map[string]any {
@@ -328,13 +330,13 @@ func redirectSweepStatus() map[string]any {
 		// After a restart the in-memory list is gone; rebuild it
 		// from the recorded unmatched verdicts (name + reason).
 		if rows, err := pool.Query(context.Background(),
-			`SELECT name, reason, COUNT(*) FROM mismatch_redirects
-			 WHERE status='unmatched' AND name<>''
-			 GROUP BY name, reason ORDER BY MAX(checked_at) DESC LIMIT 1000`); err == nil {
+			`SELECT name, reason, status, COUNT(*) FROM mismatch_redirects
+			 WHERE status IN ('unmatched','failed') AND name<>''
+			 GROUP BY name, reason, status ORDER BY MAX(checked_at) DESC LIMIT 1000`); err == nil {
 			loaded := []redirectSweepFailure{}
 			for rows.Next() {
 				var f redirectSweepFailure
-				if rows.Scan(&f.Name, &f.Reason, &f.Count) == nil {
+				if rows.Scan(&f.Name, &f.Reason, &f.Kind, &f.Count) == nil {
 					if f.Reason == "" {
 						f.Reason = "没匹配到其他场景"
 					}
@@ -362,37 +364,72 @@ func redirectSweepStatus() map[string]any {
 	return map[string]any{"running": redirectSweepState.Running,
 		"total": redirectSweepState.Total, "done": redirectSweepState.Done,
 		"matched": redirectSweepState.Matched, "unmatched": redirectSweepState.Unmatched,
-		"failed": redirectSweepState.Failed, "percent": pct,
+		"failed": redirectSweepState.Failed, "percent": pct, "cancelled": redirectSweepState.Cancelled,
 		"failures": failures}
 }
 
 func redirectSweepHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "POST" {
-		redirectSweepState.Lock()
-		running := redirectSweepState.Running
-		redirectSweepState.Unlock()
-		if !running {
-			go runRedirectSweep(true)
+		var req struct {
+			Retry  string `json:"retry"` // "" | unmatched | failed
+			Cancel bool   `json:"cancel"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		if req.Cancel {
+			redirectSweepState.Lock()
+			if redirectSweepState.Running {
+				redirectSweepState.Cancelled = true
+			}
+			redirectSweepState.Unlock()
+		} else {
+			redirectSweepState.Lock()
+			running := redirectSweepState.Running
+			redirectSweepState.Unlock()
+			if !running {
+				go runRedirectSweep(true, req.Retry)
+			}
 		}
 	}
 	sendJSON(w, 200, redirectSweepStatus())
 }
 
-func sweepHistoricalMismatchRedirects() { runRedirectSweep(false) }
+func sweepCancelled() bool {
+	redirectSweepState.Lock()
+	defer redirectSweepState.Unlock()
+	return redirectSweepState.Cancelled
+}
+
+func sweepHistoricalMismatchRedirects() { runRedirectSweep(false, "") }
 
 // recordSweepFailure adds one group to the visible failure list
 // (user, 2027-01-02: 全量转投失败要能看到失败列表和原因，可选
 // 重试). Unmatched groups and hard failures both list, with the
 // plain reason; the retry button re-runs the sweep, which only
 // re-judges unmatched/failed (matched hashes are skipped).
-func recordSweepFailure(name, reason string, count int) {
+func recordSweepFailure(name, reason string, count int, kind string) {
+	if kind != "failed" {
+		kind = "unmatched"
+	}
 	if reason == "" {
 		reason = "没匹配到其他场景"
 	}
 	redirectSweepState.Lock()
 	redirectSweepState.Failures = append(redirectSweepState.Failures,
-		redirectSweepFailure{Name: name, Reason: reason, Count: count})
+		redirectSweepFailure{Name: name, Reason: reason, Count: count, Kind: kind})
 	redirectSweepState.Unlock()
+}
+
+// recordSweepVerdict stores one hash verdict (matched/unmatched/
+// failed) so the two lists survive restart and each retry only
+// re-judges its own kind.
+func recordSweepVerdict(hash, toSlug, status, reason, name string) {
+	_, _ = pool.Exec(context.Background(),
+		`INSERT INTO mismatch_redirects(hash,from_slug,to_slug,status,checked_at,reason,name)
+		 VALUES($1,$2,$3,$4,$5,$6,$7)
+		 ON CONFLICT(hash,from_slug) DO UPDATE SET to_slug=excluded.to_slug,
+		   status=excluded.status, checked_at=excluded.checked_at,
+		   reason=excluded.reason, name=excluded.name`,
+		strings.ToLower(hash), historyRedirectFrom, toSlug, status, time.Now().Unix(), reason, name)
 }
 
 // resolveOriginScene maps a resource_cache row key back to
@@ -403,6 +440,18 @@ func resolveOriginScene(cacheKey string) Scene {
 	if pool == nil || cacheKey == "" {
 		return Scene{}
 	}
+	// Slug-pinned rows carry the exact slug: the link works even
+	// when that scene was never cached locally. Returning empty
+	// here was why some notifications had no 原场景 (Vixen).
+	if strings.HasPrefix(cacheKey, "import:slug:") {
+		slug := strings.TrimSpace(strings.TrimPrefix(cacheKey, "import:slug:"))
+		if slug != "" {
+			if sc, _, _, ok := loadSceneDetail(slug); ok {
+				return sc
+			}
+			return Scene{Slug: slug}
+		}
+	}
 	suffix := cacheKey
 	if i := strings.LastIndex(cacheKey, ":"); i >= 0 {
 		suffix = cacheKey[i+1:]
@@ -410,58 +459,102 @@ func resolveOriginScene(cacheKey string) Scene {
 	if suffix == "" {
 		return Scene{}
 	}
-	load := func(slug string) (Scene, bool) {
-		var data []byte
-		if pool.QueryRow(context.Background(),
-			`SELECT data FROM scene_cache WHERE slug=$1`, slug).Scan(&data) != nil {
-			return Scene{}, false
-		}
-		var sc Scene
-		if json.Unmarshal(data, &sc) != nil {
-			return Scene{}, false
-		}
-		sc.Slug = slug
-		return sc, true
-	}
-	if sc, ok := load(suffix); ok {
+	if sc, _, _, ok := loadSceneDetail(suffix); ok {
 		return sc
 	}
-	rows, err := pool.Query(context.Background(), `SELECT slug,data FROM scene_cache`)
-	if err != nil {
-		return Scene{}
+	// Candidate origins from every local scene store, not only
+	// scene_cache: batch-searched / collected / list scenes may
+	// never have landed in scene_cache.
+	candidates := []Scene{}
+	seenSlug := map[string]bool{}
+	addScene := func(sc Scene) {
+		slug := sceneSlugOf(sc)
+		if slug == "" || seenSlug[slug] {
+			return
+		}
+		seenSlug[slug] = true
+		candidates = append(candidates, sc)
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var slug string
-		var data []byte
-		if rows.Scan(&slug, &data) != nil {
+	for _, q := range []string{
+		`SELECT slug,data FROM scene_cache`,
+		`SELECT slug,scene FROM collected_scenes`,
+		`SELECT '',scene FROM batch_search_items`,
+	} {
+		rows, err := pool.Query(context.Background(), q)
+		if err != nil {
 			continue
 		}
-		var sc Scene
-		if json.Unmarshal(data, &sc) != nil {
-			continue
-		}
-		if normKey(sc.Title) == suffix || normKey(sc.Code) == suffix ||
-			normKey(sc.Slug) == suffix || normKey(sc.ID) == suffix {
-			sc.Slug = slug
-			return sc
-		}
-		// Search rows are keyed by normKey(codes[0]), which for
-		// codeless western scenes is the site+date variant
-		// (milfy260101) — title/code/slug alone never match it,
-		// so MILFY-style origins resolved to nothing and the
-		// notification lost its 原场景 link (user, 2027-01-02).
-		for _, c := range deriveCodes(sc) {
-			if normKey(c) == suffix {
-				sc.Slug = slug
-				return sc
+		for rows.Next() {
+			var slug string
+			var data []byte
+			if rows.Scan(&slug, &data) != nil {
+				continue
 			}
+			var sc Scene
+			if json.Unmarshal(data, &sc) == nil {
+				if sc.Slug == "" {
+					sc.Slug = slug
+				}
+				addScene(sc)
+			}
+		}
+		rows.Close()
+	}
+	if rows, err := pool.Query(context.Background(), `SELECT data FROM scene_list_cache`); err == nil {
+		for rows.Next() {
+			var data []byte
+			if rows.Scan(&data) != nil {
+				continue
+			}
+			var entry cachedSceneList
+			if json.Unmarshal(data, &entry) == nil {
+				for _, sc := range entry.Items {
+					addScene(sc)
+				}
+			}
+		}
+		rows.Close()
+	}
+	for _, sc := range candidates {
+		if originKeyMatches(sc, suffix) {
+			return sc
 		}
 	}
 	return Scene{}
 }
 
-func runRedirectSweep(manual bool) {
+// originKeyMatches checks every cache-key shape a scene can be
+// stored under: title/code/slug/id, deriveCodes variants
+// (site+YYMMDD), import aliases (site+YYYYMMDD, site+title,
+// performer+title, performer+site+YYYYMMDD).
+func originKeyMatches(sc Scene, suffix string) bool {
+	keys := []string{sc.Title, sc.Code, sc.Slug, sc.ID}
+	keys = append(keys, deriveCodes(sc)...)
+	site := firstNonEmpty(sc.SiteShort, sc.Site)
+	compact := strings.ReplaceAll(dateOnly(sc.Date), "-", "")
+	if site != "" && len(compact) == 8 {
+		keys = append(keys, site+compact, site+compact[2:])
+	}
+	if site != "" && sc.Title != "" {
+		keys = append(keys, site+" "+sc.Title)
+	}
+	for _, perf := range sc.Performers {
+		if sc.Title != "" {
+			keys = append(keys, perf+" "+sc.Title)
+		}
+		if site != "" && len(compact) == 8 {
+			keys = append(keys, perf+" "+site+" "+compact)
+		}
+	}
+	for _, k := range keys {
+		if k != "" && normKey(k) == suffix {
+			return true
+		}
+	}
+	return false
+}
+
+func runRedirectSweep(manual bool, retryKind string) {
 	if pool == nil {
 		return
 	}
@@ -474,6 +567,7 @@ func runRedirectSweep(manual bool) {
 	redirectSweepState.Total, redirectSweepState.Done = 0, 0
 	redirectSweepState.Matched, redirectSweepState.Unmatched, redirectSweepState.Failed = 0, 0, 0
 	redirectSweepState.Failures = nil
+	redirectSweepState.Cancelled = false
 	redirectSweepState.Unlock()
 	defer func() {
 		redirectSweepState.Lock()
@@ -528,26 +622,49 @@ func runRedirectSweep(manual bool) {
 	// query per magnet (674 groups meant 674+ round trips
 	// before any matching even started).
 	judged := map[string]bool{}
+	verdict := map[string]string{}
 	{
-		q := `SELECT hash FROM mismatch_redirects WHERE status='matched'`
-		args := []any{}
-		if !manual {
-			q = `SELECT hash FROM mismatch_redirects WHERE from_slug=$1`
-			args = append(args, historyRedirectFrom)
-		}
-		if jrows, jerr := pool.Query(context.Background(), q, args...); jerr == nil {
+		q := `SELECT hash,status FROM mismatch_redirects WHERE from_slug=$1`
+		if jrows, jerr := pool.Query(context.Background(), q, historyRedirectFrom); jerr == nil {
 			for jrows.Next() {
-				var h string
-				if jrows.Scan(&h) == nil {
-					judged[strings.ToLower(h)] = true
+				var h, st string
+				if jrows.Scan(&h, &st) == nil {
+					verdict[strings.ToLower(h)] = st
 				}
 			}
 			jrows.Close()
 		}
+		if !manual {
+			for h := range verdict {
+				judged[h] = true
+			}
+		} else {
+			// Manual sweep skips already-matched; a kind retry
+			// only re-judges that kind. Failed hashes from before
+			// failed verdicts were recorded have no verdict row,
+			// so they count as failed, never as unmatched.
+			if mrows, merr := pool.Query(context.Background(),
+				`SELECT hash FROM mismatch_redirects WHERE status='matched'`); merr == nil {
+				for mrows.Next() {
+					var h string
+					if mrows.Scan(&h) == nil {
+						judged[strings.ToLower(h)] = true
+					}
+				}
+				mrows.Close()
+			}
+		}
 	}
 	pending := []Resource{}
 	for _, r := range items {
-		if judged[strings.ToLower(r.Hash)] {
+		h := strings.ToLower(r.Hash)
+		if judged[h] {
+			continue
+		}
+		if retryKind == "unmatched" && verdict[h] != "unmatched" {
+			continue
+		}
+		if retryKind == "failed" && verdict[h] != "failed" && verdict[h] != "" {
 			continue
 		}
 		pending = append(pending, r)
@@ -601,11 +718,17 @@ func runRedirectSweep(manual bool) {
 		go func() {
 			defer wg.Done()
 			for k := range jobs {
+				if sweepCancelled() {
+					continue // cancelled: remaining groups untouched
+				}
 				group := groups[k]
 				sc, matched, reason := matchRSSScene(rssEntry{Title: group[0].Name}, group)
 				if len(matched) == 0 && strings.Contains(reason, "TPDB 搜索失败") {
 					storeMu.Lock()
-					recordSweepFailure(group[0].Name, reason, len(group))
+					for _, r := range group {
+						recordSweepVerdict(r.Hash, "", "failed", reason, r.Name)
+					}
+					recordSweepFailure(group[0].Name, reason, len(group), "failed")
 					failedCount += len(group)
 					doneCount++
 					redirectSweepState.Lock()
@@ -661,6 +784,7 @@ func runRedirectSweep(manual bool) {
 						}
 					}
 					if wasMatched && !matchedHashes[h] {
+						recordSweepVerdict(h, "", "failed", "匹配到了但写入对的场景失败", r.Name)
 						continue
 					}
 					status, toSlug := "unmatched", ""
@@ -680,11 +804,11 @@ func runRedirectSweep(manual bool) {
 						map[bool]string{true: "", false: reason}[status == "matched"], r.Name)
 				}
 				if len(matchedHashes) < len(group) {
-					fr := reason
+					fr, kind := reason, "unmatched"
 					if len(matched) > 0 && len(matchedHashes) == 0 {
-						fr = "匹配到了但写入对的场景失败，下次重试"
+						fr, kind = "匹配到了但写入对的场景失败，下次重试", "failed"
 					}
-					recordSweepFailure(group[0].Name, fr, len(group)-len(matchedHashes))
+					recordSweepFailure(group[0].Name, fr, len(group)-len(matchedHashes), kind)
 				}
 				if len(storedRes) > 0 {
 					markRedirectSearchPending(sc)
@@ -732,6 +856,10 @@ func runRedirectSweep(manual bool) {
 	}
 	close(jobs)
 	wg.Wait()
+	if sweepCancelled() {
+		logInfo("全量转投已取消：已处理 %d/%d 组，已转投 %d 条、没匹配到 %d 条、失败 %d 条；没处理到的下次全量转投再跑", doneCount, len(order), matchedCount, unmatchedCount, failedCount)
+		return
+	}
 	if failedCount > 0 {
 		logWarn("历史不匹配资源重匹配未全部完成：已转投 %d 条、没匹配到 %d 条、%d 条因搜索/写入失败待下次启动重试", matchedCount, unmatchedCount, failedCount)
 		return

@@ -1958,6 +1958,13 @@ func notifyRedirect(sc Scene, from Scene, magnets []Resource, source string) {
 	if sceneSlugOf(from) == "" {
 		from = lookupRedirectOrigin(magnets)
 	}
+	if sceneSlugOf(from) == "" {
+		// Every redirect notification carries 原场景 (user,
+		// 2027-01-02); if the origin truly cannot be resolved
+		// say so in the message and log it, never silently omit.
+		logWarn("TG 转投通知原场景未解析到：%s 转投了 %d 条，磁力原来挂在哪部场景没查到", sceneLogLabel(sc), len(magnets))
+		from = Scene{Title: "未知（原来挂的场景没查到）"}
+	}
 	entries := redirectMagnetEntries(magnets)
 	vars := map[string]string{
 		"scene_label":  sceneShareLabel(sc),

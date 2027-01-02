@@ -1544,3 +1544,11 @@
 - [x] 追加缓存复用提速：rssEntityCalls 并发同片商/演员解析合并一次查询，候选缓存 10→60 分钟
 - [x] 追加全站场景缓存复用：matchLocalSceneCache 本地优先（日期/片名/番号查 scene_cache，强组合唯一命中不打 TPDB，分不出落回 TPDB），TPDB 候选存回 scene_cache
 - [x] 原场景链接还是没有（MILFY）：resolveOriginScene 认 deriveCodes 变体（片商+日期键），originKeysByHash 多行逐试，lookupRedirectOrigin 资源缓存兜底，模板缺 origin_link 自动补
+
+## 2027.01.02-1117 未匹配/失败分开 + 取消按钮 + 原场景链接每条都有
+
+- [x] 李总：「分成两个，一个未匹配，一个失败。」各自重试：redirectSweepFailure 加 kind，失败判定落库（TPDB/写入失败 recordSweepVerdict status=failed），重启两列表恢复；重试按 kind 过滤（旧失败无判定行算失败不算未匹配）；前端 sweepListHTML 两列表各自展开/滚动保持
+- [x] 追加取消按钮：state.Cancelled + handler cancel + worker 组前检查 + 前端取消按钮/已取消文案，正在匹配的跑完停
+- [x] 原场景链接还是没有（Vixen 两条）：根因 resolveOriginScene 只查 scene_cache 且键形不全。修：import:slug 直接 slug 出链接、originKeyMatches 全键形（site+YYYYMMDD/YYMMDD、site+title、perf+title、perf+site+YYYYMMDD）、候选扩到 collected_scenes/batch_search_items/scene_list_cache；解析不到通知写明+日志。TestOriginKeyMatches
+- [x] 追加：没有全量转投任务时不显示进度条（redirectSweepProgress 只在 running 显示，列表保留）
+- [ ] NAS 实机待验证：两列表各自重试、取消、无任务无进度条、Vixen 类通知带原场景链接
