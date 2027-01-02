@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -365,7 +366,20 @@ func redirectSweepStatus() map[string]any {
 		"total": redirectSweepState.Total, "done": redirectSweepState.Done,
 		"matched": redirectSweepState.Matched, "unmatched": redirectSweepState.Unmatched,
 		"failed": redirectSweepState.Failed, "percent": pct, "cancelled": redirectSweepState.Cancelled,
-		"failures": failures}
+		"failures": failures, "concurrency": sweepConcurrency()}
+}
+
+// sweepConcurrency: 全量转投并发数可设置，默认 8 防 TPDB 限流
+// (user, 2027-01-02: 并发10改8防TPDB限流 / 并发数可设置，默认8).
+func sweepConcurrency() int {
+	n := atoi2(getSetting("redirect_sweep_concurrency", "8"))
+	if n < 1 {
+		n = 8
+	}
+	if n > 20 {
+		n = 20
+	}
+	return n
 }
 
 func redirectSweepHandler(w http.ResponseWriter, r *http.Request) {
@@ -375,7 +389,16 @@ func redirectSweepHandler(w http.ResponseWriter, r *http.Request) {
 			Cancel bool   `json:"cancel"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&req)
-		if req.Cancel {
+		if req.Concurrency != nil {
+			n := *req.Concurrency
+			if n < 1 {
+				n = 1
+			}
+			if n > 20 {
+				n = 20
+			}
+			setSetting("redirect_sweep_concurrency", strconv.Itoa(n))
+		} else if req.Cancel {
 			redirectSweepState.Lock()
 			if redirectSweepState.Running {
 				redirectSweepState.Cancelled = true
@@ -700,7 +723,7 @@ func runRedirectSweep(manual bool, retryKind string) {
 	// Groups match in parallel (user, 2027-01-02: 全量转投
 	// 速度太慢 — 674 groups were matched one at a time, each
 	// waiting on several TPDB candidate searches plus a fixed
-	// 200ms sleep). Ten workers run the TPDB searches
+	// 200ms sleep). Workers (default 8, adjustable in 通知设置 to avoid TPDB rate limits) run the TPDB searches
 	// concurrently; storing into a scene, recording verdicts
 	// and notifying stay serialized under storeMu so two
 	// groups landing on the same scene cannot overwrite each
@@ -709,7 +732,7 @@ func runRedirectSweep(manual bool, retryKind string) {
 	doneCount := 0
 	jobs := make(chan string)
 	var wg sync.WaitGroup
-	workers := 10
+	workers := sweepConcurrency()
 	if len(order) < workers {
 		workers = len(order)
 	}
