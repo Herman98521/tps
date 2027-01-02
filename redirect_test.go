@@ -187,7 +187,9 @@ func TestRedirectSweepWiring(t *testing.T) {
 		t.Fatal("sweep origin-scene recovery missing")
 	}
 	if !strings.Contains(string(rss), "tpdbCandidateChunk") ||
-		!strings.Contains(string(rss), "candidateCache") {
-		t.Fatal("candidate query cache missing")
+		!strings.Contains(string(rss), "candidateCache") ||
+		!strings.Contains(string(rss), "rssEntityCalls") ||
+		!strings.Contains(string(rss), "60*time.Minute") {
+		t.Fatal("candidate/entity cache reuse missing")
 	}
 }

@@ -516,6 +516,14 @@ func cleanRSSTitle(s string) string {
 
 var rssEntityCache sync.Map // kind|normkey -> IndexItem (ID 0 = unresolved)
 
+// In-flight entity resolutions, shared between sweep workers:
+// 10 groups naming the same studio at once used to each query
+// TPDB before the first result landed in rssEntityCache.
+var rssEntityCalls = struct {
+	sync.Mutex
+	m map[string]chan struct{}
+}{m: map[string]chan struct{}{}}
+
 // rssCamelSplit turns a glued site name into spaced words:
 // GirlsOutWest -> Girls Out West, LegalPorno -> Legal Porno.
 func rssCamelSplit(s string) string {
@@ -546,9 +554,27 @@ func rssResolveEntity(kind, name string) (IndexItem, bool) {
 		return IndexItem{}, false
 	}
 	cacheKey := kind + "|" + normKey(name)
-	if v, ok := rssEntityCache.Load(cacheKey); ok {
-		it := v.(IndexItem)
-		return it, it.ID != 0
+	for {
+		if v, ok := rssEntityCache.Load(cacheKey); ok {
+			it := v.(IndexItem)
+			return it, it.ID != 0
+		}
+		rssEntityCalls.Lock()
+		if wait, busy := rssEntityCalls.m[cacheKey]; busy {
+			rssEntityCalls.Unlock()
+			<-wait
+			continue
+		}
+		done := make(chan struct{})
+		rssEntityCalls.m[cacheKey] = done
+		rssEntityCalls.Unlock()
+		defer func() {
+			rssEntityCalls.Lock()
+			delete(rssEntityCalls.m, cacheKey)
+			rssEntityCalls.Unlock()
+			close(done)
+		}()
+		break
 	}
 	variants := []string{name}
 	if split := rssCamelSplit(name); split != name {
@@ -686,7 +712,7 @@ func rssDistinguishScore(sc Scene, ids []rssIdentity, restTitles, names []string
 // Candidate-query cache: a full redirect sweep asks TPDB the
 // same site+date / performer+date question for many groups
 // (same studio, same day, variants). Cache each query's page
-// for 10 minutes and share one in-flight request between
+// for 60 minutes and share one in-flight request between
 // concurrent workers, so repeats cost no TPDB round trip.
 // Only candidate retrieval is cached; verifyMatch still
 // decides every group on its own names.
@@ -711,7 +737,7 @@ func tpdbCandidateChunk(q Filters) ([]Scene, error) {
 		strconv.FormatInt(q.SiteID, 10), q.Date, q.DateOp,
 		strings.Join(perfIDs, ",")}, "|")
 	candidateCache.Lock()
-	if c, ok := candidateCache.m[key]; ok && time.Since(c.at) < 10*time.Minute {
+	if c, ok := candidateCache.m[key]; ok && time.Since(c.at) < 60*time.Minute {
 		candidateCache.Unlock()
 		<-c.done
 		return c.items, c.err
@@ -720,7 +746,7 @@ func tpdbCandidateChunk(q Filters) ([]Scene, error) {
 	candidateCache.m[key] = c
 	if len(candidateCache.m) > 2000 {
 		for k, v := range candidateCache.m {
-			if time.Since(v.at) >= 10*time.Minute {
+			if time.Since(v.at) >= 60*time.Minute {
 				delete(candidateCache.m, k)
 			}
 		}
