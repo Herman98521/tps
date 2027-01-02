@@ -1900,7 +1900,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <div id="topprogress" aria-hidden="true"></div>
 <canvas id="snowbg" aria-hidden="true"></canvas>
 
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1328</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1337</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -3642,7 +3642,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <li><b>多个演员要全部对上：</b>名字里写了几个演员，候选场景里必须全有，少一个就不算这一部。例：名字写 Angel Youngs 和 Hazel Heart，候选里只有 Angel Youngs，哪怕标题对上一半也不认。反过来，名字里没写演员不单独判不匹配，片商+日期+标题对上照样算。</li>
  <li><b>标题完全对上也要看冲突：</b>同名片很多。标题全对，但名字里的片商、演员或日期跟这部冲突时，光标题不算，要有片商+日期、演员等组合佐证。例：同名《Good Time Girl》，Stefania 那条不会挂到 Helina Dream 那部上。</li>
  <li><b>日期必须顺序正确：</b>日期对不上、或年月日写反（如 16.05.20 不是 2020-05-16），判日期不一致；哪怕标题词对上也不认。例外：月日写反（如名字写 24.11.12、场景是 2024-12-11）或日期差一天，但片商、标题、演员全部对上时，按写错日期认这一部。括号日期两种读法都试、靠场景验证选（如 (16.06.26) 是日.月.年 2026-06-16，[Bellesa] Sky Pierce Episode 211 (26.10.23) 是年.月.日 2026-10-23）；演员名不全（拼写变体 Charlie/Charli、截断 Ellie Tay、单名演员多写姓 Kate Vixen、换姓 Megan Longoria）按同一人算。日期差一天、月日写反、演员名不全认下的资源排在已匹配的最后（不匹配之前），行上写明「日期早一天」「日期晚一天」「月日写反」或「演员名不全」；日期差多天但片商、标题、演员全部对上也认，行上写明「日期差N天」同样排已匹配最后。</li>
- <li><b>集数+演员、片商写短/写成别的牌子也认：</b>LANewGirl 这类名字是「片商 日期 Episode 集数 演员」（如 <code>LANewGirl 26 11 10 Episode 478 Sakura Lin</code>），TPS 会把集数和演员拆出来，按片商+Ep集数、片商+演员、片商+日期前后两天找候选；这类名字日期常比 TPDB 早 1–2 天，集数、演员、标题对上就认，行上写明「日期早一天」「日期早两天」，演员挂法不同（如 Phoebe Kalib 场景里挂 Elle、Ep Mira Luv）再写明「演员名不全」，排已匹配最后。片商写短（如 [Bellesa] 对 Bellesa Blind Date）算片商对上，写明「片商不全」；片商写成别的牌子但日期、标题、演员全部对上（如 RickysResort 名字对 Ricky's Room 场景、DigitalPlayground 名字对 Blockbuster 场景）也认，写明「片商不一致」，同样排已匹配最后，分不出唯一时不猜。</li>
+ <li><b>片名带演员、片商写短/写成别的牌子也认：</b>LANewGirl 这类名字是「片商 日期 片名」，片名就是 <code>Episode 478 Sakura Lin</code>（如 <code>LANewGirl 26 11 10 Episode 478 Sakura Lin</code>，片商 LANewGirl、日期 2026-11-10、演员 Sakura Lin），TPS 会从片名里拆出演员，按片商+片名、片商+演员、片商+日期前后两天找候选；这类名字日期常比 TPDB 早 1–2 天，片名、演员对上就认，行上写明「日期早一天」「日期早两天」，演员挂法不同（如 Phoebe Kalib 场景里挂 Elle、Ep Mira Luv）再写明「演员名不全」，排已匹配最后。片商写短（如 [Bellesa] 对 Bellesa Blind Date）算片商对上，写明「片商不全」；片商写成别的牌子但日期、标题、演员全部对上（如 RickysResort 名字对 Ricky's Room 场景、DigitalPlayground 名字对 Blockbuster 场景）也认，写明「片商不一致」，同样排已匹配最后，分不出唯一时不猜。</li>
  <li><b>演员名写法不同也认：</b>名字里演员姓被截断（Ellie Tay 是 Ellie Taylor）、前缀没写（Heidi Haze 是 Hotwife Heidi Haze）、多写中间名（Silvia Sylvia Saige 是 Silvia Saige），都按同一演员算，不再因此把候选排除。名字里带的是别的番号，判番号不一致。合集/打包、多视频、图片包也判不匹配并写明。</li>
  <li><b>辅助信号只帮忙确认：</b>导演名对上、文件名时长和场景时长接近、预览里是单个主视频，这些只加分帮确认，不单独判匹配、也不单独判不匹配。时长差太多（不到一半或两倍以上）只在已有其他不一致原因时备注。</li>
  <li><b>不匹配怎么处理：</b>整行暗淡弱化、沉底、标明原因（日期不一致、片名不一致、演员不一致、番号未对上等），仍可预览、复制磁链、下载到 115，但不计入「已有资源」、不自动解包。后台会按同一套规则去对其他场景：对上哪部就转投存进那部详情页（标「转投」来源、进「最近」、发转投通知），本页仍显示不匹配并出现「✅ 转投成功」标签和直达按钮；哪部都对不上的不存任何地方。升级后历史不匹配资源会自动全量重匹配一遍。</li>
@@ -6153,10 +6153,15 @@ function matchRulesHTML(){const cfg=mrCfg();const pick=window._mrPick||[];
  <div class="setcard"><h2>全部判定规则</h2>
   <p class="mrnote"><b>找候选不等于匹配：</b>转投和 RSS 先按片商+日期、演员、片商+演员、标题、普通关键词几路把可能的几部找出来，最后仍按上面组合判定具体哪一部；几部都分不出就不猜、不存。</p>
   <p class="mrnote"><b>番号单独不认：</b>番号、hash、sku、external_id、slug 单独对上默认不算匹配（上面含番号的组合默认都是关的，要认自己打开），只用来找候选和排序。名字里带的是别的番号，判番号不一致。</p>
-  <p class="mrnote"><b>日期顺序必须对：</b>日期对不上或年月日写反（如 16.05.20 不是 2020-05-16）判日期不一致，标题对上也不认；只有上面「月日写反 / 差一天也认」这一个例外。</p>
+  <p class="mrnote"><b>日期顺序必须对：</b>日期对不上或年月日写反（如 16.05.20 不是 2020-05-16）判日期不一致，标题对上也不认；下面几条例外认下的，行上都写明标签、排在已匹配的最后（不匹配之前）。</p>
+  <p class="mrnote"><b>月日写反 / 差一天也认：</b>名字写 24.11.12、场景是 2024-12-11，或日期早/晚一天，但片商、标题、演员全部对上时，按写错日期认，标签「月日写反」「日期早一天」「日期晚一天」；上面开关关掉则判日期不一致。</p>
+  <p class="mrnote"><b>演员名不全也认：</b>拼写变体（Charlie/Charli、Maitland/Maiitland）、截断名（Ellie Tay 是 Ellie Taylor）、少前缀（Heidi Haze 是 Hotwife Heidi Haze）、多中间名、单名演员多写姓（Kate Vixen、Taylor Vixxen）、换姓（Megan Longoria），都按同一演员算，标签「演员名不全」。</p>
+  <p class="mrnote"><b>日期差多天、缺日期/缺标题也认：</b>日期差多天（如差 9 天、20 天，括号里是下载/转载日期）但片商、标题、演员全部对上，标签「日期差N天」；名字缺日期、缺标题，只写片商和多个演员、且这个演员组合在该片商下只有一部时也认，标签「缺日期」「缺标题」，搜到多部或限流确认不了唯一不猜。</p>
+  <p class="mrnote"><b>片商不一致 / 片商不全也认：</b>片商写成别的牌子但日期、标题、演员全部对上且唯一（如 RickysResort 名字对 Ricky's Room 场景、DigitalPlayground 名字对 Blockbuster 场景），标签「片商不一致」；片商写短（如 [Bellesa] 对 Bellesa Blind Date）算片商对上，标签「片商不全」。分不出唯一时不猜。</p>
+  <p class="mrnote"><b>括号日期两种读法、片名带演员：</b>括号日期日.月.年和年.月.日两种读法都试、靠场景验证选（如 (16.06.26) 是 2026-06-16，[Bellesa] Sky Pierce Episode 211 (26.10.23) 是 2026-10-23）。LANewGirl 这类名字是「片商 日期 片名」，片名就是 Episode 478 Sakura Lin，TPS 从片名里拆出演员找候选，日期早 1–2 天、片名和演员对上就认，标签「日期早一天」「日期早两天」，演员挂法不同再叠加「演员名不全」。</p>
   <p class="mrnote"><b>不一致判定：</b>片名覆盖低于 50% 且无组合命中 → 片名不一致；演员只对上一部分 → 演员不一致；合集/多视频 → 合集/打包；图片包 → 图片包；时长差太多（不到一半或两倍以上）只在已有其他原因时备注。整行暗淡弱化、沉底、标明原因，仍可预览、复制、下载，不计入已有资源、不自动解包。</p>
   <p class="mrnote"><b>不匹配转投：</b>后台按同一套组合去对其他场景，对上哪部就存进那部详情页（标「转投」、进「最近」、发转投通知），本页仍显示不匹配并出现转投成功标签和直达按钮；哪部都对不上的不存任何地方。只存匹配上的。</p>
-  <p class="mrnote"><b>排序和计数：</b>匹配上的按已解包内容匹配、已解包未确认、解包中、无法解包排，不匹配沉底；组内 4K中字＞4K＞1080p中字＞1080p＞720p＞SD中字＞SD＞未知中字＞未知，同级体积大的在前。解包成功、转投成功后详情页无感刷新。</p>
+  <p class="mrnote"><b>排序和计数：</b>匹配上的按已解包内容匹配、已解包未确认、解包中、无法解包排；上面例外认下的（月日写反、日期早/晚一天、日期差N天、演员名不全、片商不一致/不全、缺日期/缺标题）排在已匹配的最后、不匹配之前，行上写明标签；不匹配沉底。组内 4K中字＞4K＞1080p中字＞1080p＞720p＞SD中字＞SD＞未知中字＞未知，同级体积大的在前。解包成功、转投成功后详情页无感刷新。</p>
  </div>`}
 function mrRerender(){const y=window.scrollY;renderSettings();
  if(window.scrollY!==y)window.scrollTo(0,y);
