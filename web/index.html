@@ -635,6 +635,27 @@ html[data-mode="night"] .badge.sub{background:#0d3f3a;border-color:#14524b;color
 .plugbtns{display:flex;gap:8px}
 .plugbtns>*{flex:1;min-width:0}
 .plugbtns button{width:100%;white-space:nowrap}
+.mrtools{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.mrtools button{flex:1 1 auto;white-space:nowrap}
+.mrtags{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.mrtag{border:1px solid var(--border);background:var(--muted-bg);color:var(--muted);border-radius:999px;padding:7px 14px;font-size:14px;cursor:pointer;user-select:none}
+.mrtag.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:700}
+.mrgroup{font-weight:700;color:var(--heading);font-size:14px;margin:18px 0 4px}
+.mrrow{display:flex;align-items:center;gap:8px;padding:9px 2px;border-bottom:1px solid var(--border);min-width:0}
+.mrrow:last-child{border-bottom:none}
+.mrrow.off{opacity:.45}
+.mrrow.dragging{opacity:.65;background:var(--muted-bg);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.25);position:relative;z-index:2}
+.mrrow .draghandle{cursor:grab;color:var(--faint);font-size:20px;line-height:1;padding:10px 6px;margin:-6px 0 -6px -6px;user-select:none;-webkit-user-select:none;flex:none;touch-action:none;-webkit-touch-callout:none}
+.mrrow .draghandle:active{cursor:grabbing}
+.mrno{color:var(--faint);font-size:13px;min-width:26px;text-align:right;flex:none;font-variant-numeric:tabular-nums}
+.mrchips{display:flex;align-items:center;gap:5px;flex-wrap:wrap;flex:1;min-width:0}
+.mrchip{background:var(--accent-soft);border:1px solid var(--accent-border);color:var(--accent-dark);border-radius:999px;padding:3px 10px;font-size:13px;font-weight:600;white-space:nowrap}
+.mrrow.off .mrchip{background:var(--muted-bg);border-color:var(--border);color:var(--muted)}
+.mrplus{color:var(--faint);font-size:13px}
+.mrmode{flex:none;border:1px solid var(--border);background:var(--muted-bg);color:var(--muted);border-radius:999px;padding:5px 10px;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.mrmode.cand{color:var(--accent-dark);border-color:var(--accent-border);background:var(--accent-soft);font-weight:700}
+.mrdel{flex:none;border:none;background:none;color:var(--faint);font-size:17px;cursor:pointer;padding:4px 2px;line-height:1}
+.mrnote{color:var(--muted);font-size:13px;line-height:1.7}
 .savebar{display:flex;justify-content:flex-end;margin:6px 0 24px}
 .selabel{font-style:italic;color:var(--muted);font-size:13px;margin:2px 0 8px}
 .addlabel{font-weight:700;color:var(--heading);font-size:14px;margin:8px 0 6px}
@@ -1874,7 +1895,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <div id="topprogress" aria-hidden="true"></div>
 <canvas id="snowbg" aria-hidden="true"></canvas>
 
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1125</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1132</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -3607,7 +3628,8 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <li><b>一句话：</b>一部场景由片商、日期、标题、演员共同确定。TPS 拿到一条资源后，先把资源名拆开，再按下面的组合逐条对，对上强组合才算这部片的资源；对不上就列为不匹配并写明原因，不会偷偷算成有资源。详情页手动搜索、批量搜索、自动获取、RSS 收录、插件测试、不匹配转投，用的都是同一套匹配规则。</li>
  <li><b>第一步，拆资源名：</b>从名字里拆片商、日期、演员、标题。点分隔和空格分隔都认，如 <code>Slayed.25.04.29.Angel.Youngs</code> 和 <code>Slayed 25 04 29 Angel Youngs</code> 一样拆出片商 Slayed、日期 2025-04-29。1080p、4K、XXX、MP4、NBQ、PRT 这类画质和发布组标记会先清掉，不当标题。点「预览」解包后，还会用解包出来的文件名再核对一次，文件名对不上会改判不匹配。</li>
  <li><b>第二步，找候选场景：</b>转投和 RSS 要先去 TPDB 找可能是哪一部。找法有几路：片商+日期筛当天的场景、演员找、片商+演员找、标题找，还有一路普通关键词兜底（如直接搜「Slayed Angel Youngs Hazel Heart」）。找候选只是把可能的几部找出来，<b>找到候选不等于匹配</b>，最后还要按下面的优先级判定具体哪一部；几部都分不出就不猜、不存，日志会写明。</li>
- <li><b>匹配优先级 12 条（从强到弱，任一成立就算匹配）：</b><br>1. 片商 + 日期 + 全部演员 + 标题<br>2. 片商 + 日期 + 标题<br>3. 片商 + 日期 + 全部演员<br>4. 片商 + 日期<br>5. 标题完全对上<br>6. 片商 + 全部演员 + 标题<br>7. 日期 + 全部演员 + 标题<br>8. 片商 + 标题<br>9. 日期 + 标题<br>10. 全部演员 + 标题<br>11. 片商 + 全部演员（只找候选，再用日期/关键词定一部）<br>12. 全部演员 + 日期</li>
+ <li><b>匹配组合可以自己改：</b>设置 → 插件 → 资源匹配逻辑里，片商、日期、全部演员、标题、番号五个标签的全部 31 种组合都按标签自动排列好了，默认开启下面 12 条、按这个顺序判；可以拖动改优先级、开关每条组合、切换「认 / 只找候选」、点选标签自己加组合、按标签自动排序、恢复默认。改完自动保存，对之后的搜索、RSS、转投判定生效，已缓存资源不重判。月日写反例外和辅助信号也有开关。</li>
+ <li><b>默认匹配优先级 12 条（从强到弱，任一成立就算匹配）：</b><br>1. 片商 + 日期 + 全部演员 + 标题<br>2. 片商 + 日期 + 标题<br>3. 片商 + 日期 + 全部演员<br>4. 片商 + 日期<br>5. 标题完全对上<br>6. 片商 + 全部演员 + 标题<br>7. 日期 + 全部演员 + 标题<br>8. 片商 + 标题<br>9. 日期 + 标题<br>10. 全部演员 + 标题<br>11. 片商 + 全部演员（只找候选，再用日期/关键词定一部）<br>12. 全部演员 + 日期</li>
  <li><b>番号/编码单独对上不算：</b>番号、hash、sku、external_id、slug 单独对上不再直接认，只用来找候选和排序。名字里只有番号、没有片商/日期/演员/标题组合的，不算匹配；番号加上片商+日期等组合的，靠组合认。</li>
  <li><b>单独一项不认：</b>只有片商、只有日期、只有演员、只有标题一部分，都可能对应很多部，只用来找候选，不直接认。标题关键词大半对上再加片商、或再加日期，也不在上面 12 条里，不单独认。</li>
  <li><b>片商+演员要小心：</b>同一片商同一演员可能有很多部，所以第 11 条只找候选，最后必须再用日期或标题关键词定具体哪一部。例：<code>Slayed 25 04 29 Angel Youngs And Hazel Heart</code>，片商+两个演员先找到候选，再用日期 2025-04-29 定到那一部，转投成功。</li>
@@ -3628,7 +3650,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <li>设置 → 插件：上传插件文件启用后，详情页就用它搜资源；插件只定搜索词和页面选择器，搜索、抓磁力、匹配、排序、缓存都由 TPS 做，插件不执行代码。拖动插件左边的 ⠿ 手柄可排序（手机按住手柄上下拖），松开自动保存，靠前的源先搜。每个插件的启用开关在插件名称右边，测试关键词输入框单独一行全宽（长关键词看得清），测试搜索/导出/删除三个按钮一行。</li>
  <li>插件行点「测试搜索」不只是测试：搜到的磁力会按强组合匹配场景，匹配上的直接缓存进那个场景的详情页（来源标「插件测试 · 插件名」），场景也会出现在「最近」页；没匹配到场景则不缓存，测试结果里写明原因。测试关键词填番号、片商.日期.演员名或片名都可以。</li>
  <li>每个插件可单独导出，也可导出全部打包备份，换一台 TPS 上传即可导入。</li>
- <li>资源匹配逻辑见上面「资源匹配逻辑（完整版）」，设置 → 插件 → 资源匹配逻辑里也有 12 条优先级。</li></ul></div>
+ <li>资源匹配逻辑见上面「资源匹配逻辑（完整版）」，设置 → 插件 → 资源匹配逻辑里是全部 31 种标签组合，可拖动排序、开关、自己加组合。</li></ul></div>
  <div class="wikicard" id="wiki-rss"><h2>RSS 与通知</h2><ul>
  <li>设置 → RSS：可添加多个 RSS（名称、链接地址、启用/停用、删除），每个都有自己的自动刷新时间（5 位 cron 可视化编辑，默认每 6 小时整点），也可手动刷新单个或全部；已添加的 RSS 默认只显示名称、启用开关、「通知」开关和手动刷新/编辑/删除，点「编辑」才展开名称、链接、自动刷新时间和保存，启用和通知开关点一下即保存；每条 RSS 的「通知」开关默认开，开启后每次处理完都发一条汇总到 Telegram（没新收录、全部未匹配也发），关掉则这个 RSS 不发；手机上名称和开关一行、手动刷新/编辑/删除整齐一行，刷新进度里的长文件名会自动换行不会超出屏幕。刷新时逐条进入资源链接页抓磁力（给 .torrent 种子文件而不是磁力文本的也会解析算出磁力），按强组合匹配规则匹配场景（片名完全对上 / 片商+日期 / 演员+片名等，缺演员一项不单独判不一致；找候选场景时先把片商名对到 TPDB 片商、按日期筛当天的场景，名字里演员那段按演员找，PRT 这类发布组标记会先清掉，所以「片商.日期.演员名」这种没带真片名的条目也能匹配），匹配上的磁力放进对应场景详情页、来源标「RSS · 订阅名」，重复磁力自动去重；没匹配上或抓取失败的记在「收录记录」里写明原因，手动刷新会重试。自动刷新只处理新条目，手动刷新全部重新处理；刷新在 NAS 后台跑，关掉页面也不停，设置页能看进度。</li>
  <li>设置 → 通知：接入 Telegram 通知，填机器人 API Token（BotFather 提供）和聊天 ID（个人/群组 ID 或 @频道用户名），话题 ID 可选。成功/失败/转投通知可分别开关；成功、失败、转投模板开箱就有默认模板，可编辑、预览、点变量插入、恢复默认。RSS 一批刷新发一条汇总（共几条、新收录几部几条、未匹配/失败几条、逐条明细），只要该 RSS 的「通知」开关开着，处理完就发——没新收录或全部未匹配也发汇总，不会静默；有失败条目时另发失败汇总，不逐条刷屏。转投通知开着时，不匹配资源转投成功一个就立刻发一条（全量转投 10 组同时匹配提速、同片商/演员和重复候选查询缓存复用、本地场景缓存优先匹配少打 TPDB、成功一个立刻发一个，不等全部跑完；进度条下面分成「未匹配列表」和「失败列表」两个，逐组写明原因，打开后保持展开、无感刷新不会自动折叠，各自有「重试未匹配的」「重试失败的」按钮只重试那一类、已转投成功的跳过；跑的时候有「取消全量转投」按钮，正在匹配的几组跑完就停）：防偷窥封面图在上（TG 星点粒子遮罩，点开才显示封面），下面第一行是片商.日期 片名（如 Blacked.25.08.01 片名）带链接、点开用浏览器跳到 TPS 对应场景详情页，第二行「✅ 转投成功」后面带原场景链接（点开跳原来不匹配的场景详情页）、第三行写共转投几条磁力链接、接下来只显示最优一条「🧲 名称」、下面代码块是磁力链接（在 Telegram 里点按代码块即可复制）；转投模板可在通知设置里编辑、预览、恢复默认。Token 只存在 NAS 数据库里，页面不回显、日志不记录；保存前可先点「测试连接」发一条示例消息验证。</li>
@@ -5682,7 +5704,7 @@ async function settingsPage(tab,sub){renderTabs('');$('filterbtn').style.display
  history.replaceState(null,'','/settings/'+setTab+'/'+setSub);
  if(!keepScroll)$('app').innerHTML='<div class="settingswrap">'+loadingHTML()+'</div>';
  let s,rules;
- try{[s,rules]=await Promise.all([api('/api/settings'),api('/api/rules'),loadDirs()]);window._plugins=tab==='plugins'?await api('/api/plugins'):[];window._rss=tab==='rss'?await api('/api/rss'):null;window._notify=tab==='notify'?await api('/api/notify'):null}
+ try{[s,rules]=await Promise.all([api('/api/settings'),api('/api/rules'),loadDirs()]);window._plugins=tab==='plugins'?await api('/api/plugins'):[];window._matchRules=tab==='plugins'?await api('/api/matchrules'):null;window._rss=tab==='rss'?await api('/api/rss'):null;window._notify=tab==='notify'?await api('/api/notify'):null}
  catch(e){$('app').innerHTML=`<div class="settingswrap"><div class="setcard">
  <p class="err">设置加载失败：${esc(e.message)}</p>
  <button class="ghost" onclick="settingsPage('${tab}','${setSub}')">重试</button></div></div>`;return}
@@ -5700,24 +5722,7 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <div class="setrow"><div class="lab"><b>ThePornDB API Key</b><small>${s.tpdb_key_set?'已设置，留空不改':'必填，TPDB 镜像站唯一数据源'}；影片数据和资源搜索优先用手机/浏览器网络直连（需开代理，跟直连 TPDB 官网一样快），没开代理自动改 NAS 加载/搜索；搜到的资源永久缓存 NAS 数据库。Key 会下发到已登录的浏览器。</small></div>
   <div class="ctl"><input id="tpdb_key" placeholder="留空不改"></div></div></div>
   <div class="savebar"><button class="savebtn" onclick="saveSettings()">保存修改</button></div>`;
- else if(setTab==='plugins'&&setSub==='match')body=`  <div class="setcard"><h2>资源匹配逻辑</h2>
-  <p><small>TPDB 一部场景由片商+日期+片名+演员共同确定。抓到资源后按资源名称核对，点「预览」后还会用解包出来的文件名再核对一次。任一强组合对上即判匹配：</small></p>
-  <p><small><b>强匹配（任一命中即匹配）</b><br>
-  · 只有片名但完全对得上（如 Jumping.For.Jizz = Jumping for Jizz，忽略大小写/分隔符，片名关键词全覆盖）<br>
-  · 只有片商+日期且完全对得上（日期顺序正确，如 BrazzersExxtra.20.05.16、16.05.2020）<br>
-  · 演员+片名对得上；演员+片商+日期对得上（多个演员要全部对上，只对上其中一个不算；片商+演员可能有多部，最后按日期或片名关键词判定具体哪一部，分不出不猜）<br>
-  · 欧美名字点分隔和空格分隔都认（如 Slayed.25.04.29 和 Slayed 25 04 29 一样拆片商+日期）；找候选时还有一路「片商+演员名」普通关键词兜底搜索<br>
-  · 番号/编码（hash、sku、external_id、slug）单独对上不算匹配，只用来找候选和排序；要靠下面 12 条组合判定</small></p>
-  <p><small><b>匹配优先级 12 条</b><br>1. 片商 + 日期 + 全部演员 + 标题<br>2. 片商 + 日期 + 标题<br>3. 片商 + 日期 + 全部演员<br>4. 片商 + 日期<br>5. 标题完全对上<br>6. 片商 + 全部演员 + 标题<br>7. 日期 + 全部演员 + 标题<br>8. 片商 + 标题<br>9. 日期 + 标题<br>10. 全部演员 + 标题<br>11. 片商 + 全部演员（只找候选，再用日期/关键词定一部）<br>12. 全部演员 + 日期<br>单独一项不认：只有片商、只有日期、只有演员、只有标题一部分。</small></p>
-  <p><small><b>辅助信号（只加分确认，不单独判不一致）</b><br>
-  · 导演名对上；文件名时长与场景时长接近（±15%）；预览里是单个主视频结构</small></p>
-  <p><small><b>不一致判定（整行暗淡弱化+备注原因，排序沉底，仍可下载）</b><br>
-  · 片名覆盖低于 50%（去虚词拆关键词）且无强组合命中 → 片名不一致<br>
-  · 日期对不上或置换日期（如 16.05.20 不是 2020-05-16）→ 日期不一致；月日写反但片商+标题+演员全对的除外，按写错日期认<br>
-  · 演员名截断/少前缀/多中间名（Ellie Tay、Heidi Haze、Silvia Sylvia Saige）按同一演员算<br>
-  · 番号是别的番号 → 番号不一致；合集/多视频 → 合集/打包；图片包/纯图片 → 图片包<br>
-  · 时长差太多（不到一半或两倍以上）在已有其他原因时备注时长不一致<br>
-  · 演员缺失不单独判不一致（只有片商+日期+片名一样算对），仅片名也对不上时才备注演员不一致</small></p></div>`;
+ else if(setTab==='plugins'&&setSub==='match')body=matchRulesHTML();
  else if(setTab==='network'&&setSub==='proxy')body=`<div class="setcard"><h2>代理</h2>
   <p><small>插件资源搜索与 TPDB API 走代理；图片 CDN 由浏览器直连不受影响。compose 的 HTTP_PROXY 作默认，这里填了优先。局域网地址与 NO_PROXY 不走代理。</small></p>
   <div class="setrow"><div class="lab"><b>代理地址<span class="qtip" data-tip="资源搜索和 TPDB API 经这个代理出去。&#10;填 http:// 或 socks5:// 地址，如 Clash 的 http://10.10.10.1:7890。&#10;直连不通、被 Cloudflare 拦时需要；局域网地址不走代理。">?</span></b><small>如 http://10.10.10.1:7890 或 socks5://10.10.10.1:1080，清空保存即不用代理</small></div>
@@ -6080,6 +6085,124 @@ async function togglePlugin(id,enabled){try{await api('/api/plugins/toggle',{met
  settingsPage('plugins','plugins')}catch(e){toast(e.message)}}
 async function delPlugin(id){if(!confirm('删除这个插件？'))return;
  try{await api('/api/plugins?id='+id,{method:'DELETE'});settingsPage('plugins','plugins')}catch(e){toast(e.message)}}
+/* 资源匹配规则：标签自动排列组合，可自定义排序和组合。
+   标签 = 片商/日期/全部演员/标题/番号；全部 31 种组合自动
+   生成，默认开启定好的 12 条（按优先级），其余默认关。
+   拖动改顺序、开关、认/只找候选、选标签加组合，改完自动
+   保存到 NAS 并对之后的搜索/RSS/转投判定生效。 */
+const MR_TAGS=[['site','片商'],['date','日期'],['performers','全部演员'],['title','标题'],['code','番号']];
+const MR_LABEL=Object.fromEntries(MR_TAGS);
+function mrKey(tags){return MR_TAGS.map(([k])=>k).filter(k=>tags.includes(k)).join('+')}
+function mrAutoSort(rules){const key=r=>MR_TAGS.map(([k])=>r.tags.includes(k)?'0':'1').join('');
+ return [...rules].sort((a,b)=>b.tags.length-a.tags.length||(key(a)<key(b)?-1:key(a)>key(b)?1:0))}
+function mrDefaults(){const agreed=[
+ [['site','date','performers','title'],1,''],[['site','date','title'],1,''],
+ [['site','date','performers'],1,''],[['site','date'],1,''],[['title'],1,''],
+ [['site','performers','title'],1,''],[['date','performers','title'],1,''],
+ [['site','title'],1,''],[['date','title'],1,''],[['performers','title'],1,''],
+ [['site','performers'],1,'candidate'],[['performers','date'],1,'']];
+ const rules=agreed.map(([tags,enabled,mode])=>({tags,enabled:!!enabled,mode}));
+ const seen=new Set(rules.map(r=>mrKey(r.tags)));const all=[];
+ for(let mask=1;mask<32;mask++){const tags=MR_TAGS.map(([k])=>k).filter((_,i)=>mask&(1<<i));
+  if(!seen.has(mrKey(tags)))all.push({tags,enabled:false,mode:''})}
+ return {rules:[...rules,...mrAutoSort(all)],swapped_date:true,aux:true}}
+function mrCfg(){if(!window._matchRules||!Array.isArray(window._matchRules.rules)||!window._matchRules.rules.length)
+  window._matchRules=mrDefaults();return window._matchRules}
+function mrRowHTML(r,i){const chips=r.tags.map(t=>`<span class="mrchip">${MR_LABEL[t]||t}</span>`).join('<span class="mrplus">+</span>');
+ return `<div class="mrrow${r.enabled?'':' off'}" data-idx="${i}">
+  <span class="draghandle" title="拖动排序" aria-label="拖动排序" onpointerdown="mrDragStart(event)">⠿</span>
+  <span class="mrno">${i+1}</span><div class="mrchips">${chips}</div>
+  <button type="button" class="mrmode${r.mode==='candidate'?' cand':''}" title="点一下切换：认 = 对上就算匹配；只找候选 = 只用来找候选，还要靠日期/标题定具体哪一部" onclick="mrToggleMode(${i})">${r.mode==='candidate'?'只找候选':'认'}</button>
+  <span class="switch ${r.enabled?'on':''}" title="开启/关闭这条组合" onclick="mrToggle(${i})"></span>
+  <button type="button" class="mrdel" title="删除这条组合（恢复默认可找回）" onclick="mrDelete(${i})">×</button></div>`}
+function matchRulesHTML(){const cfg=mrCfg();const pick=window._mrPick||[];
+ const enabled=cfg.rules.filter(r=>r.enabled).length;
+ return `<div class="setcard"><h2>资源匹配逻辑</h2>
+  <p class="mrnote">一部场景由<b>片商、日期、全部演员、标题、番号</b>五个标签共同确定。抓到资源后先把资源名拆开（点分隔、空格分隔都认，1080p/XXX/NBQ 这类标记先清掉），再按下面组合<b>从上到下</b>逐条对：任一开启的「认」组合全部对上，就算这部片的资源；对不上列为不匹配并写明原因。手动搜索、批量搜索、自动获取、RSS、插件测试、不匹配转投用的都是这套规则。</p>
+  <p class="mrnote">五个标签的全部 <b>31 种组合</b>已自动排列出来，默认开启定好的 <b>12 条</b>（就是下面前 12 条的顺序），其余默认关、需要时打开。<b>按住 ⠿ 上下拖</b>改优先级，开关开/关组合，「认 / 只找候选」点一下切换（只找候选 = 只把可能的几部找出来，还要靠日期或标题定具体哪一部，分不出不猜），× 删除组合。改完自动保存、无感刷新，对之后的判定生效；已缓存的资源不重判。</p>
+  <div class="mrtools">
+   <button type="button" class="ghost" onclick="mrAutoSortSave()">按标签自动排序</button>
+   <button type="button" class="ghost" onclick="mrRestore()">恢复默认 12 条</button>
+  </div>
+  <div class="addlabel">自己加一条组合：点选标签，再点添加</div>
+  <div class="mrtags">${MR_TAGS.map(([k,label])=>`<button type="button" class="mrtag${pick.includes(k)?' on':''}" onclick="mrPick('${k}')">${label}</button>`).join('')}
+   <button type="button" class="ghost" onclick="mrAdd()">＋ 添加组合</button></div>
+  <div class="mrgroup">匹配组合（共 ${cfg.rules.length} 条，开启 ${enabled} 条，从上到下是优先级）</div>
+  <div id="mrlist">${cfg.rules.map(mrRowHTML).join('')}</div>
+  <p class="mrnote">说明：「全部演员」是名字里写的演员在场景里<b>全部</b>对上（截断名 Ellie Tay、少前缀 Heidi Haze、多中间名都算同一人），少一个不算；名字里没写演员不单独判不匹配。「标题」在带演员的组合里关键词对上一大半（≥50%）就算对上，没有演员的组合里必须完全对上。同名片很多：标题对上但名字里的片商/演员跟这部冲突时，靠标题的组合不认，要有片商+日期或演员佐证（Stefania 的《Good Time Girl》不会挂到 Helina Dream 那部）。</p>
+ </div>
+ <div class="setcard"><h2>例外和辅助规则</h2>
+  <div class="setrow"><div class="lab"><b>月日写反也认</b><small>名字写 24.11.12、场景是 2024-12-11，但片商、标题、演员全部完全对上时，按写错日期认这一部；关掉则判日期不一致。</small></div>
+  <div class="ctl"><span class="switch ${cfg.swapped_date?'on':''}" onclick="mrToggleOpt('swapped_date')"></span></div></div>
+  <div class="setrow"><div class="lab"><b>辅助信号帮忙确认</b><small>导演名对上、文件名时长与场景接近（±15%）、预览是单个主视频，只加分确认，不单独判匹配、也不单独判不匹配。</small></div>
+  <div class="ctl"><span class="switch ${cfg.aux?'on':''}" onclick="mrToggleOpt('aux')"></span></div></div>
+ </div>
+ <div class="setcard"><h2>全部判定规则</h2>
+  <p class="mrnote"><b>找候选不等于匹配：</b>转投和 RSS 先按片商+日期、演员、片商+演员、标题、普通关键词几路把可能的几部找出来，最后仍按上面组合判定具体哪一部；几部都分不出就不猜、不存。</p>
+  <p class="mrnote"><b>番号单独不认：</b>番号、hash、sku、external_id、slug 单独对上默认不算匹配（上面含番号的组合默认都是关的，要认自己打开），只用来找候选和排序。名字里带的是别的番号，判番号不一致。</p>
+  <p class="mrnote"><b>日期顺序必须对：</b>日期对不上或年月日写反（如 16.05.20 不是 2020-05-16）判日期不一致，标题对上也不认；只有上面「月日写反也认」这一个例外。</p>
+  <p class="mrnote"><b>不一致判定：</b>片名覆盖低于 50% 且无组合命中 → 片名不一致；演员只对上一部分 → 演员不一致；合集/多视频 → 合集/打包；图片包 → 图片包；时长差太多（不到一半或两倍以上）只在已有其他原因时备注。整行暗淡弱化、沉底、标明原因，仍可预览、复制、下载，不计入已有资源、不自动解包。</p>
+  <p class="mrnote"><b>不匹配转投：</b>后台按同一套组合去对其他场景，对上哪部就存进那部详情页（标「转投」、进「最近」、发转投通知），本页仍显示不匹配并出现转投成功标签和直达按钮；哪部都对不上的不存任何地方。只存匹配上的。</p>
+  <p class="mrnote"><b>排序和计数：</b>匹配上的按已解包内容匹配、已解包未确认、解包中、无法解包排，不匹配沉底；组内 4K中字＞4K＞1080p中字＞1080p＞720p＞SD中字＞SD＞未知中字＞未知，同级体积大的在前。解包成功、转投成功后详情页无感刷新。</p>
+ </div>`}
+function mrRerender(){const y=window.scrollY;renderSettings();
+ if(window.scrollY!==y)window.scrollTo(0,y);
+ requestAnimationFrame(()=>{if(window.scrollY!==y)window.scrollTo(0,y)})}
+async function mrSave(msg){try{window._matchRules=await api('/api/matchrules',{method:'POST',
+  headers:{'Content-Type':'application/json'},body:JSON.stringify(mrCfg())});
+  mrRerender();toast(msg||'匹配规则已保存')}
+ catch(e){toast(e.message);settingsPage('plugins','match')}}
+function mrToggle(i){const cfg=mrCfg();cfg.rules[i].enabled=!cfg.rules[i].enabled;mrSave()}
+function mrToggleMode(i){const cfg=mrCfg();cfg.rules[i].mode=cfg.rules[i].mode==='candidate'?'':'candidate';mrSave()}
+function mrDelete(i){const cfg=mrCfg();cfg.rules.splice(i,1);mrSave('组合已删除')}
+function mrToggleOpt(k){const cfg=mrCfg();cfg[k]=!cfg[k];mrSave()}
+function mrPick(k){const pick=window._mrPick=window._mrPick||[];
+ const at=pick.indexOf(k);if(at>=0)pick.splice(at,1);else pick.push(k);mrRerender()}
+function mrAdd(){const pick=window._mrPick||[];
+ if(!pick.length){toast('先点选要组合的标签');return}
+ const cfg=mrCfg();const key=mrKey(pick);
+ const exist=cfg.rules.find(r=>mrKey(r.tags)===key);
+ window._mrPick=[];
+ if(exist){exist.enabled=true;mrSave('这条组合已经有了，已帮你打开');return}
+ cfg.rules.unshift({tags:MR_TAGS.map(([k])=>k).filter(k=>pick.includes(k)),enabled:true,mode:''});
+ mrSave('组合已添加，排在最前面，可拖动改顺序')}
+function mrAutoSortSave(){const cfg=mrCfg();cfg.rules=mrAutoSort(cfg.rules);
+ mrSave('已按标签自动排序：标签多的在前')}
+function mrRestore(){if(!confirm('恢复默认 12 条组合和顺序？自己改的排序和组合会被清掉。'))return;
+ window._matchRules=mrDefaults();window._mrPick=[];mrSave('已恢复默认 12 条')}
+let _dragMR=null;
+function mrDragStart(e){if(e.button!==undefined&&e.button>0)return;
+ const row=e.currentTarget.closest('.mrrow');if(!row)return;
+ const list=row.parentNode;
+ _dragMR={row,list,pointerId:e.pointerId,
+  before:[...list.querySelectorAll('.mrrow')].map(el=>el.dataset.idx).join(',')};
+ row.classList.add('dragging');
+ try{e.currentTarget.setPointerCapture(e.pointerId)}catch(_){}
+ e.preventDefault();
+ window.addEventListener('pointermove',mrDragMove,{passive:false});
+ window.addEventListener('pointerup',mrDragEnd);
+ window.addEventListener('pointercancel',mrDragCancel)}
+function mrDragMove(e){if(!_dragMR||e.pointerId!==_dragMR.pointerId)return;
+ e.preventDefault();const{row,list}=_dragMR;
+ if(e.clientY<80)window.scrollBy(0,-14);
+ else if(e.clientY>innerHeight-80)window.scrollBy(0,14);
+ const rows=[...list.querySelectorAll('.mrrow:not(.dragging)')];
+ const next=rows.find(r=>{const rect=r.getBoundingClientRect();
+  return e.clientY<rect.top+rect.height/2});
+ if(next)list.insertBefore(row,next);else list.appendChild(row)}
+function mrDragCleanup(){window.removeEventListener('pointermove',mrDragMove);
+ window.removeEventListener('pointerup',mrDragEnd);
+ window.removeEventListener('pointercancel',mrDragCancel);
+ if(_dragMR)_dragMR.row.classList.remove('dragging')}
+function mrDragEnd(e){if(!_dragMR||e.pointerId!==_dragMR.pointerId)return;
+ const{list,before}=_dragMR;mrDragCleanup();_dragMR=null;
+ const idx=[...list.querySelectorAll('.mrrow')].map(r=>+r.dataset.idx);
+ if(idx.join(',')===before)return;
+ const cfg=mrCfg();cfg.rules=idx.map(i=>cfg.rules[i]);mrSave('顺序已保存')}
+function mrDragCancel(e){if(!_dragMR||e.pointerId!==_dragMR.pointerId)return;
+ const{list,before}=_dragMR;mrDragCleanup();_dragMR=null;
+ const byIdx=new Map([...list.querySelectorAll('.mrrow')].map(r=>[r.dataset.idx,r]));
+ before.split(',').forEach(i=>{const row=byIdx.get(i);if(row)list.appendChild(row)})}
 let _dragPlugin=null;
 function pluginDragStart(e){
  if(e.button!==undefined&&e.button>0)return;

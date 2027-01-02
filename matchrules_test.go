@@ -1,0 +1,97 @@
+package main
+
+import "testing"
+
+// Tag combinations are auto-generated and sorted; the user can
+// reorder, toggle and add his own (2027-01-02).
+func TestMatchRulesAutoCombosAndDefaults(t *testing.T) {
+	combos := allTagCombos()
+	if len(combos) != 31 {
+		t.Fatalf("allTagCombos = %d, want 31 (5 tags, non-empty)", len(combos))
+	}
+	if comboKey(combos[0]) != "site+date+performers+title+code" {
+		t.Errorf("first combo = %s, want all five tags", comboKey(combos[0]))
+	}
+	for i := 1; i < len(combos); i++ {
+		if len(combos[i]) > len(combos[i-1]) {
+			t.Fatalf("combos not sorted by tag count at %d: %v after %v", i, combos[i], combos[i-1])
+		}
+	}
+	cfg := defaultMatchRules()
+	if len(cfg.Rules) != 31 {
+		t.Fatalf("default rules = %d, want all 31 listed", len(cfg.Rules))
+	}
+	// His agreed 12 first, in his order; 11th is candidate-only.
+	wantFirst := []string{
+		"site+date+performers+title", "site+date+title",
+		"site+date+performers", "site+date", "title",
+		"site+performers+title", "date+performers+title",
+		"site+title", "date+title", "performers+title",
+		"site+performers", "performers+date",
+	}
+	for i, want := range wantFirst {
+		r := cfg.Rules[i]
+		if comboKey(r.Tags) != want || !r.Enabled {
+			t.Errorf("default rule %d = %s enabled=%v, want %s enabled", i+1, comboKey(r.Tags), r.Enabled, want)
+		}
+	}
+	if cfg.Rules[10].Mode != "candidate" {
+		t.Errorf("片商+全部演员 mode = %q, want candidate （只找候选）", cfg.Rules[10].Mode)
+	}
+	for _, r := range cfg.Rules[12:] {
+		if r.Enabled {
+			t.Errorf("auto combo %s enabled by default, want disabled", comboKey(r.Tags))
+		}
+	}
+	if !cfg.SwappedDate || !cfg.Aux {
+		t.Errorf("default exceptions swapped=%v aux=%v, want both on", cfg.SwappedDate, cfg.Aux)
+	}
+}
+
+func TestEvalMatchRules(t *testing.T) {
+	cfg := defaultMatchRules()
+	cases := []struct {
+		name     string
+		sig      matchSignals
+		conflict bool
+		want     bool
+	}{
+		{"site+date", matchSignals{Site: true, Date: true}, false, true},
+		{"title exact alone", matchSignals{TitleExact: true}, false, true},
+		{"site alone never", matchSignals{Site: true}, false, false},
+		{"date alone never", matchSignals{Date: true}, false, false},
+		{"performers alone never", matchSignals{Performers: true}, false, false},
+		{"code alone never", matchSignals{Code: true}, false, false},
+		{"site+performers candidate only", matchSignals{Site: true, Performers: true}, false, false},
+		{"performers+title half", matchSignals{Performers: true, TitleHalf: true}, false, true},
+		{"site+title half not exact", matchSignals{Site: true, TitleHalf: true}, false, false},
+		// Same-title conflict: 片商+标题 must not override a
+		// performer segment naming somebody else.
+		{"site+title with conflict", matchSignals{Site: true, TitleExact: true}, true, false},
+		{"site+date+title with conflict corroborates", matchSignals{Site: true, Date: true, TitleExact: true}, true, true},
+		{"performers+title with conflict corroborates", matchSignals{Performers: true, TitleExact: true}, true, true},
+	}
+	for _, c := range cases {
+		strong, _ := evalMatchRules(cfg, c.sig, c.conflict)
+		if strong != c.want {
+			t.Errorf("%s: strong=%v, want %v", c.name, strong, c.want)
+		}
+	}
+	// Custom rule: enabling 番号+日期 makes it match; disabling
+	// 片商+日期 removes that path.
+	custom := normalizeMatchRules(matchRuleConfig{Rules: []matchRule{
+		{Tags: []string{"code", "date"}, Enabled: true},
+		{Tags: []string{"site", "date"}, Enabled: false},
+		{Tags: []string{"date", "code"}, Enabled: true}, // duplicate, dropped
+		{Tags: []string{"bogus"}, Enabled: true},         // unknown tag, dropped
+	}})
+	if len(custom.Rules) != 2 || comboKey(custom.Rules[0].Tags) != "date+code" {
+		t.Fatalf("custom rules = %+v, want [date+code site+date]", custom.Rules)
+	}
+	if strong, _ := evalMatchRules(custom, matchSignals{Code: true, Date: true}, false); !strong {
+		t.Error("custom 番号+日期 enabled but did not match")
+	}
+	if strong, _ := evalMatchRules(custom, matchSignals{Site: true, Date: true}, false); strong {
+		t.Error("disabled 片商+日期 still matched")
+	}
+}

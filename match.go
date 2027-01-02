@@ -1033,15 +1033,17 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 	if videos == 0 && images >= 3 {
 		addReason("图片包")
 	}
-	// The 12 combinations (user, 2027-01-02), code removed:
-	// site+date(+performers/title), title exact,
-	// performers+title, performers+date. Site+performers alone
-	// only finds candidates; date/title must pin it down.
+	// Combination rules are user-customizable (user,
+	// 2027-01-02): tag combinations auto-generated and
+	// sorted, order/toggles/mode editable in 设置 → 插件 →
+	// 资源匹配逻辑. Defaults are his agreed 12 combinations;
+	// site+performers alone only finds candidates.
+	cfg := loadMatchRules()
 	// Month/day written swapped in the resource name
 	// (24.11.12 for a 2024-12-11 scene) is a naming typo, not
 	// a different scene, when title, site and a named
 	// performer all match exactly (user, 2027-01-02).
-	if dateSwapped && !dateOK && titleExact && siteOK {
+	if cfg.SwappedDate && dateSwapped && !dateOK && titleExact && siteOK {
 		for _, p := range sc.Performers {
 			toks := normTokens(p)
 			if len(toks) >= 2 && strings.Contains(hay, toks[0]) &&
@@ -1051,13 +1053,18 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 			}
 		}
 	}
-	corroborated := (siteOK && dateOK) || (perfOK && cov >= 0.5) ||
-		(perfOK && dateOK)
+	sig := matchSignals{Site: siteOK, Date: dateOK, Performers: perfOK,
+		TitleExact: titleExact, TitleHalf: cov >= 0.5, Code: codeOK}
 	conflict := ""
-	if titleExact && !corroborated {
+	if titleExact {
 		conflict = titleOnlyConflict(sc, names)
 	}
-	strong := corroborated || (titleExact && conflict == "")
+	strong, _ := evalMatchRules(cfg, sig, conflict != "")
+	if strong {
+		// A corroborating combination hit, so the same-title
+		// conflict note no longer applies.
+		conflict = ""
+	}
 	// explicit conflicts override a strong hit: a name carrying a
 	// different/permuted date is a different scene even if the
 	// title words coincide.
@@ -1124,10 +1131,10 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 	}
 	// auxiliary points can confirm a partial match, never create one
 	// from nothing and never mismatch alone.
-	if aux >= 2 && (cov >= 0.5 || siteOK || perfOK) {
+	if cfg.Aux && aux >= 2 && (cov >= 0.5 || siteOK || perfOK) {
 		return "ok", nil
 	}
-	if aux >= 1 && cov >= 0.5 && perf > 0 {
+	if cfg.Aux && aux >= 1 && cov >= 0.5 && perf > 0 {
 		return "ok", nil
 	}
 	return "unknown", nil
