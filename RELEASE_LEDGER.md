@@ -1,3 +1,13 @@
+# Release ledger — 2027.01.02-1940（全选 Emby已有/没有 + 书签图标缩小一半）
+
+原话：「全选加一个全选emby已有，全选emby没有。图二emby已有的那个图标再小一倍。太大了现在。」（2027-01-02 19:39，图一多选栏全选本页菜单 86/80/6，图二 Slayed Subbing 卡片封面左上黑金书签）
+
+- [x] 全选菜单加 embyhas/embynone 两项带计数：已有=emby_known&&in_emby，没有=emby_known&&!in_emby（没同步成功的不算没有）；pagePickMode 当前项打勾、selectPagePicks 本页只留那类跨页累加、空选 toast 写明哪类没有；中英日文案、Wiki/README 同步
+- [x] 黑金书签缩小一半：卡片/详情 .embyribbon 22×36→11×18、勾 12→6、缺口 7→3.5；列表视图 16×26→8×13；标题旁圆勾不变
+- [x] 防回归：TestMultiSelectClickAndPickMenu 加两项/计数/文案/Wiki 断言（该测试仍有既有首页箭头旧断言失败，与本批无关）；TestEmbyCornerMarkNotPill 改半尺寸断言+旧尺寸不许回来、gone 列表去掉 Emby没有（全选菜单合法文案）；Emby 测试全过、go vet 过、前端 2 script node --check 过
+- [x] 版号实际时间 2027.01.02-1940（main.go const+登录页 / web/index.html / 本地 docker.yml / main_test.go 全部断言），代码无 2027.01.02-1930 残留（CHANGELOG/台账历史除外）
+- [ ] NAS 实机待验证：拉 latest 重建后多选点全选本页，菜单五项计数对不对、选 Emby已有/没有本页只留那类；书签图标小一半
+
 # Release ledger — 2027.01.02-1930（Emby 已有不显示修：片商.日期.中文名命名）
 
 原话：「库里明明有slayed 22.03.08这一部。不显示已有图标。」（2027-01-02 19:25，附图一 Emby 欧美无码库：Slayed.22.03.08 侍奉、MILFY.24.10.09 饥渴女上司、Tushy.16.09.13 等「片商.YY.MM.DD 中文名」命名；图二 TPS 1918 手机卡片 Slayed 2022-03-08 Subbing 无已有图标）

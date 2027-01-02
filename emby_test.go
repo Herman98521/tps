@@ -183,7 +183,7 @@ func TestEmbyCornerMarkNotPill(t *testing.T) {
 	// cover-top black-gold bookmark ribbon. The old green
 	// pill, corner text and absent/no-resource labels must
 	// not come back.
-	for _, gone := range []string{"✓ Emby 已有", "embybadge", "card.inemby", "embycorner", "noresbadge", "Emby没有", ">无资源</span>", "两处一起显示"} {
+	for _, gone := range []string{"✓ Emby 已有", "embybadge", "card.inemby", "embycorner", "noresbadge", ">无资源</span>", "两处一起显示"} {
 		if strings.Contains(html, gone) {
 			t.Fatalf("old Emby pill/frame still present: %q", gone)
 		}
@@ -196,8 +196,14 @@ func TestEmbyCornerMarkNotPill(t *testing.T) {
 	}
 	if !strings.Contains(html, "embyRibbon=(s.emby_known&&s.in_emby)") ||
 		!strings.Contains(html, `class="embyribbon"`) ||
-		!strings.Contains(html, "clip-path:polygon(0 0,100% 0,100% 100%,50% calc(100% - 7px),0 100%)") {
+		!strings.Contains(html, "width:11px;height:18px") {
 		t.Fatal("Emby bookmark ribbon must hang from the cover top only when Emby has it")
+	}
+	// Ribbon shrunk to half size (was 22x36, user: 太大了再小一倍).
+	if strings.Contains(html, "width:22px;height:36px") ||
+		!strings.Contains(html, ".embyribbon svg{width:6px;height:6px}") ||
+		!strings.Contains(html, ".scenetable .embyribbon{left:4px;width:8px;height:13px") {
+		t.Fatal("Emby ribbon must stay half size (11x18 card, 8x13 table)")
 	}
 }
 
