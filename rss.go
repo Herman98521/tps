@@ -32,6 +32,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -59,6 +60,15 @@ const defaultNotifySuccessTemplate = `✅ <b>RSS 收录成功</b> · {{feed_name
 {{items}}
 🕐 {{time}}`
 
+const defaultNotifyRedirectTemplate = `{{scene_link}}
+✅ <b>转投成功</b>
+📥 共转投 {{count}} 条磁力链接，下面是最优一条
+{{magnets}}`
+
+// old defaults, migrated on load so the new icon/summary/link lines show
+const oldDefaultNotifyRedirectTemplate = "{{scene_label}}\n转投成功\n{{magnets}}"
+const oldDefaultNotifyRedirectTemplate2 = "{{scene_label}}\n✅ <b>转投成功</b>\n📥 共转投 {{count}} 条磁力链接，下面是最优一条\n{{magnets}}"
+
 const defaultNotifyFailureTemplate = `⚠️ <b>RSS 收录失败</b> · {{feed_name}}
 ❌ 失败 {{failed}} 条 · 未匹配 {{unmatched}} 条（共 {{total}} 条）
 {{items}}
@@ -85,6 +95,11 @@ var notifyVariables = []struct {
 	{"date", "日期"},
 	{"performers", "演员"},
 	{"scene_url", "场景链接"},
+	{"scene_label", "转投场景（片商.日期 片名，如 Blacked.25.08.01 片名）"},
+	{"scene_link", "转投场景标题带链接（点开跳 TPS 场景详情页）"},
+	{"magnets", "转投最优一条磁力（🧲名称+代码块链接可点按复制）"},
+	{"count", "转投磁力条数"},
+	{"source", "转投来源"},
 }
 
 // ---------- RSS feed / item types ----------
@@ -1219,14 +1234,16 @@ func rssScheduler() {
 // ---------- Telegram notification ----------
 
 type notifyConfig struct {
-	Enabled         bool
-	Token           string
-	ChatID          string
-	ThreadID        string
-	Success         bool
-	Failure         bool
-	SuccessTemplate string
-	FailureTemplate string
+	Enabled          bool
+	Token            string
+	ChatID           string
+	ThreadID         string
+	Success          bool
+	Failure          bool
+	Redirect         bool
+	SuccessTemplate  string
+	FailureTemplate  string
+	RedirectTemplate string
 }
 
 func loadNotifyConfig() notifyConfig {
@@ -1237,6 +1254,7 @@ func loadNotifyConfig() notifyConfig {
 		ThreadID: getSetting("tg_thread_id", ""),
 		Success:  getSetting("notify_success", "") != "0",
 		Failure:  getSetting("notify_failure", "") != "0",
+		Redirect: getSetting("notify_redirect", "") != "0",
 	}
 	cfg.SuccessTemplate = getSetting("notify_success_template", "")
 	if strings.TrimSpace(cfg.SuccessTemplate) == "" {
@@ -1245,6 +1263,10 @@ func loadNotifyConfig() notifyConfig {
 	cfg.FailureTemplate = getSetting("notify_failure_template", "")
 	if strings.TrimSpace(cfg.FailureTemplate) == "" {
 		cfg.FailureTemplate = defaultNotifyFailureTemplate
+	}
+	cfg.RedirectTemplate = getSetting("notify_redirect_template", "")
+	if strings.TrimSpace(cfg.RedirectTemplate) == "" || strings.TrimSpace(cfg.RedirectTemplate) == oldDefaultNotifyRedirectTemplate || strings.TrimSpace(cfg.RedirectTemplate) == oldDefaultNotifyRedirectTemplate2 {
+		cfg.RedirectTemplate = defaultNotifyRedirectTemplate
 	}
 	return cfg
 }
@@ -1256,6 +1278,14 @@ var notifyVarRe = regexp.MustCompile(`\{\{\s*([a-z_]+)(?:\s+or\s+'([^']*)')?(?:\
 // Telegram HTML parse mode). Supports Yori-style
 // {{ title or '未知' | telegram_html(128) }}.
 func renderNotifyTemplate(tpl string, vars map[string]string) string {
+	return renderNotifyTemplateRaw(tpl, vars, nil)
+}
+
+// renderNotifyTemplateRaw is renderNotifyTemplate plus rawKeys:
+// variables named there are already-escaped Telegram HTML built by
+// TPS itself (the redirect {{magnets}} block with 🧲/code)
+// and must not be escaped again.
+func renderNotifyTemplateRaw(tpl string, vars map[string]string, rawKeys map[string]bool) string {
 	out := notifyVarRe.ReplaceAllStringFunc(tpl, func(m string) string {
 		sub := notifyVarRe.FindStringSubmatch(m)
 		v := vars[sub[1]]
@@ -1268,6 +1298,9 @@ func renderNotifyTemplate(tpl string, vars map[string]string) string {
 					v = string(r[:n]) + "…"
 				}
 			}
+		}
+		if rawKeys[sub[1]] {
+			return v
 		}
 		return html.EscapeString(v)
 	})
@@ -1325,6 +1358,273 @@ func sendTelegram(cfg notifyConfig, text string) error {
 		return fmt.Errorf("Telegram 返回失败：%s", scrubTGToken(desc, cfg.Token))
 	}
 	return nil
+}
+
+// sendTelegramPhoto uploads the masked cover bytes with the
+// rendered template as caption (Telegram caption limit 1024
+// chars). Only masked bytes are ever uploaded — never the
+// original cover URL.
+func sendTelegramPhoto(cfg notifyConfig, photo []byte, caption string) error {
+	if cfg.Token == "" {
+		return fmt.Errorf("未填写机器人 Token")
+	}
+	if cfg.ChatID == "" {
+		return fmt.Errorf("未填写聊天 ID")
+	}
+	if r := []rune(caption); len(r) > 1024 {
+		caption = string(r[:1023]) + "…"
+	}
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	_ = mw.WriteField("chat_id", cfg.ChatID)
+	_ = mw.WriteField("caption", caption)
+	_ = mw.WriteField("parse_mode", "HTML")
+	if tid, err := strconv.ParseInt(strings.TrimSpace(cfg.ThreadID), 10, 64); err == nil && tid > 0 {
+		_ = mw.WriteField("message_thread_id", strconv.FormatInt(tid, 10))
+	}
+	fw, err := mw.CreateFormFile("photo", "cover.jpg")
+	if err != nil {
+		return fmt.Errorf("Telegram 请求构造失败")
+	}
+	if _, err := fw.Write(photo); err != nil {
+		return fmt.Errorf("Telegram 请求构造失败")
+	}
+	_ = mw.Close()
+	apiURL := "https://api.telegram.org/bot" + cfg.Token + "/sendPhoto"
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "POST", apiURL, &buf)
+	if err != nil {
+		return fmt.Errorf("Telegram 请求构造失败")
+	}
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	resp, err := outboundClient(apiURL).Do(req)
+	if err != nil {
+		return fmt.Errorf("连不上 Telegram：%s", scrubTGToken(err.Error(), cfg.Token))
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	var d struct {
+		OK          bool   `json:"ok"`
+		Description string `json:"description"`
+	}
+	_ = json.Unmarshal(body, &d)
+	if !d.OK {
+		desc := d.Description
+		if desc == "" {
+			desc = fmt.Sprintf("HTTP %d", resp.StatusCode)
+		}
+		return fmt.Errorf("Telegram 返回失败：%s", scrubTGToken(desc, cfg.Token))
+	}
+	return nil
+}
+
+// sceneShareLabel is the canonical head: 片商.YY.MM.DD 片名
+// (site spaces removed), e.g. Blacked.25.08.01 片名.
+func sceneShareLabel(sc Scene) string {
+	site := strings.ReplaceAll(strings.TrimSpace(firstNonEmpty(sc.Site, sc.SiteShort)), " ", "")
+	date := strings.TrimSpace(sc.Date)
+	if len(date) >= 10 {
+		parts := strings.Split(date[:10], "-")
+		if len(parts) == 3 && len(parts[0]) == 4 {
+			date = parts[0][2:] + "." + parts[1] + "." + parts[2]
+		}
+	}
+	head := site
+	if date != "" {
+		if head != "" {
+			head += "."
+		}
+		head += date
+	}
+	if head == "" {
+		return strings.TrimSpace(sc.Title)
+	}
+	return head + " " + strings.TrimSpace(sc.Title)
+}
+
+// redirectMagnetEntries formats each redirected magnet as
+// "🧲 名称" with the magnet link itself in a <code> block on the
+// next line, so in Telegram it can be tap-copied and pasted into
+// a downloader. Deduped by magnet link (name fallback).
+func redirectMagnetEntries(magnets []Resource) []string {
+	sorted := append([]Resource{}, magnets...)
+	sortResources(sorted)
+	entries := []string{}
+	seen := map[string]bool{}
+	for _, r := range sorted {
+		name := strings.TrimSpace(r.Name)
+		link := strings.TrimSpace(r.Magnet)
+		key := link
+		if key == "" {
+			key = name
+		}
+		if key == "" || seen[key] {
+			continue
+		}
+		seen[key] = true
+		if name == "" {
+			name = link
+		}
+		entry := "🧲 " + html.EscapeString(name)
+		if link != "" {
+			entry += "\n<code>" + html.EscapeString(link) + "</code>"
+		}
+		entries = append(entries, entry)
+	}
+	return entries
+}
+
+// redirectMagnetsBlock shows only the best magnet (entries are
+// best-first): 🧲 name + code-block link, no fold/blockquote —
+// the total count is in the template summary line.
+func redirectMagnetsBlock(entries []string) string {
+	if len(entries) == 0 {
+		return ""
+	}
+	return entries[0]
+}
+
+// redirectNotifyTexts splits an oversize redirect message into
+// Telegram-sized texts (4096 chars) at magnet boundaries, each
+// chunk keeping the fold. Header is the template rendered with
+// {{magnets}} empty; later chunks get a （续） marker.
+func redirectNotifyTexts(header string, entries []string) []string {
+	texts := []string{}
+	var group []string
+	head := header
+	flush := func() {
+		if len(group) == 0 {
+			return
+		}
+		text := head
+		if text != "" {
+			text += "\n"
+		}
+		text += redirectMagnetsBlock(group)
+		texts = append(texts, text)
+		group = nil
+		head = "（续）"
+	}
+	for _, e := range entries {
+		trial := append(append([]string{}, group...), e)
+		if len(group) > 0 && len([]rune(head+"\n"+redirectMagnetsBlock(trial))) > 4000 {
+			flush()
+		}
+		group = append(group, e)
+	}
+	flush()
+	return texts
+}
+
+// sceneDetailURL builds the TPS detail-page URL for a scene from
+// the origin captured when the user last opened TPS in a browser
+// (site_origin setting). Empty until TPS has been opened once.
+func sceneDetailURL(sc Scene) string {
+	origin := strings.TrimRight(strings.TrimSpace(getSetting("site_origin", "")), "/")
+	slug := firstNonEmpty(sc.Slug, sc.ID)
+	if origin == "" || slug == "" {
+		return ""
+	}
+	return origin + "/scenes/" + url.PathEscape(slug)
+}
+
+// sceneLinkHTML is the redirect title line: 片商.日期 片名 as a
+// Telegram link to the TPS scene detail page; plain text when no
+// origin is known yet.
+func sceneLinkHTML(sc Scene) string {
+	label := html.EscapeString(sceneShareLabel(sc))
+	if u := sceneDetailURL(sc); u != "" {
+		return `<a href="` + html.EscapeString(u) + `">` + label + `</a>`
+	}
+	return label
+}
+
+// notifyRedirect sends one Telegram message per redirected
+// scene: cover photo on top, then the redirect template
+// (default: 片商.日期 片名 / ✅转投成功 / 共转投N条 /
+// 最优一条🧲名称+代码块磁力). Gated by the master switch and its own
+// 转投通知 switch.
+func notifyRedirect(sc Scene, magnets []Resource, source string) {
+	if len(magnets) == 0 {
+		return
+	}
+	cfg := loadNotifyConfig()
+	if !cfg.Redirect {
+		return
+	}
+	if !cfg.Enabled || cfg.Token == "" || cfg.ChatID == "" {
+		logWarn("TG 转投通知未发送：%s 转投了 %d 条，但%s；到设置 → 通知里检查",
+			sceneLogLabel(sc), len(magnets), map[bool]string{
+				true:  "通知总开关关着",
+				false: "机器人 Token 或聊天 ID 没填",
+			}[!cfg.Enabled])
+		return
+	}
+	entries := redirectMagnetEntries(magnets)
+	vars := map[string]string{
+		"scene_label": sceneShareLabel(sc),
+		"scene_link":  sceneLinkHTML(sc),
+		"scene_url":   sceneDetailURL(sc),
+		"title":       sc.Title, "site": firstNonEmpty(sc.Site, sc.SiteShort),
+		"date": sc.Date, "performers": strings.Join(sc.Performers, ", "),
+		"magnets": redirectMagnetsBlock(entries),
+		"count":   strconv.Itoa(len(entries)),
+		"source":  source,
+		"time":    time.Now().Format("2006-01-02 15:04"),
+	}
+	text := renderNotifyTemplateRaw(cfg.RedirectTemplate, vars, map[string]bool{"magnets": true, "scene_link": true})
+	poster := posterLargeURL(strings.TrimSpace(sc.Poster))
+	// A photo caption caps at 1024 chars; name+code-block magnets
+	// blow past that fast. Oversize: cover with a short caption,
+	// then the magnet as a text message — never truncate
+	// a magnet link mid-way.
+	headerVars := map[string]string{}
+	for k, v := range vars {
+		headerVars[k] = v
+	}
+	headerVars["magnets"] = ""
+	header := renderNotifyTemplateRaw(cfg.RedirectTemplate, headerVars, map[string]bool{"magnets": true, "scene_link": true})
+	sendTexts := func() error {
+		if len([]rune(text)) <= 4000 {
+			return sendTelegram(cfg, text)
+		}
+		for _, chunk := range redirectNotifyTexts(header, entries) {
+			if err := sendTelegram(cfg, chunk); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	// Cover goes out masked (blur+dark+star specks, covermask.go);
+	// if masking fails, text only — the original cover is never sent.
+	var masked []byte
+	if poster != "" {
+		var merr error
+		if masked, merr = maskedCoverJPEG(poster); merr != nil {
+			logWarn("TG 转投通知封面遮罩失败：%s，原因 %v；改发纯文字，不发原图", sceneLogLabel(sc), merr)
+		}
+	}
+	var err error
+	if masked != nil && len([]rune(text)) <= 1024 {
+		err = sendTelegramPhoto(cfg, masked, text)
+		if err != nil {
+			logWarn("TG 转投通知封面发送失败：%s，原因 %v；改发纯文字", sceneLogLabel(sc), err)
+			err = sendTexts()
+		}
+	} else if masked != nil {
+		if err = sendTelegramPhoto(cfg, masked, header); err != nil {
+			logWarn("TG 转投通知封面发送失败：%s，原因 %v；改发纯文字", sceneLogLabel(sc), err)
+		}
+		err = sendTexts()
+	} else {
+		err = sendTexts()
+	}
+	if err != nil {
+		logWarn("TG 转投通知发送失败：%s 转投 %d 条，原因 %v；先检查机器人 Token、聊天 ID 和 NAS 代理", sceneLogLabel(sc), len(magnets), err)
+	} else {
+		logInfo("TG 转投通知已发送：%s 转投成功 %d 条磁力（遮罩封面+模板），走 NAS 流量", sceneLogLabel(sc), len(magnets))
+	}
 }
 
 func scrubTGToken(s, token string) string {
@@ -1494,12 +1794,14 @@ func notifyHandler(w http.ResponseWriter, r *http.Request) {
 		sendJSON(w, 200, map[string]any{
 			"enabled": cfg.Enabled, "token_set": cfg.Token != "",
 			"chat_id": cfg.ChatID, "thread_id": cfg.ThreadID,
-			"success": cfg.Success, "failure": cfg.Failure,
-			"success_template":         cfg.SuccessTemplate,
-			"failure_template":         cfg.FailureTemplate,
-			"default_success_template": defaultNotifySuccessTemplate,
-			"default_failure_template": defaultNotifyFailureTemplate,
-			"variables":                notifyVariables,
+			"success": cfg.Success, "failure": cfg.Failure, "redirect": cfg.Redirect,
+			"success_template":          cfg.SuccessTemplate,
+			"failure_template":          cfg.FailureTemplate,
+			"default_success_template":  defaultNotifySuccessTemplate,
+			"default_failure_template":  defaultNotifyFailureTemplate,
+			"redirect_template":         cfg.RedirectTemplate,
+			"default_redirect_template": defaultNotifyRedirectTemplate,
+			"variables":                 notifyVariables,
 		})
 	case r.Method == "POST":
 		var d map[string]any
@@ -1515,6 +1817,7 @@ func notifyHandler(w http.ResponseWriter, r *http.Request) {
 		boolSetting("notify_enabled")
 		boolSetting("notify_success")
 		boolSetting("notify_failure")
+		boolSetting("notify_redirect")
 		if v, ok := d["tg_token"].(string); ok && strings.TrimSpace(v) != "" {
 			setSetting("tg_bot_token", strings.TrimSpace(v))
 		}
@@ -1522,16 +1825,16 @@ func notifyHandler(w http.ResponseWriter, r *http.Request) {
 			setSetting("tg_bot_token", "")
 		}
 		for _, k := range []string{"tg_chat_id", "tg_thread_id",
-			"notify_success_template", "notify_failure_template"} {
+			"notify_success_template", "notify_failure_template", "notify_redirect_template"} {
 			if v, ok := d[k].(string); ok {
 				setSetting(k, v)
 			}
 		}
 		saved := loadNotifyConfig()
-		logInfo("通知设置已保存：TG 通知%s，机器人 Token %s，聊天 ID %s，话题 ID %s，成功通知%s，失败通知%s；Token 只记录已更新，不记录内容",
+		logInfo("通知设置已保存：TG 通知%s，机器人 Token %s，聊天 ID %s，话题 ID %s，成功通知%s，失败通知%s，转投通知%s；Token 只记录已更新，不记录内容",
 			logOnOff(saved.Enabled), logConfigured(saved.Token != ""),
 			logConfigured(saved.ChatID != ""), logConfigured(saved.ThreadID != ""),
-			logOnOff(saved.Success), logOnOff(saved.Failure))
+			logOnOff(saved.Success), logOnOff(saved.Failure), logOnOff(saved.Redirect))
 		sendJSON(w, 200, map[string]any{"ok": true, "token_set": saved.Token != ""})
 	default:
 		sendJSON(w, 405, map[string]any{"error": "方法不支持"})
@@ -1552,6 +1855,9 @@ func notifyTestHandler(w http.ResponseWriter, r *http.Request) {
 		cfg.ThreadID = strings.TrimSpace(v)
 	}
 	tpl := cfg.SuccessTemplate
+	if d["kind"] == "redirect" {
+		tpl = cfg.RedirectTemplate
+	}
 	if v := strings.TrimSpace(d["template"]); v != "" {
 		tpl = v
 	}
@@ -1562,10 +1868,32 @@ func notifyTestHandler(w http.ResponseWriter, r *http.Request) {
 		"items":  "• Vixen 2027-01-01《示例场景》新增 3 条\n• Brazzers 2027-01-01《另一个示例》新增 2 条",
 		"reason": "示例原因", "time": time.Now().Format("2006-01-02 15:04"),
 		"title": "示例场景", "site": "Vixen", "date": "2027-01-01",
-		"performers": "示例演员", "scene_url": "",
+		"performers":  "示例演员",
+		"scene_label": "Blacked.25.08.01 示例片名", "count": "4",
+		"scene_link": sceneLinkHTML(Scene{Site: "Blacked", Date: "2025-08-01", Title: "示例片名", Slug: "example-title"}),
+		"scene_url":  sceneDetailURL(Scene{Slug: "example-title"}),
+		"source":     "转投 · ThePirateBay",
+		"magnets": redirectMagnetsBlock(redirectMagnetEntries([]Resource{
+			{Name: "Blacked.25.08.01.Example.XXX.2160p", Magnet: "magnet:?xt=urn:btih:0123456789ABCDEF0123456789ABCDEF01234567&dn=Blacked.25.08.01.Example.XXX.2160p"},
+			{Name: "Blacked.25.08.01.Example.XXX.1080p", Magnet: "magnet:?xt=urn:btih:1123456789ABCDEF0123456789ABCDEF01234567&dn=Blacked.25.08.01.Example.XXX.1080p"},
+			{Name: "Blacked.25.08.01.Example.XXX.720p", Magnet: "magnet:?xt=urn:btih:2123456789ABCDEF0123456789ABCDEF01234567&dn=Blacked.25.08.01.Example.XXX.720p"},
+			{Name: "Blacked.25.08.01.Example.XXX.SD", Magnet: "magnet:?xt=urn:btih:3123456789ABCDEF0123456789ABCDEF01234567&dn=Blacked.25.08.01.Example.XXX.SD"},
+		})),
 	}
-	text := "🧪 <b>TPS 通知测试</b>\n" + renderNotifyTemplate(tpl, vars)
-	if err := sendTelegram(cfg, text); err != nil {
+	text := "🧪 <b>TPS 通知测试</b>\n" + renderNotifyTemplateRaw(tpl, vars, map[string]bool{"magnets": true, "scene_link": true})
+	var sendErr error
+	if d["kind"] == "redirect" && strings.TrimSpace(d["poster"]) != "" {
+		masked, merr := maskedCoverJPEG(strings.TrimSpace(d["poster"]))
+		if merr == nil {
+			sendErr = sendTelegramPhoto(cfg, masked, text)
+		}
+		if sendErr != nil || masked == nil {
+			sendErr = sendTelegram(cfg, text)
+		}
+	} else {
+		sendErr = sendTelegram(cfg, text)
+	}
+	if err := sendErr; err != nil {
 		logWarn("TG 通知测试失败：原因 %v；先检查机器人 Token、聊天 ID（机器人要先被拉进群/被私聊过）和 NAS 代理", err)
 		sendJSON(w, 200, map[string]any{"ok": false, "message": err.Error()})
 		return

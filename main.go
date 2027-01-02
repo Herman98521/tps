@@ -70,7 +70,7 @@ var favicon192PNG []byte
 //go:embed assets/favicon.svg
 var faviconSVG []byte
 
-const version = "2027.01.02-0841"
+const version = "2027.01.02-0920"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -133,6 +133,7 @@ func main() {
 		time.Sleep(3 * time.Second)
 	}
 	migrateLegacyUserResources()          // old user-system uploads -> resource_cache (once)
+	backfillRedirectSearchPending()
 	go sweepHistoricalMismatchRedirects() // upgrade: re-match all cached mismatch resources once
 	startPreviewPrefetchWorkers()         // resume the persisted unpack backlog
 	startBatchSearchWorker()              // resume queued background batch search
@@ -547,7 +548,7 @@ body{margin:0;background:radial-gradient(920px 560px at 85% -10%,rgba(124,58,237
 .card button:hover{filter:brightness(1.1)}
 @media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}
 </style></head><body>
-<form class="card" method="post" action="/login"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><div class="ver">2027.01.02-0841</div>
+<form class="card" method="post" action="/login"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><div class="ver">2027.01.02-0920</div>
 <div class="err" id="loginerr" hidden>密码错误，请重新输入</div>
 <input type="password" name="password" placeholder="访问密码" autocomplete="current-password" autofocus>
 <button type="submit">登录</button></form></body></html>`
@@ -697,6 +698,39 @@ func serveIndex(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(indexHTML))
 }
 
+
+// captureSiteOrigin remembers the address the user opens TPS at
+// (scheme + host, honouring reverse-proxy forwarded headers) so
+// Telegram notifications can link back to scene detail pages.
+// Only writes when it changed.
+func captureSiteOrigin(r *http.Request) {
+	host := strings.TrimSpace(r.Header.Get("X-Forwarded-Host"))
+	if i := strings.Index(host, ","); i >= 0 {
+		host = strings.TrimSpace(host[:i])
+	}
+	if host == "" {
+		host = r.Host
+	}
+	if host == "" || strings.ContainsAny(host, " /\\") {
+		return
+	}
+	scheme := strings.TrimSpace(r.Header.Get("X-Forwarded-Proto"))
+	if i := strings.Index(scheme, ","); i >= 0 {
+		scheme = strings.TrimSpace(scheme[:i])
+	}
+	if scheme != "http" && scheme != "https" {
+		if r.TLS != nil {
+			scheme = "https"
+		} else {
+			scheme = "http"
+		}
+	}
+	origin := scheme + "://" + host
+	if getSetting("site_origin", "") != origin {
+		setSetting("site_origin", origin)
+	}
+}
+
 func handle(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
 	switch {
@@ -757,6 +791,7 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(loginHTML))
 		return
 	}
+	captureSiteOrigin(r)
 	q := r.URL.Query()
 	switch {
 	case isSPAPath(path):
@@ -1457,18 +1492,8 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			sendErr(w, err)
 			return
 		}
-		logInfo("115 批量下载已开始：共 %d 部，逐部找最佳资源并提交离线任务", len(d.Items))
-		results := []map[string]any{}
-		for _, sc := range d.Items {
-			res := fetchResources(sc, false)
-			if len(res.Items) == 0 {
-				results = append(results, map[string]any{"status": "error", "title": sc.Title,
-					"message": "未找到磁力资源 " + strings.Join(firstN(res.Errors, 2), "；")})
-				continue
-			}
-			best := res.Items[0]
-			results = append(results, doDownload(sc, best.Magnet, d.DirID, &best))
-		}
+		logInfo("115 批量下载已开始：共 %d 部，有资源的先一部一部提交 115，全部提交完后没资源的再逐部搜索，搜到选最优提交、搜不到跳过", len(d.Items))
+		results := batchDownloadScenes(d.Items, d.DirID)
 		okCount := 0
 		for _, r := range results {
 			if r["status"] == "ok" {

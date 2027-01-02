@@ -1345,6 +1345,10 @@ type fetchOptions struct {
 	fast        bool
 	partial     bool
 	waitPartial bool
+	// recheckEmpty: batch download phase two — a scene with an
+	// empty cached row is searched again instead of being
+	// served the empty result.
+	recheckEmpty bool
 }
 
 // manualSearchBudget is how long a single-scene manual search
@@ -1551,7 +1555,7 @@ func fetchResourcesModeOpts(ctx context.Context, sc Scene, force bool, limiter *
 			force, clientHits, clientNotes, opts.waitPartial)
 	}
 	if !force {
-		if d, ok := lookupCachedResources(sc, codes, plugins, crawl, quiet, opts.batch); ok {
+		if d, ok := lookupCachedResources(sc, codes, plugins, crawl, quiet, opts.batch || opts.recheckEmpty); ok {
 			return d
 		}
 	}
@@ -2211,6 +2215,10 @@ func (run *manualSearchRun) waitEarly() resourceResult {
 func fetchResourcesManual(sc Scene, codes []string, plugins []Plugin,
 	cacheKey, notice string, force bool, clientHits map[string]sourceHit,
 	clientNotes []string, wait bool) resourceResult {
+	if wait && len(plugins) > 0 && consumeRedirectSearchPending(sc) {
+		force = true
+		logInfo("转投场景自动搜索：%s 之前收到转投资源，本次进入详情页自动触发一次手动搜索（只此一次，之后不再重复）", sceneLogLabel(sc))
+	}
 	if !force && len(clientHits) == 0 {
 		manualSearchMu.Lock()
 		_, hasRun := manualSearchRuns[manualRunKey(sc)]

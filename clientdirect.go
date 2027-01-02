@@ -151,6 +151,12 @@ func handleResources(w http.ResponseWriter, r *http.Request) {
 func clientSearchPlan(sc Scene, force bool) any {
 	codes := deriveCodes(sc)
 	plugins := listPlugins(true)
+	if len(plugins) > 0 && consumeRedirectSearchPending(sc) {
+		// Scene received redirected resources: this detail-page
+		// open auto-triggers one manual search (flag consumed).
+		force = true
+		logInfo("转投场景自动搜索：%s 之前收到转投资源，本次进入详情页自动触发一次手动搜索（只此一次，之后不再重复）", sceneLogLabel(sc))
+	}
 	var seed *resourceResult
 	var onlySources []string
 	if !force {

@@ -108,3 +108,23 @@ func TestCollectHistoricalMismatches(t *testing.T) {
 		t.Fatal("startup does not launch the historical mismatch sweep")
 	}
 }
+
+func TestRedirectSearchPendingOnce(t *testing.T) {
+	files := map[string][]string{
+		"redirect.go":     {"redirect_search_pending", "markRedirectSearchPending", "consumeRedirectSearchPending", "pending_at>searched_at", "backfillRedirectSearchPending"},
+		"clientdirect.go": {"consumeRedirectSearchPending(sc)"},
+		"resources.go":    {"consumeRedirectSearchPending(sc)"},
+		"main.go":         {"backfillRedirectSearchPending()"},
+	}
+	for f, wants := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, w := range wants {
+			if !strings.Contains(string(b), w) {
+				t.Fatalf("%s missing %s", f, w)
+			}
+		}
+	}
+}

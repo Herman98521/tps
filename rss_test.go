@@ -97,8 +97,49 @@ func TestNotifyTemplatesDefaultAndRender(t *testing.T) {
 	if out != "未知" {
 		t.Fatalf("default value = %q", out)
 	}
+	// 转投默认模板：第一行片商.日期 片名、第二行转投成功、磁力逐行
+	label := sceneShareLabel(Scene{Site: "Blacked", Date: "2025-08-01", Title: "Example Title"})
+	if label != "Blacked.25.08.01 Example Title" {
+		t.Fatalf("sceneShareLabel = %q", label)
+	}
+	out = renderNotifyTemplateRaw(defaultNotifyRedirectTemplate, map[string]string{
+		"scene_label": label, "count": "4",
+		"scene_link": `<a href="https://tps.example:555/scenes/example-title">` + label + `</a>`,
+		"magnets":    "🧲 a.2160p\n<code>magnet:?xt=urn:btih:AAA</code>",
+	}, map[string]bool{"magnets": true, "scene_link": true})
+	want := `<a href="https://tps.example:555/scenes/example-title">Blacked.25.08.01 Example Title</a>` + "\n✅ <b>转投成功</b>\n📥 共转投 4 条磁力链接，下面是最优一条\n🧲 a.2160p\n<code>magnet:?xt=urn:btih:AAA</code>"
+	if out != want {
+		t.Fatalf("redirect template = %q want %q", out, want)
+	}
 	if scrubTGToken("bot123:secret/sendMessage", "123:secret") != "bot***/sendMessage" {
 		t.Fatal("token scrub failed")
+	}
+}
+
+// 转投磁力格式：只显示最优一条 🧲 名称 + 代码块链接（TG 点按
+// 复制），无折叠引用竖线；同磁力去重、& 转义、最优按排序。
+func TestRedirectMagnetsBlock(t *testing.T) {
+	mk := func(name, hash string) Resource {
+		return Resource{Name: name, Magnet: "magnet:?xt=urn:btih:" + hash + "&dn=" + name}
+	}
+	entries := redirectMagnetEntries([]Resource{mk("a.720p", "CCC"), mk("a.2160p", "AAA"), mk("a.1080p", "BBB"), mk("a.2160p", "AAA")})
+	if len(entries) != 3 {
+		t.Fatalf("dedupe entries = %d", len(entries))
+	}
+	block := redirectMagnetsBlock(entries)
+	want := "🧲 a.2160p\n<code>magnet:?xt=urn:btih:AAA&amp;dn=a.2160p</code>"
+	if block != want {
+		t.Fatalf("best-only block = %q want %q", block, want)
+	}
+	out := renderNotifyTemplateRaw(defaultNotifyRedirectTemplate, map[string]string{
+		"scene_label": "Blacked.25.08.01 Example Title", "count": "4", "magnets": block,
+		"scene_link": sceneLinkHTML(Scene{Site: "Blacked", Date: "2025-08-01", Title: "Example Title", Slug: "example-title"}),
+	}, map[string]bool{"magnets": true, "scene_link": true})
+	if !strings.HasPrefix(out, "Blacked.25.08.01 Example Title\n") && !strings.Contains(out, "/scenes/example-title") {
+		t.Fatalf("scene_link line = %q", out)
+	}
+	if strings.Contains(out, "blockquote") || !strings.Contains(out, "✅ <b>转投成功</b>\n📥 共转投 4 条磁力链接") {
+		t.Fatalf("raw render = %q", out)
 	}
 }
 
@@ -114,7 +155,7 @@ func TestRSSNotifyFrontend(t *testing.T) {
 		"notify:[['telegram','Telegram通知']]",
 		"rssSettingsHTML", "notifySettingsHTML", "恢复默认",
 		"机器人 API Token", "聊天 ID", "话题 ID（可选）",
-		"成功模板", "失败模板", "测试连接", "手动刷新", "刷新全部 RSS",
+		"成功模板", "失败模板", "转投模板", "转投通知", "notify_redirect", "测试连接", "手动刷新", "刷新全部 RSS",
 		".settabs .row1{display:flex", "overflow-x:auto",
 		// 已添加 RSS 默认收起：编辑按钮 + 隐藏的设置区，点编辑才展开
 		`onclick="toggleRSSEdit(${id},this)">编辑</button>`,

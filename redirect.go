@@ -31,6 +31,7 @@ import (
 
 const redirectDDL = `
 CREATE TABLE IF NOT EXISTS mismatch_redirects(hash TEXT NOT NULL, from_slug TEXT NOT NULL DEFAULT '', to_slug TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '', checked_at BIGINT NOT NULL DEFAULT 0, PRIMARY KEY(hash, from_slug));
+CREATE TABLE IF NOT EXISTS redirect_search_pending(slug TEXT PRIMARY KEY, pending_at BIGINT NOT NULL DEFAULT 0, searched_at BIGINT NOT NULL DEFAULT 0);
 `
 
 type redirectJob struct {
@@ -50,6 +51,54 @@ func sceneSlugOf(sc Scene) string {
 		return s
 	}
 	return strings.TrimSpace(sc.ID)
+}
+
+// markRedirectSearchPending flags a scene that just received
+// redirected resources: the next time its detail page is opened
+// it auto-triggers ONE manual (force) resource search, then the
+// flag is consumed (user, 2027-01-02). A later new redirect to
+// the same scene re-arms it once.
+func markRedirectSearchPending(sc Scene) {
+	if pool == nil {
+		return
+	}
+	slug := sceneSlugOf(sc)
+	if slug == "" {
+		return
+	}
+	_, _ = pool.Exec(context.Background(),
+		`INSERT INTO redirect_search_pending(slug,pending_at,searched_at) VALUES($1,$2,0)
+		 ON CONFLICT(slug) DO UPDATE SET pending_at=excluded.pending_at`,
+		slug, time.Now().Unix())
+}
+
+// consumeRedirectSearchPending atomically takes the pending flag:
+// true exactly once per redirect batch, false afterwards.
+func consumeRedirectSearchPending(sc Scene) bool {
+	if pool == nil {
+		return false
+	}
+	slug := sceneSlugOf(sc)
+	if slug == "" {
+		return false
+	}
+	tag, err := pool.Exec(context.Background(),
+		`UPDATE redirect_search_pending SET searched_at=$2
+		 WHERE slug=$1 AND pending_at>searched_at`, slug, time.Now().Unix())
+	return err == nil && tag.RowsAffected() > 0
+}
+
+// backfillRedirectSearchPending arms the one-time detail search
+// for scenes redirected to before this feature existed.
+func backfillRedirectSearchPending() {
+	if pool == nil {
+		return
+	}
+	_, _ = pool.Exec(context.Background(),
+		`INSERT INTO redirect_search_pending(slug,pending_at,searched_at)
+		 SELECT DISTINCT to_slug, $1, 0 FROM mismatch_redirects
+		 WHERE status='matched' AND to_slug<>''
+		 ON CONFLICT(slug) DO NOTHING`, time.Now().Unix())
 }
 
 // queueMismatchRedirects collects the mismatch rows of one
@@ -162,6 +211,8 @@ func redirectMismatches(from Scene, items []Resource) {
 				matchedHashes[strings.ToLower(r.Hash)] = true
 			}
 			stored := 0
+			storedRes := []Resource{}
+			storedLabel := ""
 			for src, rs := range bySource {
 				label := "转投"
 				if src != "" {
@@ -176,6 +227,12 @@ func redirectMismatches(from Scene, items []Resource) {
 				}
 				recordCollectedScene(sc, label)
 				stored += len(rs)
+				storedRes = append(storedRes, rs...)
+				storedLabel = label
+			}
+			if stored > 0 {
+				markRedirectSearchPending(sc)
+				notifyRedirect(sc, storedRes, storedLabel)
 			}
 			if stored > 0 {
 				logInfo("不匹配资源转投：%s 里搜到的 %d 条资源与本片不匹配，已按强组合匹配到 %s，磁力缓存进那部详情页（来源标转投、后台解包、进「最近」页），本页仍显示不匹配",
@@ -304,6 +361,16 @@ func sweepHistoricalMismatchRedirects() {
 	}
 	logInfo("历史不匹配资源重匹配开始：缓存里共 %d 条不匹配磁力（去重后），按新规则逐组匹配其他场景，匹配到的转投缓存进对的场景、没匹配到的不存；后台运行不影响使用", len(pending))
 	matchedCount, unmatchedCount, failedCount := 0, 0, 0
+	// Aggregate redirected magnets per scene so each scene gets
+	// exactly one TG 转投通知 listing all its magnets (e.g. the
+	// 4 old resources that matched one scene), not one per group.
+	type redirectNotifyAgg struct {
+		sc    Scene
+		res   []Resource
+		label string
+	}
+	notifyAgg := map[string]*redirectNotifyAgg{}
+	notifyOrder := []string{}
 	for i, k := range order {
 		group := groups[k]
 		sc, matched, reason := matchRSSScene(rssEntry{Title: group[0].Name}, group)
@@ -336,6 +403,14 @@ func sweepHistoricalMismatchRedirects() {
 					continue
 				}
 				recordCollectedScene(sc, label)
+				slug := sceneSlugOf(sc)
+				agg, ok := notifyAgg[slug]
+				if !ok {
+					agg = &redirectNotifyAgg{sc: sc, label: label}
+					notifyAgg[slug] = agg
+					notifyOrder = append(notifyOrder, slug)
+				}
+				agg.res = append(agg.res, rs...)
 			}
 		}
 		now := time.Now().Unix()
@@ -370,6 +445,11 @@ func sweepHistoricalMismatchRedirects() {
 			logInfo("历史不匹配资源重匹配进度：已处理 %d/%d 组，已转投 %d 条、没匹配到 %d 条", i+1, len(order), matchedCount, unmatchedCount)
 		}
 		time.Sleep(200 * time.Millisecond) // pace TPDB candidate searches
+	}
+	for _, slug := range notifyOrder {
+		agg := notifyAgg[slug]
+		markRedirectSearchPending(agg.sc)
+		notifyRedirect(agg.sc, agg.res, agg.label)
 	}
 	if failedCount > 0 {
 		logWarn("历史不匹配资源重匹配未全部完成：已转投 %d 条、没匹配到 %d 条、%d 条因搜索/写入失败待下次启动重试", matchedCount, unmatchedCount, failedCount)
