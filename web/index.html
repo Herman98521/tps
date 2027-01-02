@@ -1895,7 +1895,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <div id="topprogress" aria-hidden="true"></div>
 <canvas id="snowbg" aria-hidden="true"></canvas>
 
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1132</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1135</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -3635,7 +3635,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <li><b>片商+演员要小心：</b>同一片商同一演员可能有很多部，所以第 11 条只找候选，最后必须再用日期或标题关键词定具体哪一部。例：<code>Slayed 25 04 29 Angel Youngs And Hazel Heart</code>，片商+两个演员先找到候选，再用日期 2025-04-29 定到那一部，转投成功。</li>
  <li><b>多个演员要全部对上：</b>名字里写了几个演员，候选场景里必须全有，少一个就不算这一部。例：名字写 Angel Youngs 和 Hazel Heart，候选里只有 Angel Youngs，哪怕标题对上一半也不认。反过来，名字里没写演员不单独判不匹配，片商+日期+标题对上照样算。</li>
  <li><b>标题完全对上也要看冲突：</b>同名片很多。标题全对，但名字里的片商、演员或日期跟这部冲突时，光标题不算，要有片商+日期、演员等组合佐证。例：同名《Good Time Girl》，Stefania 那条不会挂到 Helina Dream 那部上。</li>
- <li><b>日期必须顺序正确：</b>日期对不上、或年月日写反（如 16.05.20 不是 2020-05-16），判日期不一致；哪怕标题词对上也不认。只有一个例外：月日写反（如名字写 24.11.12、场景是 2024-12-11），但片商、标题、演员全部完全对上时，按写错日期认这一部。</li>
+ <li><b>日期必须顺序正确：</b>日期对不上、或年月日写反（如 16.05.20 不是 2020-05-16），判日期不一致；哪怕标题词对上也不认。例外：月日写反（如名字写 24.11.12、场景是 2024-12-11）或日期差一天，但片商、标题、演员全部对上时，按写错日期认这一部。括号欧洲日期（如 (21.11.2025)）按日.月.年认；演员拼写变体（如 Charlie/Charli）按同一人算。</li>
  <li><b>演员名写法不同也认：</b>名字里演员姓被截断（Ellie Tay 是 Ellie Taylor）、前缀没写（Heidi Haze 是 Hotwife Heidi Haze）、多写中间名（Silvia Sylvia Saige 是 Silvia Saige），都按同一演员算，不再因此把候选排除。名字里带的是别的番号，判番号不一致。合集/打包、多视频、图片包也判不匹配并写明。</li>
  <li><b>辅助信号只帮忙确认：</b>导演名对上、文件名时长和场景时长接近、预览里是单个主视频，这些只加分帮确认，不单独判匹配、也不单独判不匹配。时长差太多（不到一半或两倍以上）只在已有其他不一致原因时备注。</li>
  <li><b>不匹配怎么处理：</b>整行暗淡弱化、沉底、标明原因（日期不一致、片名不一致、演员不一致、番号未对上等），仍可预览、复制磁链、下载到 115，但不计入「已有资源」、不自动解包。后台会按同一套规则去对其他场景：对上哪部就转投存进那部详情页（标「转投」来源、进「最近」、发转投通知），本页仍显示不匹配并出现「✅ 转投成功」标签和直达按钮；哪部都对不上的不存任何地方。升级后历史不匹配资源会自动全量重匹配一遍。</li>
@@ -6132,7 +6132,7 @@ function matchRulesHTML(){const cfg=mrCfg();const pick=window._mrPick||[];
   <p class="mrnote">说明：「全部演员」是名字里写的演员在场景里<b>全部</b>对上（截断名 Ellie Tay、少前缀 Heidi Haze、多中间名都算同一人），少一个不算；名字里没写演员不单独判不匹配。「标题」在带演员的组合里关键词对上一大半（≥50%）就算对上，没有演员的组合里必须完全对上。同名片很多：标题对上但名字里的片商/演员跟这部冲突时，靠标题的组合不认，要有片商+日期或演员佐证（Stefania 的《Good Time Girl》不会挂到 Helina Dream 那部）。</p>
  </div>
  <div class="setcard"><h2>例外和辅助规则</h2>
-  <div class="setrow"><div class="lab"><b>月日写反也认</b><small>名字写 24.11.12、场景是 2024-12-11，但片商、标题、演员全部完全对上时，按写错日期认这一部；关掉则判日期不一致。</small></div>
+  <div class="setrow"><div class="lab"><b>月日写反 / 差一天也认</b><small>名字写 24.11.12、场景是 2024-12-11，但片商、标题、演员全部完全对上时，按写错日期认这一部；关掉则判日期不一致。</small></div>
   <div class="ctl"><span class="switch ${cfg.swapped_date?'on':''}" onclick="mrToggleOpt('swapped_date')"></span></div></div>
   <div class="setrow"><div class="lab"><b>辅助信号帮忙确认</b><small>导演名对上、文件名时长与场景接近（±15%）、预览是单个主视频，只加分确认，不单独判匹配、也不单独判不匹配。</small></div>
   <div class="ctl"><span class="switch ${cfg.aux?'on':''}" onclick="mrToggleOpt('aux')"></span></div></div>
@@ -6140,7 +6140,7 @@ function matchRulesHTML(){const cfg=mrCfg();const pick=window._mrPick||[];
  <div class="setcard"><h2>全部判定规则</h2>
   <p class="mrnote"><b>找候选不等于匹配：</b>转投和 RSS 先按片商+日期、演员、片商+演员、标题、普通关键词几路把可能的几部找出来，最后仍按上面组合判定具体哪一部；几部都分不出就不猜、不存。</p>
   <p class="mrnote"><b>番号单独不认：</b>番号、hash、sku、external_id、slug 单独对上默认不算匹配（上面含番号的组合默认都是关的，要认自己打开），只用来找候选和排序。名字里带的是别的番号，判番号不一致。</p>
-  <p class="mrnote"><b>日期顺序必须对：</b>日期对不上或年月日写反（如 16.05.20 不是 2020-05-16）判日期不一致，标题对上也不认；只有上面「月日写反也认」这一个例外。</p>
+  <p class="mrnote"><b>日期顺序必须对：</b>日期对不上或年月日写反（如 16.05.20 不是 2020-05-16）判日期不一致，标题对上也不认；只有上面「月日写反 / 差一天也认」这一个例外。</p>
   <p class="mrnote"><b>不一致判定：</b>片名覆盖低于 50% 且无组合命中 → 片名不一致；演员只对上一部分 → 演员不一致；合集/多视频 → 合集/打包；图片包 → 图片包；时长差太多（不到一半或两倍以上）只在已有其他原因时备注。整行暗淡弱化、沉底、标明原因，仍可预览、复制、下载，不计入已有资源、不自动解包。</p>
   <p class="mrnote"><b>不匹配转投：</b>后台按同一套组合去对其他场景，对上哪部就存进那部详情页（标「转投」、进「最近」、发转投通知），本页仍显示不匹配并出现转投成功标签和直达按钮；哪部都对不上的不存任何地方。只存匹配上的。</p>
   <p class="mrnote"><b>排序和计数：</b>匹配上的按已解包内容匹配、已解包未确认、解包中、无法解包排，不匹配沉底；组内 4K中字＞4K＞1080p中字＞1080p＞720p＞SD中字＞SD＞未知中字＞未知，同级体积大的在前。解包成功、转投成功后详情页无感刷新。</p>

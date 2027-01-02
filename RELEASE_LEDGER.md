@@ -1560,9 +1560,11 @@
 - [x] TestMatchMissedMilfyCases 四例；go vet+相关测试通过；Wiki/CHANGELOG 同步
 - [ ] NAS 实机待验证：四条重试未匹配能转投
 
-## 2027.01.02-1132 匹配规则页自定义组合
+## 2027.01.02-1135 匹配规则页自定义组合
 
 - 李总截图（设置 → 插件 → 资源匹配逻辑）：「把匹配规则加到这里，然后按照标签自动排列组合的方式排序。需要我可以自定义排序和匹配组合规则。好了给我预览。」
 - [x] 五个标签（片商/日期/全部演员/标题/番号）全部 31 种组合自动生成排序，默认开启定好的 12 条按原优先级、其余默认关；拖动排序、开关、认/只找候选切换、选标签加组合、删除、按标签自动排序、恢复默认；月日写反/辅助信号开关；全部判定规则说明加到本页
 - [x] 后端 matchrules.go：规则存 NAS settings，verifyMatch 按保存的组合判定（同名冲突否决保留），/api/matchrules 读写；TestMatchRulesAutoCombosAndDefaults/TestEvalMatchRules 防回归
 - [x] 李总看预览后批准发版
+
+- [x] 追加：日期差一天其余全对也认、括号欧洲日期解析、演员拼写变体（TestDateNearEuroAndSpelling）

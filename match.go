@@ -3,6 +3,7 @@ package main
 import (
 	"regexp"
 	"strings"
+	"time"
 )
 
 // ---------- naming normalization ----------
@@ -357,6 +358,17 @@ func titleScore(title, hay string) int {
 // performerScore: full name / first+last (middle name omitted) 25,
 // reversed order 22, surname only 12, first name only 6. A second
 // matching performer adds half, capped at 35.
+func deletionVariants(tok string) []string {
+	if len(tok) < 5 {
+		return nil
+	}
+	out := []string{}
+	for i := 0; i < len(tok); i++ {
+		out = append(out, tok[:i]+tok[i+1:])
+	}
+	return out
+}
+
 func performerScore(performers []string, hay string) int {
 	scores := []int{}
 	for _, p := range performers {
@@ -385,6 +397,21 @@ func performerScore(performers []string, hay string) int {
 			if best < 22 && len(first) >= 3 && len(last) > 3 &&
 				strings.Contains(hay, first+last[:3]) {
 				best = 22
+			}
+			// Spelling variants (Charlie/Charli, Rachael/Rachel):
+			// a one-letter deletion of first or last glued to
+			// the other token counts as named.
+			if best < 22 {
+				for _, v := range deletionVariants(first) {
+					if strings.Contains(hay, v+last) {
+						best = 22
+					}
+				}
+				for _, v := range deletionVariants(last) {
+					if strings.Contains(hay, first+v) {
+						best = 22
+					}
+				}
 			}
 			if best < 22 && strings.Contains(hay, last+first) {
 				best = 22 // reversed order
@@ -927,6 +954,17 @@ func titleOnlyConflict(sc Scene, names []string) string {
 // single-main-video preview structure are auxiliary only: they add
 // points toward ok but never mismatch alone (a wildly different
 // duration is noted as 时长不一致 only alongside other reasons).
+// dateOffByOne: two ISO dates exactly one day apart.
+func dateOffByOne(a, b string) bool {
+	pa, err1 := time.Parse("2006-01-02", a)
+	pb, err2 := time.Parse("2006-01-02", b)
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	d := pa.Sub(pb)
+	return d == 24*time.Hour || d == -24*time.Hour
+}
+
 func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 	joined := strings.Join(names, " ")
 	hay := normKey(joined)
@@ -949,7 +987,7 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 		addReason("图片包")
 	}
 	// explicit date(s) in names vs scene date
-	dateOK, dateBad, dateSwapped := false, false, false
+	dateOK, dateBad, dateSwapped, dateNear := false, false, false, false
 	if m := isoDateRe.FindStringSubmatch(sc.Date); m != nil {
 		target := m[1] + "-" + m[2] + "-" + m[3]
 		swapped := m[1] + "-" + m[3] + "-" + m[2]
@@ -961,6 +999,9 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 					dateBad = true
 					if d == swapped && m[2] != m[3] {
 						dateSwapped = true
+					}
+					if dateOffByOne(d, target) {
+						dateNear = true
 					}
 				}
 			}
@@ -1043,7 +1084,8 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 	// (24.11.12 for a 2024-12-11 scene) is a naming typo, not
 	// a different scene, when title, site and a named
 	// performer all match exactly (user, 2027-01-02).
-	if cfg.SwappedDate && dateSwapped && !dateOK && titleExact && siteOK {
+	if cfg.SwappedDate && (dateSwapped || dateNear) && !dateOK && siteOK &&
+		(titleExact || cov >= 0.5) {
 		for _, p := range sc.Performers {
 			toks := normTokens(p)
 			if len(toks) >= 2 && strings.Contains(hay, toks[0]) &&

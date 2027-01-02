@@ -430,6 +430,9 @@ var (
 	// structured candidate query ever ran for it).
 	rssWesternRe = regexp.MustCompile(`(?i)^\s*\[?([A-Za-z][A-Za-z0-9&' .-]{1,40}?)[\]. ]+(\d{2})[.\-_ ](\d{2})[.\-_ ](\d{2})\b[ ._-]*(.*)$`)
 	rssDateRe    = regexp.MustCompile(`\b(20\d{2})[-./ ](\d{1,2})[-./ ](\d{1,2})\b`)
+	// European bracket date: "EvilAngel - Lucy Lotus, Vince
+	// Karter (21.11.2025)" is DD.MM.YYYY at the end.
+	rssEuroDateRe = regexp.MustCompile(`\((\d{1,2})\.(\d{1,2})\.(20\d{2})\)`)
 	rssBracketRe = regexp.MustCompile(`^\s*\[([^\]]{2,40})\]\s*(.+)$`)
 	rssDashRe    = regexp.MustCompile(`^\s*([A-Za-z][A-Za-z0-9&' .-]{1,40}?)\s+-\s+(.+)$`)
 )
@@ -455,7 +458,11 @@ func guessRSSIdentity(name string) rssIdentity {
 		id.Code = ""
 		return id
 	}
-	if m := rssDateRe.FindStringSubmatch(s); m != nil {
+	if m := rssEuroDateRe.FindStringSubmatch(s); m != nil &&
+		atoi2(m[2]) >= 1 && atoi2(m[2]) <= 12 && atoi2(m[1]) >= 1 && atoi2(m[1]) <= 31 {
+		id.Date = m[3] + "-" + pad2(m[2]) + "-" + pad2(m[1])
+		s = rssEuroDateRe.ReplaceAllString(s, " ")
+	} else if m := rssDateRe.FindStringSubmatch(s); m != nil {
 		id.Date = m[1] + "-" + pad2(m[2]) + "-" + pad2(m[3])
 	}
 	rest := s
@@ -713,7 +720,65 @@ func performerNameMatches(named, scene string) bool {
 			return true
 		}
 	}
+	// Spelling variants: Charlie/Charli Phoenix, Rachael/Rachel
+	// Cavalli — same token count, one token near-identical
+	// (edit distance 1, or 2 for long tokens), the rest exact.
+	if len(a) == len(b) && len(a) >= 2 {
+		diff := 0
+		for i := range a {
+			if a[i] != b[i] {
+				diff++
+				if !tokenNear(a[i], b[i]) {
+					return false
+				}
+			}
+		}
+		if diff == 1 {
+			return true
+		}
+	}
 	return false
+}
+
+// tokenNear: spelling variant of one name token.
+func tokenNear(a, b string) bool {
+	if len(a) < 4 || len(b) < 4 {
+		return false
+	}
+	limit := 1
+	if len(a) >= 8 && len(b) >= 8 {
+		limit = 2
+	}
+	// Levenshtein, small tokens only.
+	prev := make([]int, len(b)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		cur := []int{i}
+		for j := 1; j <= len(b); j++ {
+			cost := 0
+			if a[i-1] != b[j-1] {
+				cost = 1
+			}
+			cur = append(cur, min3(prev[j]+1, cur[j-1]+1, prev[j-1]+cost))
+		}
+		prev = cur
+	}
+	return prev[len(b)] <= limit
+}
+
+func min3(a, b, c int) int {
+	if a < b {
+		if a < c {
+			return a
+		}
+		return c
+	}
+	if b < c {
+		return b
+	}
+	return c
 }
 
 func namedPerformersAllInScene(named []string, sc Scene) bool {
@@ -754,6 +819,15 @@ func rssDistinguishScore(sc Scene, ids []rssIdentity, restTitles, names []string
 		// no title in the resource name never distinguish.
 		if id.Date != "" && id.Date == dateOnly(sc.Date) {
 			score, ok = 200, true
+		}
+		// Date off by one day (timezone/release naming) still
+		// distinguishes when every named performer is in the
+		// scene (user, 2027-01-02).
+		if id.Date != "" && dateOffByOne(id.Date, dateOnly(sc.Date)) &&
+			len(id.Performers) > 0 && namedPerformersAllInScene(id.Performers, sc) {
+			if score < 190 {
+				score, ok = 190, true
+			}
 		}
 	}
 	cov := titleCoverage(sc.Title, normKey(strings.Join(names, " ")))

@@ -95,3 +95,27 @@ func TestEvalMatchRules(t *testing.T) {
 		t.Error("disabled 片商+日期 still matched")
 	}
 }
+
+func TestDateNearEuroAndSpelling(t *testing.T) {
+	id := guessRSSIdentity("EvilAngel - Lucy Lotus, Vince Karter (21.11.2025)")
+	if id.Date != "2025-11-21" || id.Site != "EvilAngel" {
+		t.Fatalf("euro date parse: %+v", id)
+	}
+	if !dateOffByOne("2025-11-21", "2025-11-22") || dateOffByOne("2025-11-21", "2025-11-23") {
+		t.Fatal("dateOffByOne wrong")
+	}
+	if !performerNameMatches("Charlie Phoenix", "Charli Phoenix") {
+		t.Fatal("Charlie/Charli variant not matched")
+	}
+	if !performerNameMatches("Rachael Cavalli", "Rachel Cavalli") {
+		t.Fatal("Rachael/Rachel variant not matched")
+	}
+	sc := Scene{Title: "Busty Cougar Loves Deep Anal", Date: "2024-12-12",
+		Performers: []string{"Silvia Saige", "Dante Colle"}}
+	sc.Site = "MILFY"
+	// date one day off, site+title+performer all match
+	st, _ := verifyMatch(sc, nil, []string{"Milfy 24 12 11 Silvia Saige Busty Cougar Loves Deep Anal"})
+	if st != "ok" {
+		t.Fatalf("date off by one should match, got %s", st)
+	}
+}
