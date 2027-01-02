@@ -1672,7 +1672,7 @@ button{display:inline-flex;align-items:center;justify-content:center;text-align:
 .res.mismatch .magicon{color:var(--muted)}
 .badge.mismatch{background:var(--muted-bg);border-color:var(--border);color:var(--muted);font-size:11px;font-weight:400;padding:1px 7px}
 .badge.redirectok{background:#14532d;border-color:#22c55e;color:#bbf7d0;font-size:11px;font-weight:700;padding:1px 7px}
-.res.mismatch.redirected{opacity:.88;filter:saturate(.85)}
+/* redirected rows dim exactly like other mismatches (2027-01-02): no brighter override */
 a.ghost.redirectgo{grid-column:1/-1;text-decoration:none;background:#14532d;color:#bbf7d0;border:1px solid #22c55e;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
 html[data-theme][data-mode="night"] .res.mismatch{border-color:var(--border);background:var(--card);box-shadow:none}
 html[data-theme][data-mode="night"] .res.mismatch:hover,html[data-theme][data-mode="night"] .res.mismatch:focus-within{border-color:var(--accent-border);box-shadow:none}
@@ -1932,7 +1932,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <div id="topprogress" aria-hidden="true"></div>
 <canvas id="snowbg" aria-hidden="true"></canvas>
 
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1453</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1502</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -3659,7 +3659,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <li>解包提速：找到第一个做种者立刻拉文件清单（NAS 直连和代理两条路同时连做种者、谁通谁用，后找到的做种者陆续加入）；找种节点缓存热连接、下一条不用冷启动；每部片先解最优 3 条、其余排后面；12 个工人并行解包，没人做种的死磁力首试 20 秒先让路、稍后重试，不堵后面的；配了 qBittorrent 时自动方式下 qB 与找种/缓存源并行、谁先拿到清单谁赢。</li>
 <li>解包失败时资源行只显示一句短提示（如「解包失败 · 无人做种 · 正在重试」），不再把找种、缓存源、qB 的整串失败过程铺满页面；完整原因保留在日志里。失败后几秒自动重试，最多重试 3 次，还不行就停下不再自动重试，想再试点「预览」手动重试。</li>
  <li>不匹配的资源整行暗淡弱化（降饱和、细边框、灰色警告标），列在下方并说明原因；悬停或选中时恢复清晰，方便查看和下载，不计入「已有资源」。</li>
-<li>不匹配资源转投：与本片不匹配的资源如果其实是另一部片的（比如在这部搜到了同演员另一部的资源），后台会按同样的强组合规则去匹配其他场景，匹配到就把磁力缓存进那部片的详情页（来源标「转投 · 原来源」、后台解包、也进「最近」页）；本页仍按不匹配显示，不会拿走。没匹配到其他场景的就只在本页列为不匹配。同一条磁力只转投判定一次，不会反复查。转投成功后本页资源行自动无感刷新出「✅ 转投成功」标签和「直达匹配场景」按钮，不用重新进详情页；以前已经转投成功的历史资源也一样显示标签和直达按钮（同一磁力的两种 hash 写法都认；判定记录缺失时打开详情页当场从已缓存到对的场景的资源补齐，不等重启）；解包成功后排序也同样无感刷新。</li>
+<li>不匹配资源转投：与本片不匹配的资源如果其实是另一部片的（比如在这部搜到了同演员另一部的资源），后台会按同样的强组合规则去匹配其他场景，匹配到就把磁力缓存进那部片的详情页（来源标「转投 · 原来源」、后台解包、也进「最近」页）；本页仍按不匹配显示，不会拿走。没匹配到其他场景的就只在本页列为不匹配。同一条磁力只转投判定一次，不会反复查。转投成功后本页资源行自动无感刷新出「✅ 转投成功」标签和「直达匹配场景」按钮，整行跟其他不匹配资源一样暗淡弱化显示（悬停或选中恢复清晰），不用重新进详情页；以前已经转投成功的历史资源也一样显示标签和直达按钮（同一磁力的两种 hash 写法都认；判定记录缺失时打开详情页当场从已缓存到对的场景的资源补齐，不等重启）；解包成功后排序也同样无感刷新。</li>
  <li>每条资源可预览文件清单、打开原站、复制磁链、下载到 115；也可以点「我来分享」上传磁力，分享标题会按「片商.年月日 片名」自动生成（如 DirtyMasseur.21.01.31 Hands All Over Her，片商和日期用点号连写、中间没有空格），选分辨率、来源、字幕后自动补到标题后面（手动改过不再覆盖，可点「自动格式」重新生成）。资源下方「搜索记录」点开后不会因后台解包刷新自动折叠，自己点一下才收起。</li></ul></div>
  <div class="wikicard" id="wiki-match"><h2>资源匹配逻辑（完整版）</h2><ul>
  <li><b>一句话：</b>一部场景由片商、日期、标题、演员共同确定。TPS 拿到一条资源后，先把资源名拆开，再按下面的组合逐条对，对上强组合才算这部片的资源；对不上就列为不匹配并写明原因，不会偷偷算成有资源。详情页手动搜索、批量搜索、自动获取、RSS 收录、插件测试、不匹配转投，用的都是同一套匹配规则。</li>
@@ -3678,7 +3678,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <li><b>片名带演员、片商写短/写成别的牌子也认：</b>LANewGirl 这类名字是「片商 日期 片名」，片名就是 <code>Episode 478 Sakura Lin</code>（如 <code>LANewGirl 26 11 10 Episode 478 Sakura Lin</code>，片商 LANewGirl、日期 2026-11-10、演员 Sakura Lin），TPS 会从片名里拆出演员，按片商+片名、片商+演员、片商+日期前后两天找候选；这类名字日期常比 TPDB 早 1–2 天，片名、演员对上就认，行上写明「日期早一天」「日期早两天」，演员挂法不同（如 Phoebe Kalib 场景里挂 Elle、Ep Mira Luv）再写明「演员名不全」，排已匹配最后。片商写短（如 [Bellesa] 对 Bellesa Blind Date）算片商对上，写明「片商不全」；片商写成别的牌子但日期、标题、演员全部对上（如 RickysResort 名字对 Ricky's Room 场景、DigitalPlayground 名字对 Blockbuster 场景）也认，写明「片商不一致」，同样排已匹配最后，分不出唯一时不猜。</li>
  <li><b>演员名写法不同也认：</b>名字里演员姓被截断（Ellie Tay 是 Ellie Taylor）、前缀没写（Heidi Haze 是 Hotwife Heidi Haze）、多写中间名（Silvia Sylvia Saige 是 Silvia Saige），都按同一演员算，不再因此把候选排除。名字里带的是别的番号，判番号不一致。合集/打包、多视频、图片包也判不匹配并写明。</li>
  <li><b>辅助信号只帮忙确认：</b>导演名对上、文件名时长和场景时长接近、预览里是单个主视频，这些只加分帮确认，不单独判匹配、也不单独判不匹配。时长差太多（不到一半或两倍以上）只在已有其他不一致原因时备注。</li>
- <li><b>不匹配怎么处理：</b>整行暗淡弱化、沉底、标明原因（日期不一致、片名不一致、演员不一致、番号未对上等），仍可预览、复制磁链、下载到 115，但不计入「已有资源」、不自动解包。后台会按同一套规则去对其他场景：对上哪部就转投存进那部详情页（标「转投」来源、进「最近」、发转投通知），本页仍显示不匹配并出现「✅ 转投成功」标签和直达按钮；哪部都对不上的不存任何地方。升级后历史不匹配资源会自动全量重匹配一遍。</li>
+ <li><b>不匹配怎么处理：</b>整行暗淡弱化、沉底、标明原因（日期不一致、片名不一致、演员不一致、番号未对上等），仍可预览、复制磁链、下载到 115，但不计入「已有资源」、不自动解包。后台会按同一套规则去对其他场景：对上哪部就转投存进那部详情页（标「转投」来源、进「最近」、发转投通知），本页仍显示不匹配并出现「✅ 转投成功」标签和直达按钮，整行跟其他不匹配资源一样暗淡弱化；哪部都对不上的不存任何地方。升级后历史不匹配资源会自动全量重匹配一遍。</li>
  <li><b>排序和计数：</b>匹配上的按已解包内容匹配、已解包未确认、解包中、无法解包排，不匹配沉底；组内 4K中字＞4K＞1080p中字＞1080p＞720p＞SD中字＞SD＞未知中字＞未知，同级体积大的在前。解包成功、转投成功后详情页无感刷新排序和标签，不用重新进详情页。</li>
 </ul></div>
 <div class="wikicard" id="wiki-net"><h2>客户端网络</h2><ul>
