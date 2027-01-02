@@ -976,7 +976,19 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 			}
 		}
 	}
-	perfOK := perf >= 22 // full name or reversed, not surname-only
+	// Performer combinations need EVERY scene performer named
+	// (user, 2027-01-02: 多个演员的话要多个演员都匹配上).
+	// One of two performers plus a partial title is another
+	// scene sharing that performer; site+date / exact title /
+	// exact code above can still corroborate on their own, so
+	// a missing performer alone still never mismatches.
+	namedPerf := 0
+	for _, p := range sc.Performers {
+		if performerScore([]string{p}, hay) >= 22 {
+			namedPerf++
+		}
+	}
+	perfOK := len(sc.Performers) > 0 && namedPerf == len(sc.Performers)
 	// strong identity tokens: scene hash / sku / external_id / slug
 	idStrong := false
 	for _, h := range append([]string{sc.Hash}, sc.Hashes...) {
@@ -1046,6 +1058,18 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 	}
 	if len(sc.Performers) > 0 && perf == 0 && cov >= 0 && cov < 0.5 && !strong {
 		addReason("演员不一致")
+	}
+	if len(sc.Performers) > 1 && namedPerf > 0 && namedPerf < len(sc.Performers) &&
+		!strong && !titleExact {
+		// Some but not all performers named, and no other
+		// strong combination: not this scene.
+		addReason("演员不一致")
+	}
+	if !strong && !dateOK && cov < 0.5 && (siteOK || perf > 0) && len(reasons) == 0 {
+		// Site and/or performer alone can be many scenes;
+		// without the date or title keywords it does not pin
+		// down this one, however high the score piles up.
+		addReason("片名不一致")
 	}
 	// different JP-style code in name
 	if jp := jpCodes(codes); len(jp) > 0 && !codeOK {

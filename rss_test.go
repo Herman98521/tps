@@ -217,3 +217,78 @@ func TestTorrentFileMagnet(t *testing.T) {
 		t.Fatalf("extractRSSMagnets = %+v", got)
 	}
 }
+
+// Space-separated western dates parse like dotted ones, and
+// site+performer candidates are only pinned down by date or
+// title keywords with every named performer in the scene
+// (user, 2027-01-02: Slayed 25 04 29 Angel Youngs And Hazel
+// Heart matched nothing; 片商加演员有可能出现多部，最后按
+// 日期或者关键词判定，多个演员要全部匹配上).
+func TestSpaceDateAndCandidateDistinction(t *testing.T) {
+	name := "Slayed 25 04 29 Angel Youngs And Hazel Heart XXX 1080p MP4-NBQ"
+	id := guessRSSIdentity(name)
+	if id.Site != "Slayed" || id.Date != "2025-04-29" ||
+		id.Title != "Angel Youngs And Hazel Heart" {
+		t.Fatalf("space-date identity = %+v", id)
+	}
+	sc := Scene{Slug: "slayed-all-natural", Site: "Slayed", SiteShort: "Slayed",
+		Date:       "2025-04-29",
+		Title:      "All-Natural Babe Angel Youngs Devours Hazel Hearts Tasty Pussy",
+		Performers: []string{"Angel Youngs", "Hazel Heart"}}
+	if st, reasons := verifyMatch(sc, deriveCodes(sc), []string{name}); st != "ok" {
+		t.Fatalf("space-date name want ok got %s %v", st, reasons)
+	}
+	// Site + both performers alone: many scenes, not this one.
+	if st, _ := verifyMatch(sc, deriveCodes(sc),
+		[]string{"Slayed Angel Youngs Hazel Heart 1080p"}); st != "mismatch" {
+		t.Fatalf("site+performers alone want mismatch got %s", st)
+	}
+	// One of two performers + half the title: not this scene.
+	if st, reasons := verifyMatch(sc, deriveCodes(sc),
+		[]string{"Angel Youngs All Natural Babe 1080p"}); st != "mismatch" ||
+		!strings.Contains(strings.Join(reasons, "、"), "演员不一致") {
+		t.Fatalf("one-of-two performers want mismatch/演员不一致 got %s %v", st, reasons)
+	}
+	// Both performers + title keywords: pinned down.
+	if st, reasons := verifyMatch(sc, deriveCodes(sc),
+		[]string{"Angel Youngs Hazel Heart All Natural Babe 1080p"}); st != "ok" {
+		t.Fatalf("both performers+keywords want ok got %s %v", st, reasons)
+	}
+	// Candidate gate: every named performer must be in scene.
+	if namedPerformersAllInScene([]string{"Angel Youngs", "Hazel Heart"},
+		Scene{Performers: []string{"Angel Youngs"}}) {
+		t.Fatal("candidate missing a named performer accepted")
+	}
+	if !namedPerformersAllInScene([]string{"Angel Youngs", "Hazel Heart"}, sc) {
+		t.Fatal("candidate with both named performers rejected")
+	}
+	// Distinction: date pins it; site+performers alone does not.
+	if _, ok := rssDistinguishScore(sc, []rssIdentity{id}, nil, []string{name}); !ok {
+		t.Fatal("date should distinguish the candidate")
+	}
+	other := sc
+	other.Date = "2025-05-06"
+	other.Title = "Completely Different Title Here"
+	if _, ok := rssDistinguishScore(other, []rssIdentity{id}, nil,
+		[]string{"Slayed Angel Youngs Hazel Heart 1080p"}); ok {
+		t.Fatal("site+performers alone distinguished a candidate")
+	}
+	if _, ok := rssDistinguishScore(other, nil, []string{"Completely Different"},
+		[]string{"Slayed Angel Youngs Hazel Heart Completely Different 1080p"}); !ok {
+		t.Fatal("title keywords should distinguish the candidate")
+	}
+	// Keyword fallback query is wired into candidate search.
+	raw, err := os.ReadFile("rss.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`addQ(Filters{Q: strings.TrimSpace(id.Site + " " + strings.Join(perfNames, " "))})`,
+		"片商+演员搜到多部，日期/关键词还分不出具体哪一部，不猜",
+		"namedPerformersAllInScene(namedPerformers, sc)",
+	} {
+		if !strings.Contains(string(raw), want) {
+			t.Fatalf("rss.go missing %q", want)
+		}
+	}
+}

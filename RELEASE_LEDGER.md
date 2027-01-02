@@ -1479,3 +1479,11 @@
 - [x] 李总：「转头成功标签和直达按钮在之前成功匹配的也要出现。」
 - [x] backfillRedirectRecordsFromCache：启动扫描 import:slug: 缓存行，来源标「转投」的磁力补 mismatch_redirects matched 记录（backfill-v1，幂等）；annotate hash 从磁力链接兜底解析
 - [ ] NAS 实机待验证：旧转投行标签+直达按钮出现
+
+## 2027.01.02-1021 匹配收口（片商+演员按日期/关键词定、多个演员全对上、空格日期、关键词兜底）
+
+- [x] 李总：「片商加演员有可能出现多部。最后还是要根据日期或者关键词判定具体哪一部。多个演员的话要多个演员都匹配上。」另修空格分隔日期解析（Slayed 25 04 29 Angel Youngs And Hazel Heart）和关键词兜底搜索
+- [x] rssWesternRe 日期分隔放宽空格/横线/下划线并校验月日，空格名不再误认 JP 番号，NBQ/KTR 发布组标记清掉；matchRSSScene 候选收口：命名演员全部在候选场景内、日期或片名关键词（覆盖≥50%）或精确番号/hash 才能定具体哪部，片商+演员单独不算，并列最高分报「分不出具体哪一部，不猜」不存储；关键词兜底「片商+演员名」+清洗整名，查询上限 8→10
+- [x] verifyMatch 演员组合要全部场景演员都命名对上，只对上一个加部分片名判演员不一致；片商/演员单独无日期无片名关键词判片名不一致堵分数过线；片商+日期/完整片名/番号仍单独佐证
+- [x] 测试：新增 TestSpaceDateAndCandidateDistinction（Slayed 例子全链路断言）通过，相关匹配/转投测试通过，go vet/build、前端 2 script node --check 通过；全量既有失败（首页箭头 CSS、雪花断言、preview_speed 排队数、torrent 解析）与本批无关未动；Wiki/README/CHANGELOG 同步
+- [ ] NAS 实机待验证：该条转投成功、片商+演员多部不误投

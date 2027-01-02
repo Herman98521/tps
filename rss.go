@@ -423,8 +423,13 @@ type rssIdentity struct {
 }
 
 var (
-	rssWesternRe = regexp.MustCompile(`(?i)^\s*\[?([A-Za-z][A-Za-z0-9&' .-]{1,40}?)[\]. ]+(\d{2})\.(\d{2})\.(\d{2})\b[ ._-]*(.*)$`)
-	rssDateRe    = regexp.MustCompile(`\b(20\d{2})[-./](\d{1,2})[-./](\d{1,2})\b`)
+	// Western scene code, dot- or space-separated alike:
+	// "Slayed.25.04.29.…", "Slayed 25 04 29 …" and mixed
+	// separators all carry site + YY MM DD (user, 2027-01-02:
+	// the space form parsed as neither site nor date, so no
+	// structured candidate query ever ran for it).
+	rssWesternRe = regexp.MustCompile(`(?i)^\s*\[?([A-Za-z][A-Za-z0-9&' .-]{1,40}?)[\]. ]+(\d{2})[.\-_ ](\d{2})[.\-_ ](\d{2})\b[ ._-]*(.*)$`)
+	rssDateRe    = regexp.MustCompile(`\b(20\d{2})[-./ ](\d{1,2})[-./ ](\d{1,2})\b`)
 	rssBracketRe = regexp.MustCompile(`^\s*\[([^\]]{2,40})\]\s*(.+)$`)
 	rssDashRe    = regexp.MustCompile(`^\s*([A-Za-z][A-Za-z0-9&' .-]{1,40}?)\s+-\s+(.+)$`)
 )
@@ -441,10 +446,13 @@ func guessRSSIdentity(name string) rssIdentity {
 			id.Code = strings.ToUpper(m[1]) + "-" + m[2]
 		}
 	}
-	if m := rssWesternRe.FindStringSubmatch(s); m != nil {
+	if m := rssWesternRe.FindStringSubmatch(s); m != nil &&
+		atoi2(m[3]) >= 1 && atoi2(m[3]) <= 12 && atoi2(m[4]) >= 1 && atoi2(m[4]) <= 31 {
 		id.Site = strings.TrimSpace(m[1])
 		id.Date = "20" + m[2] + "-" + m[3] + "-" + m[4]
 		id.Title = cleanRSSTitle(m[5])
+		// "Slayed 25 …" is site + year, not a JP code SLAYED-25.
+		id.Code = ""
 		return id
 	}
 	if m := rssDateRe.FindStringSubmatch(s); m != nil {
@@ -480,6 +488,7 @@ var rssReleaseTags = map[string]bool{
 	"galaxyrg": true, "tgx": true, "ettv": true, "fgt": true,
 	"cmrg": true, "ntg": true, "qxr": true, "evo": true,
 	"psa": true, "pornrips": true, "xpost": true, "vxt": true,
+	"nbq": true, "ktr": true,
 }
 
 func cleanRSSTitle(s string) string {
@@ -487,7 +496,8 @@ func cleanRSSTitle(s string) string {
 	s = strings.NewReplacer(".", " ", "_", " ", "[", " ", "]", " ", "(", " ", ")", " ").Replace(s)
 	s = spaceRe.ReplaceAllString(s, " ")
 	words := strings.Fields(strings.Trim(s, " -|·"))
-	for len(words) > 1 && rssReleaseTags[strings.ToLower(words[len(words)-1])] {
+	for len(words) > 1 && (rssReleaseTags[strings.ToLower(strings.Trim(words[len(words)-1], "-–"))] ||
+		words[len(words)-1] == "-" || words[len(words)-1] == "–") {
 		words = words[:len(words)-1]
 	}
 	return strings.Join(words, " ")
@@ -618,6 +628,72 @@ func rssPerformerSegment(title string) (performers []IndexItem, rest string) {
 	return performers, strings.Join(words, " ")
 }
 
+// namedPerformersAllInScene: every performer read off the
+// resource name must be in the candidate scene (user,
+// 2027-01-02: 多个演员的话要多个演员都匹配上). One of two
+// named performers matching is a different scene that happens
+// to share the other performer.
+func namedPerformersAllInScene(named []string, sc Scene) bool {
+	for _, n := range named {
+		found := false
+		for _, p := range sc.Performers {
+			if normKey(p) == normKey(n) {
+				found = true
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
+}
+
+// rssDistinguishScore reports whether the name pins down THIS
+// candidate among the many a site+performer search can return,
+// and how strongly (user, 2027-01-02: 片商加演员有可能出现
+// 多部，最后还是要根据日期或者关键词判定具体哪一部).
+// Site+performers alone never distinguishes: the name must also
+// carry the candidate's exact date, title keywords covering at
+// least half the title (or half the leftover title segment), or
+// an exact code. Score orders candidates; equal top scores are
+// ambiguous and must not be guessed.
+func rssDistinguishScore(sc Scene, ids []rssIdentity, restTitles, names []string) (int, bool) {
+	codes := deriveCodes(sc)
+	for _, n := range names {
+		if exactDetailMatch(sc, codes, n) {
+			return 300, true // exact code or full title pins it down
+		}
+	}
+	hay := normKey(strings.Join(names, " "))
+	for _, h := range append([]string{sc.Hash, sc.Slug}, sc.Hashes...) {
+		if hk := normKey(h); len(hk) >= 8 && strings.Contains(hay, hk) {
+			return 300, true // scene hash/slug in the name
+		}
+	}
+	for _, id := range []string{sc.Code, sc.ExternalID} {
+		if ik := normKey(id); len(ik) >= 5 && containsIDToken(hay, ik) {
+			return 300, true
+		}
+	}
+	score, ok := 0, false
+	for _, id := range ids {
+		if id.Date != "" && sc.Date != "" && id.Date == sc.Date {
+			score, ok = 200, true
+		}
+	}
+	cov := titleCoverage(sc.Title, normKey(strings.Join(names, " ")))
+	for _, rest := range restTitles {
+		if c := titleCoverage(rest, normKey(sc.Title)); c > cov {
+			cov = c
+		}
+	}
+	if cov >= 0.5 {
+		score += int(cov * 100)
+		ok = true
+	}
+	return score, ok
+}
+
 // matchRSSScene searches TPDB for candidate scenes and keeps the
 // one whose strong combination verifies against the magnets (or
 // the item title). Returns the scene and the magnets that match.
@@ -668,6 +744,8 @@ func matchRSSScene(entry rssEntry, magnets []Resource) (Scene, []Resource, strin
 	// Site.Date.Performer names, where the remainder really does
 	// start with the performer; the leftover rest is the title.
 	restTitles := []string{}
+	namedPerformers := []string{}
+	seenNamed := map[string]bool{}
 	for _, id := range ids {
 		if id.Site == "" {
 			continue
@@ -683,8 +761,14 @@ func matchRSSScene(entry rssEntry, magnets []Resource) (Scene, []Resource, strin
 		performers, rest := rssPerformerSegment(id.Title)
 		if len(performers) > 0 {
 			refs := []TagRef{}
+			perfNames := []string{}
 			for _, p := range performers {
 				refs = append(refs, TagRef{ID: p.ID, Name: p.Name})
+				perfNames = append(perfNames, p.Name)
+				if !seenNamed[normKey(p.Name)] {
+					seenNamed[normKey(p.Name)] = true
+					namedPerformers = append(namedPerformers, p.Name)
+				}
 			}
 			if id.Date != "" {
 				addQ(Filters{Performers: refs, Date: id.Date, DateOp: "="})
@@ -692,6 +776,14 @@ func matchRSSScene(entry rssEntry, magnets []Resource) (Scene, []Resource, strin
 			if siteOK {
 				addQ(Filters{Site: site.Name, SiteID: site.ID, Performers: refs})
 			}
+			// Keyword fallback: plain "Site Performer1
+			// Performer2" search. Structured filters miss
+			// when TPDB index resolution or the date parse
+			// fails; this plain string finds the scene
+			// (verified for Slayed Angel Youngs Hazel
+			// Heart). It only widens the candidate pool —
+			// date/keyword distinction still decides.
+			addQ(Filters{Q: strings.TrimSpace(id.Site + " " + strings.Join(perfNames, " "))})
 			if rest != "" && rest != id.Title {
 				restTitles = append(restTitles, rest)
 			}
@@ -707,25 +799,35 @@ func matchRSSScene(entry rssEntry, magnets []Resource) (Scene, []Resource, strin
 			addQ(Filters{Q: id.Title, SearchType: "title"})
 		}
 	}
-	// Tier 5: legacy plain keyword fallback (site + dotted date),
-	// for sites/performers TPDB index search cannot resolve.
+	// Tier 5: plain keyword fallbacks, for sites/performers
+	// TPDB index search cannot resolve: site + dotted date, and
+	// the cleaned name itself as keywords (quality/release tags
+	// stripped), so a name no structured tier understood still
+	// gets a candidate pool.
 	for _, id := range ids {
 		if id.Site != "" && id.Date != "" {
 			addQ(Filters{Q: id.Site + " " + strings.ReplaceAll(id.Date[2:], "-", ".")})
 		}
 	}
-	if len(queries) == 0 {
-		addQ(Filters{Q: cleanRSSTitle(entry.Title)})
-	}
-	if len(queries) > 8 {
-		queries = queries[:8]
+	addQ(Filters{Q: cleanRSSTitle(entry.Title)})
+	if len(queries) > 10 {
+		queries = queries[:10]
 	}
 	seenScene := map[string]bool{}
 	candidateCount := 0
 	var searchErr error
-	bestScore := -1
-	var bestScene Scene
-	var bestMatched []Resource
+	// Verified candidates, keyed by scene. Site+performer
+	// searches can return many scenes; the winner must be
+	// pinned down by date or title keywords
+	// (rssDistinguishScore) with every named performer in the
+	// scene, and an equal top score is ambiguous, not a guess.
+	type rssCandidate struct {
+		sc      Scene
+		matched []Resource
+		score   int
+		dist    int
+	}
+	verified := map[string]*rssCandidate{}
 	bestReason := ""
 	for _, q := range queries {
 		items, _, _, err := tpdbScenesChunk(q, 1, 25, false)
@@ -742,15 +844,19 @@ func matchRSSScene(entry rssEntry, magnets []Resource) (Scene, []Resource, strin
 			candidateCount++
 			codes := deriveCodes(sc)
 			matched := []Resource{}
-			for _, r := range magnets {
-				status, _ := verifyMatch(sc, codes, []string{r.Name, entry.Title})
-				if status == "ok" {
-					matched = append(matched, r)
+			if namedPerformersAllInScene(namedPerformers, sc) {
+				if dist, distinguished := rssDistinguishScore(sc, ids, restTitles, names); distinguished {
+					for _, r := range magnets {
+						status, _ := verifyMatch(sc, codes, []string{r.Name, entry.Title})
+						if status == "ok" {
+							matched = append(matched, r)
+						}
+					}
+					if len(matched) > 0 {
+						score := len(matched)*1000 + scoreMatch(sc, codes, strings.Join(names, " "), "")
+						verified[k] = &rssCandidate{sc: sc, matched: matched, score: score, dist: dist}
+					}
 				}
-			}
-			score := len(matched)*1000 + scoreMatch(sc, codes, strings.Join(names, " "), "")
-			if len(matched) > 0 && score > bestScore {
-				bestScore, bestScene, bestMatched = score, sc, matched
 			}
 			if bestReason == "" {
 				_, reasons := verifyMatch(sc, codes, names)
@@ -759,8 +865,38 @@ func matchRSSScene(entry rssEntry, magnets []Resource) (Scene, []Resource, strin
 				}
 			}
 		}
-		if len(bestMatched) == len(magnets) && len(magnets) > 0 {
-			break // every magnet matched; later queries cannot beat it
+		// Stop once every magnet matched a distinguished
+		// candidate; the whole query page was evaluated, so
+		// same-page ambiguity is already visible below.
+		for _, c := range verified {
+			if len(c.matched) == len(magnets) && len(magnets) > 0 {
+				goto picked
+			}
+		}
+	}
+picked:
+	var bestScene Scene
+	var bestMatched []Resource
+	{
+		cands := []*rssCandidate{}
+		for _, c := range verified {
+			cands = append(cands, c)
+		}
+		sort.Slice(cands, func(i, j int) bool {
+			if len(cands[i].matched) != len(cands[j].matched) {
+				return len(cands[i].matched) > len(cands[j].matched)
+			}
+			if cands[i].dist != cands[j].dist {
+				return cands[i].dist > cands[j].dist
+			}
+			return cands[i].score > cands[j].score
+		})
+		if len(cands) > 1 && len(cands[0].matched) == len(cands[1].matched) &&
+			cands[0].dist == cands[1].dist {
+			return Scene{}, nil, "片商+演员搜到多部，日期/关键词还分不出具体哪一部，不猜"
+		}
+		if len(cands) > 0 {
+			bestScene, bestMatched = cands[0].sc, cands[0].matched
 		}
 	}
 	if candidateCount == 0 {
