@@ -852,8 +852,13 @@ body.masked .scenetable .tthumb img{filter:blur(14px) saturate(.85)}
  .res .resbtns a,.res .resbtns button{width:100%;text-align:center;padding:9px 2px;font-size:13px;box-sizing:border-box}
  .preview .pvrow{gap:8px}
  .preview .pvname{white-space:normal;word-break:break-all}
- .attempts{overflow-x:auto}
- .attempts table{min-width:520px}
+ .attempts{overflow-x:hidden}
+ .attempts table{min-width:0;width:100%}
+ .attempts thead{display:none}
+ .attempts tr{display:block;padding:8px 0;border-bottom:1px solid var(--muted-bg)}
+ .attempts td{display:block;border-bottom:none;padding:2px 0;word-break:break-word;overflow-wrap:anywhere}
+ .attempts td:first-child{font-weight:600;color:var(--text2)}
+ .attempts .via{white-space:normal}
  .simgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
  .settabs{padding:10px;border-radius:16px}
  .settabs .row1 button,.settabs .row2 button{padding:11px 4px;font-size:14px}
@@ -1869,7 +1874,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <div id="topprogress" aria-hidden="true"></div>
 <canvas id="snowbg" aria-hidden="true"></canvas>
 
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1028</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1040</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -5280,7 +5285,7 @@ function rememberAttemptsClick(summary){const d=summary.parentElement;
 function attemptsHTML(d,slug){
  const at=d.attempts||[];
  if(!at.length)return (d.cached&&!(d.notes||[]).length)?'<div class="attempts"><small>旧缓存无搜索记录，点「重新搜索资源」查看每站搜索情况。</small></div>':'';
- const rows=at.map(a=>`<tr><td style="white-space:nowrap">${esc(a.source)}</td>
+ const rows=at.map(a=>`<tr><td>${esc(a.source)}</td>
  <td>${esc(a.keyword)}</td>
  <td class="st-${esc(a.status)}">${esc(a.reason)}${a.via&&a.via!=='direct'?` <span class="via">（${esc(VIA_LABEL[a.via]||a.via)}${a.elapsed_ms?`，耗时 ${a.elapsed_ms>=1000?(a.elapsed_ms/1000).toFixed(1)+'s':a.elapsed_ms+'ms'}`:''}）</span>`:''}</td></tr>`).join('');
  const defaultOpen=!(d.items&&d.items.some(r=>r.match_status!=='mismatch'));
