@@ -102,6 +102,10 @@ func allDigits(s string) bool {
 // different scene's date code (20.05.16 vs 16.05.20), so it must not
 // earn code/date points merely because the same three numbers occur.
 func dateOrderConflict(sc Scene, name string) bool {
+	// Bracketed trailing dates are European DD.MM.YY(YY)
+	// ("Vixen - Ava Amira - Title (16.06.26)"), not a permuted
+	// western code; explicitNameDates reads them that way.
+	name = bracketEuroDateRe.ReplaceAllString(name, " ")
 	m := isoDateRe.FindStringSubmatch(sc.Date)
 	if m == nil || name == "" {
 		return false
@@ -410,6 +414,18 @@ func performerScore(performers []string, hay string) int {
 				for _, v := range deletionVariants(last) {
 					if strings.Contains(hay, first+v) {
 						best = 22
+					}
+				}
+				// Insertion variant: scene Charli named
+				// Charlie (one extra letter before the
+				// surname), the reverse of a deletion.
+				if best < 22 && len(first) >= 4 {
+					for i := 0; i <= len(first) && best < 22; i++ {
+						re := regexp.MustCompile(regexp.QuoteMeta(first[:i]) +
+							".?" + regexp.QuoteMeta(first[i:]+last))
+						if re.MatchString(hay) {
+							best = 22
+						}
 					}
 				}
 			}
@@ -760,6 +776,8 @@ var (
 	nameDateRe = regexp.MustCompile(`(\d{2,4})[.\\-_ /](\d{2})[.\\-_ /](\d{2,4})`)
 )
 
+var bracketEuroDateRe = regexp.MustCompile(`\((\d{1,2})\.(\d{1,2})\.(\d{2}|20\d{2})\)`)
+
 // explicitNameDates returns ISO dates a name explicitly carries,
 // interpreting YY.MM.DD / YYYY.MM.DD / MM.DD.YY(YY) / DD.MM.YYYY
 // (AvGood display names use DD.MM.YYYY, e.g. 16.05.2020).
@@ -780,6 +798,14 @@ func explicitNameDates(name string) []string {
 			out = append(out, iso)
 		}
 	}
+	// Bracketed DD.MM.YY(YY) first: "(16.06.26)" is
+	// 2026-06-16 and "(31.05.23)" is 2023-05-31; the generic
+	// YY.MM.DD reading would invent 2016-06-26 / 2031-05-23
+	// and veto the real scene (user, 2027-01-02).
+	for _, m := range bracketEuroDateRe.FindAllStringSubmatch(name, -1) {
+		add(m[3], pad2(m[2]), pad2(m[1]))
+	}
+	name = bracketEuroDateRe.ReplaceAllString(name, " ")
 	for _, m := range nameDateRe.FindAllStringSubmatch(name, -1) {
 		a, b, c := m[1], m[2], m[3]
 		switch {
@@ -965,6 +991,73 @@ func dateOffByOne(a, b string) bool {
 	return d == 24*time.Hour || d == -24*time.Hour
 }
 
+// performerVariantNamed reports whether a scene performer is
+// named in the resource only through a name variant: spelling
+// variant (Charlie/Charli, Maitland/Maiitland), truncated last
+// name (Ellie Tay), extra middle name (Silvia Sylvia Saige),
+// or a different/extra surname after the exact first name
+// (Megan Longoria for Megan Murkovski, Kate Vixen / Taylor
+// Vixxen for the mononyms Kate / Taylor). Such matches are
+// labelled 演员名不全 and sorted last among the matched
+// (user, 2027-01-02). An exact full / first+last / two-token
+// run name is not a variant; a merely absent performer is not
+// a variant either.
+func performerVariantNamed(sc Scene, names []string, hay string) bool {
+	titleToks := map[string]bool{}
+	for _, t := range normTokens(sc.Title) {
+		titleToks[t] = true
+	}
+	perfToks := map[string]bool{}
+	for _, perf := range sc.Performers {
+		for _, t := range normTokens(perf) {
+			perfToks[t] = true
+		}
+	}
+	words := normTokens(strings.Join(names, " "))
+	for _, perf := range sc.Performers {
+		toks := normTokens(perf)
+		if len(toks) == 0 {
+			continue
+		}
+		exact := strings.Contains(hay, strings.Join(toks, ""))
+		if len(toks) >= 2 && strings.Contains(hay, toks[0]+toks[len(toks)-1]) {
+			exact = true
+		}
+		for i := 0; i+1 < len(toks); i++ {
+			if strings.Contains(hay, toks[i]+toks[i+1]) {
+				exact = true
+			}
+		}
+		if exact && len(toks) >= 2 {
+			continue
+		}
+		// Extra/different surname right after the exact first
+		// name: "Kate Vixen", "Taylor Vixxen", "Megan
+		// Longoria" (scene: Kate, Taylor, Megan Murkovski).
+		for i, w := range words {
+			if w != toks[0] || i+1 >= len(words) {
+				continue
+			}
+			next := words[i+1]
+			if len(next) >= 3 && !perfToks[next] && !titleToks[next] &&
+				!stopTokens[next] && !allDigits(next) && next != "and" {
+				// Only when the scene surname itself is
+				// absent (mononym or different surname).
+				if len(toks) == 1 || !strings.Contains(hay, toks[len(toks)-1]) {
+					return true
+				}
+			}
+		}
+		if exact {
+			continue // mononym named exactly, no extra surname
+		}
+		if performerScore([]string{perf}, hay) >= 22 {
+			return true // spelling variant / truncation / extra middle
+		}
+	}
+	return false
+}
+
 func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 	joined := strings.Join(names, " ")
 	hay := normKey(joined)
@@ -989,6 +1082,7 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 	// explicit date(s) in names vs scene date
 	dateOK, dateBad, dateSwapped, dateNear := false, false, false, false
 	dateNearNote := ""
+	dateFarDays := 0
 	if m := isoDateRe.FindStringSubmatch(sc.Date); m != nil {
 		target := m[1] + "-" + m[2] + "-" + m[3]
 		swapped := m[1] + "-" + m[3] + "-" + m[2]
@@ -1007,6 +1101,16 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 							dateNearNote = "日期早一天"
 						} else {
 							dateNearNote = "日期晚一天"
+						}
+					} else if pd, err1 := time.Parse("2006-01-02", d); err1 == nil {
+						if pt, err2 := time.Parse("2006-01-02", target); err2 == nil {
+							days := int(pd.Sub(pt).Hours() / 24)
+							if days < 0 {
+								days = -days
+							}
+							if days > 1 && (dateFarDays == 0 || days < dateFarDays) {
+								dateFarDays = days
+							}
 						}
 					}
 				}
@@ -1115,6 +1219,9 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 		if dateNear && dateNearNote != "" && dateOK {
 			parts = append(parts, dateNearNote)
 		}
+		if performerVariantNamed(sc, names, hay) {
+			parts = append(parts, "演员名不全")
+		}
 		matchNote = strings.Join(parts, "、")
 	}
 	sig := matchSignals{Site: siteOK, Date: dateOK, Performers: perfOK,
@@ -1128,6 +1235,20 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 		// A corroborating combination hit, so the same-title
 		// conflict note no longer applies.
 		conflict = ""
+	}
+	// Date off by many days but site + title + a named
+	// performer all match: the bracket/trailing date is a
+	// download or repost date, not the release date (user,
+	// 2027-01-02: 日期差多天标题全对也认，排已匹配最后写明）.
+	// Title must be exact, or a truncated prefix covering at
+	// least 60% ("...Has A Tas", "...Cant Resist Hard").
+	if dateFarDays > 1 && !dateOK && siteOK && namedPerf >= 1 &&
+		(titleExact || cov >= 0.6) && conflict == "" && len(reasons) == 0 {
+		note := "日期差" + itoa(dateFarDays) + "天"
+		if performerVariantNamed(sc, names, hay) {
+			note += "、演员名不全"
+		}
+		return "ok", []string{note}
 	}
 	// explicit conflicts override a strong hit: a name carrying a
 	// different/permuted date is a different scene even if the
@@ -1199,6 +1320,9 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 		return "mismatch", reasons
 	}
 	if strong {
+		if matchNote != "" {
+			return "ok", []string{matchNote}
+		}
 		return "ok", nil
 	}
 	// auxiliary points can confirm a partial match, never create one
@@ -1268,11 +1392,28 @@ func fileStructure(names []string) (videos, images int) {
 // (site+cast-unique with fields missing), or a combination
 // joined by 、. Such rows sort last among the matched,
 // before mismatch.
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	b := []byte{}
+	for n > 0 {
+		b = append([]byte{byte('0' + n%10)}, b...)
+		n /= 10
+	}
+	return string(b)
+}
+
 func isMatchNote(x string) bool {
 	for _, part := range strings.Split(x, "、") {
 		switch part {
-		case "日期早一天", "日期晚一天", "月日写反", "缺日期", "缺标题":
+		case "日期早一天", "日期晚一天", "月日写反", "缺日期", "缺标题", "演员名不全":
 		default:
+			// 日期差N天 (date off by many days, title exact)
+			if strings.HasPrefix(part, "日期差") && strings.HasSuffix(part, "天") &&
+				allDigits(part[len("日期差"):len(part)-len("天")]) {
+				continue
+			}
 			return false
 		}
 	}

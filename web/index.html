@@ -1900,7 +1900,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <div id="topprogress" aria-hidden="true"></div>
 <canvas id="snowbg" aria-hidden="true"></canvas>
 
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1242</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1253</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -3641,7 +3641,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <li><b>片商+多演员唯一也认：</b>名字缺日期、缺标题，只写片商和多个演员时，如果这个演员组合在该片商下只有一部，也算匹配。例：<code>Milfy - Maitland Ward, Phoenix Marie, Brandi Love, Christy Canyon, Serenity Cox</code> 没写日期和标题，但这五个人在 Milfy 只有《American MILF Episode 5》一部，就认这一部。认下的资源和日期差一天一样排在已匹配的最后（不匹配之前），行上写明「缺日期」「缺标题」或「缺日期、缺标题」。搜到多部、或 TPDB 限流没法确认是不是唯一时不猜；名字里日期写错、标题是另一部的，也不按这条认。</li>
  <li><b>多个演员要全部对上：</b>名字里写了几个演员，候选场景里必须全有，少一个就不算这一部。例：名字写 Angel Youngs 和 Hazel Heart，候选里只有 Angel Youngs，哪怕标题对上一半也不认。反过来，名字里没写演员不单独判不匹配，片商+日期+标题对上照样算。</li>
  <li><b>标题完全对上也要看冲突：</b>同名片很多。标题全对，但名字里的片商、演员或日期跟这部冲突时，光标题不算，要有片商+日期、演员等组合佐证。例：同名《Good Time Girl》，Stefania 那条不会挂到 Helina Dream 那部上。</li>
- <li><b>日期必须顺序正确：</b>日期对不上、或年月日写反（如 16.05.20 不是 2020-05-16），判日期不一致；哪怕标题词对上也不认。例外：月日写反（如名字写 24.11.12、场景是 2024-12-11）或日期差一天，但片商、标题、演员全部对上时，按写错日期认这一部。括号欧洲日期（如 (21.11.2025)）按日.月.年认；演员拼写变体（如 Charlie/Charli）按同一人算。日期差一天、月日写反认下的资源排在已匹配的最后（不匹配之前），行上写明「日期早一天」「日期晚一天」或「月日写反」。</li>
+ <li><b>日期必须顺序正确：</b>日期对不上、或年月日写反（如 16.05.20 不是 2020-05-16），判日期不一致；哪怕标题词对上也不认。例外：月日写反（如名字写 24.11.12、场景是 2024-12-11）或日期差一天，但片商、标题、演员全部对上时，按写错日期认这一部。括号欧洲日期（如 (21.11.2025)、(16.06.26)）按日.月.年认；演员名不全（拼写变体 Charlie/Charli、截断 Ellie Tay、单名演员多写姓 Kate Vixen、换姓 Megan Longoria）按同一人算。日期差一天、月日写反、演员名不全认下的资源排在已匹配的最后（不匹配之前），行上写明「日期早一天」「日期晚一天」「月日写反」或「演员名不全」；日期差多天但片商、标题、演员全部对上也认，行上写明「日期差N天」同样排已匹配最后。</li>
  <li><b>演员名写法不同也认：</b>名字里演员姓被截断（Ellie Tay 是 Ellie Taylor）、前缀没写（Heidi Haze 是 Hotwife Heidi Haze）、多写中间名（Silvia Sylvia Saige 是 Silvia Saige），都按同一演员算，不再因此把候选排除。名字里带的是别的番号，判番号不一致。合集/打包、多视频、图片包也判不匹配并写明。</li>
  <li><b>辅助信号只帮忙确认：</b>导演名对上、文件名时长和场景时长接近、预览里是单个主视频，这些只加分帮确认，不单独判匹配、也不单独判不匹配。时长差太多（不到一半或两倍以上）只在已有其他不一致原因时备注。</li>
  <li><b>不匹配怎么处理：</b>整行暗淡弱化、沉底、标明原因（日期不一致、片名不一致、演员不一致、番号未对上等），仍可预览、复制磁链、下载到 115，但不计入「已有资源」、不自动解包。后台会按同一套规则去对其他场景：对上哪部就转投存进那部详情页（标「转投」来源、进「最近」、发转投通知），本页仍显示不匹配并出现「✅ 转投成功」标签和直达按钮；哪部都对不上的不存任何地方。升级后历史不匹配资源会自动全量重匹配一遍。</li>

@@ -104,10 +104,10 @@ func TestNotifyTemplatesDefaultAndRender(t *testing.T) {
 	}
 	out = renderNotifyTemplateRaw(defaultNotifyRedirectTemplate, map[string]string{
 		"scene_label": label, "count": "4",
-		"scene_link":  `<a href="https://tps.example:555/scenes/example-title">` + label + `</a>`,
+		"scene_link":       `<a href="https://tps.example:555/scenes/example-title">` + label + `</a>`,
 		"performers_block": "\n<blockquote>♀️ 示例演员 A\n♂️ 示例演员 B</blockquote>\n<blockquote expandable>⚧️ 示例演员 C</blockquote>",
-		"origin_link": ` · <a href="https://tps.example:555/scenes/example-origin">原场景：Blacked.25.07.01 Origin Title</a>`,
-		"magnets":     "🧲 a.2160p\n<pre>magnet:?xt=urn:btih:AAA</pre>",
+		"origin_link":      ` · <a href="https://tps.example:555/scenes/example-origin">原场景：Blacked.25.07.01 Origin Title</a>`,
+		"magnets":          "🧲 a.2160p\n<pre>magnet:?xt=urn:btih:AAA</pre>",
 	}, map[string]bool{"magnets": true, "scene_link": true, "performers_block": true, "origin_link": true})
 	want := `<a href="https://tps.example:555/scenes/example-title">Blacked.25.08.01 Example Title</a>` + "\n<blockquote>♀️ 示例演员 A\n♂️ 示例演员 B</blockquote>\n<blockquote expandable>⚧️ 示例演员 C</blockquote>\n✅ <b>转投成功</b> · <a href=\"https://tps.example:555/scenes/example-origin\">原场景：Blacked.25.07.01 Origin Title</a>\n共转投 4 条磁力链接，下面是最优一条\n🧲 a.2160p\n<pre>magnet:?xt=urn:btih:AAA</pre>"
 	if out != want {
@@ -573,5 +573,83 @@ func TestSwappedDateNoteAndSortLastOfMatched(t *testing.T) {
 	}
 	if !isMatchNote("月日写反") || !isMatchNote("月日写反、缺标题") {
 		t.Fatal("月日写反 not recognised as match note")
+	}
+}
+
+// User 2027-01-02: the 12 unmatched groups — bracket short
+// European dates, truncated/variant performer names, and
+// dates off by many days with the title matching. Variant
+// matches carry the 演员名不全 label and sort last among the
+// matched, like 日期差N天.
+func TestTwelveUnmatchedCases(t *testing.T) {
+	cases := []struct {
+		name string
+		sc   Scene
+		note string // expected DateNote ("" = plain match)
+	}{
+		{"Vixen - Ava Amira - Petite Tanned Bosslady Enjoys A Hard Working Cock (16.06.26)",
+			Scene{Site: "Vixen", Date: "2026-06-16", Title: "Petite Tanned Bosslady Enjoys A Hard Working Cock",
+				Performers: []string{"Ava Amira", "Parker Ambrose"}}, ""},
+		{"Milfy 23 11 15 Charlie Phoenix And Rachael Cavalli XXX 480p MP4",
+			Scene{Site: "MILFY", Date: "2023-11-15", Title: "Sexy MILF Models Charli and Rachael Share Fans BBC",
+				Performers: []string{"Charli Phoenix", "Rachael Cavalli", "Anton Harden"}}, "演员名不全"},
+		{"Milfy - Lauren Phillips - Anal Obsessed Housewife Has A Taste For BBC (31.05.23)",
+			Scene{Site: "MILFY", Date: "2023-05-31", Title: "Anal Obsessed Housewife Has A Taste For BBC",
+				Performers: []string{"Lauren Phillips", "Isiah Maxwell"}}, ""},
+		{"Milfy.23.05.22.Lauren.Phillips.Anal.Obsessed.Housewife.Has.A.Tas",
+			Scene{Site: "MILFY", Date: "2023-05-31", Title: "Anal Obsessed Housewife Has A Taste For BBC",
+				Performers: []string{"Lauren Phillips", "Isiah Maxwell"}}, "日期差9天"},
+		{"Vixen 26 06 21 Megan Longoria And Avrora Meey Euro Hotties Love",
+			Scene{Site: "Vixen", Date: "2026-06-21", Title: "Euro Hotties Love Groupsex",
+				Performers: []string{"Megan Murkovski", "Avrora Meey"}}, "演员名不全"},
+		{"HotMilfsFuck 26 06 14 Kate Vixen I Said I Wanted It Rough XXX",
+			Scene{Site: "Hot MILFs Fuck", Date: "2026-06-14", Title: "I Said I Wanted It Rough",
+				Performers: []string{"Kate", "Tyler"}}, "演员名不全"},
+		{"Milfy 26 01 21 Taylor Vixxen Foxy Blonde MILF Gets Her Pussy Wo",
+			Scene{Site: "MILFY", Date: "2026-01-21", Title: "Foxy Blonde MILF Gets Her Pussy Worked Out In Hot Threesome",
+				Performers: []string{"Taylor", "Dan Damage"}}, "演员名不全"},
+		{"MILFY 24 04 17 Ellie Tay XXX 720p AV1-XLeech.mkv",
+			Scene{Site: "MILFY", Date: "2024-04-17", Title: "Principal Ellie Teaches Naughty Student A Lesson",
+				Performers: []string{"Ellie Taylor", "Dan Damage"}}, "演员名不全"},
+		{"Milfy.23.05.15.Penny.Barber.Cock.Hungry.Realtor.Cant.Resist.Hard",
+			Scene{Site: "MILFY", Date: "2023-05-24", Title: "Cock Hungry Realtor Can't Resist Hard Dick",
+				Performers: []string{"Penny Barber", "Chris Diamond"}}, "日期差9天"},
+		{"Milfy - Alexis Malone - Dream Mom Sucks College Kids Cock Dry (22.08.2023)",
+			Scene{Site: "MILFY", Date: "2023-08-02", Title: "Dream Mom Sucks College Kids Cock Dry",
+				Performers: []string{"Alexis Malone", "Alex Jones"}}, "日期差20天"},
+	}
+	for _, c := range cases {
+		r := Resource{Name: c.name}
+		verifyResource(c.sc, deriveCodes(c.sc), &r)
+		if r.MatchStatus != "ok" || r.DateNote != c.note {
+			t.Fatalf("%q: status=%s note=%q want ok/%q reasons=%v",
+				c.name, r.MatchStatus, r.DateNote, c.note, r.MismatchReasons)
+		}
+		if c.note != "" && !isMatchNote(c.note) {
+			t.Fatalf("note %q not a match note", c.note)
+		}
+	}
+	// Bracket short dates parse European in identity too.
+	if id := guessRSSIdentity(cases[0].name); id.Date != "2026-06-16" || id.Site != "Vixen" {
+		t.Fatalf("bracket identity = %+v", id)
+	}
+	if id := guessRSSIdentity(cases[2].name); id.Date != "2023-05-31" {
+		t.Fatalf("bracket identity = %+v", id)
+	}
+	// Variant / date-far rows sort last among the matched.
+	items := []Resource{
+		{Name: "bad", MatchStatus: "mismatch"},
+		{Name: "variant", MatchStatus: "ok", DateNote: "演员名不全"},
+		{Name: "plain", MatchStatus: "ok", Unpacked: true},
+		{Name: "far", MatchStatus: "ok", DateNote: "日期差9天"},
+	}
+	sortResources(items)
+	if items[0].Name != "plain" || items[3].MatchStatus != "mismatch" {
+		t.Fatalf("weak rows not last among matched: %+v", items)
+	}
+	// Named gate: mononym and spelling variants pass.
+	if !namedPerformersAllInScene([]string{"Kate Vixen", "Maitland Ward"},
+		Scene{Performers: []string{"Kate", "Maiitland Ward"}}) {
+		t.Fatal("mononym/spelling variant gate rejected")
 	}
 }

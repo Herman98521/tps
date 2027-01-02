@@ -434,7 +434,7 @@ var (
 	rssDateRe    = regexp.MustCompile(`\b(20\d{2})[-./ ](\d{1,2})[-./ ](\d{1,2})\b`)
 	// European bracket date: "EvilAngel - Lucy Lotus, Vince
 	// Karter (21.11.2025)" is DD.MM.YYYY at the end.
-	rssEuroDateRe = regexp.MustCompile(`\((\d{1,2})\.(\d{1,2})\.(20\d{2})\)`)
+	rssEuroDateRe = regexp.MustCompile(`\((\d{1,2})\.(\d{1,2})\.(\d{2}|20\d{2})\)`)
 	rssBracketRe  = regexp.MustCompile(`^\s*\[([^\]]{2,40})\]\s*(.+)$`)
 	rssDashRe     = regexp.MustCompile(`^\s*([A-Za-z][A-Za-z0-9&' .-]{1,40}?)\s+-\s+(.+)$`)
 )
@@ -462,7 +462,11 @@ func guessRSSIdentity(name string) rssIdentity {
 	}
 	if m := rssEuroDateRe.FindStringSubmatch(s); m != nil &&
 		atoi2(m[2]) >= 1 && atoi2(m[2]) <= 12 && atoi2(m[1]) >= 1 && atoi2(m[1]) <= 31 {
-		id.Date = m[3] + "-" + pad2(m[2]) + "-" + pad2(m[1])
+		y := m[3]
+		if len(y) == 2 {
+			y = "20" + y
+		}
+		id.Date = y + "-" + pad2(m[2]) + "-" + pad2(m[1])
 		s = rssEuroDateRe.ReplaceAllString(s, " ")
 	} else if m := rssDateRe.FindStringSubmatch(s); m != nil {
 		id.Date = m[1] + "-" + pad2(m[2]) + "-" + pad2(m[3])
@@ -626,6 +630,39 @@ func rssResolveEntity(kind, name string) (IndexItem, bool) {
 // matches count, so a plain title is left alone. The list
 // continues only across a comma or And/& joiner, so title
 // words after the cast are never eaten as performers.
+var rssVariantCache sync.Map // normkey -> IndexItem (ID 0 = no unique variant)
+
+// rssResolvePerformerVariant resolves a two-token name that is
+// a variant of exactly one TPDB performer: Charlie Phoenix ->
+// Charli Phoenix, Ellie Tay -> Ellie Taylor, Kate Vixen ->
+// Kate. Ambiguous variant sets resolve to nothing.
+func rssResolvePerformerVariant(name string) (IndexItem, bool) {
+	key := normKey(name)
+	if v, ok := rssVariantCache.Load(key); ok {
+		it := v.(IndexItem)
+		return it, it.ID != 0
+	}
+	items, err := tpdbIndexSearch("performer", name)
+	if err != nil {
+		return IndexItem{}, false
+	}
+	found := map[int64]IndexItem{}
+	for _, it := range items {
+		if it.ID != 0 && performerNameMatches(name, it.Name) {
+			found[it.ID] = it
+		}
+	}
+	if len(found) != 1 {
+		rssVariantCache.Store(key, IndexItem{})
+		return IndexItem{}, false
+	}
+	for _, it := range found {
+		rssVariantCache.Store(key, it)
+		return it, true
+	}
+	return IndexItem{}, false
+}
+
 func rssPerformerSegment(title string) (performers []IndexItem, rest string) {
 	words := strings.Fields(title)
 	tryPrefix := func(ws []string) (IndexItem, int, bool) {
@@ -633,9 +670,24 @@ func rssPerformerSegment(title string) (performers []IndexItem, rest string) {
 			if len(ws) < n {
 				continue
 			}
+			// A lone first name followed by another word is
+			// usually the first half of a two-word name
+			// (Charlie Phoenix, Ellie Tay, Megan Longoria):
+			// eating only "Charlie" then gates the real
+			// scene out. Mononyms count only at the end or
+			// before a joiner/dash.
+			if n == 1 && len(ws) > 1 && !strings.HasSuffix(ws[0], ",") &&
+				!strings.EqualFold(ws[1], "and") && ws[1] != "&" && ws[1] != "-" {
+				continue
+			}
 			name := strings.Join(ws[:n], " ")
 			if it, ok := rssResolveEntity("performer", name); ok {
 				return it, n, true
+			}
+			if n == 2 {
+				if it, ok := rssResolvePerformerVariant(name); ok {
+					return it, n, true
+				}
 			}
 		}
 		// Extra middle name: "Silvia Sylvia Saige" is Silvia
@@ -737,6 +789,11 @@ func performerNameMatches(named, scene string) bool {
 		return false
 	}
 	if containsRun(a, b) || containsRun(b, a) {
+		return true
+	}
+	// Mononym in the scene, extra surname in the name (Kate
+	// Vixen / Kate, Taylor Vixxen / Taylor) or the reverse.
+	if (len(a) == 1 || len(b) == 1) && a[0] == b[0] && len(a[0]) >= 3 {
 		return true
 	}
 	// Same first name, last name truncated to a prefix
@@ -1116,7 +1173,8 @@ func matchLocalSceneCache(entry rssEntry, magnets []Resource, ids []rssIdentity,
 		codes := deriveCodes(sc)
 		matched := []Resource{}
 		for _, r := range magnets {
-			if status, _ := verifyMatch(sc, codes, []string{r.Name, entry.Title}); status == "ok" {
+			if status, reasons := verifyMatch(sc, codes, []string{r.Name, entry.Title}); status == "ok" {
+				applyMatchVerdict(&r, status, reasons)
 				matched = append(matched, r)
 			}
 		}
@@ -1311,7 +1369,31 @@ func matchRSSScene(entry rssEntry, magnets []Resource) (Scene, []Resource, strin
 			candidateCount++
 			codes := deriveCodes(sc)
 			matched := []Resource{}
-			if namedPerformersAllInScene(namedPerformers, sc) {
+			namedOK := namedPerformersAllInScene(namedPerformers, sc)
+			if !namedOK && len(namedPerformers) > 0 {
+				// Duplicate/variant performer entities
+				// (Megan Longoria vs Megan Murkovski) must
+				// not gate out a scene pinned by exact
+				// site+date and title coverage, with at
+				// least one named performer really in it.
+				oneIn := false
+				for _, n := range namedPerformers {
+					if namedPerformersAllInScene([]string{n}, sc) {
+						oneIn = true
+					}
+				}
+				siteDateExact := false
+				for _, id := range ids {
+					if id.Date != "" && id.Date == dateOnly(sc.Date) {
+						siteDateExact = true
+					}
+				}
+				if oneIn && siteDateExact &&
+					titleCoverage(sc.Title, normKey(strings.Join(names, " "))) >= 0.5 {
+					namedOK = true
+				}
+			}
+			if namedOK {
 				if len(namedPerformers) >= 2 {
 					if note, ok := weakSiteCastNote(sc, ids, restTitles, names); ok {
 						weak[k] = &rssCandidate{sc: sc}
@@ -1320,8 +1402,9 @@ func matchRSSScene(entry rssEntry, magnets []Resource) (Scene, []Resource, strin
 				}
 				if dist, distinguished := rssDistinguishScore(sc, ids, restTitles, names); distinguished {
 					for _, r := range magnets {
-						status, _ := verifyMatch(sc, codes, []string{r.Name, entry.Title})
+						status, reasons := verifyMatch(sc, codes, []string{r.Name, entry.Title})
 						if status == "ok" {
+							applyMatchVerdict(&r, status, reasons)
 							matched = append(matched, r)
 						}
 					}
@@ -1378,7 +1461,14 @@ picked:
 		}
 		return Scene{}, nil, "TPDB 没搜到对应场景（片商+日期/演员/片名都对不上，太新的片 TPDB 可能还没收录）"
 	}
-	if len(bestMatched) == 0 && len(weak) == 1 && siteCastProof {
+	// Duplicate performer entity spelling (Maitland Ward in
+	// the index, Maiitland Ward on the scene) makes the exact
+	// site+cast query return 0; with 3+ named cast and exactly
+	// one weak candidate whose cast name-matches, that is the
+	// scene. Label the variant like other weak matches.
+	weakProof := siteCastProof ||
+		(siteCastTotal == 0 && len(namedPerformers) >= 3)
+	if len(bestMatched) == 0 && len(weak) == 1 && weakProof {
 		// 片商+多演员唯一 (user, 2027-01-02): no strong
 		// combination because the name is missing its date
 		// and/or title, but exactly one scene under this
@@ -1392,6 +1482,10 @@ picked:
 				r.MatchStatus = "ok"
 				r.MismatchReasons = nil
 				r.DateNote = weakNote[k]
+				if performerVariantNamed(c.sc, []string{r.Name, entry.Title},
+					normKey(r.Name+" "+entry.Title)) {
+					r.DateNote += "、演员名不全"
+				}
 				matched = append(matched, r)
 			}
 			return c.sc, matched, ""
@@ -1401,7 +1495,7 @@ picked:
 		if len(weak) > 1 || siteCastTotal > 1 {
 			return Scene{}, nil, "片商+多演员组合搜到多部，名字缺日期/标题分不出具体哪一部，不猜"
 		}
-		if len(weak) == 1 && !siteCastProof {
+		if len(weak) == 1 && !weakProof {
 			return Scene{}, nil, "片商+多演员只搜到一部，但片商+演员查询没成功（可能被 TPDB 限流），无法确认是不是唯一，不猜；稍后重试"
 		}
 		reason := "搜到候选场景但强组合没对上"
@@ -2396,14 +2490,14 @@ func notifyRedirect(sc Scene, from Scene, magnets []Resource, source string) {
 	}
 	entries := redirectMagnetEntries(magnets)
 	vars := map[string]string{
-		"scene_label":  sceneShareLabel(sc),
-		"scene_link":   sceneLinkHTML(sc),
+		"scene_label":      sceneShareLabel(sc),
+		"scene_link":       sceneLinkHTML(sc),
 		"performers_block": performersBlockHTML(sc),
-		"origin_link":  originLinkHTML(from),
-		"origin_label": sceneShareLabel(from),
-		"origin_url":   sceneDetailURL(from),
-		"scene_url":    sceneDetailURL(sc),
-		"title":        sc.Title, "site": firstNonEmpty(sc.Site, sc.SiteShort),
+		"origin_link":      originLinkHTML(from),
+		"origin_label":     sceneShareLabel(from),
+		"origin_url":       sceneDetailURL(from),
+		"scene_url":        sceneDetailURL(sc),
+		"title":            sc.Title, "site": firstNonEmpty(sc.Site, sc.SiteShort),
 		"date": sc.Date, "performers": strings.Join(sc.Performers, ", "),
 		"magnets": redirectMagnetsBlock(entries),
 		"count":   strconv.Itoa(len(entries)),
@@ -2710,7 +2804,7 @@ func notifyTestHandler(w http.ResponseWriter, r *http.Request) {
 		"items":  "• Vixen 2027-01-01《示例场景》新增 3 条\n• Brazzers 2027-01-01《另一个示例》新增 2 条",
 		"reason": "示例原因", "time": time.Now().Format("2006-01-02 15:04"),
 		"title": "示例场景", "site": "Vixen", "date": "2027-01-01",
-		"performers":  "示例演员 A, 示例演员 B, 示例演员 C",
+		"performers": "示例演员 A, 示例演员 B, 示例演员 C",
 		"performers_block": performersBlockHTML(Scene{PerformerList: []Performer{
 			{Name: "示例演员 A", Slug: "example-performer-a", Gender: "FEMALE"},
 			{Name: "示例演员 B", Slug: "example-performer-b", Gender: "MALE"},
