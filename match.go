@@ -798,12 +798,18 @@ func explicitNameDates(name string) []string {
 			out = append(out, iso)
 		}
 	}
-	// Bracketed DD.MM.YY(YY) first: "(16.06.26)" is
-	// 2026-06-16 and "(31.05.23)" is 2023-05-31; the generic
-	// YY.MM.DD reading would invent 2016-06-26 / 2031-05-23
-	// and veto the real scene (user, 2027-01-02).
+	// Bracketed dates carry BOTH readings and the scene
+	// decides (user, 2027-01-02): "(16.06.26)" is DD.MM.YY
+	// 2026-06-16, but "[Bellesa] Sky Pierce Episode 211
+	// (26.10.23)" is YY.MM.DD 2026-10-23 — reading it only
+	// as DD.MM.YY invented 2023-10-26 and vetoed the real
+	// scene. A reading that matches nothing is harmless:
+	// site/title/performer must still corroborate.
 	for _, m := range bracketEuroDateRe.FindAllStringSubmatch(name, -1) {
-		add(m[3], pad2(m[2]), pad2(m[1]))
+		add(m[3], pad2(m[2]), pad2(m[1])) // DD.MM.YY(YY)
+		if len(m[3]) == 2 {
+			add(m[1], pad2(m[2]), pad2(m[3])) // YY.MM.DD
+		}
 	}
 	name = bracketEuroDateRe.ReplaceAllString(name, " ")
 	for _, m := range nameDateRe.FindAllStringSubmatch(name, -1) {
@@ -1058,6 +1064,52 @@ func performerVariantNamed(sc Scene, names []string, hay string) bool {
 	return false
 }
 
+var episodePerformerRe = regexp.MustCompile(`(?i)\bepisode\s+(\d{1,4})\s+([A-Za-z][A-Za-z'’.-]*(?:\s+[A-Za-z][A-Za-z'’.-]*){0,2})`)
+
+// episodePerformerName reads "Episode 478 Sakura Lin" out of a
+// resource name: LANewGirl-style names carry episode number +
+// performer where other sites carry the title, and the TPDB
+// title is "Ep478 Sakura Lin Shot" (user, 2027-01-02).
+func episodePerformerName(names []string) (string, string) {
+	for _, n := range names {
+		if m := episodePerformerRe.FindStringSubmatch(n); m != nil {
+			name := strings.TrimSpace(m[2])
+			// Drop trailing quality/release words the regex
+			// may have eaten ("Sakura Lin XXX").
+			words := strings.Fields(name)
+			for len(words) > 1 && rssQualityRe.MatchString(words[len(words)-1]) {
+				words = words[:len(words)-1]
+			}
+			return m[1], strings.Join(words, " ")
+		}
+	}
+	return "", ""
+}
+
+// sitePrefixNote: the structured site in the name is a prefix
+// of the scene's site ("[Bellesa] …" for Bellesa Blind Date).
+// That is the same brand written short, not a different site:
+// it counts as the site matching, labelled 片商不全 and
+// sorted last among the matched (user, 2027-01-02).
+func sitePrefixNote(sc Scene, names []string) bool {
+	for _, name := range names {
+		id := guessRSSIdentity(name)
+		if id.Site == "" {
+			continue
+		}
+		k := normKey(id.Site)
+		if len(k) < 4 {
+			continue
+		}
+		for _, a := range siteAliases(sc) {
+			if a != k && strings.HasPrefix(a, k) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 	joined := strings.Join(names, " ")
 	hay := normKey(joined)
@@ -1095,21 +1147,33 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 					if d == swapped && m[2] != m[3] {
 						dateSwapped = true
 					}
-					if dateOffByOne(d, target) {
-						dateNear = true
-						if d < target {
-							dateNearNote = "日期早一天"
-						} else {
-							dateNearNote = "日期晚一天"
-						}
-					} else if pd, err1 := time.Parse("2006-01-02", d); err1 == nil {
+					if pd, err1 := time.Parse("2006-01-02", d); err1 == nil {
 						if pt, err2 := time.Parse("2006-01-02", target); err2 == nil {
 							days := int(pd.Sub(pt).Hours() / 24)
-							if days < 0 {
-								days = -days
+							abs := days
+							if abs < 0 {
+								abs = -abs
 							}
-							if days > 1 && (dateFarDays == 0 || days < dateFarDays) {
-								dateFarDays = days
+							// LANewGirl names run 1-2 days
+							// ahead of the TPDB date
+							// (Episode 478 Sakura Lin named
+							// 26 11 10, scene 2026-11-12):
+							// labelled 日期早一天/早两天,
+							// sorted last among the matched
+							// (user, 2027-01-02).
+							if abs == 1 || abs == 2 {
+								dateNear = true
+								dayWord := "一天"
+								if abs == 2 {
+									dayWord = "两天"
+								}
+								if days < 0 {
+									dateNearNote = "日期早" + dayWord
+								} else {
+									dateNearNote = "日期晚" + dayWord
+								}
+							} else if abs > 2 && (dateFarDays == 0 || abs < dateFarDays) {
+								dateFarDays = abs
 							}
 						}
 					}
@@ -1135,6 +1199,12 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 		if len(a) >= 4 && strings.Contains(hay, a) {
 			siteOK = true
 		}
+	}
+	siteShort := false
+	if !siteOK && sitePrefixNote(sc, names) {
+		// "[Bellesa]" for Bellesa Blind Date: same brand
+		// written short — site counts, labelled 片商不全.
+		siteOK, siteShort = true, true
 	}
 	if !dateOK && siteOK {
 		// compact accepted-order date glued to the site code,
@@ -1200,14 +1270,38 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 	swappedAccepted := false
 	if cfg.SwappedDate && (dateSwapped || dateNear) && !dateOK && siteOK &&
 		(titleExact || cov >= 0.5) {
-		for _, p := range sc.Performers {
-			toks := normTokens(p)
-			if len(toks) >= 2 && strings.Contains(hay, toks[0]) &&
-				strings.Contains(hay, toks[len(toks)-1]) {
-				dateOK, dateBad = true, false
-				swappedAccepted = dateSwapped
-				break
+		// Corroboration: a named scene performer, or the
+		// Episode-number performer carried in the title
+		// (Phoebe Kalib, whose scene performer is Elle).
+		_, epName := episodePerformerName(names)
+		perfNamed := namedPerf >= 1 || (epName != "" && strings.Contains(hay, normKey(epName)))
+		if !perfNamed {
+			for _, p := range sc.Performers {
+				toks := normTokens(p)
+				if len(toks) >= 2 && strings.Contains(hay, toks[0]) &&
+					strings.Contains(hay, toks[len(toks)-1]) {
+					perfNamed = true
+				}
 			}
+		}
+		if perfNamed {
+			dateOK, dateBad = true, false
+			swappedAccepted = dateSwapped
+		}
+	}
+	// Episode performer written differently from the scene's
+	// performer list (Ep Mira Luv / Mira Luv, Elle / Phoebe
+	// Kalib) is 演员名不全, like other name variants.
+	epVariant := false
+	if _, epName := episodePerformerName(names); epName != "" {
+		exact := false
+		for _, perf := range sc.Performers {
+			if normKey(perf) == normKey(epName) {
+				exact = true
+			}
+		}
+		if !exact && strings.Contains(normKey(sc.Title), normKey(epName)) {
+			epVariant = true
 		}
 	}
 	matchNote := ""
@@ -1219,8 +1313,11 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 		if dateNear && dateNearNote != "" && dateOK {
 			parts = append(parts, dateNearNote)
 		}
-		if performerVariantNamed(sc, names, hay) {
+		if performerVariantNamed(sc, names, hay) || epVariant {
 			parts = append(parts, "演员名不全")
+		}
+		if siteShort {
+			parts = append(parts, "片商不全")
 		}
 		matchNote = strings.Join(parts, "、")
 	}
@@ -1242,11 +1339,29 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 	// 2027-01-02: 日期差多天标题全对也认，排已匹配最后写明）.
 	// Title must be exact, or a truncated prefix covering at
 	// least 60% ("...Has A Tas", "...Cant Resist Hard").
-	if dateFarDays > 1 && !dateOK && siteOK && namedPerf >= 1 &&
+	// Site written as a different brand but date + exact
+	// title + a named performer all match (RickysResort name
+	// for a Ricky's Room scene, DigitalPlayground name for a
+	// Blockbuster scene): that is this scene under another
+	// label, labelled 片商不一致 and sorted last among the
+	// matched (user, 2027-01-02). Candidate ambiguity (two
+	// scenes tying) is still refused by the caller.
+	if conflict == "片商不一致" && dateOK && titleExact && namedPerf >= 1 &&
+		len(reasons) == 0 {
+		note := "片商不一致"
+		if performerVariantNamed(sc, names, hay) || epVariant {
+			note += "、演员名不全"
+		}
+		return "ok", []string{note}
+	}
+	if dateFarDays > 2 && !dateOK && siteOK && namedPerf >= 1 &&
 		(titleExact || cov >= 0.6) && conflict == "" && len(reasons) == 0 {
 		note := "日期差" + itoa(dateFarDays) + "天"
-		if performerVariantNamed(sc, names, hay) {
+		if performerVariantNamed(sc, names, hay) || epVariant {
 			note += "、演员名不全"
+		}
+		if siteShort {
+			note += "、片商不全"
 		}
 		return "ok", []string{note}
 	}
@@ -1407,7 +1522,7 @@ func itoa(n int) string {
 func isMatchNote(x string) bool {
 	for _, part := range strings.Split(x, "、") {
 		switch part {
-		case "日期早一天", "日期晚一天", "月日写反", "缺日期", "缺标题", "演员名不全":
+		case "日期早一天", "日期晚一天", "日期早两天", "日期晚两天", "月日写反", "缺日期", "缺标题", "演员名不全", "片商不一致", "片商不全":
 		default:
 			// 日期差N天 (date off by many days, title exact)
 			if strings.HasPrefix(part, "日期差") && strings.HasSuffix(part, "天") &&

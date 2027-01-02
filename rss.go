@@ -664,6 +664,27 @@ func rssResolvePerformerVariant(name string) (IndexItem, bool) {
 }
 
 func rssPerformerSegment(title string) (performers []IndexItem, rest string) {
+	// "Episode 478 Sakura Lin": episode number + performer,
+	// no title segment (LANewGirl). Read the performer after
+	// the episode number; the rest is the episode label, so
+	// candidate queries get site+performer instead of a
+	// whole-string title search that finds nothing
+	// (user, 2027-01-02).
+	if m := episodePerformerRe.FindStringSubmatchIndex(title); m != nil && m[0] == 0 {
+		num := title[m[2]:m[3]]
+		after := strings.TrimSpace(title[m[1]:])
+		// The regex ate up to 3 name words; re-read from the
+		// performer start so exact resolution decides how
+		// many words are the name.
+		perfStart := strings.TrimSpace(title[m[4]:])
+		if perfs, _ := rssPerformerSegment(perfStart); len(perfs) > 0 {
+			rest = "Episode " + num
+			if after != "" {
+				rest += " " + after
+			}
+			return perfs, rest
+		}
+	}
 	words := strings.Fields(title)
 	tryPrefix := func(ws []string) (IndexItem, int, bool) {
 		for _, n := range []int{2, 3, 1} {
@@ -908,10 +929,19 @@ func rssDistinguishScore(sc Scene, ids []rssIdentity, restTitles, names []string
 		// Date off by one day (timezone/release naming) still
 		// distinguishes when every named performer is in the
 		// scene (user, 2027-01-02).
-		if id.Date != "" && dateOffByOne(id.Date, dateOnly(sc.Date)) &&
-			len(id.Performers) > 0 && namedPerformersAllInScene(id.Performers, sc) {
-			if score < 190 {
+		if id.Date != "" && len(id.Performers) > 0 &&
+			namedPerformersAllInScene(id.Performers, sc) {
+			if dateOffByOne(id.Date, dateOnly(sc.Date)) && score < 190 {
 				score, ok = 190, true
+			}
+			// LANewGirl dates run up to 2 days early.
+			if pd, e1 := time.Parse("2006-01-02", id.Date); e1 == nil {
+				if pt, e2 := time.Parse("2006-01-02", dateOnly(sc.Date)); e2 == nil {
+					d := int(pd.Sub(pt).Hours() / 24)
+					if d >= -2 && d <= 2 && d != 0 && score < 185 {
+						score, ok = 185, true
+					}
+				}
 			}
 		}
 	}
@@ -1120,6 +1150,15 @@ func localSceneCandidates(ids []rssIdentity) []Scene {
 	}
 	for _, id := range ids {
 		add(&dates, id.Date)
+		// Episode names (LANewGirl) run 1-2 days early:
+		// pull neighbouring dates from the local cache too.
+		if strings.HasPrefix(strings.ToLower(id.Title), "episode ") {
+			if pd, err := time.Parse("2006-01-02", id.Date); err == nil {
+				for _, off := range []int{-2, -1, 1, 2} {
+					add(&dates, pd.AddDate(0, 0, off).Format("2006-01-02"))
+				}
+			}
+		}
 		add(&titles, strings.ToLower(id.Title))
 		add(&codes, id.Code)
 	}
@@ -1203,6 +1242,25 @@ func matchRSSScene(entry rssEntry, magnets []Resource) (Scene, []Resource, strin
 			seenID[k] = true
 			ids = append(ids, id)
 		}
+		// Bracket date, other reading: "(26.10.23)" is
+		// YY.MM.DD 2026-10-23 for Bellesa, DD.MM.YY for
+		// others. Try both when the alternate year is a
+		// plausible release year; scene verification
+		// picks the reading that fits (user, 2027-01-02).
+		if m := rssEuroDateRe.FindStringSubmatch(name); m != nil && len(m[3]) == 2 {
+			alt := "20" + m[1] + "-" + pad2(m[2]) + "-" + pad2(m[3])
+			altYear := 2000 + atoi2(m[1])
+			if alt != id.Date && atoi2(m[3]) >= 1 && atoi2(m[3]) <= 31 &&
+				altYear >= 2020 && altYear <= time.Now().Year()+1 {
+				altID := id
+				altID.Date = alt
+				ak := altID.Code + "|" + altID.Site + "|" + altID.Date + "|" + altID.Title
+				if !seenID[ak] {
+					seenID[ak] = true
+					ids = append(ids, altID)
+				}
+			}
+		}
 	}
 	addID(entry.Title)
 	for _, r := range magnets {
@@ -1248,6 +1306,18 @@ func matchRSSScene(entry rssEntry, magnets []Resource) (Scene, []Resource, strin
 		site, siteOK := rssResolveEntity("site", id.Site)
 		if siteOK && id.Date != "" {
 			addQ(Filters{Site: site.Name, SiteID: site.ID, Date: id.Date, DateOp: "="})
+			// Episode names (LANewGirl) run 1-2 days early
+			// of the TPDB date: neighbouring-date site
+			// queries bring the real scene into the pool.
+			if num, _ := episodePerformerName([]string{id.Title}); num != "" {
+				if pd, err := time.Parse("2006-01-02", id.Date); err == nil {
+					for _, off := range []int{1, 2, -1, -2} {
+						addQ(Filters{Site: site.Name, SiteID: site.ID,
+							Date: pd.AddDate(0, 0, off).Format("2006-01-02"), DateOp: "="})
+					}
+				}
+				addQ(Filters{Q: id.Site + " Ep" + num})
+			}
 		}
 		// Performer segment also for dateless dash names
 		// ("Blacked - Emiri Momota, Dolly Orchid - Besties..."):
@@ -1386,6 +1456,22 @@ func matchRSSScene(entry rssEntry, magnets []Resource) (Scene, []Resource, strin
 				for _, id := range ids {
 					if id.Date != "" && id.Date == dateOnly(sc.Date) {
 						siteDateExact = true
+					}
+					// Episode names run 1-2 days early and
+					// the named performer may hang under a
+					// parent performer entity (Phoebe
+					// Kalib / Elle): episode + title
+					// coverage + near date still pins it.
+					if num, _ := episodePerformerName([]string{id.Title}); num != "" && id.Date != "" {
+						if pd, e1 := time.Parse("2006-01-02", id.Date); e1 == nil {
+							if pt, e2 := time.Parse("2006-01-02", dateOnly(sc.Date)); e2 == nil {
+								d := int(pd.Sub(pt).Hours() / 24)
+								if d >= -2 && d <= 2 {
+									siteDateExact = true
+									oneIn = true
+								}
+							}
+						}
 					}
 				}
 				if oneIn && siteDateExact &&

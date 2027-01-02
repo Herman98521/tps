@@ -653,3 +653,79 @@ func TestTwelveUnmatchedCases(t *testing.T) {
 		t.Fatal("mononym/spelling variant gate rejected")
 	}
 }
+
+// User 2027-01-02: LANewGirl Episode names (date 1-2 days
+// early, performer after the episode number), site written
+// as another brand (RickysResort/DigitalPlayground), and
+// Bellesa bracket date read YY.MM.DD with a short site name.
+// All match, labelled, sorted last among the matched.
+func TestEpisodeSiteMismatchBellesaCases(t *testing.T) {
+	cases := []struct {
+		name string
+		sc   Scene
+		note string
+	}{
+		{"LANewGirl 26 11 10 Episode 478 Sakura Lin XXX 1080p MP4-WRB [XC]",
+			Scene{Site: "LA New Girl", Date: "2026-11-12", Title: "Ep478 Sakura Lin Shot",
+				Performers: []string{"Sakura Lin"}}, "日期早两天"},
+		{"LANewGirl 26 10 27 Episode 476 Phoebe Kalib XXX 1080p MP4-WRB",
+			Scene{Site: "LA New Girl", Date: "2026-10-28", Title: "Ep476 Phoebe Kalib Shot",
+				Performers: []string{"Elle"}}, "日期早一天、演员名不全"},
+		{"LANewGirl 26 10 20 Episode 475 Erica Canfield XXX 1080p MP4-WRB",
+			Scene{Site: "LA New Girl", Date: "2026-10-21", Title: "Ep475 Erica Canfield Shot",
+				Performers: []string{"Erica Candfield"}}, "日期早一天、演员名不全"},
+		{"LANewGirl 25 10 28 Episode 438 Mira Luv XXX 1080p MP4-WRB [XC]",
+			Scene{Site: "LA New Girl", Date: "2025-10-29", Title: "Ep438 Mira Luv Shot",
+				Performers: []string{"Ep Mira Luv"}}, "日期早一天、演员名不全"},
+		{"LANewGirl 26 10 06 Episode 473 Chris Sinister XXX 1080p MP4-WRB",
+			Scene{Site: "LA New Girl", Date: "2026-10-07", Title: "Ep473 Chris Sinister Shot",
+				Performers: []string{"Chris Sinister"}}, "日期早一天"},
+		{"RickysResort 26 09 10 Roxie Sinner Episode XXX 1080p MP4-P2P",
+			Scene{Site: "Ricky's Room", Date: "2026-09-10", Title: "Roxie Sinner Episode",
+				Performers: []string{"Princess Emily", "Roxie Sinner", "Chocolate God", "Ricky Johnson"}}, "片商不一致"},
+		{"DigitalPlayground 26 09 10 Emma Rosie The Tribunal Episode 2 XXX",
+			Scene{Site: "Blockbuster", Date: "2026-09-10", Title: "The Tribunal - Episode 2",
+				Performers: []string{"Emma Rosie", "Mick Blue"}}, "片商不一致"},
+		{"[Bellesa] Sky Pierce Episode 211 (26.10.23) [720p][x264][xFans].mp4",
+			Scene{Site: "Bellesa Blind Date", Date: "2026-10-23", Title: "Episode 211: Sky & Joey",
+				Performers: []string{"Sky Pierce", "Joey Avalon"}}, "片商不全"},
+	}
+	for _, c := range cases {
+		r := Resource{Name: c.name}
+		verifyResource(c.sc, deriveCodes(c.sc), &r)
+		if r.MatchStatus != "ok" || r.DateNote != c.note {
+			t.Fatalf("%q: status=%s note=%q want ok/%q reasons=%v",
+				c.name, r.MatchStatus, r.DateNote, c.note, r.MismatchReasons)
+		}
+		if !isMatchNote(c.note) {
+			t.Fatalf("note %q not a match note", c.note)
+		}
+	}
+	// Bracket date carries both readings; identity keeps the
+	// European primary and the caller adds the alternate.
+	dates := explicitNameDates("[Bellesa] Sky Pierce Episode 211 (26.10.23)")
+	found := false
+	for _, d := range dates {
+		if d == "2026-10-23" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("bracket alternate reading missing: %v", dates)
+	}
+	// Episode performer parses out of the title segment.
+	if num, name := episodePerformerName([]string{"Episode 478 Sakura Lin"}); num != "478" || name != "Sakura Lin" {
+		t.Fatalf("episode performer = %q %q", num, name)
+	}
+	// Labelled rows sort last among the matched.
+	items := []Resource{
+		{Name: "bad", MatchStatus: "mismatch"},
+		{Name: "site", MatchStatus: "ok", DateNote: "片商不一致"},
+		{Name: "plain", MatchStatus: "ok", Unpacked: true},
+		{Name: "ep", MatchStatus: "ok", DateNote: "日期早两天"},
+	}
+	sortResources(items)
+	if items[0].Name != "plain" || items[3].MatchStatus != "mismatch" {
+		t.Fatalf("labelled rows not last among matched: %+v", items)
+	}
+}
