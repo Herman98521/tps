@@ -54,6 +54,7 @@ type previewResult struct {
 	Channel         string   `json:"-"`
 	MatchStatus     string   `json:"match_status,omitempty"`
 	MismatchReasons []string `json:"mismatch_reasons,omitempty"`
+	DateNote        string   `json:"date_note,omitempty"`
 }
 
 type previewError struct {
@@ -1701,7 +1702,8 @@ func enrichResourcesFromPreview(items []Resource, sc Scene, codes []string) (int
 			for _, f := range res.Files {
 				names = append(names, f.Path)
 			}
-			items[i].MatchStatus, items[i].MismatchReasons = verifyMatch(sc, codes, names)
+			st, rs := verifyMatch(sc, codes, names)
+		applyMatchVerdict(&items[i], st, rs)
 		}
 	}
 	sortResources(items)
@@ -2242,7 +2244,15 @@ func applyPreviewVerify(res *previewResult, q map[string][]string) *previewResul
 		names = append(names, res.InfoHash)
 	}
 	cp := *res
-	cp.MatchStatus, cp.MismatchReasons = verifyMatch(sc, codes, names)
+	st, rs := verifyMatch(sc, codes, names)
+	cp.MatchStatus, cp.MismatchReasons, cp.DateNote = st, nil, ""
+	for _, x := range rs {
+		if st == "ok" && (x == "日期早一天" || x == "日期晚一天") {
+			cp.DateNote = x
+		} else {
+			cp.MismatchReasons = append(cp.MismatchReasons, x)
+		}
+	}
 	return &cp
 }
 

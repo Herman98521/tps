@@ -988,6 +988,7 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 	}
 	// explicit date(s) in names vs scene date
 	dateOK, dateBad, dateSwapped, dateNear := false, false, false, false
+	dateNearNote := ""
 	if m := isoDateRe.FindStringSubmatch(sc.Date); m != nil {
 		target := m[1] + "-" + m[2] + "-" + m[3]
 		swapped := m[1] + "-" + m[3] + "-" + m[2]
@@ -1002,6 +1003,11 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 					}
 					if dateOffByOne(d, target) {
 						dateNear = true
+						if d < target {
+							dateNearNote = "日期早一天"
+						} else {
+							dateNearNote = "日期晚一天"
+						}
 					}
 				}
 			}
@@ -1111,6 +1117,12 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 	// different/permuted date is a different scene even if the
 	// title words coincide.
 	if strong && len(reasons) == 0 && !(dateBad && !dateOK) {
+		if dateNear && dateNearNote != "" {
+			// Matched despite the date being one day off:
+			// carry the note so the row is labelled 早/晚一天
+			// and sorted last (user, 2027-01-02).
+			return "ok", []string{dateNearNote}
+		}
 		return "ok", nil
 	}
 	if dateBad && !dateOK {
@@ -1232,6 +1244,22 @@ func fileStructure(names []string) (videos, images int) {
 	return
 }
 
+// applyMatchVerdict stores a verifyMatch verdict; a date
+// off-by-one note on an ok verdict goes to DateNote, not
+// MismatchReasons.
+func applyMatchVerdict(r *Resource, st string, reasons []string) {
+	r.MatchStatus = st
+	r.MismatchReasons = nil
+	r.DateNote = ""
+	for _, x := range reasons {
+		if st == "ok" && (x == "日期早一天" || x == "日期晚一天") {
+			r.DateNote = x
+		} else {
+			r.MismatchReasons = append(r.MismatchReasons, x)
+		}
+	}
+}
+
 func verifyResource(sc Scene, codes []string, r *Resource) {
 	if r.Imported || r.Uploaded {
 		// Identity asserted by the import file / uploader on this
@@ -1239,7 +1267,8 @@ func verifyResource(sc Scene, codes []string, r *Resource) {
 		r.MatchStatus, r.MismatchReasons = "ok", nil
 		return
 	}
-	r.MatchStatus, r.MismatchReasons = verifyMatch(sc, codes, []string{r.Name})
+	st, rs := verifyMatch(sc, codes, []string{r.Name})
+	applyMatchVerdict(r, st, rs)
 	// Below-threshold search hits are listed, not filtered: mark
 	// them mismatch with reasons unless a strong combination
 	// verified them ok. Detail-page rows keep verifyMatch's verdict.

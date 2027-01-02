@@ -49,6 +49,7 @@ type Resource struct {
 	Created         int64    `json:"created,omitempty"`
 	MatchStatus     string   `json:"match_status,omitempty"`
 	MismatchReasons []string `json:"mismatch_reasons,omitempty"`
+	DateNote        string   `json:"date_note,omitempty"` // 日期早一天/晚一天： matched, sorted last
 	// Unpacked/FileCount/PreviewHint are filled from preview_cache
 	// when a result is served (background unpack matched back to
 	// the resource): SizeBytes becomes the real unpacked total,
@@ -150,6 +151,8 @@ func rankResource(r *Resource) {
 // order applies.
 func unpackSortGroup(r Resource) int {
 	switch {
+	case r.DateNote != "":
+		return 5 // date off by one: matched but last of all
 	case r.MatchStatus == "mismatch":
 		return 4
 	case r.Unpacked && r.MatchStatus == "ok":

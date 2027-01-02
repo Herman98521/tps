@@ -538,7 +538,7 @@ label{font-size:13px;color:var(--text2)}
 .res.mismatch{border-color:#a93226;background:var(--accent-bg)}
 .res.mismatch:hover,.res.mismatch:focus-within{border-color:#a93226;box-shadow:0 1px 6px rgba(169,50,38,.18)}
 .res.mismatch .resname,.res.mismatch:hover .resname,.res.mismatch:focus-within .resname{color:var(--danger)}
-.badge.mismatch{background:#a93226;border-color:#a93226;color:#fff}
+.badge.mismatch{background:#a93226;border-color:#a93226;color:#fff}.badge.datenote{background:#b7791f;border-color:#b7791f;color:#fff}
 .preview{border:1px solid var(--accent-border);background:var(--accent-bg);border-radius:6px;padding:7px 10px;margin-top:7px;font-size:12.5px;color:var(--muted)}
 .res.mismatch .preview{border-color:var(--accent-border);background:var(--card)}
 html[data-mode="night"] .res.mismatch{border-color:#c0453a;background:var(--accent-bg)}
@@ -1895,7 +1895,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <div id="topprogress" aria-hidden="true"></div>
 <canvas id="snowbg" aria-hidden="true"></canvas>
 
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1144</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1151</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -5389,7 +5389,7 @@ async function loadRes(force,silent){const box=$('res');if(!box||!cur)return;
  return stats?`<div class="ressummary">${stats}</div>`:''})()+
  ((!d.attempts||!d.attempts.length)&&(d.notes||[]).length?`<p>${esc(d.notes.join('；'))}</p>`:'')+
  (curRes.map((r,i)=>{const isMag=!r.link_type||r.link_type==='magnet';
-  return `<div class="res${r.match_status==='mismatch'?' mismatch':''}${r.redirect_slug?' redirected':''}" id="resrow${i}" onclick="selectResourceRow(this,event)"><div class="resrow">${r.uploaded?`<span class="uavatar" title="${esc(r.uploader||'随机用户')} 上传"><img src="${avatarSVG(r.uploader||'随机用户')}" alt=""></span>`:`<span class="magicon" title="磁力链接">🧲</span>`}
+  return `<div class="res${r.match_status==='mismatch'?' mismatch':''}${r.date_note?`<span class="badge datenote">${esc(r.date_note)}</span>`:''}${r.redirect_slug?' redirected':''}" id="resrow${i}" onclick="selectResourceRow(this,event)"><div class="resrow">${r.uploaded?`<span class="uavatar" title="${esc(r.uploader||'随机用户')} 上传"><img src="${avatarSVG(r.uploader||'随机用户')}" alt=""></span>`:`<span class="magicon" title="磁力链接">🧲</span>`}
   <div class="resmain"><div class="resname mq" title="${esc(r.name)}（点一下选中，太长时滚动看全名；再点取消）" onclick="toggleMarquee(this,event)"><span class="mq-in">${highlightMatch(r.name)}</span></div>
   <div class="restags">${r.uploaded?`<span class="badge upload">用户上传 · ${esc(r.uploader||'随机用户')}${r.created?' · '+new Date(r.created*1000).toLocaleDateString():''}</span>`:''}
   ${r.link_type&&r.link_type!=='magnet'?`<span class="badge ltype">${esc(r.link_type.toUpperCase())}</span>`:''}
@@ -5401,9 +5401,9 @@ async function loadRes(force,silent){const box=$('res');if(!box||!cur)return;
   ${r.upload_source?`<span class="badge src">${esc(r.upload_source)}</span>`:''}
   ${r.resolution&&r.resolution!=='未知'?`<span class="badge res1080">${esc(r.resolution)}</span>`:''}
   ${(r.sources&&r.sources.length?r.sources:[r.source]).filter(x=>x&&x!=='用户上传').map(x=>`<span class="badge src">${esc(SRC_LABEL[x]||x)}</span>`).join('')}
-  ${r.match_status==='mismatch'?`<span class="badge mismatch" id="mmbadge${i}">⚠ 与本片不一致：${esc((r.mismatch_reasons||[]).join('、')||'未对上强组合')}</span>`:''}${r.redirect_slug?`<span class="badge redirectok" title="已转投到匹配场景${r.redirect_label?'《'+esc(r.redirect_label)+'》':''}">✅ 转投成功</span>`:''}</div>
+  ${r.match_status==='mismatch'?`<span class="badge mismatch" id="mmbadge${i}">⚠ 与本片不一致：${esc((r.mismatch_reasons||[]).join('、')||'未对上强组合')}</span>`:''}${r.date_note?`<span class="badge datenote">${esc(r.date_note)}</span>`:''}${r.redirect_slug?`<span class="badge redirectok" title="已转投到匹配场景${r.redirect_label?'《'+esc(r.redirect_label)+'》':''}">✅ 转投成功</span>`:''}</div>
   ${r.note?`<div class="uresnote">${esc(r.note)}</div>`:''}</div>
-  <div class="resbtns">${r.redirect_slug?`<a class="ghost redirectgo" href="/scenes/${encodeURIComponent(r.redirect_slug)}" title="直达转投到的匹配场景详情页">直达匹配场景 →</a>`:''}${isMag?`<button class="ghost" id="pvbtn${i}" onclick="togglePreview(${i})">预览</button>`:''}${(r.page_url||r.page)?`<a class="ghost" style="text-decoration:none;background:var(--muted-bg);color:var(--text)" href="${esc(r.page_url||r.page)}" target="_blank" rel="noopener">原站</a>`:''}
+  <div class="resbtns">${r.date_note?`<span class="badge datenote">${esc(r.date_note)}</span>`:''}${r.redirect_slug?`<a class="ghost redirectgo" href="/scenes/${encodeURIComponent(r.redirect_slug)}" title="直达转投到的匹配场景详情页">直达匹配场景 →</a>`:''}${isMag?`<button class="ghost" id="pvbtn${i}" onclick="togglePreview(${i})">预览</button>`:''}${(r.page_url||r.page)?`<a class="ghost" style="text-decoration:none;background:var(--muted-bg);color:var(--text)" href="${esc(r.page_url||r.page)}" target="_blank" rel="noopener">原站</a>`:''}
   <button class="ghost" onclick="navigator.clipboard.writeText(curRes[${i}].magnet);toast('链接已复制')">${isMag?'复制磁链':'复制链接'}</button>
   ${isMag?`<button onclick="downloadOne(${i})">下载到 115</button>`:(r.link_type==='http'?`<a href="${esc(r.magnet)}" target="_blank" rel="noopener"><button>打开链接</button></a>`:'')}
   ${r.uploaded?`<button class="ghost" onclick="delUpload(${i})">删除</button>`:''}</div></div><div class="preview" id="pv${i}" hidden></div></div>`}).join('')||(d.searching?'<p>搜索中…慢的源还在后台继续搜，搜到自动显示。</p>':((d.attempts&&d.attempts.length)?'<p>没找到资源，失败原因见下方搜索记录，可稍后重新搜索，或点「我来分享」上传。</p>':'')))+
@@ -5438,7 +5438,7 @@ function pvRender(i,d){const box=$('pv'+i);if(!box)return;const r=d.result||d;
  box.innerHTML=`<div class="pvhead">共 ${r.file_count} 个文件 · 总大小 ${fmtSize(r.total_size)}${r.cached?'（来自缓存）':''}${r.truncated?' · 文件太多，只显示前 '+r.files.length+' 个':''}</div>`+
  `<div class="pvlist">${(r.files||[]).map(f=>`<div class="pvrow"><span class="pvname mq" title="${esc(f.path)}（点一下选中，太长时滚动看全名；再点取消）" onclick="toggleMarquee(this,event)"><span class="mq-in">${highlightMatch(f.path)}</span></span><span class="pvsize">${fmtSize(f.size)}</span></div>`).join('')}</div>`;scheduleAutoMarquee()}
 function applyMatchMark(i,d){const r=(d&&d.result)||d;if(!r||!r.match_status)return;
- curRes[i].match_status=r.match_status;curRes[i].mismatch_reasons=r.mismatch_reasons||[];
+ curRes[i].match_status=r.match_status;curRes[i].mismatch_reasons=r.mismatch_reasons||[];curRes[i].date_note=r.date_note||'';
  const row=$('resrow'+i);if(!row)return;
  row.classList.toggle('mismatch',r.match_status==='mismatch');
  let b=$('mmbadge'+i);

@@ -119,3 +119,23 @@ func TestDateNearEuroAndSpelling(t *testing.T) {
 		t.Fatalf("date off by one should match, got %s", st)
 	}
 }
+
+func TestDateOffByOneNoteAndSortLast(t *testing.T) {
+	sc := Scene{Title: "Busty Cougar Loves Deep Anal", Date: "2024-12-12", Site: "MILFY",
+		Performers: []string{"Silvia Saige", "Dante Colle"}}
+	r := Resource{Name: "Milfy 24 12 11 Silvia Saige Busty Cougar Loves Deep Anal"}
+	verifyResource(sc, nil, &r)
+	if r.MatchStatus != "ok" || r.DateNote != "日期早一天" {
+		t.Fatalf("early: status=%s note=%q", r.MatchStatus, r.DateNote)
+	}
+	r2 := Resource{Name: "Milfy 24 12 13 Silvia Saige Busty Cougar Loves Deep Anal"}
+	verifyResource(sc, nil, &r2)
+	if r2.DateNote != "日期晚一天" {
+		t.Fatalf("late: note=%q", r2.DateNote)
+	}
+	items := []Resource{r, {Name: "x", MatchStatus: "mismatch"}, {Name: "y", MatchStatus: "ok", Unpacked: true}}
+	sortResources(items)
+	if items[len(items)-1].DateNote == "" {
+		t.Fatalf("date-off resource not last: %+v", items)
+	}
+}
