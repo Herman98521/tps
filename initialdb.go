@@ -292,8 +292,8 @@ FROM initialdb_partitions`).Scan(&partsDone, &partsTotal)
 //
 // TPDB caps list totals at 10000, so plain paging can never
 // reach all ~8.4M scenes. The crawl recurses over date ranges:
-// a range whose total is under the cap is paged fully (100 per
-// page); a range at the cap splits in half; a single day still
+// a range whose total is under the cap is paged fully (25 per
+// page, TPDB's per_page max — 100 gets HTTP 422); a range at the cap splits in half; a single day still
 // at the cap is crawled to the cap and marked oversized in the
 // log instead of pretending completeness. Every finished range
 // is recorded, so a restart resumes instead of starting over.
@@ -380,7 +380,7 @@ ON CONFLICT(part) DO UPDATE SET total=excluded.total,
 
 // crawlRange indexes every scene with date in [from, to).
 // Pages ascend (former_released) from `from`; a probe of page
-// 100 decides the split: if page 100 is short or already
+// 400 (25/page = TPDB's 10000 cap) decides the split: if page 400 is short or already
 // reaches `to`, the range fits under TPDB's 10000 cap and is
 // paged fully; otherwise it splits in half (one probe request
 // per node, no wasted paging).
@@ -402,7 +402,7 @@ func (c *initialDBCrawler) crawlRange(from, to time.Time, force bool) error {
 		}
 	}
 	params := url.Values{
-		"page": {"100"}, "per_page": {"100"},
+		"page": {"400"}, "per_page": {"25"},
 		"orderBy": {"former_released"},
 		"date":    {from.Format("2006-01-02")}, "date_operation": {">="},
 	}
@@ -411,7 +411,7 @@ func (c *initialDBCrawler) crawlRange(from, to time.Time, force bool) error {
 		return err
 	}
 	days := int(to.Sub(from).Hours() / 24)
-	fits := len(probe) < 100 ||
+	fits := len(probe) < 25 ||
 		dateOnly(probe[len(probe)-1].Date) >= to.Format("2006-01-02")
 	if !fits && days > 1 {
 		initialDBMarkPartition(part, total, 0, "split")
@@ -422,7 +422,7 @@ func (c *initialDBCrawler) crawlRange(from, to time.Time, force bool) error {
 		return c.crawlRange(mid, to, force)
 	}
 	fetched := 0
-	for page := 1; page <= 100; page++ {
+	for page := 1; page <= 400; page++ {
 		params.Set("page", strconv.Itoa(page))
 		items, _, err := c.fetchPage(params)
 		if err != nil {
@@ -444,7 +444,7 @@ func (c *initialDBCrawler) crawlRange(from, to time.Time, force bool) error {
 		job.Done = initialDBCount()
 		job.Message = fmt.Sprintf("正在拉 %s 到 %s，已入库 %d 部", part[:10], part[12:], job.Done)
 		initialDBSetJob(job)
-		if len(items) < 100 ||
+		if len(items) < 25 ||
 			dateOnly(items[len(items)-1].Date) >= to.Format("2006-01-02") {
 			break
 		}

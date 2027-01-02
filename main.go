@@ -70,7 +70,7 @@ var favicon192PNG []byte
 //go:embed assets/favicon.svg
 var faviconSVG []byte
 
-const version = "2027.01.02-2337"
+const version = "2027.01.02-2349"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -555,7 +555,7 @@ body{margin:0;background:radial-gradient(920px 560px at 85% -10%,rgba(124,58,237
 .card button:hover{filter:brightness(1.1)}
 @media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}
 </style></head><body>
-<form class="card" method="post" action="/login"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><div class="ver">2027.01.02-2337</div>
+<form class="card" method="post" action="/login"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><div class="ver">2027.01.02-2349</div>
 <div class="err" id="loginerr" hidden>密码错误，请重新输入</div>
 <input type="password" name="password" placeholder="访问密码" autocomplete="current-password" autofocus>
 <button type="submit">登录</button></form></body></html>`
@@ -1696,10 +1696,10 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		sendJSON(w, 200, map[string]any{"ok": true})
 	case path == "/api/logs/export":
 		logs := recentLogs()
-		logInfo("日志已导出：共 %d 条，包含时间、正常/提醒/错误、NAS 或客户端流量来源；敏感信息已打码", len(logs))
+		logInfo("日志已导出：共 %d 条，包含时间、分类、正常/提醒/错误、NAS 或客户端流量来源；敏感信息已打码", len(logs))
 		var b strings.Builder
 		for _, e := range logs {
-			fmt.Fprintf(&b, "%s [%s][%s] %s\n", e.Time, e.Level, e.Source, e.Msg)
+			fmt.Fprintf(&b, "%s [%s][%s][%s] %s\n", e.Time, e.Category, e.Level, e.Source, e.Msg)
 		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Header().Set("Content-Disposition",

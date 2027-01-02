@@ -33,6 +33,7 @@ import (
 // forever on `column "scene_id" does not exist`.)
 const sceneCacheDDL = `
 CREATE TABLE IF NOT EXISTS scene_cache(slug TEXT PRIMARY KEY, scene_id TEXT NOT NULL DEFAULT '', data JSONB NOT NULL DEFAULT '{}'::jsonb, detail BOOLEAN NOT NULL DEFAULT FALSE, updated BIGINT NOT NULL DEFAULT 0);
+ALTER TABLE scene_cache ADD COLUMN IF NOT EXISTS slug TEXT NOT NULL DEFAULT '';
 ALTER TABLE scene_cache ADD COLUMN IF NOT EXISTS scene_id TEXT NOT NULL DEFAULT '';
 ALTER TABLE scene_cache ADD COLUMN IF NOT EXISTS data JSONB NOT NULL DEFAULT '{}'::jsonb;
 ALTER TABLE scene_cache ADD COLUMN IF NOT EXISTS detail BOOLEAN NOT NULL DEFAULT FALSE;

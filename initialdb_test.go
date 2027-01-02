@@ -42,8 +42,6 @@ func TestInitialDBPublicSkipFull(t *testing.T) {
 		"initialdb-bar-fill",
 		"initialdb-modal-fill",
 		"initialDBPaint",
-		"initialdb-strip",
-		"initialDBStripPoll",
 		"进度常显",
 		"索引完整，全局筛选走本地查表",
 	} {
@@ -62,6 +60,7 @@ func TestInitialDBPublicSkipFull(t *testing.T) {
 		"SHA256",
 		"initialdb_skipped",
 		"localListScenesGlobal",
+		`"per_page": {"25"}`, // TPDB per_page max 25; 100 = HTTP 422, crawl never starts
 	} {
 		if !strings.Contains(string(src), want) {
 			t.Fatalf("initialdb.go missing %q", want)
@@ -73,5 +72,29 @@ func TestInitialDBPublicSkipFull(t *testing.T) {
 	}
 	if !strings.Contains(string(scenes), "localListScenesGlobal(page, perPage, f)") {
 		t.Fatal("listScenesGlobal must try the local index first")
+	}
+}
+
+func TestInitialDBCrawlPerPageWithinTPDBMax(t *testing.T) {
+	src, err := os.ReadFile("initialdb.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(html), "initialdb-strip") {
+		t.Fatal("bottom initialdb strip must not be always shown (底部不要常显)")
+	}
+	if strings.Contains(string(src), `"per_page": {"100"}`) {
+		t.Fatal("initialdb crawl must not request per_page=100 (TPDB max 25, HTTP 422)")
+	}
+	sc, err := os.ReadFile("scenecache.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(sc), "ADD COLUMN IF NOT EXISTS slug") {
+		t.Fatal("scene_cache DDL must add slug column for older installs (sc.slug does not exist)")
 	}
 }

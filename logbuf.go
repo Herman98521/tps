@@ -13,10 +13,50 @@ import (
 )
 
 type logEntry struct {
-	Time   string `json:"time"`
-	Level  string `json:"level"`
-	Source string `json:"source"` // NAS流量 / 客户端流量 / NAS本机
-	Msg    string `json:"msg"`
+	Time     string `json:"time"`
+	Level    string `json:"level"`
+	Source   string `json:"source"`   // NAS流量 / 客户端流量 / NAS本机
+	Category string `json:"category"` // 资源搜索 / 转投匹配 / RSS / Emby / 115下载 / 通知 / 数据库 / TPDB数据 / 系统设置 / 其他
+	Msg      string `json:"msg"`
+}
+
+// logCategoryOf sorts every log line into one plain category the
+// log dialog can filter by. Rules run in order and mostly match
+// the line prefix, so a scene title that merely contains a word
+// like Emby or RSS does not pull the line into the wrong bucket.
+// Overlaps resolve by what the line is about: a TG notice about
+// a redirect is 通知, an RSS line about matching is RSS, the
+// initial-database Emby table update is 数据库, and a global
+// Emby filter scan is TPDB数据.
+func logCategoryOf(msg string) string {
+	rules := []struct {
+		cat      string
+		prefixes []string
+		contains []string
+	}{
+		{"通知", []string{"TG ", "TG转投", "通知设置"}, nil},
+		{"RSS", []string{"RSS "}, nil},
+		{"数据库", []string{"初始数据库", "数据库", "GitHub ", "Postgres", "等待 Postgres"}, nil},
+		{"115下载", []string{"115 "}, nil},
+		{"Emby", []string{"Emby "}, nil},
+		{"转投匹配", []string{"转投", "不匹配资源", "全量转投", "历史不匹配", "历史转投", "单条重新匹配", "未匹配资源", "收录资源归位", "最近收录", "本页资源匹配", "测试匹配", "资源匹配规则"}, nil},
+		{"资源搜索", []string{"资源搜索", "资源缓存", "资源站", "批量搜索", "后台批量搜索", "自动获取", "插件测试", "磁力预览", "后台解包", "用户上传", "上传资源", "旧用户上传", "外部资源导入"}, []string{"被 Cloudflare", "过墙成功", "过墙没成功", "过墙全部失败", "尝试 FlareSolverr", "trawl 过墙"}},
+		{"TPDB数据", []string{"TPDB ", "ThePornDB", "影片数据", "场景列表", "场景数据", "影片详情", "类似场景", "筛选名字", "全局筛选", "最近页"}, nil},
+		{"系统设置", []string{"系统启动", "站点登录", "设置已保存", "插件已", "插件顺序", "插件删除", "网络测试", "首页", "已把", "影片标记", "日志已导出", "接口处理失败", "NAS 代理", "目录已", "规则已", "标记已", "头像已"}, nil},
+	}
+	for _, r := range rules {
+		for _, pre := range r.prefixes {
+			if strings.HasPrefix(msg, pre) {
+				return r.cat
+			}
+		}
+		for _, sub := range r.contains {
+			if strings.Contains(msg, sub) {
+				return r.cat
+			}
+		}
+	}
+	return "其他"
 }
 
 var (
@@ -250,7 +290,7 @@ func appLogSource(level, source, format string, args ...any) {
 		source = logSourceOf(msg)
 	}
 	msg = networkHint(level, source, msg)
-	e := logEntry{Time: time.Now().Format("2006-01-02 15:04:05"), Level: level, Source: source, Msg: msg}
+	e := logEntry{Time: time.Now().Format("2006-01-02 15:04:05"), Level: level, Source: source, Category: logCategoryOf(msg), Msg: msg}
 	logMu.Lock()
 	logBuf = append(logBuf, e)
 	if len(logBuf) > logCap+logTrimSlack {
