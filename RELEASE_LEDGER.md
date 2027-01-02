@@ -1552,3 +1552,10 @@
 - [x] 原场景链接还是没有（Vixen 两条）：根因 resolveOriginScene 只查 scene_cache 且键形不全。修：import:slug 直接 slug 出链接、originKeyMatches 全键形（site+YYYYMMDD/YYMMDD、site+title、perf+title、perf+site+YYYYMMDD）、候选扩到 collected_scenes/batch_search_items/scene_list_cache；解析不到通知写明+日志。TestOriginKeyMatches
 - [x] 追加：没有全量转投任务时不显示进度条（redirectSweepProgress 只在 running 显示，列表保留）
 - [ ] NAS 实机待验证：两列表各自重试、取消、无任务无进度条、Vixen 类通知带原场景链接
+
+## 2027.01.02-1125 匹配漏认修（MILFY 三条+月日写反）
+
+- [x] 李总截图：MILFY 2024-04-17 Ellie Taylor 那部明明能对上，资源 Ellie Tay 截断名没认；Heidi Haze 前缀（Hotwife Heidi Haze）；Millie Morgan+Sky Wonderland 全对没认；追加第二条月日写反（24.11.12 vs 2024-12-11）标题演员全对也要认
+- [x] 根因：namedPerformersAllInScene 精确比对排除截断/少前缀演员；rssDistinguishScore 日期整串比对，TPDB 日期带时间永远对不上；verifyMatch 月日写反 dateBad 否决标题全对。修：performerNameMatches（截断前缀/连续子串/多中间名）、performerScore 同步、日期只比 dateOnly、本地缓存 SQL left(date,10)、月日写反+片商标题演员全对认、演员段多中间名 first+last 解析、多个演员查询 PerformerAnd、候选上限 250/查询 14 路
+- [x] TestMatchMissedMilfyCases 四例；go vet+相关测试通过；Wiki/CHANGELOG 同步
+- [ ] NAS 实机待验证：四条重试未匹配能转投

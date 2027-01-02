@@ -374,6 +374,18 @@ func performerScore(performers []string, hay string) int {
 			if best < 25 && strings.Contains(hay, first+last) {
 				best = 25 // middle name omitted
 			}
+			// Prefix dropped: Hotwife Heidi Haze named Heidi
+			// Haze — any two-token run of the full name counts.
+			for i := 0; i+1 < len(toks) && best < 25; i++ {
+				if strings.Contains(hay, toks[i]+toks[i+1]) {
+					best = 25
+				}
+			}
+			// Last name truncated: Ellie Taylor named Ellie Tay.
+			if best < 22 && len(first) >= 3 && len(last) > 3 &&
+				strings.Contains(hay, first+last[:3]) {
+				best = 22
+			}
 			if best < 22 && strings.Contains(hay, last+first) {
 				best = 22 // reversed order
 			}
@@ -937,15 +949,19 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 		addReason("图片包")
 	}
 	// explicit date(s) in names vs scene date
-	dateOK, dateBad := false, false
+	dateOK, dateBad, dateSwapped := false, false, false
 	if m := isoDateRe.FindStringSubmatch(sc.Date); m != nil {
 		target := m[1] + "-" + m[2] + "-" + m[3]
+		swapped := m[1] + "-" + m[3] + "-" + m[2]
 		for _, n := range names {
 			for _, d := range explicitNameDates(n) {
 				if d == target {
 					dateOK = true
 				} else {
 					dateBad = true
+					if d == swapped && m[2] != m[3] {
+						dateSwapped = true
+					}
 				}
 			}
 			if dateOrderConflict(sc, n) {
@@ -1021,6 +1037,20 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 	// site+date(+performers/title), title exact,
 	// performers+title, performers+date. Site+performers alone
 	// only finds candidates; date/title must pin it down.
+	// Month/day written swapped in the resource name
+	// (24.11.12 for a 2024-12-11 scene) is a naming typo, not
+	// a different scene, when title, site and a named
+	// performer all match exactly (user, 2027-01-02).
+	if dateSwapped && !dateOK && titleExact && siteOK {
+		for _, p := range sc.Performers {
+			toks := normTokens(p)
+			if len(toks) >= 2 && strings.Contains(hay, toks[0]) &&
+				strings.Contains(hay, toks[len(toks)-1]) {
+				dateOK, dateBad = true, false
+				break
+			}
+		}
+	}
 	corroborated := (siteOK && dateOK) || (perfOK && cov >= 0.5) ||
 		(perfOK && dateOK)
 	conflict := ""

@@ -322,3 +322,53 @@ func TestCodeAloneNotMatched(t *testing.T) {
 		t.Fatalf("code+site+date want ok got %s %v", st, reasons)
 	}
 }
+
+// User 2027-01-02: three MILFY resources that obviously match
+// were left unmatched — truncated performer (Ellie Tay),
+// dropped prefix (Heidi Haze / Hotwife Heidi Haze), and
+// site+date+both performers with a TPDB datetime date.
+func TestMatchMissedMilfyCases(t *testing.T) {
+	cases := []struct {
+		name  string
+		sc    Scene
+		named []string
+	}{
+		{"MILFY 24 04 17 Ellie Tay XXX 720p AV1-XLeech.mkv",
+			Scene{Slug: "milfy-principal-ellie", Site: "MILFY", SiteShort: "MILFY",
+				Date: "2024-04-17 00:34:43", Title: "Principal Ellie Teaches Her Student",
+				Performers: []string{"Ellie Taylor", "Dan Damage"}},
+			[]string{"Ellie Tay"}},
+		{"Milfy 24 07 10 Heidi Haze Voluptuous Mom Heidi Cleans Up Her So",
+			Scene{Slug: "milfy-voluptuous-mom", Site: "MILFY", SiteShort: "MILFY",
+				Date: "2024-07-10 00:00:00", Title: "Voluptuous Mom Heidi Cleans Up Her Sons Dirty Friend",
+				Performers: []string{"Hotwife Heidi Haze", "Vince Karter"}},
+			[]string{"Heidi Haze"}},
+		{"Milfy 24 11 12 Silvia Sylvia Saige Busty Cougar Loves Deep Anal",
+			Scene{Slug: "milfy-busty-cougar", Site: "MILFY", SiteShort: "MILFY",
+				Date: "2024-12-11 00:00:00", Title: "Busty Cougar Loves Deep Anal",
+				Performers: []string{"Silvia Saige", "Dante Colle"}},
+			[]string{"Silvia Saige"}},
+		{"Milfy 26 08 26 Millie Morgan And Sky Wonderland XXX 1080p MP4-N",
+			Scene{Slug: "milfy-sexy-milf-teaches", Site: "MILFY", SiteShort: "MILFY",
+				Date: "2026-08-26 00:00:00", Title: "Sexy MILF Teaches Younger Hottie To Take Control",
+				Performers: []string{"Millie Morgan", "Sky Wonderland", "Dan Damage"}},
+			[]string{"Millie Morgan", "Sky Wonderland"}},
+	}
+	for _, c := range cases {
+		if st, reasons := verifyMatch(c.sc, deriveCodes(c.sc), []string{c.name}); st != "ok" {
+			t.Fatalf("%q want ok got %s %v", c.name, st, reasons)
+		}
+		if !namedPerformersAllInScene(c.named, c.sc) {
+			t.Fatalf("%q named performers rejected", c.name)
+		}
+		id := guessRSSIdentity(c.name)
+		if _, ok := rssDistinguishScore(c.sc, []rssIdentity{id}, nil, []string{c.name}); !ok {
+			t.Fatalf("%q not distinguished (date %q vs %q)", c.name, id.Date, c.sc.Date)
+		}
+	}
+	// A different performer still does not pass the gate.
+	if namedPerformersAllInScene([]string{"Ellie Tay"},
+		Scene{Performers: []string{"Ellie Smith"}}) {
+		t.Fatal("Ellie Tay accepted for Ellie Smith")
+	}
+}

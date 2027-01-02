@@ -625,6 +625,13 @@ func rssPerformerSegment(title string) (performers []IndexItem, rest string) {
 				return it, n, true
 			}
 		}
+		// Extra middle name: "Silvia Sylvia Saige" is Silvia
+		// Saige — first+last resolves, consume all three.
+		if len(ws) >= 3 {
+			if it, ok := rssResolveEntity("performer", ws[0]+" "+ws[2]); ok {
+				return it, 3, true
+			}
+		}
 		return IndexItem{}, 0, false
 	}
 	it, n, ok := tryPrefix(words)
@@ -659,11 +666,61 @@ func rssPerformerSegment(title string) (performers []IndexItem, rest string) {
 // 2027-01-02: 多个演员的话要多个演员都匹配上). One of two
 // named performers matching is a different scene that happens
 // to share the other performer.
+// performerNameMatches: resource names truncate and alias
+// performer names — "Ellie Tay" is Ellie Taylor (last name cut
+// short), "Heidi Haze" is Hotwife Heidi Haze (prefix dropped),
+// "Silvia Sylvia Saige" is Silvia Saige (extra middle name).
+// Exact-norm equality rejected those candidates outright even
+// when site+date+title all matched (user, 2027-01-02).
+func performerNameMatches(named, scene string) bool {
+	a, b := normTokens(named), normTokens(scene)
+	if len(a) == 0 || len(b) == 0 {
+		return false
+	}
+	if normKey(named) == normKey(scene) {
+		return true
+	}
+	// One name a contiguous run inside the other (prefix or
+	// middle name dropped/added); need at least two tokens so
+	// a shared first name alone never counts.
+	containsRun := func(short, long []string) bool {
+		if len(short) < 2 || len(short) > len(long) {
+			return false
+		}
+		for i := 0; i+len(short) <= len(long); i++ {
+			ok := true
+			for j := range short {
+				if short[j] != long[i+j] {
+					ok = false
+					break
+				}
+			}
+			if ok {
+				return true
+			}
+		}
+		return false
+	}
+	if containsRun(a, b) || containsRun(b, a) {
+		return true
+	}
+	// Same first name, last name truncated to a prefix
+	// (Ellie Tay / Ellie Taylor). Prefix at least 3 letters.
+	if len(a) >= 2 && len(b) >= 2 && a[0] == b[0] {
+		la, lb := a[len(a)-1], b[len(b)-1]
+		if len(la) >= 3 && len(lb) >= 3 &&
+			(strings.HasPrefix(lb, la) || strings.HasPrefix(la, lb)) {
+			return true
+		}
+	}
+	return false
+}
+
 func namedPerformersAllInScene(named []string, sc Scene) bool {
 	for _, n := range named {
 		found := false
 		for _, p := range sc.Performers {
-			if normKey(p) == normKey(n) {
+			if performerNameMatches(n, p) {
 				found = true
 			}
 		}
@@ -692,7 +749,10 @@ func rssDistinguishScore(sc Scene, ids []rssIdentity, restTitles, names []string
 	}
 	score, ok := 0, false
 	for _, id := range ids {
-		if id.Date != "" && sc.Date != "" && id.Date == sc.Date {
+		// TPDB dates can carry a time ("2024-04-17 00:34:43");
+		// compare the date part only, or site+date scenes with
+		// no title in the resource name never distinguish.
+		if id.Date != "" && id.Date == dateOnly(sc.Date) {
 			score, ok = 200, true
 		}
 	}
@@ -808,7 +868,7 @@ func localSceneCandidates(ids []rssIdentity) []Scene {
 	}
 	rows, err := pool.Query(context.Background(), `
 SELECT slug,data FROM scene_cache
-WHERE data->>'date' = ANY($1)
+WHERE left(data->>'date',10) = ANY($1)
    OR lower(data->>'title') = ANY($2)
    OR upper(data->>'code') = ANY($3)
 LIMIT 200`, dates, titles, codes)
@@ -945,10 +1005,10 @@ func matchRSSScene(entry rssEntry, magnets []Resource) (Scene, []Resource, strin
 				}
 			}
 			if id.Date != "" {
-				addQ(Filters{Performers: refs, Date: id.Date, DateOp: "="})
+				addQ(Filters{Performers: refs, PerformerAnd: len(refs) > 1, Date: id.Date, DateOp: "="})
 			}
 			if siteOK {
-				addQ(Filters{Site: site.Name, SiteID: site.ID, Performers: refs})
+				addQ(Filters{Site: site.Name, SiteID: site.ID, Performers: refs, PerformerAnd: len(refs) > 1})
 			}
 			// Keyword fallback: plain "Site Performer1
 			// Performer2" search. Structured filters miss
@@ -984,8 +1044,8 @@ func matchRSSScene(entry rssEntry, magnets []Resource) (Scene, []Resource, strin
 		}
 	}
 	addQ(Filters{Q: cleanRSSTitle(entry.Title)})
-	if len(queries) > 10 {
-		queries = queries[:10]
+	if len(queries) > 14 {
+		queries = queries[:14]
 	}
 	seenScene := map[string]bool{}
 	candidateCount := 0
@@ -1011,7 +1071,7 @@ func matchRSSScene(entry rssEntry, magnets []Resource) (Scene, []Resource, strin
 		}
 		for _, sc := range items {
 			k := sc.ID + "|" + sc.Slug
-			if seenScene[k] || candidateCount >= 100 {
+			if seenScene[k] || candidateCount >= 250 {
 				continue
 			}
 			seenScene[k] = true
