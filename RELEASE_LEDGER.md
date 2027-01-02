@@ -1,3 +1,16 @@
+# Release ledger — 2027.01.02-0953（解包提速六项）
+
+原话：「有没有什么办法可以再优化解包速度？」→「全部都做」（2027-01-02 09:50）基于 0947，做好发版。
+
+- [x] 1 清单走代理：fetchMetadataFromPeerVia 直连 TCP 与代理 SOCKS5 CONNECT 竞速、谁先连上谁用
+- [x] 2 首个做种即开工：peerSet 流式通知，fetchPreviewClassic 第一个 peer 到就拉清单、后续加入，找种继续
+- [x] 3 死磁力让路：工人 6→12、previewSem 16，首试 20 秒（previewFirstTryBudget）后排重试，手动/重试全预算
+- [x] 4 先解最优 3 条：prefetch 按排序取匹配最优 3 条 prio 提升（详情 3/2、爬取 1/0），backlog 按 prio 领取
+- [x] 5 qB 并行：自动方式 qB 与经典链竞速、输家取消（qB 任务清理走后台 ctx）
+- [x] 6 找种热连接：应答过的 DHT 节点缓存 30 分钟种子下一次查找，bootstrap DNS 缓存
+- [x] TestUnpackBestThreeFirst + 模式编排/工人断言更新；Wiki/README/CHANGELOG/设置文案同步
+- [ ] NAS 实机待验证解包速度与 qB 并行
+
 # Release ledger — 2027.01.02-0947（不匹配转投成功标签+直达按钮）
 
 原话：「这种不匹配的但是转投成功的，要有一个转投成功的标签。还要有能直达对应匹配场景的按钮。做好了发手机端和电脑端的预览图给我看。」（2027-01-02 09:44）基于 0933，先给预览，不要上传。

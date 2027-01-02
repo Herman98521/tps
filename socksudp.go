@@ -260,8 +260,14 @@ type previewDiscovery struct {
 }
 
 // discoverPeers runs DHT + tracker discovery over one channel.
-func discoverPeers(ctx context.Context, pm *parsedMagnet, via string, dial udpDialer, budget time.Duration) previewDiscovery {
+// Every new peer is streamed into shared at once, so the metadata
+// pull starts on the first seeder instead of waiting to collect
+// several; discovery keeps running and later peers join in.
+func discoverPeers(ctx context.Context, pm *parsedMagnet, via string, dial udpDialer, budget time.Duration, shared *peerSet) previewDiscovery {
 	peers := &peerSet{}
+	if shared != nil {
+		peers.onAdd = func(addr string) { shared.addVia(addr, via) }
+	}
 	dctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 	var responded int
@@ -284,26 +290,16 @@ func discoverPeers(ctx context.Context, pm *parsedMagnet, via string, dial udpDi
 	go func() { wg.Wait(); close(done) }()
 	tick := time.NewTicker(250 * time.Millisecond)
 	defer tick.Stop()
-	var firstPeerAt time.Time
 	for {
 		select {
 		case <-done:
 			return previewDiscovery{via, peers, responded, setupErr}
 		case <-tick.C:
-			// Early exit: waiting the full budget for a handful
-			// of peers was the main unpack delay (15s x2 channels
-			// before metadata even starts). A few peers are
-			// enough for BEP9; take them and go.
-			if n := peers.len(); n >= 4 {
+			// Peers already stream out as found; discovery only
+			// stops early once plenty are in hand.
+			if peers.len() >= 40 {
 				cancel()
 				return previewDiscovery{via, peers, responded, setupErr}
-			} else if n >= 1 {
-				if firstPeerAt.IsZero() {
-					firstPeerAt = time.Now()
-				} else if time.Since(firstPeerAt) >= 2500*time.Millisecond {
-					cancel()
-					return previewDiscovery{via, peers, responded, setupErr}
-				}
 			}
 		case <-ctx.Done():
 			cancel()

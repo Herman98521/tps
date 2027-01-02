@@ -68,6 +68,11 @@ const (
 	previewMaxFiles    = 5000
 	previewPieceSize   = 16384 // BEP9 metadata piece
 	previewFetchBudget = 90 * time.Second
+	// First background attempt gets 20s: a dead magnet must not
+	// hold a worker for the full budget while others queue. It
+	// then goes to the back of the retry queue; retries and
+	// manual 预览 get the full budget.
+	previewFirstTryBudget = 20 * time.Second
 )
 
 // ---------- magnet parsing ----------
@@ -83,6 +88,9 @@ type parsedMagnet struct {
 	// bare hash. Persisted in preview_backlog.scene_label so
 	// background unpack after a restart still logs the scene.
 	SceneLabel string
+	// Prio is the backlog tier: detail-page best-3 = 3, detail
+	// rest = 2, crawl best-3 = 1, crawl rest = 0.
+	Prio int
 }
 
 // sceneLogLabel renders a scene for one log line:
@@ -414,9 +422,17 @@ type dhtNode struct {
 	addr *net.UDPAddr
 }
 
+type peerEvent struct {
+	addr string
+	via  string
+}
+
 type peerSet struct {
-	mu sync.Mutex
-	m  map[string]bool
+	mu     sync.Mutex
+	m      map[string]bool
+	onAdd  func(string) // streaming hook: fired once per new peer
+	notify chan peerEvent
+	via    string
 }
 
 func (p *peerSet) add(addr string) {
@@ -424,9 +440,40 @@ func (p *peerSet) add(addr string) {
 	if p.m == nil {
 		p.m = map[string]bool{}
 	}
+	isNew := !p.m[addr]
 	p.m[addr] = true
+	onAdd, notify, via := p.onAdd, p.notify, p.via
 	p.mu.Unlock()
+	if isNew && onAdd != nil {
+		onAdd(addr)
+	}
+	if isNew && notify != nil {
+		select {
+		case notify <- peerEvent{addr, via}:
+		default: // consumer caps attempts anyway; never block discovery
+		}
+	}
 }
+// addVia records a peer found by one discovery channel and
+// streams it to the consumer immediately (first peer starts the
+// metadata pull; later peers join while discovery continues).
+func (p *peerSet) addVia(addr, via string) {
+	p.mu.Lock()
+	if p.m == nil {
+		p.m = map[string]bool{}
+	}
+	isNew := !p.m[addr]
+	p.m[addr] = true
+	notify := p.notify
+	p.mu.Unlock()
+	if isNew && notify != nil {
+		select {
+		case notify <- peerEvent{addr, via}:
+		default:
+		}
+	}
+}
+
 func (p *peerSet) list() []string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -485,16 +532,70 @@ func xorDist(a, b []byte) []byte {
 
 // dhtGetPeers runs iterative get_peers lookups. Returns peers found and how
 // many DHT nodes answered at all (0 usually means UDP egress is blocked).
+// Warm DHT routing cache: nodes that answered before are kept
+// (30 min) and seed the next lookup, so discovery does not cold
+// start from the bootstrap routers every magnet. Bootstrap DNS
+// resolutions are cached too.
+var (
+	dhtWarmMu    sync.Mutex
+	dhtWarmNodes = map[string]dhtWarmNode{}
+	dhtBootCache []dhtNode
+)
+
+type dhtWarmNode struct {
+	node dhtNode
+	at   time.Time
+}
+
+func dhtRememberNode(n dhtNode) {
+	if n.addr == nil {
+		return
+	}
+	dhtWarmMu.Lock()
+	defer dhtWarmMu.Unlock()
+	if len(dhtWarmNodes) >= 256 {
+		for k, v := range dhtWarmNodes {
+			if time.Since(v.at) > 10*time.Minute {
+				delete(dhtWarmNodes, k)
+			}
+		}
+		if len(dhtWarmNodes) >= 256 {
+			return
+		}
+	}
+	dhtWarmNodes[n.addr.String()] = dhtWarmNode{n, time.Now()}
+}
+
+func dhtSeedNodes() []dhtNode {
+	dhtWarmMu.Lock()
+	defer dhtWarmMu.Unlock()
+	var out []dhtNode
+	for k, v := range dhtWarmNodes {
+		if time.Since(v.at) > 30*time.Minute {
+			delete(dhtWarmNodes, k)
+			continue
+		}
+		out = append(out, v.node)
+	}
+	if dhtBootCache == nil {
+		for _, h := range dhtBootstrap {
+			if addr, err := net.ResolveUDPAddr("udp", h); err == nil {
+				dhtBootCache = append(dhtBootCache, dhtNode{addr: addr})
+			}
+		}
+	}
+	return append(out, dhtBootCache...)
+}
+
 func dhtGetPeers(ctx context.Context, infoHash []byte, peers *peerSet, dial udpDialer, noteErr func(error)) int {
 	ownID := make([]byte, 20)
 	_, _ = rand.Read(ownID)
 	var nodes []dhtNode
 	seen := map[string]bool{}
-	for _, h := range dhtBootstrap {
-		addr, err := net.ResolveUDPAddr("udp", h)
-		if err == nil && !seen[addr.String()] {
-			seen[addr.String()] = true
-			nodes = append(nodes, dhtNode{addr: addr})
+	for _, n := range dhtSeedNodes() {
+		if !seen[n.addr.String()] {
+			seen[n.addr.String()] = true
+			nodes = append(nodes, n)
 		}
 	}
 	queried := map[string]bool{}
@@ -529,10 +630,11 @@ func dhtGetPeers(ctx context.Context, infoHash []byte, peers *peerSet, dial udpD
 			wg.Add(1)
 			go func(n dhtNode) {
 				defer wg.Done()
-				gotPeers, gotNodes, ok := dhtQuery(ctx, n.addr, ownID, infoHash, dial, noteErr)
+				gotPeers, gotNodes, respID, ok := dhtQuery(ctx, n.addr, ownID, infoHash, dial, noteErr)
 				if !ok {
 					return
 				}
+				dhtRememberNode(dhtNode{id: respID, addr: n.addr})
 				mu.Lock()
 				responded++
 				for _, gn := range gotNodes {
@@ -552,13 +654,13 @@ func dhtGetPeers(ctx context.Context, infoHash []byte, peers *peerSet, dial udpD
 	return responded
 }
 
-func dhtQuery(ctx context.Context, addr *net.UDPAddr, ownID, infoHash []byte, dial udpDialer, noteErr func(error)) ([]string, []dhtNode, bool) {
+func dhtQuery(ctx context.Context, addr *net.UDPAddr, ownID, infoHash []byte, dial udpDialer, noteErr func(error)) ([]string, []dhtNode, []byte, bool) {
 	conn, err := dial(ctx, addr)
 	if err != nil {
 		if noteErr != nil {
 			noteErr(err)
 		}
-		return nil, nil, false
+		return nil, nil, nil, false
 	}
 	defer conn.Close()
 	tid := make([]byte, 2)
@@ -573,13 +675,13 @@ func dhtQuery(ctx context.Context, addr *net.UDPAddr, ownID, infoHash []byte, di
 	}
 	_ = conn.SetDeadline(deadline)
 	if _, err := conn.Write(msg); err != nil {
-		return nil, nil, false
+		return nil, nil, nil, false
 	}
 	buf := make([]byte, 65536)
 	for {
 		n, err := conn.Read(buf)
 		if err != nil {
-			return nil, nil, false
+			return nil, nil, nil, false
 		}
 		v, _, err := bdecode(buf[:n])
 		if err != nil {
@@ -591,7 +693,7 @@ func dhtQuery(ctx context.Context, addr *net.UDPAddr, ownID, infoHash []byte, di
 		}
 		r := bdict(d["r"])
 		if r == nil {
-			return nil, nil, true
+			return nil, nil, nil, true
 		}
 		var gotPeers []string
 		if vals, ok := r["values"].([]any); ok {
@@ -605,7 +707,8 @@ func dhtQuery(ctx context.Context, addr *net.UDPAddr, ownID, infoHash []byte, di
 		if nb, ok := r["nodes"].([]byte); ok {
 			gotNodes = parseCompactNodes(nb)
 		}
-		return gotPeers, gotNodes, true
+		respID, _ := r["id"].([]byte)
+		return gotPeers, gotNodes, respID, true
 	}
 }
 
@@ -768,11 +871,118 @@ func httpTrackerAnnounce(ctx context.Context, raw string, infoHash []byte) ([]st
 // ---------- BEP9 ut_metadata from one peer ----------
 
 func fetchMetadataFromPeer(ctx context.Context, addr string, infoHash []byte) ([]byte, error) {
+	return fetchMetadataFromPeerVia(ctx, addr, infoHash, nil)
+}
+
+// socks5Connect opens a TCP connection to target through the proxy
+// (Clash mixed port serves SOCKS5 on the proxy address).
+func socks5Connect(ctx context.Context, proxy *url.URL, target string) (net.Conn, error) {
 	d := net.Dialer{Timeout: 6 * time.Second}
-	conn, err := d.DialContext(ctx, "tcp", addr)
+	conn, err := d.DialContext(ctx, "tcp", proxy.Host)
 	if err != nil {
 		return nil, err
 	}
+	fail := func(err error) (net.Conn, error) { conn.Close(); return nil, err }
+	_ = conn.SetDeadline(time.Now().Add(8 * time.Second))
+	if err := socks5Handshake(conn, proxy); err != nil {
+		return fail(err)
+	}
+	host, portStr, err := net.SplitHostPort(target)
+	if err != nil {
+		return fail(err)
+	}
+	port, _ := strconv.Atoi(portStr)
+	req := []byte{0x05, 0x01, 0x00}
+	if ip := net.ParseIP(host); ip != nil && ip.To4() != nil {
+		req = append(req, 0x01)
+		req = append(req, ip.To4()...)
+	} else if ip != nil {
+		req = append(req, 0x04)
+		req = append(req, ip.To16()...)
+	} else {
+		req = append(req, 0x03, byte(len(host)))
+		req = append(req, host...)
+	}
+	req = append(req, byte(port>>8), byte(port))
+	if _, err := conn.Write(req); err != nil {
+		return fail(err)
+	}
+	head := make([]byte, 4)
+	if _, err := io.ReadFull(conn, head); err != nil {
+		return fail(err)
+	}
+	if head[0] != 0x05 || head[1] != 0x00 {
+		return fail(fmt.Errorf("代理连做种者被拒（socks5 code=%d）", head[1]))
+	}
+	var skip int
+	switch head[3] {
+	case 0x01:
+		skip = 4 + 2
+	case 0x04:
+		skip = 16 + 2
+	case 0x03:
+		lb := make([]byte, 1)
+		if _, err := io.ReadFull(conn, lb); err != nil {
+			return fail(err)
+		}
+		skip = int(lb[0]) + 2
+	default:
+		return fail(fmt.Errorf("socks5 回复地址类型不对"))
+	}
+	if _, err := io.ReadFull(conn, make([]byte, skip)); err != nil {
+		return fail(err)
+	}
+	_ = conn.SetDeadline(time.Time{})
+	return conn, nil
+}
+
+// fetchMetadataFromPeerVia races NAS-direct TCP against the proxy
+// SOCKS5 path (when a proxy is configured): discovery could find
+// peers through the relay while direct TCP to them is blocked, so
+// the metadata pull itself must not be direct-only. First
+// connected path wins, the loser is closed.
+func fetchMetadataFromPeerVia(ctx context.Context, addr string, infoHash []byte, proxy *url.URL) ([]byte, error) {
+	type dialRes struct {
+		conn net.Conn
+		err  error
+	}
+	dialCh := make(chan dialRes, 2)
+	d := net.Dialer{Timeout: 6 * time.Second}
+	go func() {
+		c, err := d.DialContext(ctx, "tcp", addr)
+		dialCh <- dialRes{c, err}
+	}()
+	paths := 1
+	if proxy != nil {
+		paths++
+		go func() {
+			c, err := socks5Connect(ctx, proxy, addr)
+			dialCh <- dialRes{c, err}
+		}()
+	}
+	var conn net.Conn
+	var dialErr error
+	consumed := 0
+	for consumed < paths && conn == nil {
+		consumed++
+		r := <-dialCh
+		if r.err == nil {
+			conn = r.conn
+		} else {
+			dialErr = r.err
+		}
+	}
+	if conn == nil {
+		return nil, dialErr
+	}
+	// close the losing path when it lands
+	go func() {
+		for i := consumed; i < paths; i++ {
+			if r := <-dialCh; r.conn != nil {
+				r.conn.Close()
+			}
+		}
+	}()
 	defer conn.Close()
 	deadline := time.Now().Add(25 * time.Second)
 	if dl, ok := ctx.Deadline(); ok && dl.Before(deadline) {
@@ -1037,7 +1247,7 @@ func fetchTorrentCache(ctx context.Context, pm *parsedMagnet) (*previewResult, b
 var previewFetch = fetchPreviewNetwork
 
 // fetchPreviewNetwork applies the preview mode setting:
-//   - auto: relay DHT -> direct DHT -> HTTPS cache, qBittorrent last
+//   - auto: relay/direct DHT + HTTPS cache, qBittorrent in parallel
 //   - qb:   qBittorrent first, then the auto chain
 //   - noqb: never hand the magnet to qBittorrent
 //
@@ -1058,21 +1268,45 @@ func fetchPreviewNetwork(ctx context.Context, pm *parsedMagnet) (*previewResult,
 			logWarn("磁力预览 %s 优先 qBittorrent 失败：%s；自动回退代理中继、直连找种和 HTTPS 缓存源", previewLogSubject(pm), qbFirstErr)
 		}
 	}
+	if mode == "auto" && qbConfigured {
+		// qB races the classic chain instead of waiting as the
+		// last fallback: whichever produces the file list first
+		// wins, the loser is cancelled (qB task cleanup runs on
+		// its own background context).
+		raceCtx, raceCancel := context.WithCancel(ctx)
+		defer raceCancel()
+		type raceRes struct {
+			res *previewResult
+			err error
+			qb  bool
+		}
+		raceCh := make(chan raceRes, 2)
+		go func() {
+			res, err := previewClassicFetch(raceCtx, pm, cfg)
+			raceCh <- raceRes{res, err, false}
+		}()
+		go func() {
+			res, err := fetchPreviewViaQB(raceCtx, cfg, pm)
+			raceCh <- raceRes{res, err, true}
+		}()
+		var classicErr, qbErr error
+		for i := 0; i < 2; i++ {
+			r := <-raceCh
+			if r.err == nil {
+				return r.res, nil
+			}
+			if r.qb {
+				qbErr = r.err
+			} else {
+				classicErr = r.err
+			}
+		}
+		return nil, &previewError{previewErrCode(classicErr),
+			classicErr.Error() + "；qBittorrent 并行也失败：" + qbErr.Error()}
+	}
 	res, err := previewClassicFetch(ctx, pm, cfg)
 	if err == nil {
 		return res, nil
-	}
-	if mode == "auto" && qbConfigured {
-		// Fresh budget: the classic chain may have burned the job
-		// context on discovery/metadata timeouts.
-		qbCtx, cancel := context.WithTimeout(context.Background(), 70*time.Second)
-		res, qbErr := fetchPreviewViaQB(qbCtx, cfg, pm)
-		cancel()
-		if qbErr == nil {
-			return res, nil
-		}
-		return nil, &previewError{previewErrCode(err),
-			err.Error() + "；qBittorrent 兜底也失败：" + qbErr.Error()}
 	}
 	if qbFirstErr != "" {
 		return nil, &previewError{previewErrCode(err),
@@ -1093,10 +1327,12 @@ var previewClassicFetch = fetchPreviewClassic
 
 func fetchPreviewClassic(ctx context.Context, pm *parsedMagnet, cfg netConfig) (*previewResult, error) {
 	// Everything races in parallel — relay discovery, direct
-	// discovery and the HTTPS torrent cache — first metadata
-	// wins. The old serial chain (relay 15s -> direct 15s ->
-	// peers -> cache 45s) is why unpacking took tens of seconds
-	// to over a minute even when a channel could answer at once.
+	// discovery and the HTTPS torrent cache. Peers stream in:
+	// the metadata pull starts on the FIRST seeder found (direct
+	// TCP and proxy SOCKS5 raced per peer), later seeders join
+	// while discovery continues, and a cache hit wins at once.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	cacheCtx, cacheCancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cacheCancel()
 	type cacheOutcome struct {
@@ -1110,99 +1346,72 @@ func fetchPreviewClassic(ctx context.Context, pm *parsedMagnet, cfg netConfig) (
 		cacheCh <- cacheOutcome{res, found, detail}
 	}()
 
+	var proxy *url.URL
+	if cfg.ProxyURL != "" {
+		proxy, _ = relayProxyURL(cfg) // SOCKS5 endpoint on the proxy address
+	}
+	shared := &peerSet{notify: make(chan peerEvent, 128)}
 	type discOutcome struct{ d previewDiscovery }
 	discCh := make(chan discOutcome, 2)
 	channels := 0
-	if cfg.PreviewUDPRelay && cfg.ProxyURL != "" {
-		if proxy, err := relayProxyURL(cfg); err == nil {
-			channels++
-			go func() {
-				discCh <- discOutcome{discoverPeers(ctx, pm, "relay", socksUDPDialer(proxy), 10*time.Second)}
-			}()
-		}
+	if cfg.PreviewUDPRelay && proxy != nil {
+		channels++
+		go func() {
+			discCh <- discOutcome{discoverPeers(ctx, pm, "relay", socksUDPDialer(proxy), 10*time.Second, shared)}
+		}()
 	}
 	channels++
 	go func() {
-		discCh <- discOutcome{discoverPeers(ctx, pm, "direct", directUDPDial, 10*time.Second)}
+		discCh <- discOutcome{discoverPeers(ctx, pm, "direct", directUDPDial, 10*time.Second, shared)}
 	}()
-
-	peers := &peerSet{}
-	peerVias := map[string]bool{} // which channels actually found peers, for the success line
-	var attempts []previewDiscovery
-	var cacheRes *cacheOutcome
-	// Collect discovery until we have peers or all channels end;
-	// a cache hit during discovery wins immediately.
-	for len(attempts) < channels && peers.len() == 0 {
-		select {
-		case o := <-discCh:
-			attempts = append(attempts, o.d)
-			for _, a := range o.d.peers.list() {
-				peers.add(a)
-			}
-			if o.d.peers.len() > 0 {
-				peerVias[o.d.via] = true
-			}
-			// No per-channel progress lines: the channel that wins
-			// is named in the one success line, and a channel that
-			// did not work is named in the failure reason
-			// (discoveryFailDetail) if everything fails.
-		case c := <-cacheCh:
-			cacheRes = &c
-			if c.found {
-				return c.res, nil
-			}
-		case <-ctx.Done():
-			return nil, &previewError{"timeout", "预览超时，稍后重试"}
-		}
-	}
-	list := peers.list()
-	if len(list) == 0 {
-		if cacheRes == nil {
-			c := <-cacheCh
-			cacheRes = &c
-		}
-		if cacheRes.found {
-			return cacheRes.res, nil
-		}
-		msg := "没找到 peer：" + discoveryFailDetail(attempts) + "；已改走 HTTPS torrent 缓存：" + cacheRes.detail
-		return nil, &previewError{"no_peers", msg}
-	}
-	if len(list) > 40 {
-		list = list[:40]
-	}
 
 	type outcome struct {
 		info []byte
 		err  error
 	}
-	results := make(chan outcome, len(list))
+	results := make(chan outcome, 64)
 	sem := make(chan struct{}, 16)
-	for _, addr := range list {
-		go func(addr string) {
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			info, err := fetchMetadataFromPeer(ctx, addr, pm.InfoHash)
-			results <- outcome{info, err}
-		}(addr)
-	}
-	tried := 0
+	peerVias := map[string]bool{}
+	var attempts []previewDiscovery
+	var cacheRes *cacheOutcome
+	launched, tried := 0, 0
 	var lastErr error
-	for tried < len(list) {
+	for {
+		// Done when discovery ended, every launched peer was
+		// tried, and the cache answered.
+		if len(attempts) >= channels && tried >= launched && cacheRes != nil {
+			break
+		}
 		select {
+		case ev := <-shared.notify:
+			peerVias[ev.via] = true
+			if launched >= 40 {
+				continue
+			}
+			launched++
+			go func(addr string) {
+				sem <- struct{}{}
+				defer func() { <-sem }()
+				info, err := fetchMetadataFromPeerVia(ctx, addr, pm.InfoHash, proxy)
+				results <- outcome{info, err}
+			}(ev.addr)
+		case o := <-discCh:
+			attempts = append(attempts, o.d)
 		case o := <-results:
 			tried++
 			if o.err == nil {
 				res, perr := parseInfoFiles(o.info, pm)
 				if perr == nil {
+					n := launched
 					switch {
 					case peerVias["relay"] && peerVias["direct"]:
-						res.Channel = fmt.Sprintf("代理中继+NAS 直连并行找种（%d 个做种者）", len(list))
+						res.Channel = fmt.Sprintf("代理中继+NAS 直连并行找种（%d 个做种者）", n)
 					case peerVias["relay"]:
-						res.Channel = fmt.Sprintf("代理 UDP 中继找种（%d 个做种者）", len(list))
+						res.Channel = fmt.Sprintf("代理 UDP 中继找种（%d 个做种者）", n)
 					case peerVias["direct"]:
-						res.Channel = fmt.Sprintf("NAS 直连找种（%d 个做种者）", len(list))
+						res.Channel = fmt.Sprintf("NAS 直连找种（%d 个做种者）", n)
 					default:
-						res.Channel = fmt.Sprintf("找种网络（%d 个做种者）", len(list))
+						res.Channel = fmt.Sprintf("找种网络（%d 个做种者）", n)
 					}
 				}
 				return res, perr
@@ -1213,22 +1422,17 @@ func fetchPreviewClassic(ctx context.Context, pm *parsedMagnet, cfg netConfig) (
 			if c.found {
 				return c.res, nil
 			}
-			// cache missed; keep waiting on peers only. Nil the
-			// channel so this case stops firing.
 			cacheCh = nil
 		case <-ctx.Done():
-			return nil, &previewError{"timeout", fmt.Sprintf("预览超时：已试 %d/%d 个 peer 还没拉到元数据，稍后重试", tried, len(list))}
+			return nil, &previewError{"timeout", fmt.Sprintf("预览超时：已试 %d/%d 个 peer 还没拉到元数据，稍后重试", tried, launched)}
 		}
 	}
-	if cacheRes == nil {
-		c := <-cacheCh
-		cacheRes = &c
-	}
-	if cacheRes.found {
-		return cacheRes.res, nil
+	if launched == 0 {
+		msg := "没找到 peer：" + discoveryFailDetail(attempts) + "；已改走 HTTPS torrent 缓存：" + cacheRes.detail
+		return nil, &previewError{"no_peers", msg}
 	}
 	return nil, &previewError{"metadata_failed",
-		fmt.Sprintf("元数据拉取失败：%d 个 peer 都没给（最后错误：%v），HTTPS torrent 缓存也未拿到：%s", len(list), lastErr, cacheRes.detail)}
+		fmt.Sprintf("元数据拉取失败：%d 个 peer 都没给（最后错误：%v），HTTPS torrent 缓存也未拿到：%s", launched, lastErr, cacheRes.detail)}
 }
 
 // ---------- permanent cache (preview_cache) ----------
@@ -1518,7 +1722,7 @@ var (
 	previewJobsMu sync.Mutex
 	previewJobs   = map[string]*previewJob{} // by infohash
 	previewJobIDs = map[string]*previewJob{} // by job id
-	previewSem    = make(chan struct{}, 8)   // max concurrent fetches
+	previewSem    = make(chan struct{}, 16)  // max concurrent fetches (12 workers + manual slots)
 )
 
 // previewSuccessLogLine is the ONE success line per unpacked
@@ -1574,7 +1778,13 @@ func startPreviewJob(pm *parsedMagnet, manual, high bool) (*previewJob, bool) {
 		defer close(job.done)
 		previewSem <- struct{}{}
 		defer func() { <-previewSem }()
-		ctx, cancel := context.WithTimeout(context.Background(), previewFetchBudget)
+		budget := previewFetchBudget
+		if !manual {
+			if f, has := previewFailureGetMany([]string{pm.Hex})[pm.Hex]; !has || f.Attempts == 0 {
+				budget = previewFirstTryBudget
+			}
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), budget)
 		defer cancel()
 		res, err := previewFetch(ctx, pm)
 		if err == nil {
@@ -1629,15 +1839,15 @@ func startPreviewJob(pm *parsedMagnet, manual, high bool) (*previewJob, bool) {
 // seconds later (max 3 retries, then stop) with the reason kept
 // on the row.
 //
-// Concurrency: 6 prefetch workers through startPreviewJob/
-// previewSem (8) shared with manual clicks, so manual clicks
+// Concurrency: 12 prefetch workers through startPreviewJob/
+// previewSem (16) shared with manual clicks, so manual clicks
 // always have slots; detail-page resources queue high-priority
 // ahead of the auto-crawl backlog. Same-hash jobs are shared with
 // manual clicks, so clicking a magnet that is being prefetched
 // joins the running job instead of starting a second fetch.
 
 const (
-	previewPrefetchWorkers   = 6
+	previewPrefetchWorkers   = 12
 	previewPrefetchQueueSize = 4096
 	// Unpack retry rule: after the first failure, retry at most
 	// 3 more times, a few seconds apart (never a 5-minute wait);
@@ -1701,6 +1911,22 @@ func prefetchPreviewResourcesPrio(items []Resource, high bool, sceneLabel string
 		return 0
 	}
 	startPreviewPrefetchWorkers()
+	// Best 3 matched resources of the scene unpack first (they
+	// decide the ranking the user sees); the rest follow behind.
+	sortedItems := append([]Resource{}, items...)
+	sortResources(sortedItems)
+	topHashes := map[string]bool{}
+	for _, r := range sortedItems {
+		if len(topHashes) >= 3 {
+			break
+		}
+		if r.MatchStatus == "mismatch" || r.Unpacked {
+			continue
+		}
+		if h := resourceHexHash(r); h != "" {
+			topHashes[h] = true
+		}
+	}
 	var pms []*parsedMagnet
 	seen := map[string]bool{}
 	for _, r := range items {
@@ -1717,6 +1943,14 @@ func prefetchPreviewResourcesPrio(items []Resource, high bool, sceneLabel string
 		}
 		seen[pm.Hex] = true
 		pm.SceneLabel = sceneLabel
+		switch {
+		case high && topHashes[pm.Hex]:
+			pm.Prio = 3
+		case high:
+			pm.Prio = 2
+		case topHashes[pm.Hex]:
+			pm.Prio = 1
+		}
 		registerPreviewSceneLabel(pm)
 		pms = append(pms, pm)
 	}
@@ -1747,6 +1981,7 @@ func prefetchPreviewResourcesPrio(items []Resource, high bool, sceneLabel string
 	if len(pms) == 0 {
 		return 0
 	}
+	sort.SliceStable(pms, func(i, j int) bool { return pms[i].Prio > pms[j].Prio })
 	// No queue log line here: every caller folds the returned
 	// count into its own summary line as 已排队解包 N 条. Queue
 	// failures below （队列已满/存数据库失败） still log, with reasons.
@@ -1803,25 +2038,26 @@ var previewBacklogPut = func(pms []*parsedMagnet, high bool) (int, bool) {
 	hashes := make([]string, len(pms))
 	magnets := make([]string, len(pms))
 	labels := make([]string, len(pms))
+	prios := make([]int, len(pms))
 	for i, pm := range pms {
 		hashes[i] = pm.Hex
 		magnets[i] = pm.Raw
 		labels[i] = pm.SceneLabel
+		prios[i] = pm.Prio
+		if prios[i] == 0 && high {
+			prios[i] = 2
+		}
 		if magnets[i] == "" {
 			magnets[i] = "magnet:?xt=urn:btih:" + pm.Hex
 		}
 	}
-	prio := 0
-	if high {
-		prio = 1
-	}
 	_, err := pool.Exec(context.Background(),
 		`INSERT INTO preview_backlog(infohash,magnet,priority,queued,not_before,scene_label)
-		 SELECT h,m,$3,$4,0,l FROM unnest($1::text[],$2::text[],$5::text[]) AS t(h,m,l)
+		 SELECT h,m,pr,$4,0,l FROM unnest($1::text[],$2::text[],$5::text[],$3::int[]) AS t(h,m,l,pr)
 		 ON CONFLICT(infohash) DO UPDATE SET magnet=excluded.magnet,
 		   priority=GREATEST(preview_backlog.priority,excluded.priority),
 		   scene_label=CASE WHEN excluded.scene_label<>'' THEN excluded.scene_label ELSE preview_backlog.scene_label END`,
-		hashes, magnets, prio, time.Now().Unix(), labels)
+		hashes, magnets, prios, time.Now().Unix(), labels)
 	if err != nil {
 		logWarn("磁力预览解包队列存数据库失败：本批 %d 条，原因 %v；退回内存队列，容器重启后这批可能要重新排队", len(pms), err)
 		return 0, false
@@ -1849,8 +2085,9 @@ var previewBacklogClaim = func() (*parsedMagnet, bool) {
 		return nil, false
 	}
 	pm.SceneLabel = label
+	pm.Prio = prio
 	registerPreviewSceneLabel(pm)
-	return pm, prio > 0
+	return pm, prio >= 2
 }
 
 var previewBacklogRetry = func(pm *parsedMagnet, delay time.Duration, high bool) {
@@ -1882,9 +2119,9 @@ var previewBacklogRetry = func(pm *parsedMagnet, delay time.Duration, high bool)
 	if magnet == "" {
 		magnet = "magnet:?xt=urn:btih:" + pm.Hex
 	}
-	prio := 0
-	if high {
-		prio = 1
+	prio := pm.Prio
+	if prio == 0 && high {
+		prio = 2
 	}
 	now := time.Now().Unix()
 	_, _ = pool.Exec(context.Background(),

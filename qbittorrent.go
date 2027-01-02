@@ -23,7 +23,7 @@ const qbPreviewTag = "tps-preview"
 // qbPollInterval is a var so tests don't wait real seconds.
 var qbPollInterval = time.Second
 
-// normalizePreviewMode: auto (relay DHT -> HTTPS cache -> qB fallback)
+// normalizePreviewMode: auto (DHT/cache and qB in parallel, first wins)
 // | qb (qB first) | noqb (never use qB). Anything else means auto.
 func normalizePreviewMode(s string) string {
 	switch strings.ToLower(strings.TrimSpace(s)) {

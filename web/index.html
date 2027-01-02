@@ -1869,7 +1869,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <div id="topprogress" aria-hidden="true"></div>
 <canvas id="snowbg" aria-hidden="true"></canvas>
 
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-0947</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-0953</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -3593,7 +3593,8 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <div class="wikicard" id="wiki-res"><h2>资源与解包</h2><ul>
  <li>详情页资源只靠你上传启用的插件搜索，加上用户上传的资源一起显示；搜到的结果永久缓存进数据库，已有资源不重复搜索，点「重新搜索资源」才重搜；转投到的场景下次进入详情页会自动触发一次手动搜索（只一次，搜完标记不再重复；之后再有新资源转投进来会再触发一次）。单部搜索已加速：详情页 4 个同时抓、同一详情页只抓一次，搜到匹配资源先显示、其余源后台继续搜完自动更新；某个源没搜完（搜索页/详情页打开失败）会被标记，下次打开详情页已有资源先显示、只后台补搜没搜完的源，补完清标记，已有资源不丢；同一部片同时被批量/自动获取和详情页搜索时，后搜完的那份不会覆盖先缓存的更新结果，批量搜到空也冲不掉详情页刚找到的资源；慢源最多等 25 秒先返回已搜到的；批量搜索和自动获取的低频限速不变。</li>
  <li>只解包匹配的上的资源：拉到匹配资源就自动后台解包，匹配真实体积和文件名；暗淡弱化的不匹配资源不自动解包（想看可点「预览」手动解包）；已解包且内容匹配的排前面，无法解包的排后面，组内按 4K中字＞4K＞1080p中字＞1080p＞720p、同级体积大的在前，解包完成实时重新排序。</li>
- <li>解包失败时资源行只显示一句短提示（如「解包失败 · 无人做种 · 正在重试」），不再把找种、缓存源、qB 的整串失败过程铺满页面；完整原因保留在日志里。失败后几秒自动重试，最多重试 3 次，还不行就停下不再自动重试，想再试点「预览」手动重试。</li>
+ <li>解包提速：找到第一个做种者立刻拉文件清单（NAS 直连和代理两条路同时连做种者、谁通谁用，后找到的做种者陆续加入）；找种节点缓存热连接、下一条不用冷启动；每部片先解最优 3 条、其余排后面；12 个工人并行解包，没人做种的死磁力首试 20 秒先让路、稍后重试，不堵后面的；配了 qBittorrent 时自动方式下 qB 与找种/缓存源并行、谁先拿到清单谁赢。</li>
+<li>解包失败时资源行只显示一句短提示（如「解包失败 · 无人做种 · 正在重试」），不再把找种、缓存源、qB 的整串失败过程铺满页面；完整原因保留在日志里。失败后几秒自动重试，最多重试 3 次，还不行就停下不再自动重试，想再试点「预览」手动重试。</li>
  <li>不匹配的资源整行暗淡弱化（降饱和、细边框、灰色警告标），列在下方并说明原因；悬停或选中时恢复清晰，方便查看和下载，不计入「已有资源」。</li>
 <li>不匹配资源转投：与本片不匹配的资源如果其实是另一部片的（比如在这部搜到了同演员另一部的资源），后台会按同样的强组合规则去匹配其他场景，匹配到就把磁力缓存进那部片的详情页（来源标「转投 · 原来源」、后台解包、也进「最近」页）；本页仍按不匹配显示，不会拿走。没匹配到其他场景的就只在本页列为不匹配。同一条磁力只转投判定一次，不会反复查。</li>
  <li>每条资源可预览文件清单、打开原站、复制磁链、下载到 115；也可以点「我来分享」上传磁力，分享标题会按「片商.年月日 片名」自动生成（如 DirtyMasseur.21.01.31 Hands All Over Her，片商和日期用点号连写、中间没有空格），选分辨率、来源、字幕后自动补到标题后面（手动改过不再覆盖，可点「自动格式」重新生成）。资源下方「搜索记录」点开后不会因后台解包刷新自动折叠，自己点一下才收起。</li></ul></div>
@@ -5683,17 +5684,17 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <div class="setrow"><div class="lab"><b>测试 FlareSolverr</b><small>调用 sessions.list，最长等 75 秒</small></div>
   <div class="ctl"><button class="ghost" onclick="testNet('flaresolverr')">测试 FlareSolverr</button><span id="test-flaresolverr"></span></div></div></div>
   <div class="savebar"><button class="savebtn" onclick="saveSettings()">保存修改</button></div>`;
- else if(setTab==='network'&&setSub==='qb')body=`<div class="setcard"><h2>qBittorrent 预览兜底<span class="qtip" data-tip="磁力预览读不到文件清单时（DHT 无回应、缓存服务没收录），把磁力塞给你的 qBittorrent：暂停添加只解析元数据，读完文件清单就删任务，不下载内容、不删文件。&#10;什么时候需要：预览经常失败、或想优先用 qB 解包时。qB 需开启 Web UI。">?</span></h2>
-  <p><small>预览兜底：磁力以暂停状态添加（标签 tps-preview），只读文件清单，读完删任务、不删文件、不下载内容。你自己已在下的同一任务只读不删。成功结果永久缓存，下次秒开。</small></p>
-  <div class="setrow"><div class="lab"><b>qBittorrent 地址</b><small>Web UI 地址，如 http://10.10.10.10:8080，清空保存即停用兜底</small></div>
+ else if(setTab==='network'&&setSub==='qb')body=`<div class="setcard"><h2>qBittorrent 预览并行解包<span class="qtip" data-tip="磁力预览读不到文件清单时（DHT 无回应、缓存服务没收录），把磁力塞给你的 qBittorrent：暂停添加只解析元数据，读完文件清单就删任务，不下载内容、不删文件。&#10;什么时候需要：预览经常失败、或想优先用 qB 解包时。qB 需开启 Web UI。">?</span></h2>
+  <p><small>并行解包：磁力以暂停状态添加（标签 tps-preview），只读文件清单，读完删任务、不删文件、不下载内容。你自己已在下的同一任务只读不删。成功结果永久缓存，下次秒开。</small></p>
+  <div class="setrow"><div class="lab"><b>qBittorrent 地址</b><small>Web UI 地址，如 http://10.10.10.10:8080，清空保存即停用 qB 并行解包</small></div>
   <div class="ctl"><input id="qb_url" value="${esc(s.qb_url||'')}" placeholder="http://10.10.10.10:8080"></div></div>
   <div class="setrow"><div class="lab"><b>用户名</b><small>Web UI 用户名；开了本地免认证可留空</small></div>
   <div class="ctl"><input id="qb_user" value="${esc(s.qb_user||'')}"></div></div>
   <div class="setrow"><div class="lab"><b>密码</b><small>${s.qb_pass_set?'已设置，留空不改，保存后不回显':'留空不改，保存后不回显'}</small></div>
   <div class="ctl"><input id="qb_pass" type="password" placeholder="留空不改" autocomplete="new-password"></div></div>
-  <div class="setrow"><div class="lab"><b>预览优先方式<span class="qtip" data-tip="自动：先经代理中继 DHT，再 HTTPS 缓存，都读不到才用 qB 兜底。&#10;优先 qB：先塞 qB 解包，失败再走中继/缓存，适合 UDP 被拦又常预览的。&#10;不用 qB：完全不把磁力交给 qB。">?</span></b><small>自动最省事；UDP 被拦、预览老失败可选优先 qB</small></div>
+  <div class="setrow"><div class="lab"><b>预览优先方式<span class="qtip" data-tip="自动：代理中继/直连找种、HTTPS 缓存、qB 同时跑，谁先拿到文件清单谁赢。&#10;优先 qB：先塞 qB 解包，失败再走中继/缓存，适合 UDP 被拦又常预览的。&#10;不用 qB：完全不把磁力交给 qB。">?</span></b><small>自动最省事；UDP 被拦、预览老失败可选优先 qB</small></div>
   <div class="ctl"><select id="preview_mode">
-  <option value="auto" ${!s.preview_mode||s.preview_mode==='auto'?'selected':''}>自动（中继 DHT→HTTPS 缓存→qB 兜底）</option>
+  <option value="auto" ${!s.preview_mode||s.preview_mode==='auto'?'selected':''}>自动（找种/缓存与 qB 并行，谁先拿到谁赢）</option>
   <option value="qb" ${s.preview_mode==='qb'?'selected':''}>优先 qB 解包预览</option>
   <option value="noqb" ${s.preview_mode==='noqb'?'selected':''}>不用 qB</option></select></div></div>
   <div class="setrow"><div class="lab"><b>测试连接</b><small>用当前填写（未保存也可测）登录并读 qB 版本</small></div>
