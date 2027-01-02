@@ -47,8 +47,10 @@ func TestMatchRulesAutoCombosAndDefaults(t *testing.T) {
 			t.Errorf("auto combo %s enabled by default, want disabled", comboKey(r.Tags))
 		}
 	}
-	if !cfg.SwappedDate || !cfg.Aux {
-		t.Errorf("default exceptions swapped=%v aux=%v, want both on", cfg.SwappedDate, cfg.Aux)
+	if !cfg.SwappedDate || !cfg.Aux || !cfg.missingDateOn() || !cfg.missingTitleOn() ||
+		!cfg.dateDiffOn() || !cfg.performerIncompleteOn() ||
+		!cfg.siteMismatchOn() || !cfg.siteIncompleteOn() {
+		t.Errorf("default weak switches not all on: %+v", cfg)
 	}
 }
 
@@ -87,7 +89,7 @@ func TestEvalMatchRules(t *testing.T) {
 		{Tags: []string{"code", "date"}, Enabled: true},
 		{Tags: []string{"site", "date"}, Enabled: false},
 		{Tags: []string{"date", "code"}, Enabled: true}, // duplicate, dropped
-		{Tags: []string{"bogus"}, Enabled: true},         // unknown tag, dropped
+		{Tags: []string{"bogus"}, Enabled: true},        // unknown tag, dropped
 	}})
 	if len(custom.Rules) != 2 || comboKey(custom.Rules[0].Tags) != "date+code" {
 		t.Fatalf("custom rules = %+v, want [date+code site+date]", custom.Rules)
@@ -156,5 +158,125 @@ func TestDateOffByOneNoteAndSortLastOfMatched(t *testing.T) {
 	}
 	if strings.Contains(string(html), `class="res${r.match_status==='mismatch'?' mismatch':''}${r.date_note?`+"`"+`<span`) {
 		t.Fatal("date-note badge markup inside class attribute")
+	}
+}
+
+// Weak matches each have their own switch (user, 2027-01-02:
+// 日期差、月日写反、演员名不全、片商不全，每一个单独一个
+// 开关；缺日期、缺标题、片商不一致同样各一个）. Defaults all
+// on, old configs without the new fields default on, and
+// turning one off rejects only that weak match.
+func TestWeakMatchSwitchesEachOwn(t *testing.T) {
+	defer saveMatchRules(defaultMatchRules())
+	set := func(mut func(*matchRuleConfig)) {
+		cfg := defaultMatchRules()
+		mut(&cfg)
+		saveMatchRules(cfg)
+	}
+	off := func(p **bool) { *p = boolPtr(false) }
+
+	// Old config (new fields absent) defaults every weak
+	// switch on; explicit false survives normalize.
+	old := normalizeMatchRules(matchRuleConfig{Rules: defaultMatchRules().Rules, SwappedDate: true, Aux: true})
+	if !old.missingDateOn() || !old.missingTitleOn() || !old.dateDiffOn() ||
+		!old.performerIncompleteOn() || !old.siteMismatchOn() || !old.siteIncompleteOn() {
+		t.Fatalf("old config weak switches not defaulted on: %+v", old)
+	}
+
+	near := Scene{Site: "MILFY", Date: "2024-12-12", Title: "Busty Cougar Loves Deep Anal",
+		Performers: []string{"Silvia Saige", "Dante Colle"}}
+	nearName := "Milfy 24 12 11 Silvia Saige Busty Cougar Loves Deep Anal"
+	swapped := Scene{Site: "MILFY", Date: "2024-12-11", Title: "Busty Cougar Loves Deep Anal",
+		Performers: []string{"Silvia Saige", "Dante Colle"}}
+	swappedName := "Milfy 24 11 12 Silvia Saige Busty Cougar Loves Deep Anal"
+	far := Scene{Site: "MILFY", Date: "2023-05-31", Title: "Anal Obsessed Housewife Has A Taste For BBC",
+		Performers: []string{"Lauren Phillips", "Isiah Maxwell"}}
+	farName := "Milfy.23.05.22.Lauren.Phillips.Anal.Obsessed.Housewife.Has.A.Tas"
+	variant := Scene{Site: "MILFY", Date: "2023-11-15", Title: "Sexy MILF Models Charli and Rachael Share Fans BBC",
+		Performers: []string{"Charli Phoenix", "Rachael Cavalli", "Anton Harden"}}
+	variantName := "Milfy 23 11 15 Charlie Phoenix And Rachael Cavalli XXX 480p MP4"
+	siteBad := Scene{Site: "Ricky's Room", Date: "2026-09-10", Title: "Roxie Sinner Episode",
+		Performers: []string{"Princess Emily", "Roxie Sinner", "Chocolate God", "Ricky Johnson"}}
+	siteBadName := "RickysResort 26 09 10 Roxie Sinner Episode XXX 1080p MP4-P2P"
+	siteShort := Scene{Site: "Bellesa Blind Date", Date: "2026-10-23", Title: "Episode 211: Sky & Joey",
+		Performers: []string{"Sky Pierce", "Joey Avalon"}}
+	siteShortName := "[Bellesa] Sky Pierce Episode 211 (26.10.23) [720p][x264][xFans].mp4"
+
+	check := func(sc Scene, name, want string) {
+		t.Helper()
+		st, reasons := verifyMatch(sc, deriveCodes(sc), []string{name})
+		if want == "ok" && st != "ok" {
+			t.Fatalf("%q: status=%s reasons=%v, want ok", name, st, reasons)
+		}
+		if want != "ok" && st == "ok" {
+			t.Fatalf("%q: status=ok reasons=%v, want not ok", name, reasons)
+		}
+	}
+
+	set(func(c *matchRuleConfig) {})
+	check(near, nearName, "ok")
+	check(swapped, swappedName, "ok")
+	check(far, farName, "ok")
+	check(variant, variantName, "ok")
+	check(siteBad, siteBadName, "ok")
+	check(siteShort, siteShortName, "ok")
+
+	// 日期差 off: near + far rejected, 月日写反 still works.
+	set(func(c *matchRuleConfig) { off(&c.DateDiff) })
+	check(near, nearName, "mismatch")
+	check(far, farName, "mismatch")
+	check(swapped, swappedName, "ok")
+	// 月日写反 off: swapped rejected, 日期差 still works.
+	set(func(c *matchRuleConfig) { c.SwappedDate = false })
+	check(swapped, swappedName, "mismatch")
+	check(near, nearName, "ok")
+	// Each remaining switch rejects only its own weak match.
+	set(func(c *matchRuleConfig) { off(&c.PerformerIncomplete) })
+	check(variant, variantName, "mismatch")
+	check(near, nearName, "ok")
+	set(func(c *matchRuleConfig) { off(&c.SiteMismatch) })
+	check(siteBad, siteBadName, "mismatch")
+	check(siteShort, siteShortName, "ok")
+	set(func(c *matchRuleConfig) { off(&c.SiteIncomplete) })
+	check(siteShort, siteShortName, "mismatch")
+	check(siteBad, siteBadName, "ok")
+
+	// 缺日期 / 缺标题 gate the site+cast-unique weak match.
+	cast := []string{"Maitland Ward", "Phoenix Marie", "Brandi Love",
+		"Christy Canyon", "Serenity Cox"}
+	name := "Milfy - Maitland Ward, Phoenix Marie, Brandi Love, Christy Canyon, Serenity Cox"
+	id := guessRSSIdentity(name)
+	sc := Scene{Site: "MILFY", Date: "2024-09-18", Title: "American MILF Episode 5",
+		Performers: append(append([]string{}, cast...), "Jason Luv")}
+	set(func(c *matchRuleConfig) {})
+	if _, ok := weakSiteCastNote(sc, []rssIdentity{id}, nil, []string{name}); !ok {
+		t.Fatal("missing date+title weak match rejected with switches on")
+	}
+	set(func(c *matchRuleConfig) { off(&c.MissingDate) })
+	if _, ok := weakSiteCastNote(sc, []rssIdentity{id}, nil, []string{name}); ok {
+		t.Fatal("缺日期 switch off but weak match accepted")
+	}
+	dated := id
+	dated.Date = "2024-09-18"
+	if _, ok := weakSiteCastNote(sc, []rssIdentity{dated}, nil, []string{name}); !ok {
+		t.Fatal("缺标题-only weak match rejected by 缺日期 switch")
+	}
+	set(func(c *matchRuleConfig) { off(&c.MissingTitle) })
+	if _, ok := weakSiteCastNote(sc, []rssIdentity{dated}, nil, []string{name}); ok {
+		t.Fatal("缺标题 switch off but weak match accepted")
+	}
+	// Settings page lists every weak switch separately.
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"缺日期也认", "缺标题也认", "日期差也认", "月日写反也认",
+		"演员名不全也认", "片商不一致也认", "片商不全也认",
+		"每一个单独一个开关",
+	} {
+		if !strings.Contains(string(html), want) {
+			t.Errorf("web/index.html missing weak switch %q", want)
+		}
 	}
 }

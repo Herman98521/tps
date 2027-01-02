@@ -1116,6 +1116,7 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 	if hay == "" || strings.HasPrefix(joined, "未命名资源") {
 		return "unknown", nil
 	}
+	cfg := loadMatchRules()
 	reasons := []string{}
 	addReason := func(r string) {
 		for _, x := range reasons {
@@ -1203,8 +1204,15 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 	siteShort := false
 	if !siteOK && sitePrefixNote(sc, names) {
 		// "[Bellesa]" for Bellesa Blind Date: same brand
-		// written short — site counts, labelled 片商不全.
-		siteOK, siteShort = true, true
+		// written short — site counts, labelled 片商不全,
+		// unless that weak match's own switch is off, in
+		// which case it is a site mismatch like any other
+		// (user, 2027-01-02: 每一个单独一个开关).
+		if cfg.siteIncompleteOn() {
+			siteOK, siteShort = true, true
+		} else {
+			addReason("片商不一致")
+		}
 	}
 	if !dateOK && siteOK {
 		// compact accepted-order date glued to the site code,
@@ -1259,7 +1267,6 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 	// sorted, order/toggles/mode editable in 设置 → 插件 →
 	// 资源匹配逻辑. Defaults are his agreed 12 combinations;
 	// site+performers alone only finds candidates.
-	cfg := loadMatchRules()
 	// Month/day written swapped in the resource name
 	// (24.11.12 for a 2024-12-11 scene) is a naming typo, not
 	// a different scene, when title, site and a named
@@ -1268,7 +1275,9 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 	// matched (user, 2027-01-02: 月日写反也排已匹配最后，
 	// 写明原因标签）.
 	swappedAccepted := false
-	if cfg.SwappedDate && (dateSwapped || dateNear) && !dateOK && siteOK &&
+	// 月日写反 and 日期差 (early/late 1-2 days) are separate
+	// switches: turning one off must not disable the other.
+	if ((cfg.SwappedDate && dateSwapped) || (cfg.dateDiffOn() && dateNear)) && !dateOK && siteOK &&
 		(titleExact || cov >= 0.5) {
 		// Corroboration: a named scene performer, or the
 		// Episode-number performer carried in the title
@@ -1304,19 +1313,26 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 			epVariant = true
 		}
 	}
+	perfVariant := performerVariantNamed(sc, names, hay) || epVariant
+	if perfVariant && !cfg.performerIncompleteOn() {
+		// 演员名不全 switch off: a variant/truncated/extra-
+		// surname performer name no longer counts as that
+		// performer, even if site+date alone would hit.
+		addReason("演员不一致")
+	}
 	matchNote := ""
 	{
 		parts := []string{}
 		if swappedAccepted {
 			parts = append(parts, "月日写反")
 		}
-		if dateNear && dateNearNote != "" && dateOK {
+		if cfg.dateDiffOn() && dateNear && dateNearNote != "" && dateOK {
 			parts = append(parts, dateNearNote)
 		}
-		if performerVariantNamed(sc, names, hay) || epVariant {
+		if perfVariant && cfg.performerIncompleteOn() {
 			parts = append(parts, "演员名不全")
 		}
-		if siteShort {
+		if siteShort && cfg.siteIncompleteOn() {
 			parts = append(parts, "片商不全")
 		}
 		matchNote = strings.Join(parts, "、")
@@ -1346,18 +1362,20 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 	// label, labelled 片商不一致 and sorted last among the
 	// matched (user, 2027-01-02). Candidate ambiguity (two
 	// scenes tying) is still refused by the caller.
-	if conflict == "片商不一致" && dateOK && titleExact && namedPerf >= 1 &&
+	if cfg.siteMismatchOn() && conflict == "片商不一致" && dateOK && titleExact && namedPerf >= 1 &&
 		len(reasons) == 0 {
 		note := "片商不一致"
-		if performerVariantNamed(sc, names, hay) || epVariant {
+		if perfVariant {
 			note += "、演员名不全"
 		}
 		return "ok", []string{note}
 	}
-	if dateFarDays > 2 && !dateOK && siteOK && namedPerf >= 1 &&
+	// A swapped month/day must not sneak back in as 日期差N天
+	// when the 月日写反 switch is off: they are separate switches.
+	if cfg.dateDiffOn() && !dateSwapped && dateFarDays > 2 && !dateOK && siteOK && namedPerf >= 1 &&
 		(titleExact || cov >= 0.6) && conflict == "" && len(reasons) == 0 {
 		note := "日期差" + itoa(dateFarDays) + "天"
-		if performerVariantNamed(sc, names, hay) || epVariant {
+		if perfVariant {
 			note += "、演员名不全"
 		}
 		if siteShort {

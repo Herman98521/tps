@@ -41,10 +41,49 @@ type matchComboRule struct {
 
 type matchRuleConfig struct {
 	Rules []matchComboRule `json:"rules"`
+	// Weak matches each have their own switch (user,
+	// 2027-01-02: 日期差、月日写反、演员名不全、片商不全，
+	// 每一个单独一个开关). Pointer bools so a config saved
+	// before a switch existed (field absent) defaults to on,
+	// matching the behaviour it was saved under; only an
+	// explicit false turns that weak match off.
+	MissingDate         *bool `json:"missing_date,omitempty"`
+	MissingTitle        *bool `json:"missing_title,omitempty"`
+	DateDiff            *bool `json:"date_diff,omitempty"`
+	PerformerIncomplete *bool `json:"performer_incomplete,omitempty"`
+	SiteMismatch        *bool `json:"site_mismatch,omitempty"`
+	SiteIncomplete      *bool `json:"site_incomplete,omitempty"`
 	// SwappedDate: 月日写反但片商+标题+演员全对时按写错日期认.
+	// Its own switch, separate from 日期差 (early/late/far).
 	SwappedDate bool `json:"swapped_date"`
 	// Aux: 导演/时长/文件结构等辅助信号帮忙确认.
 	Aux bool `json:"aux"`
+}
+
+func boolPtr(v bool) *bool { return &v }
+
+// weakOn: absent (old config) means on.
+func weakOn(p *bool) bool { return p == nil || *p }
+
+func (c matchRuleConfig) missingDateOn() bool         { return weakOn(c.MissingDate) }
+func (c matchRuleConfig) missingTitleOn() bool        { return weakOn(c.MissingTitle) }
+func (c matchRuleConfig) dateDiffOn() bool            { return weakOn(c.DateDiff) }
+func (c matchRuleConfig) performerIncompleteOn() bool { return weakOn(c.PerformerIncomplete) }
+func (c matchRuleConfig) siteMismatchOn() bool        { return weakOn(c.SiteMismatch) }
+func (c matchRuleConfig) siteIncompleteOn() bool      { return weakOn(c.SiteIncomplete) }
+
+// cloneWeakSwitches copies the weak-match switches, filling
+// absent ones with explicit true so the settings page and the
+// saved JSON always carry every switch.
+func cloneWeakSwitches(cfg matchRuleConfig) matchRuleConfig {
+	fill := func(p *bool) *bool { return boolPtr(weakOn(p)) }
+	cfg.MissingDate = fill(cfg.MissingDate)
+	cfg.MissingTitle = fill(cfg.MissingTitle)
+	cfg.DateDiff = fill(cfg.DateDiff)
+	cfg.PerformerIncomplete = fill(cfg.PerformerIncomplete)
+	cfg.SiteMismatch = fill(cfg.SiteMismatch)
+	cfg.SiteIncomplete = fill(cfg.SiteIncomplete)
+	return cfg
 }
 
 // allTagCombos generates every non-empty combination of the
@@ -133,7 +172,7 @@ func defaultMatchRules() matchRuleConfig {
 		}
 		rules = append(rules, matchComboRule{Tags: tags, Enabled: false})
 	}
-	return matchRuleConfig{Rules: rules, SwappedDate: true, Aux: true}
+	return cloneWeakSwitches(matchRuleConfig{Rules: rules, SwappedDate: true, Aux: true})
 }
 
 // normalizeMatchRules validates a saved/posted config: known
@@ -141,7 +180,12 @@ func defaultMatchRules() matchRuleConfig {
 // combinations dropped (first wins, it has the higher
 // priority), unknown modes treated as 认.
 func normalizeMatchRules(cfg matchRuleConfig) matchRuleConfig {
-	out := matchRuleConfig{SwappedDate: cfg.SwappedDate, Aux: cfg.Aux}
+	out := cloneWeakSwitches(matchRuleConfig{
+		MissingDate: cfg.MissingDate, MissingTitle: cfg.MissingTitle,
+		DateDiff: cfg.DateDiff, PerformerIncomplete: cfg.PerformerIncomplete,
+		SiteMismatch: cfg.SiteMismatch, SiteIncomplete: cfg.SiteIncomplete,
+		SwappedDate: cfg.SwappedDate, Aux: cfg.Aux,
+	})
 	seen := map[string]bool{}
 	for _, r := range cfg.Rules {
 		set := map[string]bool{}

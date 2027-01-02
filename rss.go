@@ -975,20 +975,25 @@ func rssDistinguishScore(sc Scene, ids []rssIdentity, restTitles, names []string
 // names what is missing （缺日期 / 缺标题） for the row label;
 // such rows sort last among the matched, like 日期差一天.
 func weakSiteCastNote(sc Scene, ids []rssIdentity, restTitles, names []string) (string, bool) {
-	// Site in the name must be this scene's site.
-	siteOK := false
+	cfg := loadMatchRules()
+	// Site in the name must be this scene's site. A site
+	// written short (prefix/containment only) is the
+	// 片商不全 weak match and needs its own switch on.
+	siteOK, siteShort := false, false
 	for _, id := range ids {
 		if id.Site == "" {
 			continue
 		}
 		k := normKey(id.Site)
 		for _, a := range siteAliases(sc) {
-			if a == k || strings.Contains(a, k) || strings.Contains(k, a) {
+			if a == k {
 				siteOK = true
+			} else if strings.Contains(a, k) || strings.Contains(k, a) {
+				siteShort = true
 			}
 		}
 	}
-	if !siteOK {
+	if !siteOK && !(siteShort && cfg.siteIncompleteOn()) {
 		return "", false
 	}
 	dateMissing, dateNote := true, ""
@@ -1001,6 +1006,9 @@ func weakSiteCastNote(sc Scene, ids []rssIdentity, restTitles, names []string) (
 		switch {
 		case id.Date == target:
 		case dateOffByOne(id.Date, target):
+			if !cfg.dateDiffOn() {
+				return "", false
+			}
 			if id.Date < target {
 				dateNote = "日期早一天"
 			} else {
@@ -1010,6 +1018,9 @@ func weakSiteCastNote(sc Scene, ids []rssIdentity, restTitles, names []string) (
 			// Month/day swapped is a naming typo, not a
 			// conflict (same exception as verifyMatch);
 			// label it 月日写反 like the strong path.
+			if !cfg.SwappedDate {
+				return "", false
+			}
 			if m := isoDateRe.FindStringSubmatch(sc.Date); m == nil ||
 				id.Date != m[1]+"-"+m[3]+"-"+m[2] {
 				return "", false
@@ -1035,6 +1046,13 @@ func weakSiteCastNote(sc Scene, ids []rssIdentity, restTitles, names []string) (
 	if !dateMissing && !titleMissing && dateNote == "" {
 		// Date and title both present and fitting: the strong
 		// combinations decide, no weak label needed.
+		return "", false
+	}
+	// 缺日期 / 缺标题 each have their own switch: if the
+	// name is missing a field whose switch is off, the
+	// site+cast-unique weak match does not apply.
+	if (dateMissing && !cfg.missingDateOn()) ||
+		(titleMissing && !cfg.missingTitleOn()) {
 		return "", false
 	}
 	parts := []string{}
@@ -1570,6 +1588,9 @@ picked:
 				r.DateNote = weakNote[k]
 				if performerVariantNamed(c.sc, []string{r.Name, entry.Title},
 					normKey(r.Name+" "+entry.Title)) {
+					if !loadMatchRules().performerIncompleteOn() {
+						return Scene{}, nil, "演员名不全开关已关，演员名写法不同不按同一人认"
+					}
 					r.DateNote += "、演员名不全"
 				}
 				matched = append(matched, r)
