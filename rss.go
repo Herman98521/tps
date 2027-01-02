@@ -1904,6 +1904,33 @@ func lookupRedirectOrigin(magnets []Resource) Scene {
 		}
 		return sc
 	}
+	// Fallback: find a resource_cache row where this magnet sits
+	// as mismatch and resolve that row's scene — every redirect
+	// notification must carry 原场景 (user, 2027-01-02).
+	for _, r := range magnets {
+		h := strings.ToLower(strings.TrimSpace(r.Hash))
+		if h == "" {
+			continue
+		}
+		rows, err := pool.Query(context.Background(), `
+SELECT code FROM resource_cache
+WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(
+  CASE WHEN jsonb_typeof(data->'items')='array' THEN data->'items' ELSE '[]'::jsonb END) e
+  WHERE lower(COALESCE(e->>'hash',''))=$1 AND e->>'match_status'='mismatch')`, h)
+		if err != nil {
+			continue
+		}
+		for rows.Next() {
+			var code string
+			if rows.Scan(&code) == nil {
+				if o := resolveOriginScene(code); sceneSlugOf(o) != "" {
+					rows.Close()
+					return o
+				}
+			}
+		}
+		rows.Close()
+	}
 	return Scene{}
 }
 
@@ -1947,6 +1974,9 @@ func notifyRedirect(sc Scene, from Scene, magnets []Resource, source string) {
 		"time":    time.Now().Format("2006-01-02 15:04"),
 	}
 	text := renderNotifyTemplateRaw(cfg.RedirectTemplate, vars, map[string]bool{"magnets": true, "scene_link": true, "origin_link": true})
+	if vars["origin_link"] != "" && !strings.Contains(text, "原场景") {
+		text += "\n" + strings.TrimSpace(vars["origin_link"])
+	}
 	poster := posterLargeURL(strings.TrimSpace(sc.Poster))
 	// A photo caption caps at 1024 chars; name+code-block magnets
 	// blow past that fast. Oversize: cover with a short caption,

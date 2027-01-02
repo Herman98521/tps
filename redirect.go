@@ -446,6 +446,17 @@ func resolveOriginScene(cacheKey string) Scene {
 			sc.Slug = slug
 			return sc
 		}
+		// Search rows are keyed by normKey(codes[0]), which for
+		// codeless western scenes is the site+date variant
+		// (milfy260101) — title/code/slug alone never match it,
+		// so MILFY-style origins resolved to nothing and the
+		// notification lost its 原场景 link (user, 2027-01-02).
+		for _, c := range deriveCodes(sc) {
+			if normKey(c) == suffix {
+				sc.Slug = slug
+				return sc
+			}
+		}
 	}
 	return Scene{}
 }
@@ -487,7 +498,7 @@ func runRedirectSweep(manual bool) {
 	// it was found under, so the redirect notification can
 	// link 原场景 even when no per-scene redirect record exists
 	// yet (user, 2027-01-02: 有的转投通知没有原场景链接).
-	originKeyByHash := map[string]string{}
+	originKeysByHash := map[string][]string{}
 	for rows.Next() {
 		var code string
 		var data []byte
@@ -500,9 +511,7 @@ func runRedirectSweep(manual bool) {
 			for _, r := range d.Items {
 				h := strings.ToLower(strings.TrimSpace(r.Hash))
 				if r.MatchStatus == "mismatch" && validBtihHash(h) {
-					if _, ok := originKeyByHash[h]; !ok {
-						originKeyByHash[h] = code
-					}
+					originKeysByHash[h] = append(originKeysByHash[h], code)
 				}
 			}
 		}
@@ -681,12 +690,15 @@ func runRedirectSweep(manual bool) {
 					markRedirectSearchPending(sc)
 					origin := Scene{}
 					for _, r := range storedRes {
-						if key, ok := originKeyByHash[strings.ToLower(r.Hash)]; ok {
+						for _, key := range originKeysByHash[strings.ToLower(r.Hash)] {
 							if o := resolveOriginScene(key); sceneSlugOf(o) != "" &&
 								sceneSlugOf(o) != sceneSlugOf(sc) {
 								origin = o
 								break
 							}
+						}
+						if sceneSlugOf(origin) != "" {
+							break
 						}
 					}
 					if sceneSlugOf(origin) != "" {

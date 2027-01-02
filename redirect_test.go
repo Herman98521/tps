@@ -183,7 +183,7 @@ func TestRedirectSweepWiring(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(src, "originKeyByHash") || !strings.Contains(src, "resolveOriginScene") {
+	if !strings.Contains(src, "originKeysByHash") || !strings.Contains(src, "resolveOriginScene") || !strings.Contains(src, "deriveCodes(sc)") {
 		t.Fatal("sweep origin-scene recovery missing")
 	}
 	if !strings.Contains(string(rss), "tpdbCandidateChunk") ||
