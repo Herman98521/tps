@@ -141,6 +141,13 @@ func TestRedirectSweepWiring(t *testing.T) {
 			t.Fatalf("frontend missing %s", want)
 		}
 	}
+	// 失败列表打开后自动折叠 (user, 2027-01-02): poll must keep
+	// the open state + list scroll, and skip redraw when unchanged.
+	for _, want := range []string{"redirectSweepFailOpen", "redirectSweepFailSig", "redirectSweepFailList", "ontoggle=\"redirectSweepFailOpen=this.open\""} {
+		if !strings.Contains(string(raw), want) {
+			t.Fatalf("frontend missing sweep failure open-state %s", want)
+		}
+	}
 	raw, err = os.ReadFile("redirect.go")
 	if err != nil {
 		t.Fatal(err)
