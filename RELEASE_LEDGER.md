@@ -1,3 +1,13 @@
+# Release ledger — 2027.01.02-2337（顶部粉色进度条不消失/反复出现）
+
+原话：「这个进度条什么时候才会消失？有时候显示好几次，有时候明明加载完了好久都不消失，有时候马上就消失了。」（2027-01-02 23:26，截图红圈圈屏幕最顶部粉条，2311 首页第 8 页）→「我说的是这个进度条解决了吗」（23:34；上一版误解成初始数据库进度条，这版修的是顶部页面加载条）
+
+- [x] 根因一（卡着不消失）：progressDone 完成时重查 _progSuppress，预取下一页 suppression 开着期间完成的前台请求不减 _progPending，计数泄漏、粉条卡 ~90% 永不消失；被抑制请求在 suppression 解除后完成还会偷减别人的计数。修：progressStart 返回 counted token，progressDone(counted) 只认 token，api/tpdbFetch 两处调用点传回 token
+- [x] 根因二（反复显示好几次）：progressBackground 先判 method!=='GET' 直接算前台，resource-counts/marks 每 3 秒 POST 轮询触发粉条；initialdb/status 每 3 秒、redirect/sweep、RSS poll、详情 silent loadRes 每 1.5 秒同样是前台。修：resource-counts/marks/initialdb/status 不分方法算后台，GET 轮询名单加 redirect/sweep、115/qr/status，pollRSS 与 silent loadRes 传 noProgress
+- [x] 根因三（马上消失/闪烁）：显示延迟 120ms→200ms，200ms 内加载完不露头；_progShown 记录是否真显示过，显示过才走满 260ms 后消失，没显示过直接清零
+- [x] 验证：node 模拟三场景（前台在 suppression 期间完成→pending 归零粉条消失；被抑制请求不偷减；快加载不露头）+ 后台分类断言（resource-counts POST/initialdb status 后台、scenes/download 前台）全过；前端 2 script node --check 过；go vet 过；TestTopProgressLoading 新增 token/后台名单断言与旧泄漏写法禁用（该测试仍有既有箭头旧断言失败，与本批无关）
+- [ ] NAS 实机待验证：拉 latest 重建后翻页粉条走满消失、停在首页等 10 秒粉条不反复冒、详情页等解包粉条不反复冒
+
 # Release ledger — 2027.01.02-2328（初始数据库：公开、跳过、全量 + 进度条）
 
 原话：「那你还不如程序直接后台一次性把tpdb所有的场景都拉一次存本地。这个就当作程序的初始数据库，导出放github以后不管是重建还是别人新建docker都强制让他们登录后就拉一次这个初始数据库，不就变得很快了吗？」（2027-01-02 23:20）→「说清楚说详细。」→ 李总定：「公开，跳过，全量。」（23:23）→「进度条修。」
