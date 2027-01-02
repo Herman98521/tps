@@ -12,30 +12,30 @@ import (
 //
 // A rule is a combination of identity tags. The tags are the
 // fields a TPDB scene is pinned down by: 片商 / 日期 / 全部演员 /
-// 标题 / 番号. Every non-empty combination of the five tags is
-// generated automatically (31 combinations) and sorted by tag
-// count, then by tag strength. The defaults keep the user's
-// agreed 12-rule priority enabled in his order; the remaining
-// combinations are listed disabled so he can switch any of them
-// on. He can drag rules into his own order, toggle each rule,
-// switch a rule between 认 (a hit means match) and 只找候选
-// (candidate retrieval only, never a match by itself), add his
-// own combination from the tag picker, and restore defaults.
-// The saved order is the priority order verifyMatch walks.
+// 标题 (番号 is not a matching field, user 2027-01-02: 去番号
+// 字段). Only enabled combinations are kept (删未启用组合):
+// the defaults are his agreed 11 combinations in his order;
+// combination 11 of the old list, 片商+全部演员, lives in the
+// weak-match exceptions instead and does not take part in the
+// priority ordering (第11放弱相关不参与排序). He can drag
+// rules into his own order, switch a rule between 认 (a hit
+// means match) and 只找候选 (candidate retrieval only), add
+// his own combination from the tag picker, delete a
+// combination, and restore defaults. The saved order is the
+// priority order verifyMatch walks.
 
-var matchTagOrder = []string{"site", "date", "performers", "title", "code"}
+var matchTagOrder = []string{"site", "date", "performers", "title"}
 
 var matchTagLabels = map[string]string{
 	"site": "片商", "date": "日期", "performers": "全部演员",
-	"title": "标题", "code": "番号",
+	"title": "标题",
 }
 
 type matchComboRule struct {
 	Tags    []string `json:"tags"`
 	Enabled bool     `json:"enabled"`
 	// Mode "" = a hit matches; "candidate" = only finds
-	// candidates, date/title must still pin the scene down
-	// (片商+全部演员 by default).
+	// candidates, date/title must still pin the scene down.
 	Mode string `json:"mode,omitempty"`
 }
 
@@ -53,6 +53,14 @@ type matchRuleConfig struct {
 	PerformerIncomplete *bool `json:"performer_incomplete,omitempty"`
 	SiteMismatch        *bool `json:"site_mismatch,omitempty"`
 	SiteIncomplete      *bool `json:"site_incomplete,omitempty"`
+	// SiteCastUnique: old combination 11, 片商+全部演员, as a
+	// weak match outside the priority ordering (user,
+	// 2027-01-02: 第11片商全部演员只有一部就是他，多部看片名
+	// 日期对不上不匹配；第11放弱相关不参与排序). Only one
+	// scene under that site with all named performers means
+	// it is that scene; several means title/date must pin
+	// one down, and if neither fits it does not match.
+	SiteCastUnique *bool `json:"site_cast_unique,omitempty"`
 	// SwappedDate: 月日写反但片商+标题+演员全对时按写错日期认.
 	// Its own switch, separate from 日期差 (early/late/far).
 	SwappedDate bool `json:"swapped_date"`
@@ -71,6 +79,7 @@ func (c matchRuleConfig) dateDiffOn() bool            { return weakOn(c.DateDiff
 func (c matchRuleConfig) performerIncompleteOn() bool { return weakOn(c.PerformerIncomplete) }
 func (c matchRuleConfig) siteMismatchOn() bool        { return weakOn(c.SiteMismatch) }
 func (c matchRuleConfig) siteIncompleteOn() bool      { return weakOn(c.SiteIncomplete) }
+func (c matchRuleConfig) siteCastUniqueOn() bool      { return weakOn(c.SiteCastUnique) }
 
 // cloneWeakSwitches copies the weak-match switches, filling
 // absent ones with explicit true so the settings page and the
@@ -83,12 +92,13 @@ func cloneWeakSwitches(cfg matchRuleConfig) matchRuleConfig {
 	cfg.PerformerIncomplete = fill(cfg.PerformerIncomplete)
 	cfg.SiteMismatch = fill(cfg.SiteMismatch)
 	cfg.SiteIncomplete = fill(cfg.SiteIncomplete)
+	cfg.SiteCastUnique = fill(cfg.SiteCastUnique)
 	return cfg
 }
 
 // allTagCombos generates every non-empty combination of the
 // identity tags, sorted the automatic way: more tags first,
-// then by tag strength （片商 > 日期 > 全部演员 > 标题 > 番号）.
+// then by tag strength （片商 > 日期 > 全部演员 > 标题）.
 func allTagCombos() [][]string {
 	combos := [][]string{}
 	n := len(matchTagOrder)
@@ -142,11 +152,12 @@ func comboKey(tags []string) string {
 	return strings.Join(parts, "+")
 }
 
-// defaultMatchRules: the user's 12 agreed combinations enabled
-// in his priority order (2027-01-02), then every remaining
-// auto-generated combination disabled in automatic sort order.
+// defaultMatchRules: the user's 11 agreed combinations in his
+// priority order (2027-01-02). Disabled combinations are not
+// listed at all, and old combination 11 （片商+全部演员） is the
+// SiteCastUnique weak match, outside this ordering.
 func defaultMatchRules() matchRuleConfig {
-	agreed := []matchComboRule{
+	rules := []matchComboRule{
 		{Tags: []string{"site", "date", "performers", "title"}, Enabled: true},
 		{Tags: []string{"site", "date", "title"}, Enabled: true},
 		{Tags: []string{"site", "date", "performers"}, Enabled: true},
@@ -157,44 +168,55 @@ func defaultMatchRules() matchRuleConfig {
 		{Tags: []string{"site", "title"}, Enabled: true},
 		{Tags: []string{"date", "title"}, Enabled: true},
 		{Tags: []string{"performers", "title"}, Enabled: true},
-		{Tags: []string{"site", "performers"}, Enabled: true, Mode: "candidate"},
 		{Tags: []string{"performers", "date"}, Enabled: true},
-	}
-	seen := map[string]bool{}
-	rules := []matchComboRule{}
-	for _, r := range agreed {
-		seen[comboKey(r.Tags)] = true
-		rules = append(rules, r)
-	}
-	for _, tags := range allTagCombos() {
-		if seen[comboKey(tags)] {
-			continue
-		}
-		rules = append(rules, matchComboRule{Tags: tags, Enabled: false})
 	}
 	return cloneWeakSwitches(matchRuleConfig{Rules: rules, SwappedDate: true, Aux: true})
 }
 
 // normalizeMatchRules validates a saved/posted config: known
-// tags only, canonical tag order inside a rule, duplicate
-// combinations dropped (first wins, it has the higher
-// priority), unknown modes treated as 认.
+// tags only （番号 combinations are dropped whole), canonical
+// tag order inside a rule, duplicate combinations dropped
+// (first wins, it has the higher priority), unknown modes
+// treated as 认. Disabled combinations are deleted, not kept
+// (user, 2027-01-02: 删未启用组合）, and 片商+全部演员 leaves
+// the ordering for the SiteCastUnique weak switch: an old
+// config's enabled candidate rule migrates to switch on, a
+// disabled or deleted one to switch off.
 func normalizeMatchRules(cfg matchRuleConfig) matchRuleConfig {
+	siteCast := cfg.SiteCastUnique
+	if siteCast == nil {
+		// Old config: the switch state is whatever the old
+		// combination 11 said; absent means he deleted it.
+		siteCast = boolPtr(false)
+		for _, r := range cfg.Rules {
+			if comboKey(r.Tags) == "site+performers" {
+				siteCast = boolPtr(r.Enabled)
+			}
+		}
+	}
 	out := cloneWeakSwitches(matchRuleConfig{
 		MissingDate: cfg.MissingDate, MissingTitle: cfg.MissingTitle,
 		DateDiff: cfg.DateDiff, PerformerIncomplete: cfg.PerformerIncomplete,
 		SiteMismatch: cfg.SiteMismatch, SiteIncomplete: cfg.SiteIncomplete,
-		SwappedDate: cfg.SwappedDate, Aux: cfg.Aux,
+		SiteCastUnique: siteCast,
+		SwappedDate:    cfg.SwappedDate, Aux: cfg.Aux,
 	})
 	seen := map[string]bool{}
 	for _, r := range cfg.Rules {
+		if !r.Enabled {
+			continue // 删未启用组合
+		}
 		set := map[string]bool{}
+		hasCode := false
 		for _, t := range r.Tags {
+			if t == "code" {
+				hasCode = true // 去番号字段
+			}
 			if _, ok := matchTagLabels[t]; ok {
 				set[t] = true
 			}
 		}
-		if len(set) == 0 {
+		if hasCode || len(set) == 0 {
 			continue
 		}
 		tags := []string{}
@@ -204,6 +226,9 @@ func normalizeMatchRules(cfg matchRuleConfig) matchRuleConfig {
 			}
 		}
 		key := comboKey(tags)
+		if key == "site+performers" {
+			continue // weak exception now, not in the ordering
+		}
 		if seen[key] {
 			continue
 		}
@@ -212,10 +237,16 @@ func normalizeMatchRules(cfg matchRuleConfig) matchRuleConfig {
 		if r.Mode == "candidate" {
 			mode = "candidate"
 		}
-		out.Rules = append(out.Rules, matchComboRule{Tags: tags, Enabled: r.Enabled, Mode: mode})
+		out.Rules = append(out.Rules, matchComboRule{Tags: tags, Enabled: true, Mode: mode})
 	}
 	if len(out.Rules) == 0 {
-		return defaultMatchRules()
+		def := defaultMatchRules()
+		def.MissingDate, def.MissingTitle = out.MissingDate, out.MissingTitle
+		def.DateDiff, def.PerformerIncomplete = out.DateDiff, out.PerformerIncomplete
+		def.SiteMismatch, def.SiteIncomplete = out.SiteMismatch, out.SiteIncomplete
+		def.SiteCastUnique = out.SiteCastUnique
+		def.SwappedDate, def.Aux = out.SwappedDate, out.Aux
+		return def
 	}
 	return out
 }
@@ -262,7 +293,7 @@ func saveMatchRules(cfg matchRuleConfig) matchRuleConfig {
 // matchSignals are the per-tag facts verifyMatch extracts from
 // a resource name against one scene.
 type matchSignals struct {
-	Site, Date, Performers, TitleExact, TitleHalf, Code bool
+	Site, Date, Performers, TitleExact, TitleHalf bool
 }
 
 func (s matchSignals) tagOK(tag string, comboHasPerformers bool) bool {
@@ -281,8 +312,6 @@ func (s matchSignals) tagOK(tag string, comboHasPerformers bool) bool {
 			return s.TitleExact || s.TitleHalf
 		}
 		return s.TitleExact
-	case "code":
-		return s.Code
 	}
 	return false
 }

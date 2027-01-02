@@ -10,11 +10,11 @@ import (
 // reorder, toggle and add his own (2027-01-02).
 func TestMatchRulesAutoCombosAndDefaults(t *testing.T) {
 	combos := allTagCombos()
-	if len(combos) != 31 {
-		t.Fatalf("allTagCombos = %d, want 31 (5 tags, non-empty)", len(combos))
+	if len(combos) != 15 {
+		t.Fatalf("allTagCombos = %d, want 15 (4 tags, no 番号）", len(combos))
 	}
-	if comboKey(combos[0]) != "site+date+performers+title+code" {
-		t.Errorf("first combo = %s, want all five tags", comboKey(combos[0]))
+	if comboKey(combos[0]) != "site+date+performers+title" {
+		t.Errorf("first combo = %s, want all four tags", comboKey(combos[0]))
 	}
 	for i := 1; i < len(combos); i++ {
 		if len(combos[i]) > len(combos[i-1]) {
@@ -22,16 +22,18 @@ func TestMatchRulesAutoCombosAndDefaults(t *testing.T) {
 		}
 	}
 	cfg := defaultMatchRules()
-	if len(cfg.Rules) != 31 {
-		t.Fatalf("default rules = %d, want all 31 listed", len(cfg.Rules))
+	// Only enabled combinations are listed （删未启用组合）: his
+	// agreed 11 in his order, no disabled tail, no 番号， and
+	// old combination 11 （片商+全部演员） is not in the ordering.
+	if len(cfg.Rules) != 11 {
+		t.Fatalf("default rules = %d, want 11 enabled only", len(cfg.Rules))
 	}
-	// His agreed 12 first, in his order; 11th is candidate-only.
 	wantFirst := []string{
 		"site+date+performers+title", "site+date+title",
 		"site+date+performers", "site+date", "title",
 		"site+performers+title", "date+performers+title",
 		"site+title", "date+title", "performers+title",
-		"site+performers", "date+performers",
+		"date+performers",
 	}
 	for i, want := range wantFirst {
 		r := cfg.Rules[i]
@@ -39,13 +41,8 @@ func TestMatchRulesAutoCombosAndDefaults(t *testing.T) {
 			t.Errorf("default rule %d = %s enabled=%v, want %s enabled", i+1, comboKey(r.Tags), r.Enabled, want)
 		}
 	}
-	if cfg.Rules[10].Mode != "candidate" {
-		t.Errorf("片商+全部演员 mode = %q, want candidate （只找候选）", cfg.Rules[10].Mode)
-	}
-	for _, r := range cfg.Rules[12:] {
-		if r.Enabled {
-			t.Errorf("auto combo %s enabled by default, want disabled", comboKey(r.Tags))
-		}
+	if !cfg.siteCastUniqueOn() {
+		t.Error("片商+全部演员只有一部 weak switch not on by default")
 	}
 	if !cfg.SwappedDate || !cfg.Aux || !cfg.missingDateOn() || !cfg.missingTitleOn() ||
 		!cfg.dateDiffOn() || !cfg.performerIncompleteOn() ||
@@ -67,8 +64,7 @@ func TestEvalMatchRules(t *testing.T) {
 		{"site alone never", matchSignals{Site: true}, false, false},
 		{"date alone never", matchSignals{Date: true}, false, false},
 		{"performers alone never", matchSignals{Performers: true}, false, false},
-		{"code alone never", matchSignals{Code: true}, false, false},
-		{"site+performers candidate only", matchSignals{Site: true, Performers: true}, false, false},
+		{"site+performers weak only, not in ordering", matchSignals{Site: true, Performers: true}, false, false},
 		{"performers+title half", matchSignals{Performers: true, TitleHalf: true}, false, true},
 		{"site+title half not exact", matchSignals{Site: true, TitleHalf: true}, false, false},
 		// Same-title conflict: 片商+标题 must not override a
@@ -83,22 +79,33 @@ func TestEvalMatchRules(t *testing.T) {
 			t.Errorf("%s: strong=%v, want %v", c.name, strong, c.want)
 		}
 	}
-	// Custom rule: enabling 番号+日期 makes it match; disabling
-	// 片商+日期 removes that path.
+	// Migration: disabled combinations are deleted, 番号
+	// combinations dropped whole, and old combination 11
+	// （片商+全部演员） leaves the ordering for the weak switch.
 	custom := normalizeMatchRules(matchRuleConfig{Rules: []matchComboRule{
-		{Tags: []string{"code", "date"}, Enabled: true},
-		{Tags: []string{"site", "date"}, Enabled: false},
-		{Tags: []string{"date", "code"}, Enabled: true}, // duplicate, dropped
-		{Tags: []string{"bogus"}, Enabled: true},        // unknown tag, dropped
+		{Tags: []string{"code", "date"}, Enabled: true},  // 番号 field gone
+		{Tags: []string{"site", "date"}, Enabled: false}, // disabled: deleted
+		{Tags: []string{"site", "performers"}, Enabled: true, Mode: "candidate"},
+		{Tags: []string{"performers", "title"}, Enabled: true},
+		{Tags: []string{"title", "performers"}, Enabled: true}, // duplicate, dropped
+		{Tags: []string{"bogus"}, Enabled: true},               // unknown tag, dropped
 	}})
-	if len(custom.Rules) != 2 || comboKey(custom.Rules[0].Tags) != "date+code" {
-		t.Fatalf("custom rules = %+v, want [date+code site+date]", custom.Rules)
+	if len(custom.Rules) != 1 || comboKey(custom.Rules[0].Tags) != "performers+title" {
+		t.Fatalf("custom rules = %+v, want [performers+title] only", custom.Rules)
 	}
-	if strong, _ := evalMatchRules(custom, matchSignals{Code: true, Date: true}, false); !strong {
-		t.Error("custom 番号+日期 enabled but did not match")
+	if !custom.siteCastUniqueOn() {
+		t.Error("old enabled 片商+全部演员 did not migrate to weak switch on")
 	}
 	if strong, _ := evalMatchRules(custom, matchSignals{Site: true, Date: true}, false); strong {
-		t.Error("disabled 片商+日期 still matched")
+		t.Error("deleted disabled 片商+日期 still matched")
+	}
+	// Old combination 11 disabled/deleted migrates to switch off.
+	offCfg := normalizeMatchRules(matchRuleConfig{Rules: []matchComboRule{
+		{Tags: []string{"site", "performers"}, Enabled: false},
+		{Tags: []string{"site", "date"}, Enabled: true},
+	}})
+	if offCfg.siteCastUniqueOn() {
+		t.Error("old disabled 片商+全部演员 migrated to weak switch on")
 	}
 }
 
@@ -265,13 +272,19 @@ func TestWeakMatchSwitchesEachOwn(t *testing.T) {
 	if _, ok := weakSiteCastNote(sc, []rssIdentity{dated}, nil, []string{name}); ok {
 		t.Fatal("缺标题 switch off but weak match accepted")
 	}
+	// 片商+全部演员只有一部 switch off: the whole weak rule is off.
+	set(func(c *matchRuleConfig) { off(&c.SiteCastUnique) })
+	if _, ok := weakSiteCastNote(sc, []rssIdentity{id}, nil, []string{name}); ok {
+		t.Fatal("片商+全部演员只有一部 switch off but weak match accepted")
+	}
+	set(func(c *matchRuleConfig) {})
 	// Settings page lists every weak switch separately.
 	html, err := os.ReadFile("web/index.html")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"缺日期也认", "缺标题也认", "日期差也认", "月日写反也认",
+		"片商+全部演员只有一部也认", "缺日期也认", "缺标题也认", "日期差也认", "月日写反也认",
 		"演员名不全也认", "片商不一致也认", "片商不全也认",
 		"每一个单独一个开关",
 	} {

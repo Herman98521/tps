@@ -1265,8 +1265,9 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 	// Combination rules are user-customizable (user,
 	// 2027-01-02): tag combinations auto-generated and
 	// sorted, order/toggles/mode editable in 设置 → 插件 →
-	// 资源匹配逻辑. Defaults are his agreed 12 combinations;
-	// site+performers alone only finds candidates.
+	// 资源匹配逻辑. Defaults are his agreed 11 combinations;
+	// site+performers is a weak exception (unique cast),
+	// outside the ordering, decided in matchRSSScene.
 	// Month/day written swapped in the resource name
 	// (24.11.12 for a 2024-12-11 scene) is a naming typo, not
 	// a different scene, when title, site and a named
@@ -1338,7 +1339,7 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 		matchNote = strings.Join(parts, "、")
 	}
 	sig := matchSignals{Site: siteOK, Date: dateOK, Performers: perfOK,
-		TitleExact: titleExact, TitleHalf: cov >= 0.5, Code: codeOK}
+		TitleExact: titleExact, TitleHalf: cov >= 0.5}
 	conflict := ""
 	if titleExact {
 		conflict = titleOnlyConflict(sc, names)
@@ -1540,7 +1541,7 @@ func itoa(n int) string {
 func isMatchNote(x string) bool {
 	for _, part := range strings.Split(x, "、") {
 		switch part {
-		case "日期早一天", "日期晚一天", "日期早两天", "日期晚两天", "月日写反", "缺日期", "缺标题", "演员名不全", "片商不一致", "片商不全":
+		case "日期早一天", "日期晚一天", "日期早两天", "日期晚两天", "月日写反", "缺日期", "缺标题", "演员名不全", "片商不一致", "片商不全", "片商+全部演员唯一":
 		default:
 			// 日期差N天 (date off by many days, title exact)
 			if strings.HasPrefix(part, "日期差") && strings.HasSuffix(part, "天") &&

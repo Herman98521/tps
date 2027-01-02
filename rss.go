@@ -959,23 +959,29 @@ func rssDistinguishScore(sc Scene, ids []rssIdentity, restTitles, names []string
 }
 
 // weakSiteCastNote reports whether a candidate is eligible for
-// the site+cast-unique rule (user, 2027-01-02: 这种也匹配上，
-// 和日期差一天一样放在已匹配的最后面，并写明缺日期或者缺
-// 标题之类的标签）. Example: "Milfy - Maitland Ward, Phoenix
-// Marie, Brandi Love, Christy Canyon, Serenity Cox" carries
-// no date and no title, so no strong combination can pin it —
-// but if that cast combination exists in exactly one scene
-// under that site, it is that scene. Eligibility here is only
-// half the rule: matchRSSScene additionally requires the
-// site+all-named-performers query to have succeeded and this
-// to be the only eligible candidate, so uniqueness is proven
-// against TPDB, not assumed. A conflicting date or a leftover
-// title segment that does not fit this scene disqualifies:
-// missing fields are forgiven, wrong fields are not. The note
-// names what is missing （缺日期 / 缺标题） for the row label;
-// such rows sort last among the matched, like 日期差一天.
+// old combination 11 as a weak match (user, 2027-01-02:
+// 第11片商全部演员只有一部就是他，多部看片名日期对不上不匹配；
+// 第11放弱相关不参与排序）. It lives in the exception rules
+// with its own switch （片商+全部演员只有一部也认）, outside the
+// combination priority ordering. Eligibility here is only half
+// the rule: matchRSSScene additionally requires the
+// site+all-named-performers query to have succeeded with a
+// total of exactly one scene, so uniqueness is proven against
+// TPDB, not assumed. When that proof holds, this candidate is
+// the scene even if the name's date or leftover title does not
+// fit it — only one scene under that site carries the whole
+// named cast. When several scenes carry the cast, this note
+// never decides: title/date distinction in matchRSSScene picks
+// one, and if neither fits, it does not match. The other weak
+// switches still gate their own defect （缺日期/缺标题/日期差/
+// 月日写反/片商不全 off means that defect is not forgiven).
+// The note names the defect for the row label; such rows sort
+// last among the matched, like 日期差一天.
 func weakSiteCastNote(sc Scene, ids []rssIdentity, restTitles, names []string) (string, bool) {
 	cfg := loadMatchRules()
+	if !cfg.siteCastUniqueOn() {
+		return "", false
+	}
 	// Site in the name must be this scene's site. A site
 	// written short (prefix/containment only) is the
 	// 片商不全 weak match and needs its own switch on.
@@ -1015,23 +1021,43 @@ func weakSiteCastNote(sc Scene, ids []rssIdentity, restTitles, names []string) (
 				dateNote = "日期晚一天"
 			}
 		default:
-			// Month/day swapped is a naming typo, not a
-			// conflict (same exception as verifyMatch);
-			// label it 月日写反 like the strong path.
-			if !cfg.SwappedDate {
+			// Month/day swapped is its own switch; a swapped
+			// date must not sneak back in as 日期差N天.
+			if m := isoDateRe.FindStringSubmatch(sc.Date); m != nil &&
+				id.Date == m[1]+"-"+m[3]+"-"+m[2] {
+				if !cfg.SwappedDate {
+					return "", false
+				}
+				dateNote = "月日写反"
+				continue
+			}
+			// Any other date difference: the unique cast
+			// still pins the scene, labelled 日期差N天,
+			// gated by the 日期差 switch.
+			if !cfg.dateDiffOn() {
 				return "", false
 			}
-			if m := isoDateRe.FindStringSubmatch(sc.Date); m == nil ||
-				id.Date != m[1]+"-"+m[3]+"-"+m[2] {
-				return "", false
+			if pd, e1 := time.Parse("2006-01-02", id.Date); e1 == nil {
+				if pt, e2 := time.Parse("2006-01-02", target); e2 == nil {
+					d := int(pd.Sub(pt).Hours() / 24)
+					if d < 0 {
+						d = -d
+					}
+					dateNote = "日期差" + strconv.Itoa(d) + "天"
+				}
 			}
-			dateNote = "月日写反"
+			if dateNote == "" {
+				dateNote = "片商+全部演员唯一"
+			}
 		}
 	}
-	// A leftover title segment must fit this scene's title;
-	// one that fits nothing here is a different film's title,
-	// not a missing title.
+	// A leftover title segment that does not fit this scene
+	// does not veto the unique-cast rule: only one scene
+	// carries the cast, so it is this one, labelled
+	// 片商+全部演员唯一. (Several scenes: title/date decide
+	// in matchRSSScene, neither fitting means no match.)
 	titleMissing := len(restTitles) == 0
+	titleNote := ""
 	if !titleMissing {
 		fits := titleCoverage(sc.Title, normKey(strings.Join(names, " "))) >= 0.5
 		for _, rest := range restTitles {
@@ -1040,17 +1066,14 @@ func weakSiteCastNote(sc Scene, ids []rssIdentity, restTitles, names []string) (
 			}
 		}
 		if !fits {
-			return "", false
+			titleNote = "片商+全部演员唯一"
 		}
 	}
-	if !dateMissing && !titleMissing && dateNote == "" {
+	if !dateMissing && !titleMissing && dateNote == "" && titleNote == "" {
 		// Date and title both present and fitting: the strong
 		// combinations decide, no weak label needed.
 		return "", false
 	}
-	// 缺日期 / 缺标题 each have their own switch: if the
-	// name is missing a field whose switch is off, the
-	// site+cast-unique weak match does not apply.
 	if (dateMissing && !cfg.missingDateOn()) ||
 		(titleMissing && !cfg.missingTitleOn()) {
 		return "", false
@@ -1063,9 +1086,14 @@ func weakSiteCastNote(sc Scene, ids []rssIdentity, restTitles, names []string) (
 	}
 	if titleMissing {
 		parts = append(parts, "缺标题")
+	} else if titleNote != "" {
+		parts = append(parts, titleNote)
+	}
+	if !siteOK && siteShort {
+		parts = append(parts, "片商不全")
 	}
 	if len(parts) == 0 {
-		return "", false
+		parts = append(parts, "片商+全部演员唯一")
 	}
 	return strings.Join(parts, "、"), true
 }
@@ -1411,13 +1439,14 @@ func matchRSSScene(entry rssEntry, magnets []Resource) (Scene, []Resource, strin
 		dist    int
 	}
 	verified := map[string]*rssCandidate{}
-	// Weak site+cast candidates (missing date and/or title):
-	// eligible scenes for the unique-cast rule. They only
-	// match when exactly one exists AND the site+all-cast
-	// query itself succeeded, proving no second scene under
-	// that site carries the whole cast (a keyword hit alone
-	// proves nothing — the other scene may simply not have
-	// been returned).
+	// Weak site+cast candidates (old combination 11): they
+	// only match when the site+all-cast query itself
+	// succeeded with a total of exactly one scene, proving
+	// no second scene under that site carries the whole
+	// cast (a keyword hit alone proves nothing — the other
+	// scene may simply not have been returned). Several
+	// scenes: title/date distinction above decides, and if
+	// neither fits, no match.
 	weak := map[string]*rssCandidate{}
 	weakNote := map[string]string{}
 	siteCastProof := false
@@ -1429,8 +1458,9 @@ func matchRSSScene(entry rssEntry, magnets []Resource) (Scene, []Resource, strin
 			searchErr = err
 			continue
 		}
-		if q.SiteID != 0 && q.PerformerAnd && len(q.Performers) >= 2 &&
-			len(namedPerformers) >= 2 && warning == "" {
+		if q.SiteID != 0 && len(q.Performers) >= 1 &&
+			len(namedPerformers) >= 1 && warning == "" &&
+			(len(q.Performers) == 1 || q.PerformerAnd) {
 			covered := true
 			for _, n := range namedPerformers {
 				found := false
@@ -1498,7 +1528,7 @@ func matchRSSScene(entry rssEntry, magnets []Resource) (Scene, []Resource, strin
 				}
 			}
 			if namedOK {
-				if len(namedPerformers) >= 2 {
+				if len(namedPerformers) >= 1 {
 					if note, ok := weakSiteCastNote(sc, ids, restTitles, names); ok {
 						weak[k] = &rssCandidate{sc: sc}
 						weakNote[k] = note
@@ -1573,13 +1603,12 @@ picked:
 	weakProof := siteCastProof ||
 		(siteCastTotal == 0 && len(namedPerformers) >= 3)
 	if len(bestMatched) == 0 && len(weak) == 1 && weakProof {
-		// 片商+多演员唯一 (user, 2027-01-02): no strong
-		// combination because the name is missing its date
-		// and/or title, but exactly one scene under this
-		// site carries the whole named cast, and the
-		// site+cast query succeeded, so there is no second
-		// scene it could be. Match it, labelled with what
-		// is missing, sorted last among the matched.
+		// 片商+全部演员只有一部就是他 (user, 2027-01-02):
+		// exactly one scene under this site carries the
+		// whole named cast and the site+cast query proved
+		// it, so there is no second scene it could be.
+		// Match it, labelled with the defect, sorted last
+		// among the matched.
 		for k, c := range weak {
 			matched := make([]Resource, 0, len(magnets))
 			for _, r := range magnets {
@@ -1600,10 +1629,10 @@ picked:
 	}
 	if len(bestMatched) == 0 {
 		if len(weak) > 1 || siteCastTotal > 1 {
-			return Scene{}, nil, "片商+多演员组合搜到多部，名字缺日期/标题分不出具体哪一部，不猜"
+			return Scene{}, nil, "片商+全部演员搜到多部，片名/日期对不上分不出具体哪一部，不匹配"
 		}
 		if len(weak) == 1 && !weakProof {
-			return Scene{}, nil, "片商+多演员只搜到一部，但片商+演员查询没成功（可能被 TPDB 限流），无法确认是不是唯一，不猜；稍后重试"
+			return Scene{}, nil, "片商+全部演员只搜到一部，但片商+演员查询没成功（可能被 TPDB 限流），无法确认是不是唯一，不猜；稍后重试"
 		}
 		reason := "搜到候选场景但强组合没对上"
 		if bestReason != "" {

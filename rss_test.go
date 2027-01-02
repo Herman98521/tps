@@ -493,16 +493,20 @@ func TestWeakSiteCastUnique(t *testing.T) {
 	if !ok || note != "缺日期、缺标题" {
 		t.Fatalf("weak note = %q ok=%v, want 缺日期、缺标题", note, ok)
 	}
-	// Conflicting date: not missing, wrong — no weak match.
+	// Only one scene carries the cast, so it is this one even
+	// when the date or leftover title does not fit (user,
+	// 2027-01-02: 只有一部就是他）; uniqueness itself is
+	// proven in matchRSSScene, several scenes go by title/date.
 	badDate := id
 	badDate.Date = "2024-01-01"
-	if _, ok := weakSiteCastNote(sc, []rssIdentity{badDate}, nil, []string{name}); ok {
-		t.Fatal("conflicting date weak-matched")
+	if note, ok := weakSiteCastNote(sc, []rssIdentity{badDate}, nil, []string{name}); !ok ||
+		!strings.Contains(note, "日期差") || !strings.Contains(note, "缺标题") {
+		t.Fatalf("conflicting date weak note = %q ok=%v, want 日期差N天、缺标题", note, ok)
 	}
-	// Leftover title fitting another film: no weak match.
-	if _, ok := weakSiteCastNote(sc, []rssIdentity{id},
-		[]string{"Completely Different Film"}, []string{name}); ok {
-		t.Fatal("conflicting title weak-matched")
+	if note, ok := weakSiteCastNote(sc, []rssIdentity{id},
+		[]string{"Completely Different Film"}, []string{name}); !ok ||
+		note != "缺日期、片商+全部演员唯一" {
+		t.Fatalf("conflicting title weak note = %q ok=%v", note, ok)
 	}
 	// Date present and fitting, title missing: label 缺标题.
 	dated := id
@@ -546,7 +550,7 @@ func TestWeakSiteCastUnique(t *testing.T) {
 	}
 	for _, want := range []string{
 		"siteCastProof = total == 1",
-		"片商+多演员组合搜到多部，名字缺日期/标题分不出具体哪一部，不猜",
+		"片商+全部演员搜到多部，片名/日期对不上分不出具体哪一部，不匹配",
 		"weakSiteCastNote(sc, ids, restTitles, names)",
 	} {
 		if !strings.Contains(string(raw), want) {
