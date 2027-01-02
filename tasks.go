@@ -112,6 +112,14 @@ func initialDBHeaderTask(job initialDBJob, count int64, ready bool) *headerTask 
 				msg = "正在拉 " + rest[:i] + "起"
 			}
 		}
+		// "限流暂停中，约8分钟后继续" shortened so the wait
+		// itself survives the narrow header.
+		if strings.HasPrefix(msg, "限流暂停中，约") {
+			rest := strings.TrimPrefix(msg, "限流暂停中，约")
+			if i := strings.Index(rest, "后继续"); i > 0 {
+				msg = "限流暂停约" + rest[:i]
+			}
+		}
 		detail += " · " + msg
 	} else if !ready {
 		detail += " · 补齐中"

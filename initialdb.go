@@ -297,8 +297,16 @@ FROM initialdb_partitions`).Scan(&partsDone, &partsTotal)
 // at the cap is crawled to the cap and marked oversized in the
 // log instead of pretending completeness. Every finished range
 // is recorded, so a restart resumes instead of starting over.
-// Requests are paced (initialdb_interval_ms, default 200ms);
-// a 429 pauses with doubling backoff, never a hard push.
+// Requests are paced (initialdb_interval_ms, default 200ms).
+// Rate limiting (user 2027-01-03, log showed 429 pauses
+// 1m→2m→4m→8m and climbing): a success clears the pause
+// level, so the next 429 starts at 1 minute again instead of
+// accumulating punishment; each 429 also doubles the request
+// interval (200ms→400ms→800ms, cap 2s) to stop hitting the
+// wall, and 20 successful pages in a row drop the interval
+// one level back toward the base. Retry-After is honoured
+// as a floor. While paused the job message says how long is
+// left, so the header/settings never look stuck.
 
 func initialDBCrawlInterval() time.Duration {
 	ms, _ := strconv.Atoi(getSetting("initialdb_interval_ms", ""))
@@ -310,9 +318,73 @@ func initialDBCrawlInterval() time.Duration {
 
 type initialDBCrawler struct {
 	key       string
-	pause     time.Duration
+	pause     time.Duration // next 429 pause level; 0 = start at 1m
+	interval  time.Duration // current pacing; 0 = base interval
+	okStreak  int           // successful pages since last 429 / level drop
 	fetched   int64
 	oversized int
+}
+
+func (c *initialDBCrawler) effectiveInterval() time.Duration {
+	if c.interval <= 0 {
+		return initialDBCrawlInterval()
+	}
+	return c.interval
+}
+
+// onSuccess records a page that came back fine: the pause
+// level clears, and a long smooth run speeds pacing back up.
+func (c *initialDBCrawler) onSuccess() {
+	c.pause = 0
+	c.okStreak++
+	if c.okStreak >= 20 {
+		c.okStreak = 0
+		base := initialDBCrawlInterval()
+		if c.interval > base {
+			c.interval /= 2
+			if c.interval < base {
+				c.interval = base
+			}
+		}
+	}
+}
+
+// onRateLimit returns how long to wait out this 429 and
+// slows pacing for the requests after it.
+func (c *initialDBCrawler) onRateLimit(retryAfter time.Duration) time.Duration {
+	if c.pause == 0 {
+		c.pause = time.Minute
+	}
+	wait := c.pause
+	if retryAfter > wait {
+		wait = retryAfter
+	}
+	c.pause *= 2
+	if c.pause > 30*time.Minute {
+		c.pause = 30 * time.Minute
+	}
+	c.interval = c.effectiveInterval() * 2
+	if c.interval > 2*time.Second {
+		c.interval = 2 * time.Second
+	}
+	c.okStreak = 0
+	return wait
+}
+
+// fmtRateLimitWait renders a pause length in plain words.
+func fmtRateLimitWait(d time.Duration) string {
+	if d < time.Minute {
+		s := int(d / time.Second)
+		if s < 1 {
+			s = 1
+		}
+		return fmt.Sprintf("%d秒", s)
+	}
+	m := int(d / time.Minute)
+	if d%time.Minute != 0 {
+		m++
+	}
+	return fmt.Sprintf("%d分钟", m)
 }
 
 func (c *initialDBCrawler) fetchPage(params url.Values) ([]Scene, int, error) {
@@ -334,28 +406,40 @@ func (c *initialDBCrawler) fetchPage(params url.Values) ([]Scene, int, error) {
 			for _, s := range d.Data {
 				items = append(items, normTPDB(s))
 			}
-			time.Sleep(initialDBCrawlInterval())
+			c.onSuccess()
+			time.Sleep(c.effectiveInterval())
 			return items, d.Meta.Total, nil
 		}
 		if he, ok := err.(*httpError); ok && he.Status == 429 {
-			if c.pause == 0 {
-				c.pause = time.Minute
-			}
-			wait := c.pause
-			if he.RetryAfter > wait {
-				wait = he.RetryAfter
-			}
-			logWarn("初始数据库全量拉取撞到 TPDB 限流（429），暂停 %s 后自动继续，已拉 %d 部；走 NAS 流量", wait, c.fetched)
-			for waited := time.Duration(0); waited < wait; waited += time.Second {
+			wait := c.onRateLimit(he.RetryAfter)
+			logWarn("初始数据库全量拉取撞到 TPDB 限流（429），暂停 %s 后自动继续，已拉 %d 部，之后请求间隔放慢到 %s；走 NAS 流量",
+				fmtRateLimitWait(wait), c.fetched, c.effectiveInterval())
+			// Say the wait out loud in the job message so the
+			// header task line and settings show a countdown
+			// instead of looking stuck on 正在拉.
+			prev := initialDBJobState()
+			deadline := time.Now().Add(wait)
+			for {
+				remain := time.Until(deadline)
+				if remain <= 0 {
+					break
+				}
 				if initialDBStopped() {
+					initialDBSetJob(prev)
 					return nil, 0, fmt.Errorf("已停止")
 				}
-				time.Sleep(time.Second)
+				job := initialDBJobState()
+				job.Done = initialDBCount()
+				job.Message = fmt.Sprintf("限流暂停中，约%s后继续，已入库 %d 部",
+					fmtRateLimitWait(remain), job.Done)
+				initialDBSetJob(job)
+				step := 5 * time.Second
+				if remain < step {
+					step = remain
+				}
+				time.Sleep(step)
 			}
-			c.pause *= 2
-			if c.pause > 30*time.Minute {
-				c.pause = 30 * time.Minute
-			}
+			initialDBSetJob(prev)
 			continue
 		}
 		return nil, 0, err

@@ -4,6 +4,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 // 初始数据库（公开、跳过、全量）：瘦身不带私密字段、设置页
@@ -96,5 +97,66 @@ func TestInitialDBCrawlPerPageWithinTPDBMax(t *testing.T) {
 	}
 	if !strings.Contains(string(sc), "ADD COLUMN IF NOT EXISTS slug") {
 		t.Fatal("scene_cache DDL must add slug column for older installs (sc.slug does not exist)")
+	}
+}
+
+// 限流（李总日志 429 暂停 1m→2m→4m→8m 越停越久）：拉顺
+// 清零暂停档、撞限流间隔翻倍封顶 2 秒、连顺 20 页降一档、
+// Retry-After 是下限、暂停文案顶部写明等多久。
+func TestInitialDBRateLimitAdaptive(t *testing.T) {
+	c := &initialDBCrawler{}
+	if w := c.onRateLimit(0); w != time.Minute {
+		t.Fatalf("first 429 pause = %v, want 1m", w)
+	}
+	if c.effectiveInterval() != 400*time.Millisecond {
+		t.Fatalf("interval after 429 = %v, want 400ms", c.effectiveInterval())
+	}
+	// 拉顺一页就清零：下次撞还是停 1 分钟，不累积。
+	c.onSuccess()
+	if w := c.onRateLimit(0); w != time.Minute {
+		t.Fatalf("429 after success pause = %v, want 1m (清零)", w)
+	}
+	if c.effectiveInterval() != 800*time.Millisecond {
+		t.Fatalf("interval after second 429 = %v, want 800ms", c.effectiveInterval())
+	}
+	// 连顺 20 页降一档，慢慢提速回 200ms。
+	for i := 0; i < 20; i++ {
+		c.onSuccess()
+	}
+	if c.effectiveInterval() != 400*time.Millisecond {
+		t.Fatalf("interval after 20 ok = %v, want 400ms", c.effectiveInterval())
+	}
+	for i := 0; i < 40; i++ {
+		c.onSuccess()
+	}
+	if c.effectiveInterval() != 200*time.Millisecond {
+		t.Fatalf("interval fully recovered = %v, want 200ms", c.effectiveInterval())
+	}
+	// 间隔封顶 2 秒；没拉顺连撞暂停翻倍封顶 30 分钟。
+	c2 := &initialDBCrawler{}
+	for i := 0; i < 6; i++ {
+		c2.onRateLimit(0)
+	}
+	if c2.effectiveInterval() != 2*time.Second {
+		t.Fatalf("interval cap = %v, want 2s", c2.effectiveInterval())
+	}
+	if w := c2.onRateLimit(0); w != 30*time.Minute {
+		t.Fatalf("pause cap = %v, want 30m", w)
+	}
+	// Retry-After 比暂停档长就按它等。
+	c3 := &initialDBCrawler{}
+	if w := c3.onRateLimit(15 * time.Minute); w != 15*time.Minute {
+		t.Fatalf("Retry-After floor = %v, want 15m", w)
+	}
+	if fmtRateLimitWait(90*time.Second) != "2分钟" ||
+		fmtRateLimitWait(30*time.Second) != "30秒" ||
+		fmtRateLimitWait(time.Minute) != "1分钟" {
+		t.Fatal("fmtRateLimitWait 口径不对")
+	}
+	// 顶部任务行写明限流暂停等多久，不像卡死。
+	task := initialDBHeaderTask(initialDBJob{Kind: "crawl", Running: true,
+		Message: "限流暂停中，约8分钟后继续，已入库 12142 部"}, 12142, false)
+	if task == nil || !strings.Contains(task.Detail, "限流暂停约8分钟") {
+		t.Fatalf("header pause detail = %+v", task)
 	}
 }
