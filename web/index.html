@@ -636,8 +636,9 @@ html[data-mode="night"] .badge.sub{background:#0d3f3a;border-color:#14524b;color
 .setrow .ctl.crawlctl{gap:18px;flex-wrap:nowrap}
 .embylibs{flex-basis:100%;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:4px}
 .embylibs label{display:flex;align-items:center;gap:8px;padding:9px 12px;border:1px solid var(--border);border-radius:10px;background:var(--muted-bg);cursor:pointer;font-size:14px;color:var(--text);min-width:0}
-.embylibs label span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.embylibs input{flex:none!important;min-width:0!important;width:17px;height:17px;accent-color:var(--accent)}
+.embylibs label span{flex:1;min-width:0;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 媒体库勾选框不能吃设置页通用输入框样式（手机端 width:100% 会把库名挤没） */
+.setrow .ctl .embylibs input[type="checkbox"]{flex:none!important;width:17px!important;height:17px;min-width:0!important;padding:0!important;margin:0;accent-color:var(--accent)}
 .embylibs .none{grid-column:1/-1;color:var(--faint);font-size:13px}
 .setrow .ctl.crawlctl label{display:flex;align-items:center;gap:8px;white-space:nowrap}
 .setrow .ctl.crawlctl input{flex:none;min-width:0;width:76px}
@@ -1954,7 +1955,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <div id="topprogress" aria-hidden="true"></div>
 <canvas id="snowbg" aria-hidden="true"></canvas>
 
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1851</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1918</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -3724,7 +3725,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <li>设置 → 通知：接入 Telegram 通知，填机器人 API Token（BotFather 提供）和聊天 ID（个人/群组 ID 或 @频道用户名），话题 ID 可选。成功/失败/转投通知可分别开关；成功、失败、转投模板开箱就有默认模板，可编辑、预览、点变量插入、恢复默认。RSS 一批刷新发一条汇总（共几条、新收录几部几条、未匹配/失败几条、逐条明细），只要该 RSS 的「通知」开关开着，处理完就发——没新收录或全部未匹配也发汇总，不会静默；有失败条目时另发失败汇总，不逐条刷屏。转投通知开着时，不匹配资源转投成功一个就立刻发一条（全量转投多组同时匹配（并发数可设置，默认 8 防 TPDB 限流）提速、同片商/演员和重复候选查询缓存复用、本地场景缓存优先匹配少打 TPDB、成功一个立刻发一个，不等全部跑完；进度条下面分成「未匹配列表」和「失败列表」两个，逐组写明原因，打开后保持展开、无感刷新不会自动折叠，各自有「重试所有未匹配」「重试所有失败」按钮只重试那一类、已转投成功的跳过；列表里每条还有「重新匹配」和「删除」按钮——重新匹配只重判这一条（匹配到转投缓存并通知，没匹配到回到列表写明原因），删除把这一条资源从数据库删掉（资源缓存、转投记录、RSS、解包缓存都清掉），以后搜索、RSS、转投再搜到同一磁力也不会再存进来；跑的时候有「取消全量转投」按钮，正在匹配的几组跑完就停）：防偷窥封面图在上（TG 星点粒子遮罩，点开才显示封面），下面第一行是片商.日期 片名（如 Blacked.25.08.01 片名）带链接、点开用浏览器跳到 TPS 对应场景详情页，标题正下方是演员块（每行性别图标+演员名链接、点开跳 TPS 演员详情页，女♀️/男♂️/跨性别⚧️/非二元◐/间性⚥/未知?；全部演员同一块不断开，最多先露 2 位，其余折叠、展开看全部），演员块下面「✅ 转投成功」后面带原场景链接（点开跳原来不匹配的场景详情页）、接着写共转投几条磁力链接、接下来只显示最优一条「🧲 名称」、下面代码块是磁力链接（在 Telegram 里点按代码块即可复制）；转投模板可在通知设置里编辑、预览、恢复默认。Token 只存在 NAS 数据库里，页面不回显、日志不记录；保存前可先点「测试连接」发一条示例消息验证。</li>
  <li>设置一级分类一行、二级分类一行，一共两行，中间一条横线顶到最左最右分开，一级分类选中是浅色块深字、二级分类未选中是纯文字没有框框、选中是深色块浅字加下划线，两级选中色都跟随当前主题色深浅区分，放不下左右滑动；设置页顶部不再有单独的「设置」标题行。页面最下面的 GitHub / Issues / Wiki 三个按钮滑到最底部才出现，不会浮在页面上挡内容。设置里点保存或任何按钮都是无感操作：不跳到最顶部、不整页刷新，停在原来的位置，保存成功才弹提示（通知模板点变量插入也停在原处）。</li></ul></div>
  <div class="wikicard" id="wiki-emby"><h2>EMBY</h2><ul>
- <li>设置 → EMBY → 媒体服务器：填 Emby 服务器地址（如 http://10.10.10.10:18303）和 API 密钥（Emby 设置 → API 密钥里生成，保存后不回显），点「获取媒体库」勾选要同步的媒体库（只有选中库里的才算 Emby有，全勾就是全部），点「测试连接」会连上并同步选中的媒体库；保存后也会自动同步，之后每 30 分钟自动刷新一次。同步走 NAS 局域网流量。</li>
+ <li>设置 → EMBY → 媒体服务器：填 Emby 服务器地址（如 http://10.10.10.10:18303）和 API 密钥（Emby 设置 → API 密钥里生成，保存后不回显），点「获取媒体库」勾选要同步的媒体库（每个勾选框旁显示媒体库名，只有选中库里的才算 Emby有，全勾就是全部），点「测试连接」会连上并同步选中的媒体库；保存后也会自动同步，之后每 30 分钟自动刷新一次。同步走 NAS 局域网流量。</li>
  <li>主页/场景卡片怎么看：有资源的封面右上角粉色「N条」加粉色细框，无资源什么都不标；Emby 已入库的一共两套区分方式，设置 → EMBY → 媒体服务器里二选一：方式一标题左边磨砂玻璃圆勾图标，方式二封面顶部黑金书签（金勾）；同一张卡只显示选中的那一套，Emby 还没有的什么都不显示（同步成功后才标，没同步不乱标）。判定按片名+日期/片商/演员强组合对，片名相同但日期片商演员都对不上的不会误标。</li></ul></div>
  <div class="wikicard" id="wiki-115"><h2>115 下载</h2><ul>
  <li>设置 → 115下载：扫码或 Cookie 登录，选下载目录，可设多目录和目录规则自动分流。</li>

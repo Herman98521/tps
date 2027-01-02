@@ -1,3 +1,24 @@
+# Release ledger — 2027.01.02-1918（媒体库名不显示修）
+
+原话：「不显示媒体库名。」（2027-01-02 19:17，附 1851 手机截图：设置 → EMBY → 媒体库选择，已选择 4 个媒体库，四个勾选框只有粉色勾、没有库名；已入库 10920 部）
+
+- [x] 根因：.embylibs input 规则优先级（0,1,1）低于设置页通用输入框 .setrow .ctl input（0,2,1）——手机端通用规则 width:100% 把勾选框撑满整行，库名 span 被挤成 0 宽（overflow:hidden）看不见，勾居中在整行里；桌面端通用规则 padding:11px 14px 也塞进 17px 勾选框。库名数据本身没丢（后端 name 正常、已选择 4 个/同步 10920 部都对），纯前端样式挤没
+- [x] 修：勾选框规则改 .setrow .ctl .embylibs input[type="checkbox"]（0,4,1）定死 flex:none/17px/无内边距/无外边距（带 !important 压过手机端 width:100%）；库名 span flex:1+min-width:0+color:var(--text) 占剩余宽度，长名省略号、title 悬停看全名不变
+- [x] 防回归 TestEmbyLibraryNameVisible（main_test.go，随版推送）：断言新高优先级勾选框规则、库名 span 占宽、Wiki 写明每个勾选框旁显示媒体库名，旧低优先级规则不许回来。注：未发版 EMBY 提速修复仍在本地 emby.go/emby_test.go 待李总决定，本版不推这两个文件、不带提速
+- [x] 验证：前端 2 个 script 块 node --check 通过；CSS 优先级核对新规则 (0,4,1) > 通用规则 (0,2,1) 且 width/flex/padding 带 !important；本机无 Go/浏览器，Go 测试与真机渲染未本地跑，靠 CI 构建 + NAS 实机
+- [x] 同步 Wiki EMBY 章/README/CHANGELOG 2027.01.02-1918 条目；版号实际时间 2027.01.02-1918（main.go const+登录页 / web/index.html / 本地 docker.yml / main_test.go 全部断言），代码无 2027.01.02-1851 残留（CHANGELOG/台账历史除外）
+- [ ] NAS 实机待验证：拉 latest 重建后手机打开设置 → EMBY → 媒体库选择，四个库名都显示在勾选框旁；电脑端同样核对
+
+# Release ledger — 未发版（EMBY 标记性能：hay/片商/演员键预计算，基于 2027.01.02-1851，待李总决定发版）
+
+复核 1851 时发现的性能问题，未发版、未 push，等李总决定。没改 UI、没动两套区分方式（标题旁圆勾/黑金书签）。
+
+- [x] 根因：emby.go 的 sceneInEmby 对每部场景都全库扫描，且扫描里反复 compactKey(it.Name+" "+fileBaseNoExt(it.Path))（正则分词+拼串）——标题词扫描一遍、候选判定再算一遍、studio+date+performer 兜底又全库算一遍；performerListed/studioListed 还反复 compactKey 库里演员/片商名。Emby 库大时主页每页（25/50/100 部）都要把全库名字重复算几十上百遍，库越大页越慢。例：库里 2 万部、主页一页 50 部，旧版每页光 hay 就重算约 100 万次（全匹配上）到 200 万次（没匹配上、兜底再扫一遍）
+- [x] 修：buildEmbyIndex 同步建索引时一次预计算每部的 hay、studioKeys、peopleKeys 存进 embyItem（拷贝切片、不改调用方的），sceneInEmby 三处扫描只读 it.hay，studioListed/performerListed 只查预计算的键集合，场景侧演员键每部场景只算一次；匹配时不再对库里任何名字做正则分词，只剩预计算字符串的子串/查表。匹配语义完全不变：同名冲突不标、文件名形式、studio+date+performer 兜底的判定条件一字未动
+- [x] 防回归 TestEmbyIndexPrecomputesHayAndKeys：预计算 hay/片商键/演员键存在且等于旧算法、不改调用方切片；语义不变（精确匹配/文件名形式/同名冲突不标/studio+date+performer 兜底标、兜底演员不对不标）；源码断言匹配路径不许再出现 compactKey(it.Name…)/fileBaseNoExt(it.Path)/逐个 compactKey 库里片商演员
+- [x] 验证：本机无 Go 工具链（无 go/gofmt/docker），Go 测试未本地跑；已静态核对语法平衡、引用（studioListed/performerListed 新签名调用处齐全）、匹配路径 compactKey 只剩场景侧标题/片商/演员；另用 Python 按同一分词规则复刻旧/新判定随机对照 6000 次零差异，并数出上面 2 万库一页 50 部的重算次数（新版同步时算 2 万次、之后每页 0 次库内重算）
+- [ ] 待李总决定发版；发版后 NAS 实机待验证：Emby 库大时主页翻页标记速度、标记对不对（同名冲突不误标、文件名形式和兜底仍标）
+
 # Release ledger — 2027.01.02-1851（EMBY 一级分类 + 媒体库选择 + 两套区分方式设置可选）
 
 原话：「帮我在一级分类新增EMBY。主要是通过地址和emby的apikey接入emby。就像这样。这样就可以在主页看哪一部emby已经有了，哪一部emby没有。」（2027-01-02 16:34，附 Yori 媒体服务器截图）；追加：「标记预览用图二。」（图二=Vixen 手机卡片页）；追加：「弄成这样子的效果给我看看。」（2027-01-02 16:41，附图一封面左下角 M/TV 小白字角标+图二 Vixen 卡片页，圈出 M 与 TV）；追加：「给我弄个区分。要能区分。无资源emby没有。无资源emby有。有资源emby没有。有资源emby没有。给我预览。我要看电脑端的。」（2027-01-02 16:55，第四种按四组合理解为有资源+Emby有）；追加：「加媒体库选择。」（2027-01-02 16:57）
