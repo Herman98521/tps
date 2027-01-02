@@ -62,12 +62,13 @@ const defaultNotifySuccessTemplate = `✅ <b>RSS 收录成功</b> · {{feed_name
 
 const defaultNotifyRedirectTemplate = `{{scene_link}}
 ✅ <b>转投成功</b>
-📥 共转投 {{count}} 条磁力链接，下面是最优一条
+共转投 {{count}} 条磁力链接，下面是最优一条
 {{magnets}}`
 
 // old defaults, migrated on load so the new icon/summary/link lines show
 const oldDefaultNotifyRedirectTemplate = "{{scene_label}}\n转投成功\n{{magnets}}"
 const oldDefaultNotifyRedirectTemplate2 = "{{scene_label}}\n✅ <b>转投成功</b>\n📥 共转投 {{count}} 条磁力链接，下面是最优一条\n{{magnets}}"
+const oldDefaultNotifyRedirectTemplate3 = "{{scene_link}}\n✅ <b>转投成功</b>\n📥 共转投 {{count}} 条磁力链接，下面是最优一条\n{{magnets}}"
 
 const defaultNotifyFailureTemplate = `⚠️ <b>RSS 收录失败</b> · {{feed_name}}
 ❌ 失败 {{failed}} 条 · 未匹配 {{unmatched}} 条（共 {{total}} 条）
@@ -1265,7 +1266,7 @@ func loadNotifyConfig() notifyConfig {
 		cfg.FailureTemplate = defaultNotifyFailureTemplate
 	}
 	cfg.RedirectTemplate = getSetting("notify_redirect_template", "")
-	if strings.TrimSpace(cfg.RedirectTemplate) == "" || strings.TrimSpace(cfg.RedirectTemplate) == oldDefaultNotifyRedirectTemplate || strings.TrimSpace(cfg.RedirectTemplate) == oldDefaultNotifyRedirectTemplate2 {
+	if strings.TrimSpace(cfg.RedirectTemplate) == "" || strings.TrimSpace(cfg.RedirectTemplate) == oldDefaultNotifyRedirectTemplate || strings.TrimSpace(cfg.RedirectTemplate) == oldDefaultNotifyRedirectTemplate2 || strings.TrimSpace(cfg.RedirectTemplate) == oldDefaultNotifyRedirectTemplate3 {
 		cfg.RedirectTemplate = defaultNotifyRedirectTemplate
 	}
 	return cfg
@@ -1360,10 +1361,10 @@ func sendTelegram(cfg notifyConfig, text string) error {
 	return nil
 }
 
-// sendTelegramPhoto uploads the masked cover bytes with the
-// rendered template as caption (Telegram caption limit 1024
-// chars). Only masked bytes are ever uploaded — never the
-// original cover URL.
+// sendTelegramPhoto uploads the cover bytes with the rendered
+// template as caption (Telegram caption limit 1024 chars) and
+// has_spoiler=true: Telegram 防偷窥遮罩, the cover shows as
+// animated starry particles until tapped.
 func sendTelegramPhoto(cfg notifyConfig, photo []byte, caption string) error {
 	if cfg.Token == "" {
 		return fmt.Errorf("未填写机器人 Token")
@@ -1379,6 +1380,7 @@ func sendTelegramPhoto(cfg notifyConfig, photo []byte, caption string) error {
 	_ = mw.WriteField("chat_id", cfg.ChatID)
 	_ = mw.WriteField("caption", caption)
 	_ = mw.WriteField("parse_mode", "HTML")
+	_ = mw.WriteField("has_spoiler", "true")
 	if tid, err := strconv.ParseInt(strings.TrimSpace(cfg.ThreadID), 10, 64); err == nil && tid > 0 {
 		_ = mw.WriteField("message_thread_id", strconv.FormatInt(tid, 10))
 	}
@@ -1444,7 +1446,7 @@ func sceneShareLabel(sc Scene) string {
 }
 
 // redirectMagnetEntries formats each redirected magnet as
-// "🧲 名称" with the magnet link itself in a <code> block on the
+// "🧲 名称" with the magnet link itself in a <pre> code block on the
 // next line, so in Telegram it can be tap-copied and pasted into
 // a downloader. Deduped by magnet link (name fallback).
 func redirectMagnetEntries(magnets []Resource) []string {
@@ -1468,7 +1470,7 @@ func redirectMagnetEntries(magnets []Resource) []string {
 		}
 		entry := "🧲 " + html.EscapeString(name)
 		if link != "" {
-			entry += "\n<code>" + html.EscapeString(link) + "</code>"
+			entry += "\n<pre>" + html.EscapeString(link) + "</pre>"
 		}
 		entries = append(entries, entry)
 	}
@@ -1596,13 +1598,13 @@ func notifyRedirect(sc Scene, magnets []Resource, source string) {
 		}
 		return nil
 	}
-	// Cover goes out masked (blur+dark+star specks, covermask.go);
-	// if masking fails, text only — the original cover is never sent.
+	// Cover goes out with Telegram spoiler （防偷窥）: starry
+	// particles until tapped, then the real cover shows.
 	var masked []byte
 	if poster != "" {
 		var merr error
-		if masked, merr = maskedCoverJPEG(poster); merr != nil {
-			logWarn("TG 转投通知封面遮罩失败：%s，原因 %v；改发纯文字，不发原图", sceneLogLabel(sc), merr)
+		if masked, merr = fetchCoverJPEG(poster); merr != nil {
+			logWarn("TG 转投通知封面下载失败：%s，原因 %v；改发纯文字", sceneLogLabel(sc), merr)
 		}
 	}
 	var err error
@@ -1623,7 +1625,7 @@ func notifyRedirect(sc Scene, magnets []Resource, source string) {
 	if err != nil {
 		logWarn("TG 转投通知发送失败：%s 转投 %d 条，原因 %v；先检查机器人 Token、聊天 ID 和 NAS 代理", sceneLogLabel(sc), len(magnets), err)
 	} else {
-		logInfo("TG 转投通知已发送：%s 转投成功 %d 条磁力（遮罩封面+模板），走 NAS 流量", sceneLogLabel(sc), len(magnets))
+		logInfo("TG 转投通知已发送：%s 转投成功 %d 条磁力（防偷窥封面+模板），走 NAS 流量", sceneLogLabel(sc), len(magnets))
 	}
 }
 
@@ -1883,7 +1885,7 @@ func notifyTestHandler(w http.ResponseWriter, r *http.Request) {
 	text := "🧪 <b>TPS 通知测试</b>\n" + renderNotifyTemplateRaw(tpl, vars, map[string]bool{"magnets": true, "scene_link": true})
 	var sendErr error
 	if d["kind"] == "redirect" && strings.TrimSpace(d["poster"]) != "" {
-		masked, merr := maskedCoverJPEG(strings.TrimSpace(d["poster"]))
+		masked, merr := fetchCoverJPEG(strings.TrimSpace(d["poster"]))
 		if merr == nil {
 			sendErr = sendTelegramPhoto(cfg, masked, text)
 		}

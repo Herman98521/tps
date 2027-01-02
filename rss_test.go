@@ -105,9 +105,9 @@ func TestNotifyTemplatesDefaultAndRender(t *testing.T) {
 	out = renderNotifyTemplateRaw(defaultNotifyRedirectTemplate, map[string]string{
 		"scene_label": label, "count": "4",
 		"scene_link": `<a href="https://tps.example:555/scenes/example-title">` + label + `</a>`,
-		"magnets":    "🧲 a.2160p\n<code>magnet:?xt=urn:btih:AAA</code>",
+		"magnets":    "🧲 a.2160p\n<pre>magnet:?xt=urn:btih:AAA</pre>",
 	}, map[string]bool{"magnets": true, "scene_link": true})
-	want := `<a href="https://tps.example:555/scenes/example-title">Blacked.25.08.01 Example Title</a>` + "\n✅ <b>转投成功</b>\n📥 共转投 4 条磁力链接，下面是最优一条\n🧲 a.2160p\n<code>magnet:?xt=urn:btih:AAA</code>"
+	want := `<a href="https://tps.example:555/scenes/example-title">Blacked.25.08.01 Example Title</a>` + "\n✅ <b>转投成功</b>\n共转投 4 条磁力链接，下面是最优一条\n🧲 a.2160p\n<pre>magnet:?xt=urn:btih:AAA</pre>"
 	if out != want {
 		t.Fatalf("redirect template = %q want %q", out, want)
 	}
@@ -127,7 +127,7 @@ func TestRedirectMagnetsBlock(t *testing.T) {
 		t.Fatalf("dedupe entries = %d", len(entries))
 	}
 	block := redirectMagnetsBlock(entries)
-	want := "🧲 a.2160p\n<code>magnet:?xt=urn:btih:AAA&amp;dn=a.2160p</code>"
+	want := "🧲 a.2160p\n<pre>magnet:?xt=urn:btih:AAA&amp;dn=a.2160p</pre>"
 	if block != want {
 		t.Fatalf("best-only block = %q want %q", block, want)
 	}
@@ -138,7 +138,7 @@ func TestRedirectMagnetsBlock(t *testing.T) {
 	if !strings.HasPrefix(out, "Blacked.25.08.01 Example Title\n") && !strings.Contains(out, "/scenes/example-title") {
 		t.Fatalf("scene_link line = %q", out)
 	}
-	if strings.Contains(out, "blockquote") || !strings.Contains(out, "✅ <b>转投成功</b>\n📥 共转投 4 条磁力链接") {
+	if strings.Contains(out, "blockquote") || !strings.Contains(out, "✅ <b>转投成功</b>\n共转投 4 条磁力链接") {
 		t.Fatalf("raw render = %q", out)
 	}
 }
