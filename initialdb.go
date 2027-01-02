@@ -297,32 +297,125 @@ FROM initialdb_partitions`).Scan(&partsDone, &partsTotal)
 // at the cap is crawled to the cap and marked oversized in the
 // log instead of pretending completeness. Every finished range
 // is recorded, so a restart resumes instead of starting over.
-// Requests are paced (initialdb_interval_ms, default 200ms).
-// Rate limiting (user 2027-01-03, log showed 429 pauses
-// 1m→2m→4m→8m and climbing): a success clears the pause
-// level, so the next 429 starts at 1 minute again instead of
-// accumulating punishment; each 429 also doubles the request
-// interval (200ms→400ms→800ms, cap 2s) to stop hitting the
-// wall, and 20 successful pages in a row drop the interval
-// one level back toward the base. Retry-After is honoured
-// as a floor. While paused the job message says how long is
-// left, so the header/settings never look stuck.
+//
+// Rate limiting v2 (user 2027-01-03, proxy egress; log showed
+// a 429 every ~23 pages / ~575 scenes, each log line saying
+// the interval had slowed to 400ms): v1 sped back up after
+// only 20 smooth pages, so pacing oscillated 200ms→400ms→
+// 200ms and never learned. Now pacing starts slow (1 request
+// per second), steps down a ladder on each 429
+// (0.7s→1s→1.5s→2s between requests), and the learned rung
+// is persisted in settings so restarts/rebuilds do not reset
+// to fast. Speeding up needs 500 smooth pages and moves one
+// small rung. A 429 pauses 30s (Retry-After wins if longer);
+// hitting again within 2 minutes of resuming doubles the
+// pause; the pause level clears only after 10 smooth
+// minutes. While a crawl runs, every NAS TPDB request shares
+// one spacing gate (tpdbGateWait) and the scene-cache
+// scheduler yields, so other flows cannot burst the same
+// proxy quota. 429s are never retried inside tpdbJSON.
 
-func initialDBCrawlInterval() time.Duration {
-	ms, _ := strconv.Atoi(getSetting("initialdb_interval_ms", ""))
-	if ms < 50 {
-		ms = 200
+var initialDBIntervalLadder = []time.Duration{
+	700 * time.Millisecond, time.Second,
+	1500 * time.Millisecond, 2 * time.Second,
+}
+
+func snapInitialDBInterval(d time.Duration) time.Duration {
+	for _, rung := range initialDBIntervalLadder {
+		if d <= rung {
+			return rung
+		}
 	}
-	return time.Duration(ms) * time.Millisecond
+	return initialDBIntervalLadder[len(initialDBIntervalLadder)-1]
+}
+
+// initialDBCrawlInterval is the learned pacing: the persisted
+// rung if one was learned, else the slow 1s start. The old
+// initialdb_interval_ms setting is honoured only if it is at
+// least the slowest-fast rung (700ms); a legacy 200ms value
+// is exactly what kept hitting the wall.
+func initialDBCrawlInterval() time.Duration {
+	if ms, _ := strconv.Atoi(getSetting("initialdb_learned_interval_ms", "")); ms > 0 {
+		return snapInitialDBInterval(time.Duration(ms) * time.Millisecond)
+	}
+	if ms, _ := strconv.Atoi(getSetting("initialdb_interval_ms", "")); ms >= 700 {
+		return snapInitialDBInterval(time.Duration(ms) * time.Millisecond)
+	}
+	return time.Second
+}
+
+func persistInitialDBInterval(d time.Duration) {
+	if pool == nil {
+		return
+	}
+	setSetting("initialdb_learned_interval_ms",
+		strconv.FormatInt(d.Milliseconds(), 10))
+}
+
+// Active crawl count gates the shared TPDB spacing and makes
+// the scene-cache scheduler yield.
+var (
+	initialDBActiveMu     sync.Mutex
+	initialDBActiveCrawls int
+)
+
+func initialDBCrawlActive() bool {
+	initialDBActiveMu.Lock()
+	defer initialDBActiveMu.Unlock()
+	return initialDBActiveCrawls > 0
+}
+
+func initialDBCrawlEnter() {
+	initialDBActiveMu.Lock()
+	initialDBActiveCrawls++
+	initialDBActiveMu.Unlock()
+}
+
+func initialDBCrawlLeave() {
+	initialDBActiveMu.Lock()
+	initialDBActiveCrawls--
+	initialDBActiveMu.Unlock()
+}
+
+// tpdbGateWait spaces NAS TPDB request starts by the learned
+// interval while a full crawl / recheck runs, so the crawl,
+// list/detail refreshes and redirect matching share one quota
+// instead of bursting the proxy egress together. Slots are
+// reserved under the lock, waited for outside it.
+var (
+	tpdbGateMu   sync.Mutex
+	tpdbGateNext time.Time
+)
+
+func tpdbGateWait() {
+	if !initialDBCrawlActive() {
+		return
+	}
+	interval := initialDBCrawlInterval()
+	now := time.Now()
+	tpdbGateMu.Lock()
+	slot := tpdbGateNext
+	if slot.Before(now) {
+		slot = now
+	}
+	tpdbGateNext = slot.Add(interval)
+	tpdbGateMu.Unlock()
+	if d := time.Until(slot); d > 0 {
+		time.Sleep(d)
+	}
 }
 
 type initialDBCrawler struct {
-	key       string
-	pause     time.Duration // next 429 pause level; 0 = start at 1m
-	interval  time.Duration // current pacing; 0 = base interval
-	okStreak  int           // successful pages since last 429 / level drop
-	fetched   int64
-	oversized int
+	key          string
+	pause        time.Duration // current 429 pause level; 0 = next hit pauses 30s
+	interval     time.Duration // current pacing; 0 = learned/default
+	okStreak     int           // smooth pages since last 429 / speed-up
+	smoothSince  time.Time     // start of the current smooth run
+	resumeAt     time.Time     // when the last 429 pause ends
+	last429Log   time.Time
+	suppressed   int // 429 log lines folded into the next summary
+	fetched      int64
+	oversized    int
 }
 
 func (c *initialDBCrawler) effectiveInterval() time.Duration {
@@ -332,46 +425,67 @@ func (c *initialDBCrawler) effectiveInterval() time.Duration {
 	return c.interval
 }
 
-// onSuccess records a page that came back fine: the pause
-// level clears, and a long smooth run speeds pacing back up.
+// onSuccess records a page that came back fine. The pause
+// level clears only after 10 smooth minutes; pacing speeds
+// up one small rung after 500 smooth pages.
 func (c *initialDBCrawler) onSuccess() {
-	c.pause = 0
+	now := time.Now()
+	if c.smoothSince.IsZero() {
+		c.smoothSince = now
+	}
+	if c.pause > 0 && now.Sub(c.smoothSince) >= 10*time.Minute {
+		c.pause = 0
+		c.resumeAt = time.Time{}
+	}
 	c.okStreak++
-	if c.okStreak >= 20 {
+	if c.okStreak >= 500 {
 		c.okStreak = 0
-		base := initialDBCrawlInterval()
-		if c.interval > base {
-			c.interval /= 2
-			if c.interval < base {
-				c.interval = base
+		cur := c.effectiveInterval()
+		for i, rung := range initialDBIntervalLadder {
+			if rung == cur && i > 0 {
+				c.interval = initialDBIntervalLadder[i-1]
+				persistInitialDBInterval(c.interval)
+				break
 			}
 		}
 	}
 }
 
 // onRateLimit returns how long to wait out this 429 and
-// slows pacing for the requests after it.
+// slows pacing one rung for the requests after it. The
+// learned rung persists across restarts.
 func (c *initialDBCrawler) onRateLimit(retryAfter time.Duration) time.Duration {
-	if c.pause == 0 {
-		c.pause = time.Minute
+	now := time.Now()
+	if c.pause > 0 && !c.resumeAt.IsZero() &&
+		now.Sub(c.resumeAt) < 2*time.Minute {
+		c.pause *= 2
+		if c.pause > 30*time.Minute {
+			c.pause = 30 * time.Minute
+		}
+	} else {
+		c.pause = 30 * time.Second
 	}
 	wait := c.pause
 	if retryAfter > wait {
 		wait = retryAfter
 	}
-	c.pause *= 2
-	if c.pause > 30*time.Minute {
-		c.pause = 30 * time.Minute
+	c.resumeAt = now.Add(wait)
+	cur := c.effectiveInterval()
+	for i, rung := range initialDBIntervalLadder {
+		if rung == cur && i < len(initialDBIntervalLadder)-1 {
+			c.interval = initialDBIntervalLadder[i+1]
+			break
+		}
 	}
-	c.interval = c.effectiveInterval() * 2
-	if c.interval > 2*time.Second {
-		c.interval = 2 * time.Second
+	if c.interval <= 0 {
+		c.interval = cur
 	}
+	persistInitialDBInterval(c.interval)
 	c.okStreak = 0
+	c.smoothSince = time.Time{}
 	return wait
 }
 
-// fmtRateLimitWait renders a pause length in plain words.
 func fmtRateLimitWait(d time.Duration) string {
 	if d < time.Minute {
 		s := int(d / time.Second)
@@ -407,13 +521,25 @@ func (c *initialDBCrawler) fetchPage(params url.Values) ([]Scene, int, error) {
 				items = append(items, normTPDB(s))
 			}
 			c.onSuccess()
-			time.Sleep(c.effectiveInterval())
 			return items, d.Meta.Total, nil
 		}
 		if he, ok := err.(*httpError); ok && he.Status == 429 {
 			wait := c.onRateLimit(he.RetryAfter)
-			logWarn("初始数据库全量拉取撞到 TPDB 限流（429），暂停 %s 后自动继续，已拉 %d 部，之后请求间隔放慢到 %s；走 NAS 流量",
-				fmtRateLimitWait(wait), c.fetched, c.effectiveInterval())
+			// Log denoising: at most one 429 line per
+			// 10 minutes; folded hits are counted into
+			// the next summary line.
+			if time.Since(c.last429Log) >= 10*time.Minute {
+				extra := ""
+				if c.suppressed > 0 {
+					extra = fmt.Sprintf("（期间还撞了 %d 次限流，已合并记这一条）", c.suppressed)
+				}
+				logWarn("初始数据库全量拉取撞到 TPDB 限流（429），暂停 %s 后自动继续，已拉 %d 部，之后请求放慢到每 %s 一次，这个速度会记住、重启不重置%s；走 NAS 流量",
+					fmtRateLimitWait(wait), c.fetched, c.effectiveInterval(), extra)
+				c.last429Log = time.Now()
+				c.suppressed = 0
+			} else {
+				c.suppressed++
+			}
 			// Say the wait out loud in the job message so the
 			// header task line and settings show a countdown
 			// instead of looking stuck on 正在拉.
@@ -469,6 +595,8 @@ ON CONFLICT(part) DO UPDATE SET total=excluded.total,
 // paged fully; otherwise it splits in half (one probe request
 // per node, no wasted paging).
 func (c *initialDBCrawler) crawlRange(from, to time.Time, force bool) error {
+	initialDBCrawlEnter()
+	defer initialDBCrawlLeave()
 	if initialDBStopped() {
 		return fmt.Errorf("已停止")
 	}

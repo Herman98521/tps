@@ -1992,7 +1992,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <div id="topprogress" aria-hidden="true"></div>
 <canvas id="snowbg" aria-hidden="true"></canvas>
 
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.03-0031</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.03-0047</div></div></div>
 <div id="headertask" aria-hidden="true" hidden><div class="ht-name"><span></span></div><div class="ht-detail"><span></span></div><div class="ht-bar"><i></i></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
@@ -3866,7 +3866,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <li>设置 → 数据库：可只读预览各表（可排序、每页 25/50/100，密钥和磁链打码）。</li>
  <li>可导出缓存的资源和解包结果分享给别人，也可导入别人分享的，导入的匹配资源自动后台解包。</li>
  <li>自动导出到 GitHub、从自定义数据库源更新都用 cron 定时表达式设置，页面上有可视化对照和下次运行预览。</li>
- <li>初始数据库（设置 → 数据库 → 初始数据库）：TPDB 全部场景的简表存在本地 Postgres（只存片名、日期、片商、演员、标签、封面地址；封面仍走 TPDB CDN 直连不存 NAS，详情打开再拉，不含任何密钥和磁力）。新建 Docker 登录后会提示拉取公开初始数据库（GitHub Release 分片+清单校验），可以跳过先正常用、后台全量拉取慢慢补齐；填好 TPDB Key 后后台自动按日期分区全量拉取（断点续爬、重启接着拉；撞 TPDB 限流先暂停约 1 分钟再继续、请求自动放慢，连续拉顺了再慢慢提速，暂停多久顶部任务小字和这里都会写明，不会越停越久），拉完每 5 分钟增量补新场景、每天复查近 30 天。索引完整后全局筛选有资源/无资源、Emby已有/没有走本地查表秒出（Emby 同步后把已有状态落成本地表）；索引还没完整时仍走原来的逐页扫描，不会拿半截索引冒充全量。拉完可在设置里点「导出并发布到公开 GitHub」，把分片发布到公开仓库，别人新建 Docker 就能直接拉。</li></ul></div>
+ <li>初始数据库（设置 → 数据库 → 初始数据库）：TPDB 全部场景的简表存在本地 Postgres（只存片名、日期、片商、演员、标签、封面地址；封面仍走 TPDB CDN 直连不存 NAS，详情打开再拉，不含任何密钥和磁力）。新建 Docker 登录后会提示拉取公开初始数据库（GitHub Release 分片+清单校验），可以跳过先正常用、后台全量拉取慢慢补齐；填好 TPDB Key 后后台自动按日期分区全量拉取（断点续爬、重启接着拉；撞限流先暂停 30 秒再继续、请求自动放慢并记住这个慢速度（重启不重置回快速度），连续拉顺 500 页才小步提速，暂停多久顶部任务小字会写明；全量拉取期间 NAS 的 TPDB 请求共用一个限速排队、场景定时拉新让路，不会几路一起冲撞限流），拉完每 5 分钟增量补新场景、每天复查近 30 天。索引完整后全局筛选有资源/无资源、Emby已有/没有走本地查表秒出（Emby 同步后把已有状态落成本地表）；索引还没完整时仍走原来的逐页扫描，不会拿半截索引冒充全量。拉完可在设置里点「导出并发布到公开 GitHub」，把分片发布到公开仓库，别人新建 Docker 就能直接拉。</li></ul></div>
  <div class="wikicard" id="wiki-ui"><h2>界面与主题</h2><ul>
  <li>十九套主题、白天/黑夜自动切换（7:00–19:00 白天），顶栏调色板或设置 → 系统里选；其中「黑」是黑色主题（纯黑顶栏、纯黑背景、深灰卡片，强调色是 TPS logo 的粉色，白天黑夜完全一样、背景纯黑）。演员性别颜色不跟主题走，永远是女粉、男蓝、跨性别紫、非二元黄、间性青、未知灰。</li>
  <li>导航可放顶部或侧边（设置 → 系统），侧栏可折叠；语言中/英/日只显示国旗。</li>
@@ -6151,14 +6151,14 @@ function renderSettings(){const s=window._set,rules=window._rules;
   <p><small>只能看，不能下载、不能导出、不能修改：接口只接受 GET 且在只读事务里查询；密钥、Cookie、密码和磁链在服务端打码，不会发到浏览器。点表名看表结构和数据，点列名表头可升/降序排序。</small></p>
   <div id="dbbox">加载中…</div></div>`;
  else if(setTab==='database'&&setSub==='initialdb')body=`<div class="setcard"><h2>初始数据库（TPDB 全量本地索引）</h2>
-  <p><small>把 TPDB 全部场景的简表（只存片名、日期、片商、演员、标签、封面地址，不含封面图片、不含任何密钥和磁力）存到本地 Postgres，之后全局筛选有资源/无资源、Emby已有/没有都是本地查表秒出，跟 AVDB 已入库筛选一个道理。新建 Docker 登录后会提示拉取公开初始数据库（GitHub Release 分片，带校验），可以跳过先正常用、后台全量拉取慢慢补齐；填好 TPDB Key 后后台会自动按日期分区全量拉取（断点续爬；撞限流先暂停约 1 分钟再继续、请求自动放慢，连续拉顺了再慢慢提速，暂停多久顶部和这里都会写明），拉完每 5 分钟增量补新、每天复查近 30 天。索引完整之前全局筛选仍走原来的逐页扫描，不会拿半截索引冒充全量。</small></p>
+  <p><small>把 TPDB 全部场景的简表（只存片名、日期、片商、演员、标签、封面地址，不含封面图片、不含任何密钥和磁力）存到本地 Postgres，之后全局筛选有资源/无资源、Emby已有/没有都是本地查表秒出，跟 AVDB 已入库筛选一个道理。新建 Docker 登录后会提示拉取公开初始数据库（GitHub Release 分片，带校验），可以跳过先正常用、后台全量拉取慢慢补齐；填好 TPDB Key 后后台会自动按日期分区全量拉取（断点续爬；撞限流先暂停 30 秒再继续、请求自动放慢并记住这个慢速度（重启不重置回快速度），连续拉顺 500 页才小步提速，暂停多久顶部任务小字会写明；全量拉取期间 NAS 的 TPDB 请求共用一个限速排队、场景定时拉新让路，不会几路一起冲撞限流），拉完每 5 分钟增量补新、每天复查近 30 天。索引完整之前全局筛选仍走原来的逐页扫描，不会拿半截索引冒充全量。</small></p>
   <div class="setrow"><div class="lab"><b>当前状态</b><small id="initialdb-status">加载中…</small></div>
   <div class="ctl"><button class="ghost" onclick="loadInitialDB()">刷新状态</button></div></div>
   <div class="crawlbar" id="initialdb-bar" style="display:none"><i id="initialdb-bar-fill" style="width:0%"></i></div>
   <div class="crawlstats" id="initialdb-stats" style="display:none"></div>
   <div class="setrow"><div class="lab"><b>拉取公开初始数据库</b><small>从公开 GitHub 仓库的 initialdb 发布分片下载导入（校验不过会写明，再点一次修复）；还没发布时会写明，可以先跳过</small></div>
   <div class="ctl"><button onclick="initialDBAction('import')">拉取初始数据库</button></div></div>
-  <div class="setrow"><div class="lab"><b>后台全量拉取 TPDB</b><small>按日期分区拉全部场景存本地，断点续爬、重启接着拉；撞 TPDB 限流先暂停约 1 分钟再继续并放慢请求，拉顺了再提速；需要先填 TPDB Key</small></div>
+  <div class="setrow"><div class="lab"><b>后台全量拉取 TPDB</b><small>按日期分区拉全部场景存本地，断点续爬、重启接着拉；撞 TPDB 限流先暂停 30 秒再继续并放慢请求、记住慢速度重启不重置，连续拉顺 500 页才小步提速；需要先填 TPDB Key</small></div>
   <div class="ctl"><button class="ghost" onclick="initialDBAction('crawl')">开始/继续全量拉取</button>
   <button class="ghost" onclick="initialDBAction('stop')">停止</button></div></div>
   <div class="setrow"><div class="lab"><b>导出并发布到公开 GitHub</b><small>把本地全量索引打包成分片+清单，发布到公开仓库的 Release（initialdb-日期），别人新建 Docker 就能拉；需要先在「导入导出数据库」填 GitHub Token</small></div>

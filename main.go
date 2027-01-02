@@ -70,7 +70,7 @@ var favicon192PNG []byte
 //go:embed assets/favicon.svg
 var faviconSVG []byte
 
-const version = "2027.01.03-0031"
+const version = "2027.01.03-0047"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -372,15 +372,17 @@ func httpJSONTimeoutH(method, rawurl string, body io.Reader, headers map[string]
 // tpdbRetrySleep is a var so tests can skip the backoff.
 var tpdbRetrySleep = time.Sleep
 
-// isTransientTPDBError: EOF / reset / timeout / 429 / 5xx are worth a
-// retry (stale keep-alive connections through the LAN proxy are the
+// isTransientTPDBError: EOF / reset / timeout / 5xx are worth a
+// retry. 429 is NOT retried here: retrying a rate limit four
+// times in 2.4s only digs the hole deeper (initial-database
+// crawl log 2027-01-03); callers pause and slow down instead. (stale keep-alive connections through the LAN proxy are the
 // usual EOF cause: the proxy closes idle tunnels, Go reuses the dead
 // connection once and the request dies with EOF). 4xx like 401/404
 // will not fix themselves, so they return immediately.
 func isTransientTPDBError(err error) bool {
 	var he *httpError
 	if errors.As(err, &he) {
-		return he.Status == 429 || he.Status >= 500
+		return he.Status >= 500
 	}
 	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
 		return true
@@ -405,6 +407,7 @@ func tpdbJSON(makeURL func() string, key string, out any, timeout time.Duration)
 	var hdr http.Header
 	var err error
 	for attempt := 0; ; attempt++ {
+		tpdbGateWait() // shared spacing while the initial-db crawl runs
 		rawurl := makeURL()
 		hdr, err = httpJSONTimeoutH("GET", rawurl, nil, tpdbHeaders(key), out, timeout)
 		if err == nil {
@@ -555,7 +558,7 @@ body{margin:0;background:radial-gradient(920px 560px at 85% -10%,rgba(124,58,237
 .card button:hover{filter:brightness(1.1)}
 @media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}
 </style></head><body>
-<form class="card" method="post" action="/login"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><div class="ver">2027.01.03-0031</div>
+<form class="card" method="post" action="/login"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><div class="ver">2027.01.03-0047</div>
 <div class="err" id="loginerr" hidden>密码错误，请重新输入</div>
 <input type="password" name="password" placeholder="访问密码" autocomplete="current-password" autofocus>
 <button type="submit">登录</button></form></body></html>`

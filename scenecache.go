@@ -390,6 +390,13 @@ func refreshSceneCacheOnce() {
 	if getSetting("tpdb_key", "TPDB_API_KEY") == "" {
 		return
 	}
+	if initialDBCrawlActive() {
+		// Yield the shared TPDB quota to the initial-database
+		// full crawl; pages keep serving the NAS cache and
+		// the next cron slot retries. Silent on purpose so
+		// the log is not spammed every cycle for days.
+		return
+	}
 	start := time.Now()
 	stored, err := refreshNewestScenePages()
 	if err != nil {

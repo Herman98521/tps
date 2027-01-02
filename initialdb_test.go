@@ -100,41 +100,57 @@ func TestInitialDBCrawlPerPageWithinTPDBMax(t *testing.T) {
 	}
 }
 
-// 限流（李总日志 429 暂停 1m→2m→4m→8m 越停越久）：拉顺
-// 清零暂停档、撞限流间隔翻倍封顶 2 秒、连顺 20 页降一档、
-// Retry-After 是下限、暂停文案顶部写明等多久。
+// 限流 v2（李总 2027-01-03 截图，走代理：每约 23 页撞一次
+// 429，日志每条都写间隔放慢到 400ms——20 页就提速太急，
+// 来回震荡学不会）：起步 1 秒一次、撞一次降一档
+// （1s→1.5s→2s）并记住、连顺 500 页才提一小档、暂停
+// 30 秒起、恢复后 2 分钟内再撞翻倍、连顺 10 分钟才
+// 清零、Retry-After 是下限、顶部文案写明等多久。
 func TestInitialDBRateLimitAdaptive(t *testing.T) {
 	c := &initialDBCrawler{}
+	if c.effectiveInterval() != time.Second {
+		t.Fatalf("start interval = %v, want 1s (起步就慢)", c.effectiveInterval())
+	}
+	if w := c.onRateLimit(0); w != 30*time.Second {
+		t.Fatalf("first 429 pause = %v, want 30s", w)
+	}
+	if c.effectiveInterval() != 1500*time.Millisecond {
+		t.Fatalf("interval after 429 = %v, want 1.5s", c.effectiveInterval())
+	}
+	// 恢复后 2 分钟内再撞：暂停翻倍，间隔再降一档到 2s。
 	if w := c.onRateLimit(0); w != time.Minute {
-		t.Fatalf("first 429 pause = %v, want 1m", w)
+		t.Fatalf("second 429 within 2m pause = %v, want 1m", w)
 	}
-	if c.effectiveInterval() != 400*time.Millisecond {
-		t.Fatalf("interval after 429 = %v, want 400ms", c.effectiveInterval())
+	if c.effectiveInterval() != 2*time.Second {
+		t.Fatalf("interval after second 429 = %v, want 2s", c.effectiveInterval())
 	}
-	// 拉顺一页就清零：下次撞还是停 1 分钟，不累积。
+	// 拉顺几页不清零、不提速（旧版 20 页就冲回去撞墙）。
+	for i := 0; i < 100; i++ {
+		c.onSuccess()
+	}
+	if c.effectiveInterval() != 2*time.Second || c.pause == 0 {
+		t.Fatalf("100 smooth pages must not speed up/clear: interval=%v pause=%v",
+			c.effectiveInterval(), c.pause)
+	}
+	// 连顺 500 页才提一小档 2s→1.5s。
+	for i := 0; i < 400; i++ {
+		c.onSuccess()
+	}
+	if c.effectiveInterval() != 1500*time.Millisecond {
+		t.Fatalf("interval after 500 ok = %v, want 1.5s", c.effectiveInterval())
+	}
+	// 连顺 10 分钟才清零暂停档。
+	c.smoothSince = time.Now().Add(-11 * time.Minute)
 	c.onSuccess()
-	if w := c.onRateLimit(0); w != time.Minute {
-		t.Fatalf("429 after success pause = %v, want 1m (清零)", w)
+	if c.pause != 0 {
+		t.Fatalf("pause after 10 smooth minutes = %v, want cleared", c.pause)
 	}
-	if c.effectiveInterval() != 800*time.Millisecond {
-		t.Fatalf("interval after second 429 = %v, want 800ms", c.effectiveInterval())
+	if w := c.onRateLimit(0); w != 30*time.Second {
+		t.Fatalf("429 after clear pause = %v, want 30s", w)
 	}
-	// 连顺 20 页降一档，慢慢提速回 200ms。
-	for i := 0; i < 20; i++ {
-		c.onSuccess()
-	}
-	if c.effectiveInterval() != 400*time.Millisecond {
-		t.Fatalf("interval after 20 ok = %v, want 400ms", c.effectiveInterval())
-	}
-	for i := 0; i < 40; i++ {
-		c.onSuccess()
-	}
-	if c.effectiveInterval() != 200*time.Millisecond {
-		t.Fatalf("interval fully recovered = %v, want 200ms", c.effectiveInterval())
-	}
-	// 间隔封顶 2 秒；没拉顺连撞暂停翻倍封顶 30 分钟。
-	c2 := &initialDBCrawler{}
-	for i := 0; i < 6; i++ {
+	// 间隔封顶 2 秒；恢复后连撞暂停翻倍封顶 30 分钟。
+	c2 := &initialDBCrawler{interval: 2 * time.Second}
+	for i := 0; i < 8; i++ {
 		c2.onRateLimit(0)
 	}
 	if c2.effectiveInterval() != 2*time.Second {
@@ -152,6 +168,29 @@ func TestInitialDBRateLimitAdaptive(t *testing.T) {
 		fmtRateLimitWait(30*time.Second) != "30秒" ||
 		fmtRateLimitWait(time.Minute) != "1分钟" {
 		t.Fatal("fmtRateLimitWait 口径不对")
+	}
+	// 学到的慢速记住：持久化键 + 旧 200ms 设置不许把速度拉回去。
+	src, err := os.ReadFile("initialdb.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"initialdb_learned_interval_ms",
+		"persistInitialDBInterval",
+		"tpdbGateWait",
+		"initialDBCrawlActive",
+		"c.suppressed++", // 日志降噪合并
+	} {
+		if !strings.Contains(string(src), want) {
+			t.Fatalf("initialdb.go missing %q", want)
+		}
+	}
+	sc, err := os.ReadFile("scenecache.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(sc), "initialDBCrawlActive()") {
+		t.Fatal("scene-cache scheduler must yield during full crawl")
 	}
 	// 顶部任务行写明限流暂停等多久，不像卡死。
 	task := initialDBHeaderTask(initialDBJob{Kind: "crawl", Running: true,
