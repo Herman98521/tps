@@ -30,7 +30,7 @@ var matchTagLabels = map[string]string{
 	"title": "标题", "code": "番号",
 }
 
-type matchRule struct {
+type matchComboRule struct {
 	Tags    []string `json:"tags"`
 	Enabled bool     `json:"enabled"`
 	// Mode "" = a hit matches; "candidate" = only finds
@@ -40,7 +40,7 @@ type matchRule struct {
 }
 
 type matchRuleConfig struct {
-	Rules []matchRule `json:"rules"`
+	Rules []matchComboRule `json:"rules"`
 	// SwappedDate: 月日写反但片商+标题+演员全对时按写错日期认.
 	SwappedDate bool `json:"swapped_date"`
 	// Aux: 导演/时长/文件结构等辅助信号帮忙确认.
@@ -107,7 +107,7 @@ func comboKey(tags []string) string {
 // in his priority order (2027-01-02), then every remaining
 // auto-generated combination disabled in automatic sort order.
 func defaultMatchRules() matchRuleConfig {
-	agreed := []matchRule{
+	agreed := []matchComboRule{
 		{Tags: []string{"site", "date", "performers", "title"}, Enabled: true},
 		{Tags: []string{"site", "date", "title"}, Enabled: true},
 		{Tags: []string{"site", "date", "performers"}, Enabled: true},
@@ -122,7 +122,7 @@ func defaultMatchRules() matchRuleConfig {
 		{Tags: []string{"performers", "date"}, Enabled: true},
 	}
 	seen := map[string]bool{}
-	rules := []matchRule{}
+	rules := []matchComboRule{}
 	for _, r := range agreed {
 		seen[comboKey(r.Tags)] = true
 		rules = append(rules, r)
@@ -131,7 +131,7 @@ func defaultMatchRules() matchRuleConfig {
 		if seen[comboKey(tags)] {
 			continue
 		}
-		rules = append(rules, matchRule{Tags: tags, Enabled: false})
+		rules = append(rules, matchComboRule{Tags: tags, Enabled: false})
 	}
 	return matchRuleConfig{Rules: rules, SwappedDate: true, Aux: true}
 }
@@ -168,7 +168,7 @@ func normalizeMatchRules(cfg matchRuleConfig) matchRuleConfig {
 		if r.Mode == "candidate" {
 			mode = "candidate"
 		}
-		out.Rules = append(out.Rules, matchRule{Tags: tags, Enabled: r.Enabled, Mode: mode})
+		out.Rules = append(out.Rules, matchComboRule{Tags: tags, Enabled: r.Enabled, Mode: mode})
 	}
 	if len(out.Rules) == 0 {
 		return defaultMatchRules()

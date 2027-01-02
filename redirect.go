@@ -387,6 +387,7 @@ func redirectSweepHandler(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Retry  string `json:"retry"` // "" | unmatched | failed
 			Cancel bool   `json:"cancel"`
+			Concurrency *int `json:"concurrency,omitempty"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&req)
 		if req.Concurrency != nil {

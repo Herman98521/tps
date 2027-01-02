@@ -27,7 +27,7 @@ func TestMatchRulesAutoCombosAndDefaults(t *testing.T) {
 		"site+date+performers", "site+date", "title",
 		"site+performers+title", "date+performers+title",
 		"site+title", "date+title", "performers+title",
-		"site+performers", "performers+date",
+		"site+performers", "date+performers",
 	}
 	for i, want := range wantFirst {
 		r := cfg.Rules[i]
@@ -79,7 +79,7 @@ func TestEvalMatchRules(t *testing.T) {
 	}
 	// Custom rule: enabling 番号+日期 makes it match; disabling
 	// 片商+日期 removes that path.
-	custom := normalizeMatchRules(matchRuleConfig{Rules: []matchRule{
+	custom := normalizeMatchRules(matchRuleConfig{Rules: []matchComboRule{
 		{Tags: []string{"code", "date"}, Enabled: true},
 		{Tags: []string{"site", "date"}, Enabled: false},
 		{Tags: []string{"date", "code"}, Enabled: true}, // duplicate, dropped
