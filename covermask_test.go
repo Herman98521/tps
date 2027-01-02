@@ -18,7 +18,7 @@ func TestRedirectSpoilerAndPre(t *testing.T) {
 	for _, want := range []string{
 		`mw.WriteField("has_spoiler", "true")`,
 		"fetchCoverJPEG(poster)",
-		`"<pre>" + html.EscapeString(link) + "</pre>"`,
+		`"\n<pre>" + html.EscapeString(link) + "</pre>"`,
 	} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("rss.go missing %q", want)

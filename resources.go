@@ -586,6 +586,12 @@ type resourceResult struct {
 	Unpacked      int `json:"unpacked,omitempty"`
 	UnpackPending int `json:"unpack_pending,omitempty"`
 	UnpackFailed  int `json:"unpack_failed,omitempty"` // tried, failed, reason on each row
+	// RedirectPending: mismatch rows whose 转投 verdict is not
+	// recorded yet (background worker still matching them).
+	// Frontend keeps silently polling while >0 so the
+	// ✅ 转投成功 tag + 直达 button appear in place without
+	// re-entering the detail page. Transient.
+	RedirectPending int `json:"redirect_pending,omitempty"`
 	// UnpackQueued: how many magnets this load newly queued for
 	// background unpack. Transient; folded into the one summary
 	// log line instead of a separate 排队 line per scene.
@@ -1510,7 +1516,6 @@ func lookupCachedResources(sc Scene, codes []string, plugins []Plugin, crawl, qu
 			if !crawl {
 				queueMismatchRedirects(sc, d.Items)
 			}
-			annotateRedirectTargets(d.Items, sceneSlugOf(sc))
 			d.Cached = true
 			d.CachedAt = hit.created
 			d.Notice = notice
@@ -1524,6 +1529,7 @@ func lookupCachedResources(sc Scene, codes []string, plugins []Plugin, crawl, qu
 			// Match already-unpacked previews back (real size)
 			// and re-sort priority/volume; queue the rest.
 			d.Unpacked, d.UnpackPending, d.UnpackFailed = enrichResourcesFromPreview(d.Items, sc, codes)
+			d.RedirectPending = annotateRedirectTargets(d.Items, sceneSlugOf(sc))
 			d.UnpackQueued = prefetchPreviewResourcesPrio(d.Items, !crawl, sceneLogLabel(sc))
 			if !quiet {
 				logInfo("%s，不重新搜索；缓存于 %s，已解包 %d 条，后台解包中 %d 条，解包失败 %d 条，已排队解包 %d 条", cacheLine, time.Unix(hit.created, 0).Format("2006-01-02 15:04"), d.Unpacked, d.UnpackPending, d.UnpackFailed, d.UnpackQueued)
@@ -1907,8 +1913,8 @@ func buildResourceResultSeeded(sc Scene, codes []string, plugins []Plugin,
 		// there （转投）; this page keeps showing them mismatch.
 		queueMismatchRedirects(sc, items)
 	}
-	annotateRedirectTargets(result.Items, sceneSlugOf(sc))
 	result.Unpacked, result.UnpackPending, result.UnpackFailed = enrichResourcesFromPreview(result.Items, sc, codes)
+	result.RedirectPending = annotateRedirectTargets(result.Items, sceneSlugOf(sc))
 	result.UnpackQueued = prefetchPreviewResourcesPrio(result.Items, !crawl, sceneLogLabel(sc))
 	if final && !quiet {
 		if len(items) > 0 {

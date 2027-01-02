@@ -61,7 +61,7 @@ const defaultNotifySuccessTemplate = `✅ <b>RSS 收录成功</b> · {{feed_name
 🕐 {{time}}`
 
 const defaultNotifyRedirectTemplate = `{{scene_link}}
-✅ <b>转投成功</b>
+✅ <b>转投成功</b>{{origin_link}}
 共转投 {{count}} 条磁力链接，下面是最优一条
 {{magnets}}`
 
@@ -69,6 +69,7 @@ const defaultNotifyRedirectTemplate = `{{scene_link}}
 const oldDefaultNotifyRedirectTemplate = "{{scene_label}}\n转投成功\n{{magnets}}"
 const oldDefaultNotifyRedirectTemplate2 = "{{scene_label}}\n✅ <b>转投成功</b>\n📥 共转投 {{count}} 条磁力链接，下面是最优一条\n{{magnets}}"
 const oldDefaultNotifyRedirectTemplate3 = "{{scene_link}}\n✅ <b>转投成功</b>\n📥 共转投 {{count}} 条磁力链接，下面是最优一条\n{{magnets}}"
+const oldDefaultNotifyRedirectTemplate4 = "{{scene_link}}\n✅ <b>转投成功</b>\n共转投 {{count}} 条磁力链接，下面是最优一条\n{{magnets}}"
 
 const defaultNotifyFailureTemplate = `⚠️ <b>RSS 收录失败</b> · {{feed_name}}
 ❌ 失败 {{failed}} 条 · 未匹配 {{unmatched}} 条（共 {{total}} 条）
@@ -98,6 +99,9 @@ var notifyVariables = []struct {
 	{"scene_url", "场景链接"},
 	{"scene_label", "转投场景（片商.日期 片名，如 Blacked.25.08.01 片名）"},
 	{"scene_link", "转投场景标题带链接（点开跳 TPS 场景详情页）"},
+	{"origin_link", "原场景链接（转投成功后显示，点开跳原来不匹配的场景详情页）"},
+	{"origin_label", "原场景（片商.日期 片名）"},
+	{"origin_url", "原场景链接地址"},
 	{"magnets", "转投最优一条磁力（🧲名称+代码块链接可点按复制）"},
 	{"count", "转投磁力条数"},
 	{"source", "转投来源"},
@@ -1266,7 +1270,7 @@ func loadNotifyConfig() notifyConfig {
 		cfg.FailureTemplate = defaultNotifyFailureTemplate
 	}
 	cfg.RedirectTemplate = getSetting("notify_redirect_template", "")
-	if strings.TrimSpace(cfg.RedirectTemplate) == "" || strings.TrimSpace(cfg.RedirectTemplate) == oldDefaultNotifyRedirectTemplate || strings.TrimSpace(cfg.RedirectTemplate) == oldDefaultNotifyRedirectTemplate2 || strings.TrimSpace(cfg.RedirectTemplate) == oldDefaultNotifyRedirectTemplate3 {
+	if strings.TrimSpace(cfg.RedirectTemplate) == "" || strings.TrimSpace(cfg.RedirectTemplate) == oldDefaultNotifyRedirectTemplate || strings.TrimSpace(cfg.RedirectTemplate) == oldDefaultNotifyRedirectTemplate2 || strings.TrimSpace(cfg.RedirectTemplate) == oldDefaultNotifyRedirectTemplate3 || strings.TrimSpace(cfg.RedirectTemplate) == oldDefaultNotifyRedirectTemplate4 {
 		cfg.RedirectTemplate = defaultNotifyRedirectTemplate
 	}
 	return cfg
@@ -1542,12 +1546,63 @@ func sceneLinkHTML(sc Scene) string {
 	return label
 }
 
+// originLinkHTML is the 原场景 segment after ✅转投成功:
+// " · 原场景：片商.日期 片名" as a link to the scene the
+// resource was found under (the mismatch origin); plain text
+// when no origin URL is known, empty when the origin scene
+// itself is unknown (history sweep without a recorded origin).
+func originLinkHTML(from Scene) string {
+	label := strings.TrimSpace(sceneShareLabel(from))
+	if label == "" && sceneSlugOf(from) == "" {
+		return ""
+	}
+	if label == "" {
+		label = sceneSlugOf(from)
+	}
+	text := "原场景：" + html.EscapeString(label)
+	if u := sceneDetailURL(from); u != "" {
+		return ` · <a href="` + html.EscapeString(u) + `">` + text + `</a>`
+	}
+	return " · " + text
+}
+
+// lookupRedirectOrigin recovers the origin scene for a history
+// sweep notification from mismatch_redirects (a non-history
+// from_slug recorded for one of the magnets) + scene_cache.
+func lookupRedirectOrigin(magnets []Resource) Scene {
+	if pool == nil {
+		return Scene{}
+	}
+	for _, r := range magnets {
+		var slug string
+		err := pool.QueryRow(context.Background(),
+			`SELECT from_slug FROM mismatch_redirects
+			 WHERE hash=$1 AND status='matched' AND from_slug<>'' AND from_slug<>$2
+			 LIMIT 1`, strings.ToLower(r.Hash), historyRedirectFrom).Scan(&slug)
+		if err != nil || slug == "" {
+			continue
+		}
+		sc := Scene{Slug: slug}
+		var data []byte
+		if pool.QueryRow(context.Background(),
+			`SELECT data FROM scene_cache WHERE slug=$1`, slug).Scan(&data) == nil {
+			var cached Scene
+			if json.Unmarshal(data, &cached) == nil {
+				cached.Slug = slug
+				return cached
+			}
+		}
+		return sc
+	}
+	return Scene{}
+}
+
 // notifyRedirect sends one Telegram message per redirected
 // scene: cover photo on top, then the redirect template
 // (default: 片商.日期 片名 / ✅转投成功 / 共转投N条 /
 // 最优一条🧲名称+代码块磁力). Gated by the master switch and its own
 // 转投通知 switch.
-func notifyRedirect(sc Scene, magnets []Resource, source string) {
+func notifyRedirect(sc Scene, from Scene, magnets []Resource, source string) {
 	if len(magnets) == 0 {
 		return
 	}
@@ -1563,19 +1618,25 @@ func notifyRedirect(sc Scene, magnets []Resource, source string) {
 			}[!cfg.Enabled])
 		return
 	}
+	if sceneSlugOf(from) == "" {
+		from = lookupRedirectOrigin(magnets)
+	}
 	entries := redirectMagnetEntries(magnets)
 	vars := map[string]string{
-		"scene_label": sceneShareLabel(sc),
-		"scene_link":  sceneLinkHTML(sc),
-		"scene_url":   sceneDetailURL(sc),
-		"title":       sc.Title, "site": firstNonEmpty(sc.Site, sc.SiteShort),
+		"scene_label":  sceneShareLabel(sc),
+		"scene_link":   sceneLinkHTML(sc),
+		"origin_link":  originLinkHTML(from),
+		"origin_label": sceneShareLabel(from),
+		"origin_url":   sceneDetailURL(from),
+		"scene_url":    sceneDetailURL(sc),
+		"title":        sc.Title, "site": firstNonEmpty(sc.Site, sc.SiteShort),
 		"date": sc.Date, "performers": strings.Join(sc.Performers, ", "),
 		"magnets": redirectMagnetsBlock(entries),
 		"count":   strconv.Itoa(len(entries)),
 		"source":  source,
 		"time":    time.Now().Format("2006-01-02 15:04"),
 	}
-	text := renderNotifyTemplateRaw(cfg.RedirectTemplate, vars, map[string]bool{"magnets": true, "scene_link": true})
+	text := renderNotifyTemplateRaw(cfg.RedirectTemplate, vars, map[string]bool{"magnets": true, "scene_link": true, "origin_link": true})
 	poster := posterLargeURL(strings.TrimSpace(sc.Poster))
 	// A photo caption caps at 1024 chars; name+code-block magnets
 	// blow past that fast. Oversize: cover with a short caption,
@@ -1586,7 +1647,7 @@ func notifyRedirect(sc Scene, magnets []Resource, source string) {
 		headerVars[k] = v
 	}
 	headerVars["magnets"] = ""
-	header := renderNotifyTemplateRaw(cfg.RedirectTemplate, headerVars, map[string]bool{"magnets": true, "scene_link": true})
+	header := renderNotifyTemplateRaw(cfg.RedirectTemplate, headerVars, map[string]bool{"magnets": true, "scene_link": true, "origin_link": true})
 	sendTexts := func() error {
 		if len([]rune(text)) <= 4000 {
 			return sendTelegram(cfg, text)
@@ -1872,9 +1933,12 @@ func notifyTestHandler(w http.ResponseWriter, r *http.Request) {
 		"title": "示例场景", "site": "Vixen", "date": "2027-01-01",
 		"performers":  "示例演员",
 		"scene_label": "Blacked.25.08.01 示例片名", "count": "4",
-		"scene_link": sceneLinkHTML(Scene{Site: "Blacked", Date: "2025-08-01", Title: "示例片名", Slug: "example-title"}),
-		"scene_url":  sceneDetailURL(Scene{Slug: "example-title"}),
-		"source":     "转投 · ThePirateBay",
+		"scene_link":   sceneLinkHTML(Scene{Site: "Blacked", Date: "2025-08-01", Title: "示例片名", Slug: "example-title"}),
+		"scene_url":    sceneDetailURL(Scene{Slug: "example-title"}),
+		"origin_link":  originLinkHTML(Scene{Site: "Blacked", Date: "2025-07-01", Title: "原示例片名", Slug: "example-origin"}),
+		"origin_label": "Blacked.25.07.01 原示例片名",
+		"origin_url":   sceneDetailURL(Scene{Slug: "example-origin"}),
+		"source":       "转投 · ThePirateBay",
 		"magnets": redirectMagnetsBlock(redirectMagnetEntries([]Resource{
 			{Name: "Blacked.25.08.01.Example.XXX.2160p", Magnet: "magnet:?xt=urn:btih:0123456789ABCDEF0123456789ABCDEF01234567&dn=Blacked.25.08.01.Example.XXX.2160p"},
 			{Name: "Blacked.25.08.01.Example.XXX.1080p", Magnet: "magnet:?xt=urn:btih:1123456789ABCDEF0123456789ABCDEF01234567&dn=Blacked.25.08.01.Example.XXX.1080p"},
@@ -1882,7 +1946,7 @@ func notifyTestHandler(w http.ResponseWriter, r *http.Request) {
 			{Name: "Blacked.25.08.01.Example.XXX.SD", Magnet: "magnet:?xt=urn:btih:3123456789ABCDEF0123456789ABCDEF01234567&dn=Blacked.25.08.01.Example.XXX.SD"},
 		})),
 	}
-	text := "🧪 <b>TPS 通知测试</b>\n" + renderNotifyTemplateRaw(tpl, vars, map[string]bool{"magnets": true, "scene_link": true})
+	text := "🧪 <b>TPS 通知测试</b>\n" + renderNotifyTemplateRaw(tpl, vars, map[string]bool{"magnets": true, "scene_link": true, "origin_link": true})
 	var sendErr error
 	if d["kind"] == "redirect" && strings.TrimSpace(d["poster"]) != "" {
 		masked, merr := fetchCoverJPEG(strings.TrimSpace(d["poster"]))

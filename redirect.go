@@ -232,7 +232,7 @@ func redirectMismatches(from Scene, items []Resource) {
 			}
 			if stored > 0 {
 				markRedirectSearchPending(sc)
-				notifyRedirect(sc, storedRes, storedLabel)
+				notifyRedirect(sc, from, storedRes, storedLabel)
 			}
 			if stored > 0 {
 				logInfo("不匹配资源转投：%s 里搜到的 %d 条资源与本片不匹配，已按强组合匹配到 %s，磁力缓存进那部详情页（来源标转投、后台解包、进「最近」页），本页仍显示不匹配",
@@ -449,7 +449,7 @@ func sweepHistoricalMismatchRedirects() {
 	for _, slug := range notifyOrder {
 		agg := notifyAgg[slug]
 		markRedirectSearchPending(agg.sc)
-		notifyRedirect(agg.sc, agg.res, agg.label)
+		notifyRedirect(agg.sc, Scene{}, agg.res, agg.label)
 	}
 	if failedCount > 0 {
 		logWarn("历史不匹配资源重匹配未全部完成：已转投 %d 条、没匹配到 %d 条、%d 条因搜索/写入失败待下次启动重试", matchedCount, unmatchedCount, failedCount)
@@ -467,9 +467,9 @@ func sweepHistoricalMismatchRedirects() {
 // this page and gains a ✅ 转投成功 tag plus a direct button to
 // the matched scene (user, 2027-01-02). Records come from
 // mismatch_redirects (this scene or the history sweep).
-func annotateRedirectTargets(items []Resource, fromSlug string) {
+func annotateRedirectTargets(items []Resource, fromSlug string) int {
 	if pool == nil {
-		return
+		return 0
 	}
 	hashes := []string{}
 	for _, r := range items {
@@ -478,25 +478,45 @@ func annotateRedirectTargets(items []Resource, fromSlug string) {
 		}
 	}
 	if len(hashes) == 0 {
-		return
+		return 0
 	}
+	// All verdicts for these hashes: matched rows get the tag;
+	// a hash with no verdict yet (or an unmatched verdict older
+	// than the 30-day recheck window, which queueMismatchRedirects
+	// re-queues) counts as pending so the detail page keeps
+	// silently polling until the verdict lands.
 	rows, err := pool.Query(context.Background(),
-		`SELECT mr.hash, mr.to_slug, COALESCE(sc.data->>'title','')
+		`SELECT mr.hash, mr.to_slug, mr.status, mr.checked_at, COALESCE(sc.data->>'title','')
 		 FROM mismatch_redirects mr
 		 LEFT JOIN scene_cache sc ON sc.slug=mr.to_slug
-		 WHERE mr.status='matched' AND mr.to_slug<>'' AND mr.to_slug<>$1
-		   AND mr.hash = ANY($2)`, fromSlug, hashes)
+		 WHERE mr.hash = ANY($1)`, hashes)
 	if err != nil {
-		return
+		return 0
 	}
 	defer rows.Close()
 	targets := map[string][2]string{}
+	judged := map[string]bool{}
 	for rows.Next() {
-		var h, slug, title string
-		if rows.Scan(&h, &slug, &title) == nil {
-			if _, ok := targets[h]; !ok {
-				targets[h] = [2]string{slug, title}
+		var h, slug, status, title string
+		var checked int64
+		if rows.Scan(&h, &slug, &status, &checked, &title) != nil {
+			continue
+		}
+		if status == "matched" && slug != "" {
+			judged[h] = true
+			if slug != fromSlug {
+				if _, ok := targets[h]; !ok {
+					targets[h] = [2]string{slug, title}
+				}
 			}
+		} else if status == "unmatched" && time.Since(time.Unix(checked, 0)) < 30*24*time.Hour {
+			judged[h] = true
+		}
+	}
+	pending := 0
+	for _, h := range hashes {
+		if !judged[h] {
+			pending++
 		}
 	}
 	for i := range items {
@@ -506,4 +526,5 @@ func annotateRedirectTargets(items []Resource, fromSlug string) {
 			items[i].RedirectLabel = t[1]
 		}
 	}
+	return pending
 }

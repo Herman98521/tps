@@ -104,10 +104,11 @@ func TestNotifyTemplatesDefaultAndRender(t *testing.T) {
 	}
 	out = renderNotifyTemplateRaw(defaultNotifyRedirectTemplate, map[string]string{
 		"scene_label": label, "count": "4",
-		"scene_link": `<a href="https://tps.example:555/scenes/example-title">` + label + `</a>`,
-		"magnets":    "🧲 a.2160p\n<pre>magnet:?xt=urn:btih:AAA</pre>",
-	}, map[string]bool{"magnets": true, "scene_link": true})
-	want := `<a href="https://tps.example:555/scenes/example-title">Blacked.25.08.01 Example Title</a>` + "\n✅ <b>转投成功</b>\n共转投 4 条磁力链接，下面是最优一条\n🧲 a.2160p\n<pre>magnet:?xt=urn:btih:AAA</pre>"
+		"scene_link":  `<a href="https://tps.example:555/scenes/example-title">` + label + `</a>`,
+		"origin_link": ` · <a href="https://tps.example:555/scenes/example-origin">原场景：Blacked.25.07.01 Origin Title</a>`,
+		"magnets":     "🧲 a.2160p\n<pre>magnet:?xt=urn:btih:AAA</pre>",
+	}, map[string]bool{"magnets": true, "scene_link": true, "origin_link": true})
+	want := `<a href="https://tps.example:555/scenes/example-title">Blacked.25.08.01 Example Title</a>` + "\n✅ <b>转投成功</b> · <a href=\"https://tps.example:555/scenes/example-origin\">原场景：Blacked.25.07.01 Origin Title</a>\n共转投 4 条磁力链接，下面是最优一条\n🧲 a.2160p\n<pre>magnet:?xt=urn:btih:AAA</pre>"
 	if out != want {
 		t.Fatalf("redirect template = %q want %q", out, want)
 	}
@@ -139,7 +140,14 @@ func TestRedirectMagnetsBlock(t *testing.T) {
 		t.Fatalf("scene_link line = %q", out)
 	}
 	if strings.Contains(out, "blockquote") || !strings.Contains(out, "✅ <b>转投成功</b>\n共转投 4 条磁力链接") {
+		// no origin known: origin_link empty, no dangling separator
 		t.Fatalf("raw render = %q", out)
+	}
+	if got := originLinkHTML(Scene{}); got != "" {
+		t.Fatalf("originLinkHTML empty = %q", got)
+	}
+	if got := originLinkHTML(Scene{Site: "Blacked", Date: "2025-07-01", Title: "Origin Title", Slug: "example-origin"}); !strings.Contains(got, "原场景：Blacked.25.07.01 Origin Title") {
+		t.Fatalf("originLinkHTML = %q", got)
 	}
 }
 

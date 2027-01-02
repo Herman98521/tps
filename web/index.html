@@ -1869,7 +1869,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <div id="topprogress" aria-hidden="true"></div>
 <canvas id="snowbg" aria-hidden="true"></canvas>
 
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-0953</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1001</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -3596,7 +3596,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <li>解包提速：找到第一个做种者立刻拉文件清单（NAS 直连和代理两条路同时连做种者、谁通谁用，后找到的做种者陆续加入）；找种节点缓存热连接、下一条不用冷启动；每部片先解最优 3 条、其余排后面；12 个工人并行解包，没人做种的死磁力首试 20 秒先让路、稍后重试，不堵后面的；配了 qBittorrent 时自动方式下 qB 与找种/缓存源并行、谁先拿到清单谁赢。</li>
 <li>解包失败时资源行只显示一句短提示（如「解包失败 · 无人做种 · 正在重试」），不再把找种、缓存源、qB 的整串失败过程铺满页面；完整原因保留在日志里。失败后几秒自动重试，最多重试 3 次，还不行就停下不再自动重试，想再试点「预览」手动重试。</li>
  <li>不匹配的资源整行暗淡弱化（降饱和、细边框、灰色警告标），列在下方并说明原因；悬停或选中时恢复清晰，方便查看和下载，不计入「已有资源」。</li>
-<li>不匹配资源转投：与本片不匹配的资源如果其实是另一部片的（比如在这部搜到了同演员另一部的资源），后台会按同样的强组合规则去匹配其他场景，匹配到就把磁力缓存进那部片的详情页（来源标「转投 · 原来源」、后台解包、也进「最近」页）；本页仍按不匹配显示，不会拿走。没匹配到其他场景的就只在本页列为不匹配。同一条磁力只转投判定一次，不会反复查。</li>
+<li>不匹配资源转投：与本片不匹配的资源如果其实是另一部片的（比如在这部搜到了同演员另一部的资源），后台会按同样的强组合规则去匹配其他场景，匹配到就把磁力缓存进那部片的详情页（来源标「转投 · 原来源」、后台解包、也进「最近」页）；本页仍按不匹配显示，不会拿走。没匹配到其他场景的就只在本页列为不匹配。同一条磁力只转投判定一次，不会反复查。转投成功后本页资源行自动无感刷新出「✅ 转投成功」标签和「直达匹配场景」按钮，不用重新进详情页；解包成功后排序也同样无感刷新。</li>
  <li>每条资源可预览文件清单、打开原站、复制磁链、下载到 115；也可以点「我来分享」上传磁力，分享标题会按「片商.年月日 片名」自动生成（如 DirtyMasseur.21.01.31 Hands All Over Her，片商和日期用点号连写、中间没有空格），选分辨率、来源、字幕后自动补到标题后面（手动改过不再覆盖，可点「自动格式」重新生成）。资源下方「搜索记录」点开后不会因后台解包刷新自动折叠，自己点一下才收起。</li></ul></div>
  <div class="wikicard" id="wiki-net"><h2>客户端网络</h2><ul>
  <li>场景列表和详情先读 NAS 永久缓存秒显，NAS 后台定时拉新、打开旧场景后台更新；NAS 没缓存或拉取失败时改用手机/浏览器自己的网络直连 TPDB 加载，加载到的场景存回 NAS。表演者/网站/标签等浏览页仍优先手机直连，省 NAS 上传流量；没开代理访问不了时自动改 NAS 加载，不会一直转圈。</li>
@@ -3610,7 +3610,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <li>资源匹配逻辑在设置 → 插件里写明：片名完全对上、片商加日期、演员加片名等强组合任一成立就算匹配，缺演员一项不单独判不匹配；但同名片很多，名字里演员/片商/日期与本片冲突时，光片名对上不算匹配，要有片商+日期、演员等强组合佐证。升级后缓存里已有的不匹配资源会自动按新规则全部重匹配一遍，匹配到的转投到对的场景，没匹配到的不存。</li></ul></div>
  <div class="wikicard" id="wiki-rss"><h2>RSS 与通知</h2><ul>
  <li>设置 → RSS：可添加多个 RSS（名称、链接地址、启用/停用、删除），每个都有自己的自动刷新时间（5 位 cron 可视化编辑，默认每 6 小时整点），也可手动刷新单个或全部；已添加的 RSS 默认只显示名称、启用开关、「通知」开关和手动刷新/编辑/删除，点「编辑」才展开名称、链接、自动刷新时间和保存，启用和通知开关点一下即保存；每条 RSS 的「通知」开关默认开，开启后每次处理完都发一条汇总到 Telegram（没新收录、全部未匹配也发），关掉则这个 RSS 不发；手机上名称和开关一行、手动刷新/编辑/删除整齐一行，刷新进度里的长文件名会自动换行不会超出屏幕。刷新时逐条进入资源链接页抓磁力（给 .torrent 种子文件而不是磁力文本的也会解析算出磁力），按强组合匹配规则匹配场景（片名完全对上 / 片商+日期 / 演员+片名等，缺演员一项不单独判不一致；找候选场景时先把片商名对到 TPDB 片商、按日期筛当天的场景，名字里演员那段按演员找，PRT 这类发布组标记会先清掉，所以「片商.日期.演员名」这种没带真片名的条目也能匹配），匹配上的磁力放进对应场景详情页、来源标「RSS · 订阅名」，重复磁力自动去重；没匹配上或抓取失败的记在「收录记录」里写明原因，手动刷新会重试。自动刷新只处理新条目，手动刷新全部重新处理；刷新在 NAS 后台跑，关掉页面也不停，设置页能看进度。</li>
- <li>设置 → 通知：接入 Telegram 通知，填机器人 API Token（BotFather 提供）和聊天 ID（个人/群组 ID 或 @频道用户名），话题 ID 可选。成功/失败/转投通知可分别开关；成功、失败、转投模板开箱就有默认模板，可编辑、预览、点变量插入、恢复默认。RSS 一批刷新发一条汇总（共几条、新收录几部几条、未匹配/失败几条、逐条明细），只要该 RSS 的「通知」开关开着，处理完就发——没新收录或全部未匹配也发汇总，不会静默；有失败条目时另发失败汇总，不逐条刷屏。转投通知开着时，不匹配资源转投到一个场景就发一条：防偷窥封面图在上（TG 星点粒子遮罩，点开才显示封面），下面第一行是片商.日期 片名（如 Blacked.25.08.01 片名）带链接、点开用浏览器跳到 TPS 对应场景详情页，第二行「✅ 转投成功」、第三行写共转投几条磁力链接、接下来只显示最优一条「🧲 名称」、下面代码块是磁力链接（在 Telegram 里点按代码块即可复制）；转投模板可在通知设置里编辑、预览、恢复默认。Token 只存在 NAS 数据库里，页面不回显、日志不记录；保存前可先点「测试连接」发一条示例消息验证。</li>
+ <li>设置 → 通知：接入 Telegram 通知，填机器人 API Token（BotFather 提供）和聊天 ID（个人/群组 ID 或 @频道用户名），话题 ID 可选。成功/失败/转投通知可分别开关；成功、失败、转投模板开箱就有默认模板，可编辑、预览、点变量插入、恢复默认。RSS 一批刷新发一条汇总（共几条、新收录几部几条、未匹配/失败几条、逐条明细），只要该 RSS 的「通知」开关开着，处理完就发——没新收录或全部未匹配也发汇总，不会静默；有失败条目时另发失败汇总，不逐条刷屏。转投通知开着时，不匹配资源转投到一个场景就发一条：防偷窥封面图在上（TG 星点粒子遮罩，点开才显示封面），下面第一行是片商.日期 片名（如 Blacked.25.08.01 片名）带链接、点开用浏览器跳到 TPS 对应场景详情页，第二行「✅ 转投成功」后面带原场景链接（点开跳原来不匹配的场景详情页）、第三行写共转投几条磁力链接、接下来只显示最优一条「🧲 名称」、下面代码块是磁力链接（在 Telegram 里点按代码块即可复制）；转投模板可在通知设置里编辑、预览、恢复默认。Token 只存在 NAS 数据库里，页面不回显、日志不记录；保存前可先点「测试连接」发一条示例消息验证。</li>
  <li>设置一级分类一行、二级分类一行，一共两行，中间一条横线顶到最左最右分开，一级分类选中是浅色块深字、二级分类未选中是纯文字没有框框、选中是深色块浅字加下划线，两级选中色都跟随当前主题色深浅区分，放不下左右滑动；设置页顶部不再有单独的「设置」标题行。页面最下面的 GitHub / Issues / Wiki 三个按钮滑到最底部才出现，不会浮在页面上挡内容。设置里点保存或任何按钮都是无感操作：不跳到最顶部、不整页刷新，停在原来的位置，保存成功才弹提示（通知模板点变量插入也停在原处）。</li></ul></div>
  <div class="wikicard" id="wiki-115"><h2>115 下载</h2><ul>
  <li>设置 → 115下载：扫码或 Cookie 登录，选下载目录，可设多目录和目录规则自动分流。</li>
@@ -5287,15 +5287,17 @@ function unpackErrorShort(e){const s=String(e||'');
  if(/超时|timeout/i.test(s))return '获取超时';
  const first=s.split(/[；;：:\n]/)[0].trim();
  return first&&first.length<=18?first:'暂时解不开'}
-let resPollTimer=null,resPollCount=0,resLastUnpacked=-1,resLastState='',resSeq=0,resLoading=false;
-// Real-time match + sort: while anything is still unpacking
-// (including a failed row with quick auto-retries left, counted
-// as pending), re-fetch every 1.5s — the server re-matches
-// against landed unpacks and re-sorts on every response, so
-// each finished unpack moves its row immediately instead of in
-// 6s batches. Long no-progress stretches back off to 5s. Rows
-// that exhausted their 3 retries count as failed and never
-// change on their own, so polling stops when nothing is pending.
+let resPollTimer=null,resPollCount=0,resLastUnpacked=-1,resLastState='',resSeq=0,resLoading=false,resLastSig='',resSigSlug=null;
+// Real-time match + sort + 转投 tag: while anything can still
+// change on its own — unpacking (incl. quick auto-retries),
+// background search, or mismatch rows whose 转投 verdict is
+// not recorded yet (redirect_pending) — silently re-fetch
+// every 1.5s. The server re-matches/re-sorts and annotates
+// ✅转投成功 on every response, so an unpack landing or a
+// redirect succeeding updates the list in place, no need to
+// re-enter the detail page. Unchanged responses skip the DOM
+// re-render entirely （无感：no flicker, no scroll jump);
+// long no-progress stretches back off to 5s.
 function scheduleResPoll(slug,pending,failed){
  if(resPollTimer)clearTimeout(resPollTimer);
  if(!pending)return;
@@ -5308,7 +5310,7 @@ async function loadRes(force,silent){const box=$('res');if(!box||!cur)return;
  const slug=cur.slug||cur.id;
  if(silent&&resLoading){scheduleResPoll(slug,1,0);return}
  if(resPollTimer){clearTimeout(resPollTimer);resPollTimer=null}
- if(!silent){box.textContent='搜索中…';resPollCount=0;resLastUnpacked=-1;resLastState=''}
+ if(!silent){box.textContent='搜索中…';resPollCount=0;resLastUnpacked=-1;resLastState='';resLastSig=''}
  const seq=++resSeq;resLoading=true;
  // Preserve every open preview (loaded or still loading) by
  // magnet across the re-sort; rows are re-located by magnet, so
@@ -5321,6 +5323,12 @@ async function loadRes(force,silent){const box=$('res');if(!box||!cur)return;
  const renderRes=d=>{
  if(seq!==resSeq||!cur||(cur.slug||cur.id)!==slug||!$('res'))return false;
  curRes=d.items||[];curCodes=d.codes||[];
+ // 无感刷新：identical silent response = no DOM touch at all.
+ const sig=JSON.stringify([d.unpacked||0,d.unpack_pending||0,d.unpack_failed||0,d.redirect_pending||0,d.searching?1:0,(d.attempts||[]).length,curRes.map(r=>[r.magnet,r.match_status,r.unpacked?1:0,r.size_bytes||0,r.file_count||0,r.redirect_slug||'',r.unpack_error||'',r.unpack_retrying?1:0])]);
+ const sigChanged=sig!==resLastSig||resSigSlug!==String(slug);
+ resLastSig=sig;resSigSlug=String(slug);
+ if(silent&&!sigChanged){scheduleResPoll(slug,(d.unpack_pending||0)+(d.redirect_pending||0)+(d.searching?1:0),d.unpack_failed||0);return true}
+ const scrollY=window.scrollY;
  const cacheNote=d.cached?`（来自缓存${d.cached_at?'，缓存于 '+new Date(d.cached_at*1000).toLocaleString():'，'}点「重新搜索资源」刷新）`:'';
  box.innerHTML=`<small>搜索番号：${esc((d.codes||[]).join(' / '))}${cacheNote}</small>`+
  (d.notice?`<div style="color:var(--warn)"><small>${esc(d.notice)}</small></div>`:'')+
@@ -5357,6 +5365,7 @@ async function loadRes(force,silent){const box=$('res');if(!box||!cur)return;
   ${isMag?`<button onclick="downloadOne(${i})">下载到 115</button>`:(r.link_type==='http'?`<a href="${esc(r.magnet)}" target="_blank" rel="noopener"><button>打开链接</button></a>`:'')}
   ${r.uploaded?`<button class="ghost" onclick="delUpload(${i})">删除</button>`:''}</div></div><div class="preview" id="pv${i}" hidden></div></div>`}).join('')||(d.searching?'<p>搜索中…慢的源还在后台继续搜，搜到自动显示。</p>':((d.attempts&&d.attempts.length)?'<p>没找到资源，失败原因见下方搜索记录，可稍后重新搜索，或点「我来分享」上传。</p>':'')))+
  attemptsHTML(d,slug);
+ if(silent&&Math.abs(window.scrollY-scrollY)>1)window.scrollTo(0,scrollY);
  curRes.forEach((r,i)=>{if(!openPreviews.has(r.magnet))return;
   if(pvCache[r.magnet])togglePreview(i,true);
   else{const b=$('pv'+i),btn=$('pvbtn'+i);
@@ -5370,10 +5379,10 @@ async function loadRes(force,silent){const box=$('res');if(!box||!cur)return;
  // Any state change (unpacked/pending/failed) resets the
  // no-progress counter, so the fast 1.5s cadence lasts while
  // unpacks are actually landing.
- const state=(d.unpacked||0)+'/'+(d.unpack_pending||0)+'/'+(d.unpack_failed||0)+'/'+(d.searching?1:0)+'/'+((d.attempts||[]).length)+'/'+curRes.length;
+ const state=(d.unpacked||0)+'/'+(d.unpack_pending||0)+'/'+(d.unpack_failed||0)+'/'+(d.redirect_pending||0)+'/'+(d.searching?1:0)+'/'+((d.attempts||[]).length)+'/'+curRes.length+'/'+curRes.filter(r=>r.redirect_slug).length;
  if(state!==resLastState){resLastState=state;resPollCount=0}
  if((d.unpacked||0)>resLastUnpacked){resLastUnpacked=d.unpacked||0;resPollCount=0}
- scheduleResPoll(slug,(d.unpack_pending||0)+(d.searching?1:0),d.unpack_failed||0);
+ scheduleResPoll(slug,(d.unpack_pending||0)+(d.redirect_pending||0)+(d.searching?1:0),d.unpack_failed||0);
  return true};
  try{const d=silent?await api(`/api/resources?id=${encodeURIComponent(slug)}&force=0`):await fetchResourcesClientFirst(force,null,partial=>renderRes(partial));
  renderRes(d);
@@ -5518,8 +5527,8 @@ function notifySettingsHTML(){
  <div class="tgfield"><label>通知类型</label>
  <label class="tgcheck"><input type="checkbox" id="notify_success" ${n.success?'checked':''}>收录成功</label>
  <label class="tgcheck"><input type="checkbox" id="notify_failure" ${n.failure?'checked':''}>收录失败</label>
- <label class="tgcheck"><input type="checkbox" id="notify_redirect" ${n.redirect!==false?'checked':''}>转投通知<span class="qtip" onclick="event.preventDefault();event.stopPropagation()" data-tip="什么是转投：搜到的资源与本片不匹配、其实是另一部片的，后台按强组合规则匹配到那部场景，把磁力缓存进那部详情页（本页仍显示不匹配）。&#10;什么时候发：开关开着时，转投到一个场景就发一条（历史旧资源全量重匹配也一样，一个场景一条）。&#10;通知形式：防偷窥封面图在上（TG 星点粒子遮罩，点开才显示封面），下面第一行片商.日期 片名带链接（点开跳 TPS 场景详情页）、第二行「✅ 转投成功」、第三行共转投几条磁力链接、接下来只显示最优一条「🧲 名称」加代码块链接（点按复制）；模板可在下面转投模板里改。">?</span></label>
- <br><small>RSS 一批刷新发一条汇总，不逐条刷屏；每条 RSS 的「通知」开关开着时，处理完必发汇总（没新收录/全未匹配也发）。转投通知开着时，不匹配资源转投到一个场景就发一条：防偷窥封面图加转投模板（默认第一行片商.日期 片名带链接（点开跳场景详情页）、第二行「✅ 转投成功」、第三行共转投几条、只显示最优一条「🧲 名称」加代码块链接可复制）。</small></div>
+ <label class="tgcheck"><input type="checkbox" id="notify_redirect" ${n.redirect!==false?'checked':''}>转投通知<span class="qtip" onclick="event.preventDefault();event.stopPropagation()" data-tip="什么是转投：搜到的资源与本片不匹配、其实是另一部片的，后台按强组合规则匹配到那部场景，把磁力缓存进那部详情页（本页仍显示不匹配）。&#10;什么时候发：开关开着时，转投到一个场景就发一条（历史旧资源全量重匹配也一样，一个场景一条）。&#10;通知形式：防偷窥封面图在上（TG 星点粒子遮罩，点开才显示封面），下面第一行片商.日期 片名带链接（点开跳 TPS 场景详情页）、第二行「✅ 转投成功」后面带原场景链接（点开跳原来不匹配的场景详情页）、第三行共转投几条磁力链接、接下来只显示最优一条「🧲 名称」加代码块链接（点按复制）；模板可在下面转投模板里改。">?</span></label>
+ <br><small>RSS 一批刷新发一条汇总，不逐条刷屏；每条 RSS 的「通知」开关开着时，处理完必发汇总（没新收录/全未匹配也发）。转投通知开着时，不匹配资源转投到一个场景就发一条：防偷窥封面图加转投模板（默认第一行片商.日期 片名带链接（点开跳场景详情页）、第二行「✅ 转投成功」后面带原场景链接（点开跳原场景详情页）、第三行共转投几条、只显示最优一条「🧲 名称」加代码块链接可复制）。</small></div>
  <div class="tgfield"><label>通知模板</label>
  <div class="tgtabs">
   <button type="button" class="${tgTplKind==='success'?'on':''}" onclick="switchTGTpl('success')">● 成功模板</button>
@@ -5571,7 +5580,7 @@ function previewTGTemplate(tpl){
  const vars={feed_name:'示例 RSS',total:'12',new_scenes:'2',new_magnets:'5',matched:'9',
  unmatched:'2',failed:'1',skipped:'3',reason:'示例原因',time:'2027-01-01 23:59',
  title:'示例片名',site:'Blacked',date:'2025-08-01',performers:'示例演员',scene_url:'',
- scene_label:'Blacked.25.08.01 示例片名',scene_link:'Blacked.25.08.01 示例片名（点开跳场景详情页）',count:'4',source:'转投 · ThePirateBay',
+ scene_label:'Blacked.25.08.01 示例片名',scene_link:'Blacked.25.08.01 示例片名（点开跳场景详情页）',origin_link:' · 原场景：Blacked.25.07.01 原示例片名（点开跳原场景详情页）',origin_label:'Blacked.25.07.01 原示例片名',count:'4',source:'转投 · ThePirateBay',
  magnets:'🧲 Blacked.25.08.01.Example.XXX.2160p\nmagnet:?xt=urn:btih:0123456789ABCDEF…（pre 代码块，点按复制）',
  items:'• Vixen 2027-01-01《示例场景》新增 3 条\n• Brazzers 2027-01-01《另一个示例》新增 2 条'};
  return tpl.replace(/\{\{\s*([a-z_]+)(?:\s+or\s+'([^']*)')?(?:\s*\|\s*telegram_html\(\d+\))?\s*\}\}/g,
