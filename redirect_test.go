@@ -157,8 +157,27 @@ func TestRedirectSweepWiring(t *testing.T) {
 		t.Fatal("sweep still aggregates notifications until the end")
 	}
 	notifyAt := strings.Index(src, "notifyRedirect(sc, Scene{}, storedRes, storedLabel)")
-	progressAt := strings.Index(src, "redirectSweepState.Done = i + 1")
+	progressAt := strings.LastIndex(src, "redirectSweepState.Done = doneCount")
 	if notifyAt < 0 || progressAt < 0 || notifyAt > progressAt {
 		t.Fatal("sweep does not notify immediately per successful group")
+	}
+	// 全量转投提速 (user, 2027-01-02: 674 组速度太慢): groups
+	// match on parallel workers, no fixed per-group sleep, and
+	// candidate queries are cached/shared in rss.go.
+	for _, want := range []string{"workers := 8", "jobs := make(chan string)", "storeMu.Lock()"} {
+		if !strings.Contains(src, want) {
+			t.Fatalf("redirect.go missing parallel sweep %s", want)
+		}
+	}
+	if strings.Contains(src, "time.Sleep(200 * time.Millisecond)") {
+		t.Fatal("sweep still sleeps 200ms per group")
+	}
+	rss, err := os.ReadFile("rss.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(rss), "tpdbCandidateChunk") ||
+		!strings.Contains(string(rss), "candidateCache") {
+		t.Fatal("candidate query cache missing")
 	}
 }

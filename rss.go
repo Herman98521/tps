@@ -683,6 +683,61 @@ func rssDistinguishScore(sc Scene, ids []rssIdentity, restTitles, names []string
 	return score, ok
 }
 
+// Candidate-query cache: a full redirect sweep asks TPDB the
+// same site+date / performer+date question for many groups
+// (same studio, same day, variants). Cache each query's page
+// for 10 minutes and share one in-flight request between
+// concurrent workers, so repeats cost no TPDB round trip.
+// Only candidate retrieval is cached; verifyMatch still
+// decides every group on its own names.
+type candidateCall struct {
+	done  chan struct{}
+	items []Scene
+	err   error
+	at    time.Time
+}
+
+var candidateCache = struct {
+	sync.Mutex
+	m map[string]*candidateCall
+}{m: map[string]*candidateCall{}}
+
+func tpdbCandidateChunk(q Filters) ([]Scene, error) {
+	perfIDs := []string{}
+	for _, pf := range q.Performers {
+		perfIDs = append(perfIDs, strconv.FormatInt(pf.ID, 10))
+	}
+	key := strings.Join([]string{q.Q, q.SearchType,
+		strconv.FormatInt(q.SiteID, 10), q.Date, q.DateOp,
+		strings.Join(perfIDs, ",")}, "|")
+	candidateCache.Lock()
+	if c, ok := candidateCache.m[key]; ok && time.Since(c.at) < 10*time.Minute {
+		candidateCache.Unlock()
+		<-c.done
+		return c.items, c.err
+	}
+	c := &candidateCall{done: make(chan struct{}), at: time.Now()}
+	candidateCache.m[key] = c
+	if len(candidateCache.m) > 2000 {
+		for k, v := range candidateCache.m {
+			if time.Since(v.at) >= 10*time.Minute {
+				delete(candidateCache.m, k)
+			}
+		}
+	}
+	candidateCache.Unlock()
+	c.items, _, _, c.err = tpdbScenesChunk(q, 1, 25, false)
+	if c.err != nil {
+		candidateCache.Lock()
+		if candidateCache.m[key] == c {
+			delete(candidateCache.m, key)
+		}
+		candidateCache.Unlock()
+	}
+	close(c.done)
+	return c.items, c.err
+}
+
 // matchRSSScene searches TPDB for candidate scenes and keeps the
 // one whose strong combination verifies against the magnets (or
 // the item title). Returns the scene and the magnets that match.
@@ -819,7 +874,7 @@ func matchRSSScene(entry rssEntry, magnets []Resource) (Scene, []Resource, strin
 	verified := map[string]*rssCandidate{}
 	bestReason := ""
 	for _, q := range queries {
-		items, _, _, err := tpdbScenesChunk(q, 1, 25, false)
+		items, err := tpdbCandidateChunk(q)
 		if err != nil {
 			searchErr = err
 			continue

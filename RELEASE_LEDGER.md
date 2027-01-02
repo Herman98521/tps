@@ -1510,3 +1510,11 @@
 - [x] 根因：runRedirectSweep 把各场景通知聚合到全部跑完才发（notifyAgg）；改每组存储+判定记录后立刻 markRedirectSearchPending+notifyRedirect，成功一个发一个，不等全部跑完；判定先记录保证原场景链接能找回；转投通知开关仍控制
 - [x] Wiki/设置小问号/README 同步「成功一个立刻发一个，全量转投也一样，不等全部跑完」；TestRedirectSweepWiring 加防回归（无 notifyAgg、通知在进度更新前）
 - [ ] NAS 实机待验证：全量转投中途 TG 逐条收到转投通知
+
+## 2027.01.02-1049 全量转投提速
+
+- [x] 李总截图：全量转投 6/674 组「这个速度太慢了。」
+- [x] 根因：runRedirectSweep 串行逐组 matchRSSScene（每组最多 10 路 TPDB 查询）+ 每组 sleep 200ms + 开始前逐条查库判已匹配
+- [x] 8 worker 并发匹配、去掉 sleep、候选查询缓存 10 分钟+并发同查询合并（tpdbCandidateChunk）、已判定名单一次查询；store/判定/通知 storeMu 串行防同场景覆盖；规则不变
+- [x] TestRedirectSweepWiring 防回归（workers/无 sleep/候选缓存）；相关测试通过
+- [ ] NAS 实机待验证全量转投速度

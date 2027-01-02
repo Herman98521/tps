@@ -388,24 +388,31 @@ func runRedirectSweep(manual bool) {
 	items := collectHistoricalMismatches(results)
 	// Skip hashes already judged by an earlier (interrupted) run
 	// of this sweep.
+	// One query for every already-judged hash instead of one
+	// query per magnet (674 groups meant 674+ round trips
+	// before any matching even started).
+	judged := map[string]bool{}
+	{
+		q := `SELECT hash FROM mismatch_redirects WHERE status='matched'`
+		args := []any{}
+		if !manual {
+			q = `SELECT hash FROM mismatch_redirects WHERE from_slug=$1`
+			args = append(args, historyRedirectFrom)
+		}
+		if jrows, jerr := pool.Query(context.Background(), q, args...); jerr == nil {
+			for jrows.Next() {
+				var h string
+				if jrows.Scan(&h) == nil {
+					judged[strings.ToLower(h)] = true
+				}
+			}
+			jrows.Close()
+		}
+	}
 	pending := []Resource{}
 	for _, r := range items {
-		if manual {
-			var n int
-			_ = pool.QueryRow(context.Background(),
-				`SELECT count(*) FROM mismatch_redirects WHERE hash=$1 AND status='matched'`,
-				strings.ToLower(r.Hash)).Scan(&n)
-			if n > 0 {
-				continue
-			}
-		} else {
-			var status string
-			err := pool.QueryRow(context.Background(),
-				`SELECT status FROM mismatch_redirects WHERE hash=$1 AND from_slug=$2`,
-				strings.ToLower(r.Hash), historyRedirectFrom).Scan(&status)
-			if err == nil {
-				continue
-			}
+		if judged[strings.ToLower(r.Hash)] {
+			continue
 		}
 		pending = append(pending, r)
 	}
@@ -437,87 +444,125 @@ func runRedirectSweep(manual bool) {
 	// entire run. One notification per successful group/scene,
 	// sent right after its verdicts are recorded (so the
 	// 原场景 lookup in notifyRedirect can find the origin).
-	for i, k := range order {
-		group := groups[k]
-		sc, matched, reason := matchRSSScene(rssEntry{Title: group[0].Name}, group)
-		if len(matched) == 0 && strings.Contains(reason, "TPDB 搜索失败") {
-			failedCount += len(group)
-			continue // not recorded: retried on next start
-		}
-		matchedHashes := map[string]bool{}
-		storedRes := []Resource{}
-		storedLabel := ""
-		if len(matched) > 0 {
-			bySource := map[string][]Resource{}
-			for _, r := range matched {
-				src := r.Source
-				if src == "" && len(r.Sources) > 0 {
-					src = r.Sources[0]
+	// Groups match in parallel (user, 2027-01-02: 全量转投
+	// 速度太慢 — 674 groups were matched one at a time, each
+	// waiting on several TPDB candidate searches plus a fixed
+	// 200ms sleep). Eight workers run the TPDB searches
+	// concurrently; storing into a scene, recording verdicts
+	// and notifying stay serialized under storeMu so two
+	// groups landing on the same scene cannot overwrite each
+	// other's magnets. Matching rules are unchanged.
+	var storeMu sync.Mutex
+	doneCount := 0
+	jobs := make(chan string)
+	var wg sync.WaitGroup
+	workers := 8
+	if len(order) < workers {
+		workers = len(order)
+	}
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for k := range jobs {
+				group := groups[k]
+				sc, matched, reason := matchRSSScene(rssEntry{Title: group[0].Name}, group)
+				if len(matched) == 0 && strings.Contains(reason, "TPDB 搜索失败") {
+					storeMu.Lock()
+					failedCount += len(group)
+					doneCount++
+					redirectSweepState.Lock()
+					redirectSweepState.Done = doneCount
+					redirectSweepState.Matched = matchedCount
+					redirectSweepState.Unmatched = unmatchedCount
+					redirectSweepState.Failed = failedCount
+					redirectSweepState.Unlock()
+					storeMu.Unlock()
+					continue // not recorded: retried on next start
 				}
-				bySource[src] = append(bySource[src], r)
-				matchedHashes[strings.ToLower(r.Hash)] = true
-			}
-			for src, rs := range bySource {
-				label := "转投"
-				if src != "" {
-					label += " · " + src
-				}
-				if err := storeMatchedMagnets(sc, rs, label, ""); err != nil {
-					logWarn("历史不匹配资源转投写入失败：《%s》本应属于 %s，原因 %v；下次启动重试这一组", truncate(group[0].Name, 80), sceneLogLabel(sc), err)
-					for _, r := range rs {
-						delete(matchedHashes, strings.ToLower(r.Hash))
+				storeMu.Lock()
+				matchedHashes := map[string]bool{}
+				storedRes := []Resource{}
+				storedLabel := ""
+				if len(matched) > 0 {
+					bySource := map[string][]Resource{}
+					for _, r := range matched {
+						src := r.Source
+						if src == "" && len(r.Sources) > 0 {
+							src = r.Sources[0]
+						}
+						bySource[src] = append(bySource[src], r)
+						matchedHashes[strings.ToLower(r.Hash)] = true
 					}
-					failedCount += len(rs)
-					continue
+					for src, rs := range bySource {
+						label := "转投"
+						if src != "" {
+							label += " · " + src
+						}
+						if err := storeMatchedMagnets(sc, rs, label, ""); err != nil {
+							logWarn("历史不匹配资源转投写入失败：《%s》本应属于 %s，原因 %v；下次启动重试这一组", truncate(group[0].Name, 80), sceneLogLabel(sc), err)
+							for _, r := range rs {
+								delete(matchedHashes, strings.ToLower(r.Hash))
+							}
+							failedCount += len(rs)
+							continue
+						}
+						recordCollectedScene(sc, label)
+						storedRes = append(storedRes, rs...)
+						storedLabel = label
+					}
 				}
-				recordCollectedScene(sc, label)
-				storedRes = append(storedRes, rs...)
-				storedLabel = label
-			}
-		}
-		now := time.Now().Unix()
-		for _, r := range group {
-			h := strings.ToLower(r.Hash)
-			// A matched hash whose store failed stays unrecorded
-			// so the next start retries it.
-			wasMatched := false
-			for _, m := range matched {
-				if strings.ToLower(m.Hash) == h {
-					wasMatched = true
-				}
-			}
-			if wasMatched && !matchedHashes[h] {
-				continue
-			}
-			status, toSlug := "unmatched", ""
-			if matchedHashes[h] {
-				status, toSlug = "matched", sceneSlugOf(sc)
-				matchedCount++
-			} else {
-				unmatchedCount++
-			}
-			_, _ = pool.Exec(context.Background(),
-				`INSERT INTO mismatch_redirects(hash,from_slug,to_slug,status,checked_at)
+				now := time.Now().Unix()
+				for _, r := range group {
+					h := strings.ToLower(r.Hash)
+					// A matched hash whose store failed stays unrecorded
+					// so the next start retries it.
+					wasMatched := false
+					for _, m := range matched {
+						if strings.ToLower(m.Hash) == h {
+							wasMatched = true
+						}
+					}
+					if wasMatched && !matchedHashes[h] {
+						continue
+					}
+					status, toSlug := "unmatched", ""
+					if matchedHashes[h] {
+						status, toSlug = "matched", sceneSlugOf(sc)
+						matchedCount++
+					} else {
+						unmatchedCount++
+					}
+					_, _ = pool.Exec(context.Background(),
+						`INSERT INTO mismatch_redirects(hash,from_slug,to_slug,status,checked_at)
 				 VALUES($1,$2,$3,$4,$5)
 				 ON CONFLICT(hash,from_slug) DO UPDATE SET to_slug=excluded.to_slug,
 				   status=excluded.status, checked_at=excluded.checked_at`,
-				h, historyRedirectFrom, toSlug, status, now)
-		}
-		if len(storedRes) > 0 {
-			markRedirectSearchPending(sc)
-			notifyRedirect(sc, Scene{}, storedRes, storedLabel)
-		}
-		redirectSweepState.Lock()
-		redirectSweepState.Done = i + 1
-		redirectSweepState.Matched = matchedCount
-		redirectSweepState.Unmatched = unmatchedCount
-		redirectSweepState.Failed = failedCount
-		redirectSweepState.Unlock()
-		if (i+1)%50 == 0 {
-			logInfo("历史不匹配资源重匹配进度：已处理 %d/%d 组，已转投 %d 条、没匹配到 %d 条", i+1, len(order), matchedCount, unmatchedCount)
-		}
-		time.Sleep(200 * time.Millisecond) // pace TPDB candidate searches
+						h, historyRedirectFrom, toSlug, status, now)
+				}
+				if len(storedRes) > 0 {
+					markRedirectSearchPending(sc)
+					notifyRedirect(sc, Scene{}, storedRes, storedLabel)
+				}
+				doneCount++
+				redirectSweepState.Lock()
+				redirectSweepState.Done = doneCount
+				redirectSweepState.Matched = matchedCount
+				redirectSweepState.Unmatched = unmatchedCount
+				redirectSweepState.Failed = failedCount
+				redirectSweepState.Unlock()
+				if doneCount%50 == 0 {
+					logInfo("历史不匹配资源重匹配进度：已处理 %d/%d 组，已转投 %d 条、没匹配到 %d 条", doneCount, len(order), matchedCount, unmatchedCount)
+				}
+				storeMu.Unlock()
+			}
+		}()
 	}
+	for _, k := range order {
+		jobs <- k
+	}
+	close(jobs)
+	wg.Wait()
 	if failedCount > 0 {
 		logWarn("历史不匹配资源重匹配未全部完成：已转投 %d 条、没匹配到 %d 条、%d 条因搜索/写入失败待下次启动重试", matchedCount, unmatchedCount, failedCount)
 		return
