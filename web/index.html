@@ -297,6 +297,24 @@ html[data-navpos="side"][data-navcollapsed="1"] #navcollapse svg{transform:rotat
  html[data-navpos="side"] main{margin-left:0}
  html[data-navpos="side"] #themepanel{left:auto;right:16px;top:64px;bottom:auto}}
 .brand{display:flex;flex-direction:column;line-height:1.05}.logo{font-weight:800;font-size:20px;color:var(--accent);letter-spacing:.04em}.version{font-size:11px;color:var(--menu-muted);margin-top:2px}
+/* Header task indicator (2027-01-02): background-task progress in
+   the empty header space beside the logo, weakened small text,
+   one line task name + one line progress + hairline bar.
+   Display only: pointer-events none, never clickable. */
+#headertask{flex:1 1 auto;min-width:0;max-width:320px;margin:0 2px;pointer-events:none;user-select:none;line-height:1.3}
+#headertask[hidden]{display:none}
+#headertask .ht-name{font-size:11px;font-weight:600;color:var(--menu-muted);opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#headertask .ht-detail{font-size:10px;color:var(--menu-muted);opacity:.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#headertask .ht-bar{height:2px;border-radius:2px;background:color-mix(in srgb,var(--menu-muted) 22%,transparent);margin-top:3px;overflow:hidden}
+#headertask .ht-bar i{display:block;height:100%;width:0;background:var(--accent);opacity:.5;border-radius:2px;transition:width .6s ease}
+#headertask .ht-bar i.indet{width:35%;animation:htslide 1.6s ease-in-out infinite}
+@keyframes htslide{0%{transform:translateX(-100%)}100%{transform:translateX(286%)}}
+@media(prefers-reduced-motion:reduce){#headertask .ht-bar i.indet{animation:none}}
+body.nav-open #headertask{display:none}
+html[data-navpos="side"] #headertask{flex:none;width:100%;max-width:none;margin:6px 0 2px;padding:0 6px;box-sizing:border-box}
+html[data-navpos="side"][data-navcollapsed="1"] #headertask{display:none}
+@media(min-width:901px){html[data-navpos="top"] #headertask{display:none}}
+@media(max-width:900px){html[data-navpos="side"] #headertask{flex:1 1 auto;width:auto;max-width:320px;margin:0 2px;padding:0}}
 input,select,textarea{background:var(--card);border:1px solid var(--input-border);color:var(--text);border-radius:8px;padding:8px 10px}
 button{background:var(--accent);color:var(--on-accent);border:0;border-radius:8px;padding:8px 14px;cursor:pointer;font-size:14px}
 button.ghost{background:var(--border);color:var(--text2)}
@@ -1967,7 +1985,8 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <div id="topprogress" aria-hidden="true"></div>
 <canvas id="snowbg" aria-hidden="true"></canvas>
 
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-2349</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-2358</div></div></div>
+<div id="headertask" aria-hidden="true" hidden><div class="ht-name"></div><div class="ht-detail"></div><div class="ht-bar"><i></i></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -2067,7 +2086,7 @@ function progressBackground(url,opt){const m=(opt&&opt.method)||'GET';
  if(opt&&opt.noProgress)return true;
  // Polling endpoints are background whatever the method:
  // resource-counts/marks poll by POST every 3s.
- if(/\/api\/(resource-counts|marks|initialdb\/status)(\?|&|$)/.test(url))return true;
+ if(/\/api\/(resource-counts|marks|initialdb\/status|tasks\/status)(\?|&|$)/.test(url))return true;
  if(m!=='GET')return false;
  return /\/api\/(resources\/batch-search|crawl\/(status|history)|preview\?job_id=|plugins\/test\?job_id=|redirect\/sweep|suggest|logs|home-rows|115\/qr\/status)(\?|&|$)/.test(url)}
 const placeholder='data:image/svg+xml;utf8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="100%" height="100%" fill="#d1d5db"/><text x="50%" y="52%" font-size="28" fill="#6b7280" text-anchor="middle" font-family="sans-serif">No Image</text></svg>');
@@ -3779,7 +3798,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <div class="toc">${[['wiki-browse','浏览与筛选'],['wiki-res','资源与解包'],['wiki-net','客户端网络'],['wiki-plugin','插件'],['wiki-115','115 下载'],['wiki-emby','EMBY'],['wiki-auto','自动获取'],['wiki-db','数据库'],['wiki-ui','界面与主题'],['wiki-faq','常见问题']].map(([id,t])=>`<button onclick="wikiGo('${id}')">${t}</button>`).join('')}</div>
  <div class="wikicard" id="wiki-browse"><h2>浏览与筛选</h2><ul>
 <li>场景页工具栏上方有一行演员（圆形头像加名字）和一行片商（横方块只放 logo、不写名字），左右滑动看其余的（手机手指滑、电脑鼠标按住拖、电脑鼠标悬停在这两行上滚滚轮是左右滚这一行且页面不上下动（移开滚轮恢复滚页面，Ctrl+滚轮缩放照常），也可以点两边与头像/片商等高的低饱和主题色双重 ‹‹ ›› 箭头滑一屏，演员头像和名字、片商图标和名字滑到箭头底下重叠时从贴边全透明渐变到不透明，滑动后会保留上一页的最后一个在边上、不会跳过，滑到头箭头隐藏），演员默认 16 个填满整行，鼠标经过会放大，点演员/片商后两行会丝滑收起，选中的头像/logo 放大移到左上方，右侧显示名称、全部场景数和详情，下面就是筛选后的全部场景；点「返回」会动画回到原来的两行和位置，返回按钮鼠标经过不会被裁剪，左侧大头像鼠标经过会放大显示。每行最右边同形状的齿轮按钮（演员圆形、片商方块）可设置显示谁：设置里已选的演员/片商都是小标签、长按整个标签拖动排序（也可以按住 ⠿ 立即拖，手机电脑都行）；搜索添加、移除、隐藏整行，保存到 NAS 数据库、手机电脑多端同步（顺序存在 NAS 不存在本机，手机上改完保存，电脑上已经打开的页面几秒内自动变成新顺序不用刷新，切回页面也会立刻同步；打开设置时会先拉最新顺序再编辑，不会拿旧顺序覆盖别的设备）；演员详情页和选中演员/片商后的详情区都有「＋ 加入首页」按钮（按钮放在演员名/片商名的右边），点一下就把这位演员/这个片商加到首页对应行的最前面（最后添加的排最前，已经在行里的会移到最前、不会重复），保存到 NAS、其他设备几秒内同步；从网站列表或场景点进还没在首页行里的片商/演员，也会显示详情区可以加入；一台设备开着演员/片商设置弹窗时，另一台设备刚加入首页的人不会被这台的旧名单保存冲掉（加入的人留在行最前面，这台的排序/移除照常生效，隐藏的行被加入自动显示后也不会被旧弹窗重新隐藏），两台设备同时加入也不会互相覆盖。恢复默认还原 TPDB 首页最佳表演者/本周热门网站前列名单（TPDB 接口不开放首页榜单，默认名单按官网首页前列、头像和 logo 由 NAS 解析缓存，不会跟着官网每周自动变）。</li>
- <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / 最近，点卡片进详情。「最近」页显示 RSS 和手动搜索（详情页搜索、批量搜索、插件测试）收录到资源的场景，按收录时间倒序、最新收录的在最前面，卡片下面写了来源和收录时间；历史收录（RSS、批量搜索和已缓存资源的场景）启动时自动全量补进去，卡片封面和场景列表页完全一样：收录当时就把完整资料含封面存好，打开时浏览器直连 TPDB CDN 加载封面，不走 NAS 拉取、也没有后台补封面；旧的历史收录如果还没封面，打开「最近」时浏览器一次批量请求直连 TPDB 取回整页封面显示并存回（不逐部请求、不走 NAS），下次打开直接显示。Wiki 使用说明不在导航栏了，在设置页最下面的「Wiki 使用说明」按钮进。左上角品牌是粉色 THEPornS 字标（透明底，登录页也是这个字标）。手机上顶栏只留字标和右上角菜单按钮，点开立刻全屏铺满显示（跟 TPDB 一样不淡入、不滑动，底下页面不会透出来）、无圆角的菜单（场景/表演者/表演者网站/网站/标签/最近 竖排、字号和间距跟 TPDB 一样，搜索在下面，头像/遮罩/语言/主题/日志/设置在最底下一排），点右上角 × 立刻关闭；头部跟 TPDB 一样是贴顶全宽的深蓝实色栏（无圆角、无悬浮边距）；页面加载时屏幕最顶部有一条粉色进度条（切页、翻页、筛选、进详情、搜资源时走动，只跟你点开的那一次加载走，加载完走满就消失；后台轮询（资源条数、Emby 标记、初始数据库状态等几秒一次的自动刷新）和提前备数据都不触发，加载完不会反复冒出来，也不会卡着不消失，缓存秒显时不闪），详情/演员/设置页加载中是居中的粉色双环转圈加呼吸三点，列表骨架卡片有柔和扫光；顶部进度条是粉色流光渐变带发光；菜单是原地展开的，打开时左上角字标和右上角按钮的位置都不动，只有按钮图标变成 ×，菜单图标和「搜索」文字左对齐，底部一排图标按钮都是正圆/正方形不变形、不换行。在页面中间点右上角菜单按钮也能直接打开，不用滑回最上面，关闭后回到原来的位置。主题面板在导航栏下方留了间距、不会贴着顶栏，里面的主题色圆点是正圆不变形；手机菜单里点主题，面板会降到菜单底部工具行上方打开。点左上角字标回首页（场景页），菜单打开时点字标也会先关菜单再回首页。导航栏高度和 TPDB 一样（64px）；在任何页面往下滚动导航栏会自动隐藏，往上滚动马上显示，不用滑回最上面（电脑版侧边导航的侧栏不隐藏）；双击导航栏空白处可快速回到页面顶部（点左上角字标、菜单和工具按钮仍是各自原来的功能，不会误触发）。从详情从筛选页点进场景再返回，列表会按离开时的样子直接显示（包括返回第 2 页以后），不用再点「应用」筛选；后台刷新失败或返回空页时也不会把列表清空，会自动重试。界面会按设备宽度自适应：小屏手机、折叠屏、平板、电脑和超宽屏的卡片列数、边距和字号都会自动调整，横屏和刘海屏也不会被遮挡；平板上筛选框收窄成左侧一列、不挤压卡片，顶栏保持一行不换行；左侧筛选框滚动时距屏幕顶部和底部的距离固定（导航栏出现时在导航下方、丝滑变矮，隐藏时滑到顶部变高，底部始终留同样间距），不跳来跳去，筛选框顶部不再有单独的「筛选」标题行，导航栏的按钮改叫「搜索」；演员/片商行可以左右滑动（手机手指滑、电脑鼠标按住拖）看其余的，鼠标经过会放大；选中后两行收起、头像/logo 放大到左上方并在右侧显示详情（固定高度不乱跳），点返回动画恢复两行原位置，右边的设置按钮固定不动，遮罩模式下演员头像只在圆形内部模糊、片商 logo 只在方块内部模糊，不会溢到外面；筛选框里的「应用」按钮和左边的下拉框一样高，列表工具栏的按钮调矮了、占的空间更少，第一行是多选/卡片/排序/刷新（多选操作也在第一行、不多占一行），第二行左边弱化显示条数和拉取时间、右边是分页（手机上不显示条数，分页靠左不挤出）；列表底部的分页条居中显示、不再显示条数，顶部和底部的页码输入框都和左边的每页条数下拉框一样长；多选栏的「目录：默认」下拉框和旁边的按钮一样高、文字完整显示不被遮挡，所有按钮的文字都上下左右居中；有资源的卡片有明显细边框区分、发光更明显。</li>
+ <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / 最近，点卡片进详情。「最近」页显示 RSS 和手动搜索（详情页搜索、批量搜索、插件测试）收录到资源的场景，按收录时间倒序、最新收录的在最前面，卡片下面写了来源和收录时间；历史收录（RSS、批量搜索和已缓存资源的场景）启动时自动全量补进去，卡片封面和场景列表页完全一样：收录当时就把完整资料含封面存好，打开时浏览器直连 TPDB CDN 加载封面，不走 NAS 拉取、也没有后台补封面；旧的历史收录如果还没封面，打开「最近」时浏览器一次批量请求直连 TPDB 取回整页封面显示并存回（不逐部请求、不走 NAS），下次打开直接显示。Wiki 使用说明不在导航栏了，在设置页最下面的「Wiki 使用说明」按钮进。左上角品牌是粉色 THEPornS 字标（透明底，登录页也是这个字标）。手机上顶栏只留字标和右上角菜单按钮，点开立刻全屏铺满显示（跟 TPDB 一样不淡入、不滑动，底下页面不会透出来）、无圆角的菜单（场景/表演者/表演者网站/网站/标签/最近 竖排、字号和间距跟 TPDB 一样，搜索在下面，头像/遮罩/语言/主题/日志/设置在最底下一排），点右上角 × 立刻关闭；头部跟 TPDB 一样是贴顶全宽的深蓝实色栏（无圆角、无悬浮边距）；页面加载时屏幕最顶部有一条粉色进度条（切页、翻页、筛选、进详情、搜资源时走动，只跟你点开的那一次加载走，加载完走满就消失；后台轮询（资源条数、Emby 标记、初始数据库状态等几秒一次的自动刷新）和提前备数据都不触发，加载完不会反复冒出来，也不会卡着不消失，缓存秒显时不闪）；后台任务进度在顶栏 logo 右边弱化小字两行显示（一行任务名、一行进度，初始数据库显示已拉/总量部数如 410 / 8,441,327 部 · 0.0%，每 2 秒实时更新、不可点击，初始数据库全量拉取/后台搜索/自动获取资源/全量转投/RSS 刷新/Emby 同步等任何任务跑的时候都显示、多任务轮换，没任务就不显示，电脑顶栏不显示、侧栏展开时在 logo 下面），详情/演员/设置页加载中是居中的粉色双环转圈加呼吸三点，列表骨架卡片有柔和扫光；顶部进度条是粉色流光渐变带发光；菜单是原地展开的，打开时左上角字标和右上角按钮的位置都不动，只有按钮图标变成 ×，菜单图标和「搜索」文字左对齐，底部一排图标按钮都是正圆/正方形不变形、不换行。在页面中间点右上角菜单按钮也能直接打开，不用滑回最上面，关闭后回到原来的位置。主题面板在导航栏下方留了间距、不会贴着顶栏，里面的主题色圆点是正圆不变形；手机菜单里点主题，面板会降到菜单底部工具行上方打开。点左上角字标回首页（场景页），菜单打开时点字标也会先关菜单再回首页。导航栏高度和 TPDB 一样（64px）；在任何页面往下滚动导航栏会自动隐藏，往上滚动马上显示，不用滑回最上面（电脑版侧边导航的侧栏不隐藏）；双击导航栏空白处可快速回到页面顶部（点左上角字标、菜单和工具按钮仍是各自原来的功能，不会误触发）。从详情从筛选页点进场景再返回，列表会按离开时的样子直接显示（包括返回第 2 页以后），不用再点「应用」筛选；后台刷新失败或返回空页时也不会把列表清空，会自动重试。界面会按设备宽度自适应：小屏手机、折叠屏、平板、电脑和超宽屏的卡片列数、边距和字号都会自动调整，横屏和刘海屏也不会被遮挡；平板上筛选框收窄成左侧一列、不挤压卡片，顶栏保持一行不换行；左侧筛选框滚动时距屏幕顶部和底部的距离固定（导航栏出现时在导航下方、丝滑变矮，隐藏时滑到顶部变高，底部始终留同样间距），不跳来跳去，筛选框顶部不再有单独的「筛选」标题行，导航栏的按钮改叫「搜索」；演员/片商行可以左右滑动（手机手指滑、电脑鼠标按住拖）看其余的，鼠标经过会放大；选中后两行收起、头像/logo 放大到左上方并在右侧显示详情（固定高度不乱跳），点返回动画恢复两行原位置，右边的设置按钮固定不动，遮罩模式下演员头像只在圆形内部模糊、片商 logo 只在方块内部模糊，不会溢到外面；筛选框里的「应用」按钮和左边的下拉框一样高，列表工具栏的按钮调矮了、占的空间更少，第一行是多选/卡片/排序/刷新（多选操作也在第一行、不多占一行），第二行左边弱化显示条数和拉取时间、右边是分页（手机上不显示条数，分页靠左不挤出）；列表底部的分页条居中显示、不再显示条数，顶部和底部的页码输入框都和左边的每页条数下拉框一样长；多选栏的「目录：默认」下拉框和旁边的按钮一样高、文字完整显示不被遮挡，所有按钮的文字都上下左右居中；有资源的卡片有明显细边框区分、发光更明显。</li>
  <li>左侧筛选可按关键词、标签、表演者、性别、日期、网站、导演、时长筛，还有「全局筛选」一节：资源（全部/有资源/无资源）和 Emby（全部/Emby已有/Emby没有）两个下拉，跨所有页只显示符合的，可和片商/演员/日期一起用，两个都选就是同时满足（如 Slayed + 有资源 + Emby已有，显示这个片商全部符合的，不只当前页）；无资源 = 还没搜到缓存资源，Emby没有只算 Emby 同步成功后确认没有的（没同步会提示先去设置 → EMBY 测试连接同步）；全局筛选扫当前筛选的全部（最多 10000 部），扫过的页永久缓存到 NAS、Emby 已有按本地索引秒查（像 AVDB 已入库那样），第一次扫未缓存的页会并行拉取、之后再筛就是本地秒出；扫不全时会写明只扫了多少。全局筛选没找到符合的会直接显示扫了多少部、没有符合的，不会报错卡住。多选栏的「全选本页」保留不变，还是只选当前页那几类。选好点上面的「应用」（筛选框底部不再有「应用筛选」按钮）；日期是年、月、日三个框，填满年份自动跳到月份、填满月份自动跳到日期，月和日都能输两位数，月只输一位时按回车或右方向键跳到日框，日框按回车直接应用，也可以点开日历选；演员性别颜色永远固定、不随主题变化：女粉、男蓝、跨性别紫、非二元黄、间性青、未知灰，十九套主题白天黑夜都一样。</li>
  <li>列表上方是紧凑的两行工具栏：第一行多选、卡片/表格切换、排序和圆形刷新按钮，第二行左边弱化显示条数和拉取时间、右边分页（页码、每页条数、跳页都在一行，手机上不显示条数、页码自动收少保证不换行）；所有下拉箭头是同一种小箭头，每页条数的「页」字不会被箭头挡住。卡片/表格两种视图可切换；每页 25/50/100 条；排序跟 TPDB 一样，排序菜单打开时完整显示在卡片上方、不会被卡片遮挡。登录密码输错会回到登录页并提示密码错误，可直接重新输入。</li>
  <li>场景数据永久缓存到 NAS：看过的场景列表页和影片详情都存在 NAS 数据库里不过期，打开、翻页、筛选先读 NAS 秒显，不用现等 TPDB；NAS 每 5 分钟后台定时拉最新场景页（25/50/100 每页都备好），旧筛选页也会轮换刷新；打开旧场景先秒显缓存、后台拉 TPDB 最新详情换上，下次打开就是新的。手机网络加载到的场景也会存回 NAS。升级时旧数据库的场景缓存表会自动补齐新列，不用清库。看过的列表页另外还存在这台手机/浏览器的本地缓存里（最多留一天），重新打开 TPS、来回翻页、重复同一筛选都先秒显备好的页面，再在后台悄悄拉最新数据换上，不用干等（已有资源标记仍实时刷新）；打开 TPS 后空闲时还会用手机网络提前备好场景前两页和表演者/表演者网站/网站/标签的第一页，切换标签不用现等；一页加载完会提前备好后面 3 页和上一页（连封面一起），手指碰到页码按钮也会先备那一页，点「下一页」通常已经准备好。提前备数据只走手机网络，手机没开代理直连不了时不备、不占 NAS 上传流量；代价是会多用一点手机流量（备了没看的页）。每页 50/100 条时几个分块同时拉；卡片先显示、已有资源标记随后补上。点「刷新」仍是强制拉最新。</li>
@@ -6317,6 +6336,23 @@ async function initialDBAction(act){const msg=$('initialdb-msg');
   if(msg){msg.textContent=d.message||'';msg.style.color=d.ok?'var(--ok)':'var(--danger)'}
   toast(d.message||'');loadInitialDB()}
  catch(e){if(msg){msg.textContent=e.message;msg.style.color='var(--danger)'}toast(e.message)}}
+// Header task indicator: display-only weakened small text in
+// the header space beside the logo (task name line + progress
+// line). Several running tasks rotate one per poll tick.
+let headerTaskIdx=0;
+async function pollHeaderTasks(){if(document.hidden)return;
+ const box=$('headertask');if(!box)return;
+ try{const d=await api('/api/tasks/status',{noProgress:true});
+  const tasks=(d&&d.tasks)||[];
+  if(!tasks.length){box.hidden=true;return}
+  headerTaskIdx=headerTaskIdx%tasks.length;
+  const t=tasks[headerTaskIdx];headerTaskIdx++;
+  box.querySelector('.ht-name').textContent=t.name+(tasks.length>1?'（'+(tasks.indexOf(t)+1)+'/'+tasks.length+'）':'');
+  box.querySelector('.ht-detail').textContent=t.detail||'';
+  const fill=box.querySelector('.ht-bar i');
+  if(t.percent>=0){fill.className='';fill.style.width=Math.min(100,t.percent)+'%'}
+  else{fill.className='indet';fill.style.width=''}
+  box.hidden=false}catch(e){/* decorative: next tick retries */}}
 async function initialDBPrompt(){try{const st=await api('/api/initialdb/status');
   if(st.prompt){const m=$('initialdbmodal');if(m)m.classList.add('open')}}
  catch(e){}}
@@ -7110,6 +7146,7 @@ applyNav();applyNavCollapse();
 tpdbConfig().catch(()=>{}); // config in parallel with first render
 route();
 initialDBPrompt();
+pollHeaderTasks();setInterval(pollHeaderTasks,2000);
 prewarmTab('latest',0); // 最近 covers ready before first tap
 if(window.requestIdleCallback)requestIdleCallback(()=>prewarmLists(),{timeout:2500});
 else setTimeout(prewarmLists,1200);
