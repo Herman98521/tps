@@ -1,3 +1,13 @@
+# Release ledger — 2027.01.02-1428（未匹配列表每条重新匹配/删除+批量按钮改名）
+
+原话：「未匹配列表给每一个加一个重新匹配和删除按钮。删除后数据库不再存此资源。」（2027-01-02 14:25，附全量转投 75/243、未匹配 35 组截图）；追加：「改名重试所有未匹配、重试所有失败。」1414 已发，本批在其上叠加。
+
+- [x] 每条按钮：未匹配/失败列表每组带 hashes（recordSweepFailure/状态接口 array_agg(hash)），条目下「重新匹配」「删除」两按钮；重新匹配 POST /api/redirect/sweep action=rematch 只重判这一组（collectResourcesByHash 从资源缓存取行、rematchOneSweepItem 同全量转投判定/转投缓存/进最近/通知，仍未匹配或失败放回对应列表写明原因，页面轮询 3 分钟无感刷新结果）
+- [x] 删除：action=delete 先确认，deleteUnmatchedResources 清 resource_cache 全部行里的该磁力（空的 slug 行删行）+ mismatch_redirects/rss_magnets/preview_cache/preview_backlog/preview_failures，deleted_resources 只留 hash 删除记录；filterDeletedResources 在搜索结果、详情刷新、storeMatchedMagnets、全量转投、单条重匹配、转投队列各处过滤，以后搜索/RSS/转投再搜到同一磁力不存不显示
+- [x] 批量按钮改名「重试所有未匹配」「重试所有失败」（确认文案同步），旧名全清
+- [x] Wiki/README/CHANGELOG 同步；TestSweepItemRematchDeleteButtons 防回归（每条按钮/改名/旧名不在/删除清库/搜索过滤）；go vet 通过，相关 Go 测试通过，前端 2 script node --check 通过，node 渲染核对列表 HTML 两按钮+改名+hashes
+- [ ] NAS 实机待验证：拉 latest 重建后未匹配列表每条点重新匹配看转投/回列表，点删除确认后该条消失、详情页不匹配行也没有、再全量转投不再出现
+
 # Release ledger — 2027.01.02-1414（弱匹配逐条举例+测试匹配入口+命中规则条数+全局同字段同色）
 
 原话：「这几个都要举例。比如第一行资源名是什么，第二行匹配什么。弄好了预览给我看。然后这一页在图二这里弄一个测试匹配入口。并内置几个用于测试的资源名。」（2027-01-02 13:59，附 1351 例外规则/资源匹配逻辑页截图）1355 已发，本批在其上叠加；预览确认后李总说「发版。」（2027-01-02 14:14）。

@@ -1652,6 +1652,10 @@ picked:
 // would also surface them, marked matched, on other scenes
 // sharing that title or site+date.
 func storeMatchedMagnets(sc Scene, magnets []Resource, source, pageURL string) error {
+	magnets = filterDeletedResources(append([]Resource(nil), magnets...))
+	if len(magnets) == 0 {
+		return nil
+	}
 	entries := []externalEntry{}
 	for _, r := range magnets {
 		entries = append(entries, externalEntry{

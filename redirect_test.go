@@ -32,7 +32,7 @@ func TestMismatchRedirect(t *testing.T) {
 	// (alias cache + background unpack) and 最近 recording.
 	for file, wants := range map[string][]string{
 		"resources.go":   {"queueMismatchRedirects(sc, items)", "queueMismatchRedirects(sc, d.Items)", "annotateRedirectTargets(d.Items", "annotateRedirectTargets(result.Items", "refreshRedirectAnnotation(run.waitEarly(), sc)", "refreshRedirectAnnotation(result, sc)"},
-		"web/index.html": {"✅ 转投成功", "直达匹配场景 →", "redirect_slug", "redirect_pending", "无感刷新", "未匹配列表", "失败列表", "重试未匹配的", "重试失败的", "取消全量转投"},
+		"web/index.html": {"✅ 转投成功", "直达匹配场景 →", "redirect_slug", "redirect_pending", "无感刷新", "未匹配列表", "失败列表", "重试所有未匹配", "重试所有失败", "重新匹配", "删除", "rematchOneSweepItem", "deleteOneSweepItem", "数据库不再存此资源", "取消全量转投"},
 		"rss.go":         {"origin_link", "原场景：", "lookupRedirectOrigin"},
 		"redirect.go":    {"matchRSSScene(rssEntry{Title: group[0].Name}, group)", "storeMatchedMagnets(sc, rs, label", "recordCollectedScene(sc, label)", `"转投"`, "mismatch_redirects", "backfillRedirectRecordsFromCache", "backfill-v1", "resourceHashOf", "refreshRedirectAnnotation", "redirectBackfillMu", "sweepRunning", "recordSweepFailure", "redirectSweepFailure"},
 		"main.go":        {"redirectDDL", "backfillRedirectRecordsFromCache()"},
@@ -209,5 +209,52 @@ func TestOriginKeyMatches(t *testing.T) {
 	}
 	if originKeyMatches(sc, "blacked250801") {
 		t.Fatal("unrelated origin key matched")
+	}
+}
+
+// 未匹配列表每条重新匹配/删除 (user, 2027-01-02): each list
+// item carries its hashes and both buttons; delete purges the
+// resource from the DB and tombstones the hash so search/RSS/
+// redirect never store it again; bulk buttons renamed
+// 重试所有未匹配/重试所有失败.
+func TestSweepItemRematchDeleteButtons(t *testing.T) {
+	raw, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(raw)
+	for _, want := range []string{"重试所有未匹配", "重试所有失败",
+		"rematchOneSweepItem", "deleteOneSweepItem", "重新匹配",
+		"action:'rematch'", "action:'delete'", "数据库不再存此资源",
+		"data-hashes"} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("frontend missing per-item sweep button %s", want)
+		}
+	}
+	for _, gone := range []string{"重试未匹配的", "重试失败的"} {
+		if strings.Contains(html, gone) {
+			t.Fatalf("old bulk retry label %s still in frontend", gone)
+		}
+	}
+	raw, err = os.ReadFile("redirect.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(raw)
+	for _, want := range []string{"deleted_resources", "deleteUnmatchedResources",
+		"rematchOneSweepItem", "collectResourcesByHash", "filterDeletedResources",
+		"array_agg(hash)", "DELETE FROM resource_cache", "preview_backlog"} {
+		if !strings.Contains(src, want) {
+			t.Fatalf("redirect.go missing per-item rematch/delete %s", want)
+		}
+	}
+	// Deleted hashes are filtered on the search-serve path too,
+	// so a re-search cannot store the magnet again.
+	raw, err = os.ReadFile("resources.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "items = filterDeletedResources(items)") {
+		t.Fatal("search result does not filter deleted resources")
 	}
 }

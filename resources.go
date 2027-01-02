@@ -1854,6 +1854,7 @@ func buildResourceResultSeeded(sc Scene, codes []string, plugins []Plugin,
 			items = append(items, keep)
 		}
 	}
+	items = filterDeletedResources(items)
 	sortResources(items)
 	usable := usableResourceCount(items)
 	summary := fmt.Sprintf("资源搜索 %s：共 %d 条，匹配 %d 条；用了 %d 个插件、试了 %d 个搜索词，耗时 %s", sceneLogLabel(sc), len(items), usable, len(plugins), len(attempts), fmtElapsed(time.Since(searchStart)))

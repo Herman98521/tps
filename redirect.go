@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS mismatch_redirects(hash TEXT NOT NULL, from_slug TEXT
 CREATE TABLE IF NOT EXISTS redirect_search_pending(slug TEXT PRIMARY KEY, pending_at BIGINT NOT NULL DEFAULT 0, searched_at BIGINT NOT NULL DEFAULT 0);
 ALTER TABLE mismatch_redirects ADD COLUMN IF NOT EXISTS reason TEXT NOT NULL DEFAULT '';
 ALTER TABLE mismatch_redirects ADD COLUMN IF NOT EXISTS name TEXT NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS deleted_resources(hash TEXT PRIMARY KEY, deleted_at BIGINT NOT NULL DEFAULT 0);
 `
 
 type redirectJob struct {
@@ -114,9 +115,11 @@ func queueMismatchRedirects(sc Scene, items []Resource) {
 		return
 	}
 	mismatch := []Resource{}
+	deleted := deletedResourceSet()
 	for _, r := range items {
 		if r.MatchStatus == "mismatch" && !r.Imported && !r.Uploaded &&
-			validBtihHash(r.Hash) && !strings.HasPrefix(r.Name, "未命名资源") {
+			validBtihHash(r.Hash) && !deleted[normalizedInfoHash(r.Hash)] &&
+			!strings.HasPrefix(r.Name, "未命名资源") {
 			mismatch = append(mismatch, r)
 		}
 	}
@@ -331,10 +334,11 @@ func collectHistoricalMismatches(results []resourceResult) []Resource {
 // Manual full redirect sweep (user, 2027-01-02: 转投通知旁边
 // 加全量转投按钮，点击对所有不匹配资源全量转投，带进度条).
 type redirectSweepFailure struct {
-	Name   string `json:"name"`
-	Reason string `json:"reason"`
-	Count  int    `json:"count"`
-	Kind   string `json:"kind"` // unmatched | failed (user, 2027-01-02: 分成两个)
+	Name   string   `json:"name"`
+	Reason string   `json:"reason"`
+	Count  int      `json:"count"`
+	Kind   string   `json:"kind"`             // unmatched | failed (user, 2027-01-02: 分成两个)
+	Hashes []string `json:"hashes,omitempty"` // per-item 重新匹配/删除 buttons
 }
 
 var redirectSweepState = struct {
@@ -357,13 +361,13 @@ func redirectSweepStatus() map[string]any {
 		// After a restart the in-memory list is gone; rebuild it
 		// from the recorded unmatched verdicts (name + reason).
 		if rows, err := pool.Query(context.Background(),
-			`SELECT name, reason, status, COUNT(*) FROM mismatch_redirects
+			`SELECT name, reason, status, COUNT(*), array_agg(hash) FROM mismatch_redirects
 			 WHERE status IN ('unmatched','failed') AND name<>''
 			 GROUP BY name, reason, status ORDER BY MAX(checked_at) DESC LIMIT 1000`); err == nil {
 			loaded := []redirectSweepFailure{}
 			for rows.Next() {
 				var f redirectSweepFailure
-				if rows.Scan(&f.Name, &f.Reason, &f.Kind, &f.Count) == nil {
+				if rows.Scan(&f.Name, &f.Reason, &f.Kind, &f.Count, &f.Hashes) == nil {
 					if f.Reason == "" {
 						f.Reason = "没匹配到其他场景"
 					}
@@ -411,11 +415,40 @@ func sweepConcurrency() int {
 func redirectSweepHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "POST" {
 		var req struct {
-			Retry       string `json:"retry"` // "" | unmatched | failed
-			Cancel      bool   `json:"cancel"`
-			Concurrency *int   `json:"concurrency,omitempty"`
+			Retry       string   `json:"retry"` // "" | unmatched | failed
+			Cancel      bool     `json:"cancel"`
+			Concurrency *int     `json:"concurrency,omitempty"`
+			Action      string   `json:"action"` // rematch | delete (one list item)
+			Hashes      []string `json:"hashes"`
+			Name        string   `json:"name"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&req)
+		if req.Action == "rematch" || req.Action == "delete" {
+			hashes := sweepItemHashes(req.Hashes, req.Name)
+			if len(hashes) == 0 {
+				sendJSON(w, 400, map[string]any{"error": "这一条找不到磁力记录，刷新列表再试"})
+				return
+			}
+			if req.Action == "delete" {
+				n := deleteUnmatchedResources(hashes, req.Name)
+				removeSweepFailureItem(hashes, req.Name)
+				st := redirectSweepStatus()
+				st["deleted"] = n
+				sendJSON(w, 200, st)
+				return
+			}
+			group, originKeys := collectResourcesByHash(hashes)
+			if len(group) == 0 {
+				sendJSON(w, 400, map[string]any{"error": "这一条资源已不在数据库里，刷新列表再试"})
+				return
+			}
+			removeSweepFailureItem(hashes, req.Name)
+			go rematchOneSweepItem(group, originKeys)
+			st := redirectSweepStatus()
+			st["rematching"] = len(group)
+			sendJSON(w, 200, st)
+			return
+		}
 		if req.Concurrency != nil {
 			n := *req.Concurrency
 			if n < 1 {
@@ -456,7 +489,7 @@ func sweepHistoricalMismatchRedirects() { runRedirectSweep(false, "") }
 // 重试). Unmatched groups and hard failures both list, with the
 // plain reason; the retry button re-runs the sweep, which only
 // re-judges unmatched/failed (matched hashes are skipped).
-func recordSweepFailure(name, reason string, count int, kind string) {
+func recordSweepFailure(name, reason string, count int, kind string, hashes []string) {
 	if kind != "failed" {
 		kind = "unmatched"
 	}
@@ -465,8 +498,406 @@ func recordSweepFailure(name, reason string, count int, kind string) {
 	}
 	redirectSweepState.Lock()
 	redirectSweepState.Failures = append(redirectSweepState.Failures,
-		redirectSweepFailure{Name: name, Reason: reason, Count: count, Kind: kind})
+		redirectSweepFailure{Name: name, Reason: reason, Count: count, Kind: kind, Hashes: hashes})
 	redirectSweepState.Unlock()
+}
+
+func groupHashes(group []Resource) []string {
+	out := []string{}
+	for _, r := range group {
+		if h := strings.ToLower(strings.TrimSpace(r.Hash)); h != "" {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// removeSweepFailureItem drops one group from the visible
+// unmatched/failed lists after its per-item 重新匹配/删除.
+func removeSweepFailureItem(hashes []string, name string) {
+	set := map[string]bool{}
+	for _, h := range hashes {
+		set[strings.ToLower(h)] = true
+		set[normalizedInfoHash(h)] = true
+	}
+	redirectSweepState.Lock()
+	kept := redirectSweepState.Failures[:0]
+	for _, f := range redirectSweepState.Failures {
+		hit := name != "" && f.Name == name && len(f.Hashes) == 0
+		for _, h := range f.Hashes {
+			if set[strings.ToLower(h)] || set[normalizedInfoHash(h)] {
+				hit = true
+			}
+		}
+		if !hit {
+			kept = append(kept, f)
+		}
+	}
+	redirectSweepState.Failures = kept
+	redirectSweepState.Unlock()
+}
+
+// sweepItemHashes validates the hashes a per-item button sent,
+// falling back to the recorded verdicts by name for list rows
+// built before hashes were carried.
+func sweepItemHashes(in []string, name string) []string {
+	out := []string{}
+	seen := map[string]bool{}
+	for _, h := range in {
+		h = strings.ToLower(strings.TrimSpace(h))
+		if validBtihHash(h) && !seen[h] {
+			seen[h] = true
+			out = append(out, h)
+		}
+	}
+	if len(out) == 0 && name != "" && pool != nil {
+		if rows, err := pool.Query(context.Background(),
+			`SELECT DISTINCT hash FROM mismatch_redirects
+			 WHERE name=$1 AND status IN ('unmatched','failed')`, name); err == nil {
+			for rows.Next() {
+				var h string
+				if rows.Scan(&h) == nil {
+					h = strings.ToLower(h)
+					if validBtihHash(h) && !seen[h] {
+						seen[h] = true
+						out = append(out, h)
+					}
+				}
+			}
+			rows.Close()
+		}
+	}
+	return out
+}
+
+// collectResourcesByHash finds the stored resource rows for one
+// unmatched/failed group (for its per-item 重新匹配), plus the
+// cache-row keys they were found under (origin scene lookup).
+func collectResourcesByHash(hashes []string) ([]Resource, map[string][]string) {
+	want := map[string]bool{}
+	for _, h := range hashes {
+		want[normalizedInfoHash(h)] = true
+	}
+	found := map[string]Resource{}
+	originKeys := map[string][]string{}
+	if pool == nil {
+		return nil, originKeys
+	}
+	rows, err := pool.Query(context.Background(), `SELECT code,data FROM resource_cache`)
+	if err != nil {
+		return nil, originKeys
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var code string
+		var data []byte
+		if rows.Scan(&code, &data) != nil {
+			continue
+		}
+		var d resourceResult
+		if json.Unmarshal(data, &d) != nil {
+			continue
+		}
+		for _, r := range d.Items {
+			h := normalizedInfoHash(resourceHashOf(r))
+			if h == "" || !want[h] {
+				continue
+			}
+			originKeys[h] = append(originKeys[h], code)
+			if old, ok := found[h]; !ok || (old.MatchStatus != "mismatch" && r.MatchStatus == "mismatch") {
+				found[h] = r
+			}
+		}
+	}
+	group := []Resource{}
+	for _, h := range hashes {
+		if r, ok := found[normalizedInfoHash(h)]; ok {
+			group = append(group, r)
+			delete(found, normalizedInfoHash(h))
+		}
+	}
+	return group, originKeys
+}
+
+var singleRematchMu sync.Mutex
+
+// rematchOneSweepItem re-judges ONE unmatched/failed group
+// (user, 2027-01-02: 未匹配列表每条加重新匹配按钮): matched
+// stores into the right scene + notify like the full sweep,
+// still unmatched/failed goes back onto its list with reason.
+func rematchOneSweepItem(group []Resource, originKeys map[string][]string) {
+	singleRematchMu.Lock()
+	defer singleRematchMu.Unlock()
+	if len(group) == 0 || pool == nil {
+		return
+	}
+	deleted := deletedResourceSet()
+	kept := group[:0]
+	for _, r := range group {
+		if !deleted[normalizedInfoHash(resourceHashOf(r))] {
+			kept = append(kept, r)
+		}
+	}
+	group = kept
+	if len(group) == 0 {
+		return
+	}
+	logInfo("单条重新匹配：《%s》共 %d 条，按当前匹配规则重新匹配其他场景", truncate(group[0].Name, 80), len(group))
+	sc, matched, reason := matchRSSScene(rssEntry{Title: group[0].Name}, group)
+	if len(matched) == 0 && strings.Contains(reason, "TPDB 搜索失败") {
+		for _, r := range group {
+			recordSweepVerdict(r.Hash, "", "failed", reason, r.Name)
+		}
+		recordSweepFailure(group[0].Name, reason, len(group), "failed", groupHashes(group))
+		logWarn("单条重新匹配失败：《%s》%s，已放回失败列表", truncate(group[0].Name, 80), reason)
+		return
+	}
+	matchedHashes := map[string]bool{}
+	storedRes := []Resource{}
+	storedLabel := ""
+	if len(matched) > 0 {
+		bySource := map[string][]Resource{}
+		for _, r := range matched {
+			src := r.Source
+			if src == "" && len(r.Sources) > 0 {
+				src = r.Sources[0]
+			}
+			bySource[src] = append(bySource[src], r)
+			matchedHashes[strings.ToLower(r.Hash)] = true
+		}
+		for src, rs := range bySource {
+			label := "转投"
+			if src != "" {
+				label += " · " + src
+			}
+			if err := storeMatchedMagnets(sc, rs, label, ""); err != nil {
+				logWarn("单条重新匹配写入失败：《%s》本应属于 %s，原因 %v", truncate(group[0].Name, 80), sceneLogLabel(sc), err)
+				for _, r := range rs {
+					delete(matchedHashes, strings.ToLower(r.Hash))
+				}
+				continue
+			}
+			recordCollectedScene(sc, label)
+			storedRes = append(storedRes, rs...)
+			storedLabel = label
+		}
+	}
+	unmatched := []Resource{}
+	for _, r := range group {
+		h := strings.ToLower(r.Hash)
+		if matchedHashes[h] {
+			note := ""
+			for _, m := range matched {
+				if strings.ToLower(m.Hash) == h {
+					note = m.DateNote
+				}
+			}
+			recordSweepVerdict(h, sceneSlugOf(sc), "matched", note, r.Name)
+		} else {
+			kind, fr := "unmatched", reason
+			wasMatched := false
+			for _, m := range matched {
+				if strings.ToLower(m.Hash) == h {
+					wasMatched = true
+				}
+			}
+			if wasMatched {
+				kind, fr = "failed", "匹配到了但写入对的场景失败"
+			}
+			recordSweepVerdict(h, "", kind, fr, r.Name)
+			unmatched = append(unmatched, r)
+			if kind == "failed" {
+				recordSweepFailure(r.Name, fr, 1, "failed", []string{h})
+			}
+		}
+	}
+	if len(unmatched) > 0 && len(matchedHashes) < len(group) {
+		onlyFailed := true
+		for _, r := range unmatched {
+			wasMatched := false
+			for _, m := range matched {
+				if strings.ToLower(m.Hash) == strings.ToLower(r.Hash) {
+					wasMatched = true
+				}
+			}
+			if !wasMatched {
+				onlyFailed = false
+			}
+		}
+		if !onlyFailed {
+			recordSweepFailure(group[0].Name, reason, len(unmatched), "unmatched", groupHashes(unmatched))
+		}
+	}
+	if len(storedRes) > 0 {
+		markRedirectSearchPending(sc)
+		origin := Scene{}
+		for _, r := range storedRes {
+			for _, key := range originKeys[normalizedInfoHash(resourceHashOf(r))] {
+				if o := resolveOriginScene(key); sceneSlugOf(o) != "" && sceneSlugOf(o) != sceneSlugOf(sc) {
+					origin = o
+					break
+				}
+			}
+			if sceneSlugOf(origin) != "" {
+				break
+			}
+		}
+		if sceneSlugOf(origin) != "" {
+			for _, r := range storedRes {
+				_, _ = pool.Exec(context.Background(),
+					`INSERT INTO mismatch_redirects(hash,from_slug,to_slug,status,checked_at,reason,name)
+					 VALUES($1,$2,$3,'matched',$4,$5,$6)
+					 ON CONFLICT(hash,from_slug) DO UPDATE SET to_slug=excluded.to_slug,
+					   status='matched', checked_at=excluded.checked_at,
+					   reason=excluded.reason, name=excluded.name`,
+					strings.ToLower(r.Hash), sceneSlugOf(origin), sceneSlugOf(sc), time.Now().Unix(), r.DateNote, r.Name)
+			}
+		}
+		notifyRedirect(sc, origin, storedRes, storedLabel)
+		logInfo("单条重新匹配成功：《%s》已匹配到 %s，磁力缓存进那部详情页（来源标转投、后台解包、进「最近」页）", truncate(group[0].Name, 80), sceneLogLabel(sc))
+	} else if len(unmatched) > 0 {
+		logInfo("单条重新匹配：《%s》还是没匹配到其他场景（%s），已放回未匹配列表", truncate(group[0].Name, 80), reason)
+	}
+}
+
+// ---------- 删除未匹配资源 ----------
+//
+// User, 2027-01-02: 未匹配列表每条加删除按钮，删除后数据库
+// 不再存此资源. The resource rows are purged from every table
+// that stores them; only the bare infohash stays in
+// deleted_resources so a later search/RSS/redirect cannot
+// quietly store the same magnet again.
+var deletedResCache = struct {
+	sync.Mutex
+	at  time.Time
+	set map[string]bool
+}{}
+
+func deletedResourceSet() map[string]bool {
+	if pool == nil {
+		return map[string]bool{}
+	}
+	deletedResCache.Lock()
+	defer deletedResCache.Unlock()
+	if deletedResCache.set != nil && time.Since(deletedResCache.at) < 10*time.Second {
+		return deletedResCache.set
+	}
+	set := map[string]bool{}
+	if rows, err := pool.Query(context.Background(), `SELECT hash FROM deleted_resources`); err == nil {
+		for rows.Next() {
+			var h string
+			if rows.Scan(&h) == nil {
+				set[strings.ToLower(h)] = true
+			}
+		}
+		rows.Close()
+	}
+	deletedResCache.set, deletedResCache.at = set, time.Now()
+	return set
+}
+
+func filterDeletedResources(items []Resource) []Resource {
+	deleted := deletedResourceSet()
+	if len(deleted) == 0 {
+		return items
+	}
+	out := items[:0]
+	for _, r := range items {
+		if h := normalizedInfoHash(resourceHashOf(r)); h != "" && deleted[h] {
+			continue
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+func deleteUnmatchedResources(hashes []string, name string) int {
+	if pool == nil || len(hashes) == 0 {
+		return 0
+	}
+	ctx := context.Background()
+	norm := map[string]bool{}
+	spellings := []string{}
+	seenSp := map[string]bool{}
+	for _, h := range hashes {
+		nh := normalizedInfoHash(h)
+		if nh == "" {
+			continue
+		}
+		norm[nh] = true
+		for _, sp := range hashSpellings(nh) {
+			if !seenSp[sp] {
+				seenSp[sp] = true
+				spellings = append(spellings, sp)
+			}
+		}
+		_, _ = pool.Exec(ctx,
+			`INSERT INTO deleted_resources(hash,deleted_at) VALUES($1,$2)
+			 ON CONFLICT(hash) DO UPDATE SET deleted_at=excluded.deleted_at`,
+			nh, time.Now().Unix())
+	}
+	deletedResCache.Lock()
+	deletedResCache.set, deletedResCache.at = nil, time.Time{}
+	deletedResCache.Unlock()
+	removed := 0
+	// resource_cache: strip the items out of every row.
+	if rows, err := pool.Query(ctx, `SELECT code,data FROM resource_cache`); err == nil {
+		type upd struct {
+			code string
+			data []byte
+			drop bool
+		}
+		updates := []upd{}
+		for rows.Next() {
+			var code string
+			var data []byte
+			if rows.Scan(&code, &data) != nil {
+				continue
+			}
+			var d resourceResult
+			if json.Unmarshal(data, &d) != nil {
+				continue
+			}
+			kept := d.Items[:0]
+			changed := false
+			for _, r := range d.Items {
+				if norm[normalizedInfoHash(resourceHashOf(r))] {
+					changed = true
+					removed++
+					continue
+				}
+				kept = append(kept, r)
+			}
+			if !changed {
+				continue
+			}
+			d.Items = kept
+			if d.Items == nil {
+				d.Items = []Resource{}
+			}
+			b, _ := json.Marshal(d)
+			updates = append(updates, upd{code, b, len(kept) == 0 && strings.HasPrefix(code, "import:slug:")})
+		}
+		rows.Close()
+		for _, u := range updates {
+			if u.drop {
+				_, _ = pool.Exec(ctx, `DELETE FROM resource_cache WHERE code=$1`, u.code)
+			} else {
+				_, _ = pool.Exec(ctx, `UPDATE resource_cache SET data=$2 WHERE code=$1`, u.code, u.data)
+			}
+		}
+	}
+	for _, q := range []string{
+		`DELETE FROM mismatch_redirects WHERE lower(hash) = ANY($1)`,
+		`DELETE FROM rss_magnets WHERE lower(hash) = ANY($1)`,
+		`DELETE FROM preview_cache WHERE lower(infohash) = ANY($1)`,
+		`DELETE FROM preview_backlog WHERE lower(infohash) = ANY($1)`,
+		`DELETE FROM preview_failures WHERE lower(infohash) = ANY($1)`,
+	} {
+		_, _ = pool.Exec(ctx, q, spellings)
+	}
+	logInfo("未匹配资源已删除：《%s》共 %d 条磁力已从数据库删除（资源缓存/转投记录/RSS/解包缓存都清掉），以后搜索、RSS、转投再搜到同一磁力也不会再存进来", truncate(name, 80), len(norm))
+	return len(norm)
 }
 
 // recordSweepVerdict stores one hash verdict (matched/unmatched/
@@ -771,14 +1202,23 @@ func runRedirectSweep(manual bool, retryKind string) {
 				if sweepCancelled() {
 					continue // cancelled: remaining groups untouched
 				}
-				group := groups[k]
+				group := filterDeletedResources(groups[k])
+				if len(group) == 0 {
+					storeMu.Lock()
+					doneCount++
+					redirectSweepState.Lock()
+					redirectSweepState.Done = doneCount
+					redirectSweepState.Unlock()
+					storeMu.Unlock()
+					continue
+				}
 				sc, matched, reason := matchRSSScene(rssEntry{Title: group[0].Name}, group)
 				if len(matched) == 0 && strings.Contains(reason, "TPDB 搜索失败") {
 					storeMu.Lock()
 					for _, r := range group {
 						recordSweepVerdict(r.Hash, "", "failed", reason, r.Name)
 					}
-					recordSweepFailure(group[0].Name, reason, len(group), "failed")
+					recordSweepFailure(group[0].Name, reason, len(group), "failed", groupHashes(group))
 					failedCount += len(group)
 					doneCount++
 					redirectSweepState.Lock()
@@ -863,7 +1303,13 @@ func runRedirectSweep(manual bool, retryKind string) {
 					if len(matched) > 0 && len(matchedHashes) == 0 {
 						fr, kind = "匹配到了但写入对的场景失败，下次重试", "failed"
 					}
-					recordSweepFailure(group[0].Name, fr, len(group)-len(matchedHashes), kind)
+					rest := []Resource{}
+					for _, r := range group {
+						if !matchedHashes[strings.ToLower(r.Hash)] {
+							rest = append(rest, r)
+						}
+					}
+					recordSweepFailure(group[0].Name, fr, len(group)-len(matchedHashes), kind, groupHashes(rest))
 				}
 				if len(storedRes) > 0 {
 					markRedirectSearchPending(sc)
@@ -1160,7 +1606,7 @@ func refreshRedirectAnnotation(result resourceResult, sc Scene) resourceResult {
 	if len(result.Items) == 0 {
 		return result
 	}
-	items := append([]Resource(nil), result.Items...)
+	items := filterDeletedResources(append([]Resource(nil), result.Items...))
 	result.Items = items
 	result.RedirectPending = annotateRedirectTargets(items, sceneSlugOf(sc))
 	annotateDownloaded(items)
