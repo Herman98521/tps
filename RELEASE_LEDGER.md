@@ -1523,3 +1523,8 @@
 
 - [x] 李总：「并发用10。」workers 8→10，文档同步
 - [ ] NAS 实机待验证
+
+## 2027.01.02-1053 转投通知原场景链接补齐
+
+- [x] 有的转投通知没有原场景链接（如 Vixen 那条）：sweep 记 originKeyByHash→resolveOriginScene，notify 带 origin 并补 mismatch_redirects 记录；lookupRedirectOrigin 不再限 status=matched
+- [ ] NAS 实机待验证

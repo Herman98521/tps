@@ -156,7 +156,7 @@ func TestRedirectSweepWiring(t *testing.T) {
 	if strings.Contains(src, "notifyAgg") {
 		t.Fatal("sweep still aggregates notifications until the end")
 	}
-	notifyAt := strings.Index(src, "notifyRedirect(sc, Scene{}, storedRes, storedLabel)")
+	notifyAt := strings.Index(src, "notifyRedirect(sc, origin, storedRes, storedLabel)")
 	progressAt := strings.LastIndex(src, "redirectSweepState.Done = doneCount")
 	if notifyAt < 0 || progressAt < 0 || notifyAt > progressAt {
 		t.Fatal("sweep does not notify immediately per successful group")
@@ -175,6 +175,9 @@ func TestRedirectSweepWiring(t *testing.T) {
 	rss, err := os.ReadFile("rss.go")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !strings.Contains(src, "originKeyByHash") || !strings.Contains(src, "resolveOriginScene") {
+		t.Fatal("sweep origin-scene recovery missing")
 	}
 	if !strings.Contains(string(rss), "tpdbCandidateChunk") ||
 		!strings.Contains(string(rss), "candidateCache") {

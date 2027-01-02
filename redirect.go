@@ -338,6 +338,61 @@ func redirectSweepHandler(w http.ResponseWriter, r *http.Request) {
 
 func sweepHistoricalMismatchRedirects() { runRedirectSweep(false) }
 
+// resolveOriginScene maps a resource_cache row key back to
+// its scene: slug-pinned rows carry the slug directly, search
+// rows carry normKey(title) or normKey(code) after the last
+// colon, matched against scene_cache.
+func resolveOriginScene(cacheKey string) Scene {
+	if pool == nil || cacheKey == "" {
+		return Scene{}
+	}
+	suffix := cacheKey
+	if i := strings.LastIndex(cacheKey, ":"); i >= 0 {
+		suffix = cacheKey[i+1:]
+	}
+	if suffix == "" {
+		return Scene{}
+	}
+	load := func(slug string) (Scene, bool) {
+		var data []byte
+		if pool.QueryRow(context.Background(),
+			`SELECT data FROM scene_cache WHERE slug=$1`, slug).Scan(&data) != nil {
+			return Scene{}, false
+		}
+		var sc Scene
+		if json.Unmarshal(data, &sc) != nil {
+			return Scene{}, false
+		}
+		sc.Slug = slug
+		return sc, true
+	}
+	if sc, ok := load(suffix); ok {
+		return sc
+	}
+	rows, err := pool.Query(context.Background(), `SELECT slug,data FROM scene_cache`)
+	if err != nil {
+		return Scene{}
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var slug string
+		var data []byte
+		if rows.Scan(&slug, &data) != nil {
+			continue
+		}
+		var sc Scene
+		if json.Unmarshal(data, &sc) != nil {
+			continue
+		}
+		if normKey(sc.Title) == suffix || normKey(sc.Code) == suffix ||
+			normKey(sc.Slug) == suffix || normKey(sc.ID) == suffix {
+			sc.Slug = slug
+			return sc
+		}
+	}
+	return Scene{}
+}
+
 func runRedirectSweep(manual bool) {
 	if pool == nil {
 		return
@@ -364,20 +419,34 @@ func runRedirectSweep(manual bool) {
 		}
 	}
 	rows, err := pool.Query(context.Background(),
-		`SELECT data FROM resource_cache`)
+		`SELECT code,data FROM resource_cache`)
 	if err != nil {
 		logWarn("历史不匹配资源重匹配未执行：读取资源缓存失败，原因 %v；下次启动再试", err)
 		return
 	}
 	results := []resourceResult{}
+	// Origin of each mismatch magnet: which cache row (scene)
+	// it was found under, so the redirect notification can
+	// link 原场景 even when no per-scene redirect record exists
+	// yet (user, 2027-01-02: 有的转投通知没有原场景链接).
+	originKeyByHash := map[string]string{}
 	for rows.Next() {
+		var code string
 		var data []byte
-		if rows.Scan(&data) != nil {
+		if rows.Scan(&code, &data) != nil {
 			continue
 		}
 		var d resourceResult
 		if json.Unmarshal(data, &d) == nil {
 			results = append(results, d)
+			for _, r := range d.Items {
+				h := strings.ToLower(strings.TrimSpace(r.Hash))
+				if r.MatchStatus == "mismatch" && validBtihHash(h) {
+					if _, ok := originKeyByHash[h]; !ok {
+						originKeyByHash[h] = code
+					}
+				}
+			}
 		}
 	}
 	rows.Close()
@@ -542,7 +611,27 @@ func runRedirectSweep(manual bool) {
 				}
 				if len(storedRes) > 0 {
 					markRedirectSearchPending(sc)
-					notifyRedirect(sc, Scene{}, storedRes, storedLabel)
+					origin := Scene{}
+					for _, r := range storedRes {
+						if key, ok := originKeyByHash[strings.ToLower(r.Hash)]; ok {
+							if o := resolveOriginScene(key); sceneSlugOf(o) != "" &&
+								sceneSlugOf(o) != sceneSlugOf(sc) {
+								origin = o
+								break
+							}
+						}
+					}
+					if sceneSlugOf(origin) != "" {
+						for _, r := range storedRes {
+							_, _ = pool.Exec(context.Background(),
+								`INSERT INTO mismatch_redirects(hash,from_slug,to_slug,status,checked_at)
+								 VALUES($1,$2,$3,'matched',$4)
+								 ON CONFLICT(hash,from_slug) DO UPDATE SET to_slug=excluded.to_slug,
+								   status='matched', checked_at=excluded.checked_at`,
+								strings.ToLower(r.Hash), sceneSlugOf(origin), sceneSlugOf(sc), time.Now().Unix())
+						}
+					}
+					notifyRedirect(sc, origin, storedRes, storedLabel)
 				}
 				doneCount++
 				redirectSweepState.Lock()

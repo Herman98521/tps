@@ -1757,7 +1757,7 @@ func lookupRedirectOrigin(magnets []Resource) Scene {
 		var slug string
 		err := pool.QueryRow(context.Background(),
 			`SELECT from_slug FROM mismatch_redirects
-			 WHERE hash=$1 AND status='matched' AND from_slug<>'' AND from_slug<>$2
+			 WHERE hash=$1 AND from_slug<>'' AND from_slug<>$2
 			 LIMIT 1`, strings.ToLower(r.Hash), historyRedirectFrom).Scan(&slug)
 		if err != nil || slug == "" {
 			continue
