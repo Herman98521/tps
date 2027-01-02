@@ -165,9 +165,19 @@ type embyItem struct {
 	peopleKeys map[string]bool // compactKey of each People entry
 }
 
+// embyIndex is the AVDB-style local lookup set: everything is
+// indexed once at sync time so marking a scene is a few map
+// lookups plus verifying a handful of candidates, never a scan
+// of the whole library. byDate keys premiere dates and dates
+// written in the name/path (YYMMDD / YYYYMMDD); byGram is a
+// trigram inverted index over hay for title-substring
+// candidates. Both only generate candidates — sceneInEmby
+// verifies each with the exact same rules as the old full scan.
 type embyIndex struct {
 	items   []embyItem
 	byTitle map[string][]int // compact title -> item indexes
+	byDate  map[string][]int // YYYY-MM-DD -> item indexes
+	byGram  map[string][]int // hay trigram -> item indexes
 	builtAt time.Time
 	count   int
 }
@@ -386,7 +396,9 @@ func buildEmbyIndex(items []embyItem) *embyIndex {
 	// does substring/map lookups against these values, however
 	// large the library is.
 	items = append([]embyItem(nil), items...)
-	idx := &embyIndex{items: items, byTitle: map[string][]int{}, builtAt: time.Now(), count: len(items)}
+	idx := &embyIndex{items: items, byTitle: map[string][]int{},
+		byDate: map[string][]int{}, byGram: map[string][]int{},
+		builtAt: time.Now(), count: len(items)}
 	for i := range items {
 		it := &items[i]
 		it.hay = compactKey(it.Name + " " + fileBaseNoExt(it.Path))
@@ -404,8 +416,91 @@ func buildEmbyIndex(items []embyItem) *embyIndex {
 				idx.byTitle[k] = append(idx.byTitle[k], i)
 			}
 		}
+		for _, d := range embyItemDates(it) {
+			idx.byDate[d] = append(idx.byDate[d], i)
+		}
+		seenGram := map[string]bool{}
+		for g := 0; g+3 <= len(it.hay); g++ {
+			gram := it.hay[g : g+3]
+			if !seenGram[gram] {
+				seenGram[gram] = true
+				idx.byGram[gram] = append(idx.byGram[gram], i)
+			}
+		}
 	}
 	return idx
+}
+
+// embyItemDates lists every YYYY-MM-DD an item can be found
+// by: its premiere date plus dates written in the name/path
+// hay as YYMMDD or YYYYMMDD digit runs ("Slayed.22.03.08 …"
+// compacts to slayed220308…). Digit runs can be longer than
+// the date itself ("…2203081080p"), so every 6/8-digit window
+// that forms a real date is indexed; sceneInEmby verifies
+// candidates with formHit, so extra windows only cost a
+// check, never a wrong mark.
+func embyItemDates(it *embyItem) []string {
+	seen := map[string]bool{}
+	out := []string{}
+	add := func(d string) {
+		if d != "" && !seen[d] {
+			seen[d] = true
+			out = append(out, d)
+		}
+	}
+	if len(it.Date) == 10 {
+		add(it.Date)
+	}
+	hay := it.hay
+	for i := 0; i < len(hay); {
+		if hay[i] < '0' || hay[i] > '9' {
+			i++
+			continue
+		}
+		j := i
+		for j < len(hay) && hay[j] >= '0' && hay[j] <= '9' {
+			j++
+		}
+		run := hay[i:j]
+		for w := 0; w+6 <= len(run); w++ {
+			s := run[w : w+6]
+			if validMonthDay(s[2:4], s[4:6]) {
+				add("20" + s[0:2] + "-" + s[2:4] + "-" + s[4:6])
+			}
+		}
+		for w := 0; w+8 <= len(run); w++ {
+			s := run[w : w+8]
+			if (s[0:2] == "19" || s[0:2] == "20") && validMonthDay(s[4:6], s[6:8]) {
+				add(s[0:4] + "-" + s[4:6] + "-" + s[6:8])
+			}
+		}
+		i = j
+	}
+	return out
+}
+
+func validMonthDay(mm, dd string) bool {
+	m := int(mm[0]-'0')*10 + int(mm[1]-'0')
+	d := int(dd[0]-'0')*10 + int(dd[1]-'0')
+	return m >= 1 && m <= 12 && d >= 1 && d <= 31
+}
+
+// embyGramCandidates returns the smallest candidate list for
+// a needle that must appear in hay: the rarest trigram of the
+// needle. Any hay containing the needle contains all its
+// trigrams, so this is a superset of the true matches.
+func (idx *embyIndex) embyGramCandidates(needle string) []int {
+	var best []int
+	for g := 0; g+3 <= len(needle); g++ {
+		list := idx.byGram[needle[g:g+3]]
+		if len(list) == 0 {
+			return nil
+		}
+		if best == nil || len(list) < len(best) {
+			best = list
+		}
+	}
+	return best
 }
 
 func fileBaseNoExt(p string) string {
@@ -581,7 +676,26 @@ func sceneInEmby(idx *embyIndex, sc Scene) bool {
 	// Substring title alone is weaker than an exact title, so
 	// it needs the scene date, or studio+performer, alongside.
 	titleToks := titleTokens(sc.Title)
-	for _, it := range idx.items {
+	// Candidates only, via the trigram index (AVDB-style set
+	// lookup): a hay holding every title token — or the whole
+	// one-word title key — holds that needle's trigrams too.
+	var titleCands []int
+	if len(titleToks) >= 2 {
+		for _, t := range titleToks {
+			list := idx.embyGramCandidates(t)
+			if len(list) == 0 {
+				titleCands = nil
+				break
+			}
+			if titleCands == nil || len(list) < len(titleCands) {
+				titleCands = list
+			}
+		}
+	} else if len(titleKey) >= 4 {
+		titleCands = idx.embyGramCandidates(titleKey)
+	}
+	for _, ci := range titleCands {
+		it := idx.items[ci]
 		hay := it.hay // precomputed in buildEmbyIndex
 		titleIn := false
 		if len(titleToks) >= 2 {
@@ -618,7 +732,12 @@ func sceneInEmby(idx *embyIndex, sc Scene) bool {
 	if siteKey != "" && sceneDate != "" {
 		type cand struct{ form, listed, peopleConflict bool }
 		distinct := map[string]cand{}
-		for _, it := range idx.items {
+		// Candidates only, via the date index: an item fits
+		// only when its premiere date is the scene date or
+		// the written YYMMDD/YYYYMMDD form sits in its hay,
+		// and both are indexed under the scene date.
+		for _, ci := range idx.byDate[sceneDate] {
+			it := idx.items[ci]
 			hay := it.hay
 			listed := studioListed(it, siteKey)
 			if !listed && !strings.Contains(hay, siteKey) {

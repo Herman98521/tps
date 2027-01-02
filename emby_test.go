@@ -451,9 +451,77 @@ func TestGlobalResourceEmbyFilter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"listScenesGlobal", "scanGlobalMatches", "globalScanCap = 2000"} {
+	for _, want := range []string{"listScenesGlobal", "scanGlobalMatches", "globalScanCap = 10000", "globalScanWorkers", "sceneListEntryMode(f, p, 100, false, false)"} {
 		if !strings.Contains(string(sb), want) {
 			t.Errorf("scenes.go missing %q", want)
 		}
+	}
+}
+
+// AVDB-style speed (李总 2027-01-02 23:08: AVDB 已入库一秒不到
+// 全加载、几万部量级): marking must be index lookups, and the
+// candidate indexes must not miss anything the old full-library
+// scan found. Each case below is one the candidate generation
+// could plausibly drop.
+func TestEmbyIndexCandidatesDoNotMiss(t *testing.T) {
+	items := []embyItem{
+		// Written date glued to a resolution: hay digit run is
+		// 2203081080, longer than the date itself.
+		{Name: "Slayed.22.03.08 侍奉", Path: "/m/Slayed.22.03.08.1080p.strm"},
+		// One-word title inside a file name.
+		{Name: "Vixen 24 05 10 Wildside 2160p", Path: "/m/Vixen.24.05.10.Wildside.strm", Studios: []string{"Vixen"}, People: []string{"Ann A"}},
+		// Multi-token title in file name + written full date.
+		{Name: "Blacked.2023.03.18.Hotel.Vixen.Episode.11", Path: "/m/x.strm"},
+		// Premiere-date-only item (no written date anywhere).
+		{Name: "中文名", Path: "/m/中文名.strm", Date: "2022-03-01", Studios: []string{"Slayed"}, People: []string{"Vanessa Sky", "Violet Starr"}},
+		// Same studio+date pair: indistinguishable, never guess.
+		{Name: "Tushy.20.02.05 甲", Path: "/m/Tushy.20.02.05.甲.strm"},
+		{Name: "Tushy.20.02.05 乙", Path: "/m/Tushy.20.02.05.乙.strm"},
+	}
+	idx := buildEmbyIndex(items)
+	cases := []struct {
+		sc   Scene
+		want bool
+	}{
+		{Scene{Title: "Subbing", Site: "Slayed", Date: "2022-03-08", Performers: []string{"Aria Valencia", "Vanna Bardot"}}, true},
+		{Scene{Title: "Wildside", Site: "Vixen", Date: "2024-05-10", Performers: []string{"Ann A"}}, true},
+		{Scene{Title: "Hotel Vixen Episode 11", Site: "Blacked", Date: "2023-03-18"}, true},
+		{Scene{Title: "Snaccs", Site: "Slayed", Date: "2022-03-01", Performers: []string{"Vanessa Sky", "Violet Starr"}}, true},
+		{Scene{Title: "Whatever", Site: "Tushy", Date: "2020-02-05"}, false},
+		{Scene{Title: "Not In Library At All", Site: "Slayed", Date: "2019-01-01"}, false},
+	}
+	for i, c := range cases {
+		if got := sceneInEmby(idx, c.sc); got != c.want {
+			t.Errorf("case %d: sceneInEmby(%+v) = %v, want %v", i, c.sc, got, c.want)
+		}
+	}
+	if len(idx.byDate["2022-03-08"]) == 0 || len(idx.byGram) == 0 {
+		t.Fatal("byDate/byGram indexes must be built at sync time")
+	}
+}
+
+// The 23:02 hang: NAS scanned 2000, matched 0, returned a
+// warning; the frontend treated empty+warning as failure and
+// rescanned over the phone network into TPDB 429s. A finished
+// global scan (global_scanned>0) is a success to render, and
+// prefetch must never carry global-filter params.
+func TestGlobalEmptyResultIsNotFailure(t *testing.T) {
+	b, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(b)
+	for _, want := range []string{
+		"!(d.global_scanned>0)",
+		"if(params.get('resource')||params.get('emby'))continue;",
+		"if(params.get('resource')||params.get('emby'))return;",
+		"const cap=10000",
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("web/index.html missing %q", want)
+		}
+	}
+	if strings.Contains(src, "const cap=2000") {
+		t.Error("phone-direct global scan must not keep the 2000 cap")
 	}
 }

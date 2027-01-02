@@ -1066,10 +1066,18 @@ func formatCreated(s string) string {
 // otherwise pulls TPDB once and caches it permanently. Force
 // always pulls fresh and replaces the cached page.
 func sceneListEntry(f Filters, page, perPage int, force bool) (cachedSceneList, error) {
+	return sceneListEntryMode(f, page, perPage, force, true)
+}
+
+// sceneListEntryMode with refreshStale=false serves cached
+// pages without spawning a background refresh per page: the
+// global scan reads up to 100 cached pages at once, and 100
+// simultaneous refreshes would storm TPDB into 429s.
+func sceneListEntryMode(f Filters, page, perPage int, force, refreshStale bool) (cachedSceneList, error) {
 	perPage = normalizePerPage(perPage)
 	if !force {
 		if entry, ok := loadSceneList(f, page, perPage); ok {
-			if time.Since(time.Unix(entry.Updated, 0)) > sceneListRefreshAfter {
+			if refreshStale && time.Since(time.Unix(entry.Updated, 0)) > sceneListRefreshAfter {
 				refreshSceneListAsync(f, page, perPage)
 			}
 			return entry, nil
@@ -1139,13 +1147,24 @@ func listScenes(page, perPage int, f Filters, force bool) map[string]any {
 // and paginates just those matches — so "Slayed + 有资源 +
 // Emby已有" shows all such scenes across the site's 186, not
 // only the ones that happen to sit on page 2. Both selects set
-// means both must hold. The scan reads the permanent NAS list
-// cache page by page (100 at a time) and is capped: past the cap
-// the result says so instead of pretending to be complete, and
-// narrowing site/performer/date scans the whole set. Results
-// are cached in memory briefly so paging through matches does
-// not rescan; force refresh rescans.
-const globalScanCap = 2000
+// means both must hold.
+//
+// Speed follows AVDB's 已入库 filter: everything local. Pages
+// come from the permanent NAS list cache (uncached pages are
+// pulled once, in parallel, then cached forever), Emby state
+// is an in-memory index lookup per scene, and resource counts
+// / marks are applied once for the whole scan. The scan covers
+// the whole filtered set (TPDB itself caps totals at 10000);
+// past the cap the result says so instead of pretending to be
+// complete. Results are cached in memory briefly so paging
+// through matches does not rescan; force refresh rescans.
+const globalScanCap = 10000
+
+// Pages pulled at once on a cold scan. Cached pages return
+// instantly; uncached ones share TPDB's rate limit, so this
+// stays small (the phone prefetch storm that drew 429s was
+// far wider).
+const globalScanWorkers = 4
 
 type globalScanResult struct {
 	items   []Scene
@@ -1175,30 +1194,50 @@ func scanGlobalMatches(f Filters, force bool) globalScanResult {
 			return hit
 		}
 	}
+	started := time.Now()
 	res := globalScanResult{items: []Scene{}, at: time.Now()}
-	embyKnownAny := false
-	seen := map[string]bool{}
-	for page := 1; ; page++ {
-		entry, err := sceneListEntry(f, page, 100, force && page == 1)
-		if err != nil {
-			if res.scanned == 0 {
-				res.warning = err.Error()
-			} else {
-				res.warning = fmt.Sprintf("全局筛选扫到第 %d 部时拉取失败（%v），先显示已扫到的符合项", res.scanned, err)
-			}
-			break
+	first, err := sceneListEntryMode(f, 1, 100, force, false)
+	if err != nil {
+		res.warning = err.Error()
+		logInfo("全局筛选：资源=%s Emby=%s，第一页就拉取失败（%v），走 NAS 流量", f.Resource, f.Emby, err)
+		return res
+	}
+	res.total = first.Total
+	pages := []cachedSceneList{first}
+	if res.total > len(first.Items) && len(first.Items) > 0 {
+		want := res.total
+		if want > globalScanCap {
+			want = globalScanCap
 		}
-		if entry.Total > 0 {
-			res.total = entry.Total
-		}
-		items := entry.Items
+		pageCount := (want + 99) / 100
+		rest := make([]cachedSceneList, pageCount-1)
+		errs := make([]error, pageCount-1)
+		sem := make(chan struct{}, globalScanWorkers)
 		var wg sync.WaitGroup
-		wg.Add(1)
-		go func() { defer wg.Done(); applyResourceCounts(items) }()
-		applyMarks(items)
-		applyEmbyMarks(items)
+		for p := 2; p <= pageCount; p++ {
+			wg.Add(1)
+			go func(p int) {
+				defer wg.Done()
+				sem <- struct{}{}
+				defer func() { <-sem }()
+				rest[p-2], errs[p-2] = sceneListEntryMode(f, p, 100, false, false)
+			}(p)
+		}
 		wg.Wait()
-		for _, sc := range items {
+		for i := range rest {
+			if errs[i] != nil {
+				if res.warning == "" {
+					res.warning = fmt.Sprintf("全局筛选第 %d 页拉取失败（%v），先显示已扫到的符合项", i+2, errs[i])
+				}
+				continue
+			}
+			pages = append(pages, rest[i])
+		}
+	}
+	all := []Scene{}
+	seen := map[string]bool{}
+	for _, entry := range pages {
+		for _, sc := range entry.Items {
 			k := sc.Slug
 			if k == "" {
 				k = sc.ID
@@ -1207,21 +1246,28 @@ func scanGlobalMatches(f Filters, force bool) globalScanResult {
 				continue
 			}
 			seen[k] = true
-			embyKnownAny = embyKnownAny || sc.EmbyKnown
-			res.scanned++
-			if f.match(sc) {
-				res.items = append(res.items, sc)
-			}
+			all = append(all, sc)
 		}
-		if len(items) == 0 || (res.total > 0 && res.scanned >= res.total) {
-			break
+	}
+	if len(all) > globalScanCap {
+		all = all[:globalScanCap]
+	}
+	res.scanned = len(all)
+	var marksWG sync.WaitGroup
+	marksWG.Add(1)
+	go func() { defer marksWG.Done(); applyResourceCounts(all) }()
+	applyMarks(all)
+	applyEmbyMarks(all)
+	marksWG.Wait()
+	embyKnownAny := false
+	for _, sc := range all {
+		embyKnownAny = embyKnownAny || sc.EmbyKnown
+		if f.match(sc) {
+			res.items = append(res.items, sc)
 		}
-		if res.scanned >= globalScanCap {
-			if res.total > res.scanned {
-				res.warning = fmt.Sprintf("全局筛选只扫了前 %d 部（当前筛选共 %d 部），再缩小片商/演员/日期范围就能扫全", res.scanned, res.total)
-			}
-			break
-		}
+	}
+	if res.total > res.scanned && res.warning == "" {
+		res.warning = fmt.Sprintf("全局筛选只扫了前 %d 部（当前筛选共 %d 部），再缩小片商/演员/日期范围就能扫全", res.scanned, res.total)
 	}
 	if f.Emby != "" && res.scanned > 0 && !embyKnownAny {
 		// Before a successful Emby sync nothing counts as
@@ -1239,8 +1285,8 @@ func scanGlobalMatches(f Filters, force bool) globalScanResult {
 	}
 	globalScanCache[key] = res
 	globalScanMu.Unlock()
-	logInfo("全局筛选：资源=%s Emby=%s，当前筛选共 %d 部，扫了 %d 部，符合 %d 部，走 NAS 本机缓存扫描",
-		f.Resource, f.Emby, res.total, res.scanned, len(res.items))
+	logInfo("全局筛选：资源=%s Emby=%s，当前筛选共 %d 部，扫了 %d 部，符合 %d 部，耗时 %s，走 NAS 本机缓存扫描（未缓存页并行拉取后永久缓存）",
+		f.Resource, f.Emby, res.total, res.scanned, len(res.items), fmtElapsed(time.Since(started)))
 	return res
 }
 
@@ -1278,7 +1324,7 @@ func listScenesGlobal(page, perPage int, f Filters, force bool) map[string]any {
 		"items": items, "last_page": lastPage, "total": total,
 		"errors": errors, "page": page, "per_page": perPage,
 		"unfiltered": res.scanned, "sort": f.sortOrder(),
-		"fetched_at": time.Now().Format("15:04:05"),
+		"fetched_at":    time.Now().Format("15:04:05"),
 		"first_created": firstCreated, "from_nas_cache": true,
 		"global_scanned": res.scanned, "global_total": res.total,
 	}
