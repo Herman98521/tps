@@ -1536,9 +1536,10 @@
 - [x] 追加：全量转投失败要能看到失败列表和原因，可选重试。进度条下「失败 / 没匹配到列表」逐组名+原因+条数，判定记录存 reason/name 重启可恢复，「重试失败 / 没匹配到的」按钮只重试未匹配/失败、已匹配跳过
 - [ ] NAS 实机待验证：原场景标签/直达按钮出现、失败列表与重试
 
-## 2027.01.02-1106 失败列表自动折叠
+## 2027.01.02-1107 失败列表自动折叠
 
 - [x] 李总截图：「打开后会自动折叠。」（失败 / 没匹配到列表 24 组）
 - [x] 根因：pollRedirectSweep 每 1.5 秒 innerHTML 重绘 details，open 状态丢失。修：签名不变不重绘；重绘保留 redirectSweepFailOpen 展开状态与列表 scrollTop；TestRedirectSweepWiring 防回归
 - [ ] NAS 实机待验证：打开失败列表保持展开
 - [x] 追加缓存复用提速：rssEntityCalls 并发同片商/演员解析合并一次查询，候选缓存 10→60 分钟
+- [x] 追加全站场景缓存复用：matchLocalSceneCache 本地优先（日期/片名/番号查 scene_cache，强组合唯一命中不打 TPDB，分不出落回 TPDB），TPDB 候选存回 scene_cache

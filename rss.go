@@ -753,6 +753,13 @@ func tpdbCandidateChunk(q Filters) ([]Scene, error) {
 	}
 	candidateCache.Unlock()
 	c.items, _, _, c.err = tpdbScenesChunk(q, 1, 25, false)
+	if c.err == nil {
+		// Feed the local scene cache so the next sweep/RSS
+		// group for these scenes matches locally, no TPDB.
+		for _, sc := range c.items {
+			storeSceneDetail(sc, false)
+		}
+	}
 	if c.err != nil {
 		candidateCache.Lock()
 		if candidateCache.m[key] == c {
@@ -772,6 +779,98 @@ func tpdbCandidateChunk(q Filters) ([]Scene, error) {
 // its turn: a query returning 25 unrelated scenes no longer
 // fills the pool and blocks the rest. Verification runs after
 // each query and stops early once every magnet matched.
+// localSceneCandidates pulls candidate scenes from the NAS
+// scene_cache (the whole-site mirror already on disk) by the
+// parsed date / exact title / code, so matching can reuse the
+// local cache first and only hit TPDB when local has no
+// unambiguous strong match (user, 2027-01-02: 能复用就优先
+// 用本地场景缓存匹配，少打TPDB).
+func localSceneCandidates(ids []rssIdentity) []Scene {
+	if pool == nil {
+		return nil
+	}
+	dates, titles, codes := []string{}, []string{}, []string{}
+	seen := map[string]bool{}
+	add := func(dst *[]string, v string) {
+		v = strings.TrimSpace(v)
+		if v != "" && !seen[v] {
+			seen[v] = true
+			*dst = append(*dst, v)
+		}
+	}
+	for _, id := range ids {
+		add(&dates, id.Date)
+		add(&titles, strings.ToLower(id.Title))
+		add(&codes, id.Code)
+	}
+	if len(dates) == 0 && len(titles) == 0 && len(codes) == 0 {
+		return nil
+	}
+	rows, err := pool.Query(context.Background(), `
+SELECT slug,data FROM scene_cache
+WHERE data->>'date' = ANY($1)
+   OR lower(data->>'title') = ANY($2)
+   OR upper(data->>'code') = ANY($3)
+LIMIT 200`, dates, titles, codes)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	out := []Scene{}
+	for rows.Next() {
+		var slug string
+		var data []byte
+		if rows.Scan(&slug, &data) != nil {
+			continue
+		}
+		var sc Scene
+		if json.Unmarshal(data, &sc) != nil || sc.Slug == "" {
+			continue
+		}
+		ensureSlices(&sc)
+		out = append(out, sc)
+	}
+	return out
+}
+
+// matchLocalSceneCache tries the local scene cache first with
+// the same strong-combination rules as the TPDB path: every
+// magnet must verify, the winner must be distinguished by
+// date/title, and an equal top score is ambiguous (fall
+// through to TPDB instead of guessing).
+func matchLocalSceneCache(entry rssEntry, magnets []Resource, ids []rssIdentity, names []string) (Scene, []Resource, bool) {
+	type cand struct {
+		sc      Scene
+		matched []Resource
+		dist    int
+	}
+	cands := []cand{}
+	for _, sc := range localSceneCandidates(ids) {
+		dist, distinguished := rssDistinguishScore(sc, ids, nil, names)
+		if !distinguished {
+			continue
+		}
+		codes := deriveCodes(sc)
+		matched := []Resource{}
+		for _, r := range magnets {
+			if status, _ := verifyMatch(sc, codes, []string{r.Name, entry.Title}); status == "ok" {
+				matched = append(matched, r)
+			}
+		}
+		if len(matched) == len(magnets) && len(magnets) > 0 {
+			cands = append(cands, cand{sc, matched, dist})
+		}
+	}
+	if len(cands) == 0 {
+		return Scene{}, nil, false
+	}
+	sort.Slice(cands, func(i, j int) bool { return cands[i].dist > cands[j].dist })
+	if len(cands) > 1 && cands[0].dist == cands[1].dist {
+		return Scene{}, nil, false
+	}
+	return cands[0].sc, cands[0].matched, true
+}
+
 func matchRSSScene(entry rssEntry, magnets []Resource) (Scene, []Resource, string) {
 	names := []string{entry.Title}
 	ids := []rssIdentity{}
@@ -788,6 +887,11 @@ func matchRSSScene(entry rssEntry, magnets []Resource) (Scene, []Resource, strin
 	for _, r := range magnets {
 		names = append(names, r.Name)
 		addID(r.Name)
+	}
+	// Local scene cache first: a hit here costs no TPDB
+	// entity resolution or candidate search at all.
+	if sc, matched, ok := matchLocalSceneCache(entry, magnets, ids, names); ok {
+		return sc, matched, ""
 	}
 	queries := []Filters{}
 	seenQ := map[string]bool{}
