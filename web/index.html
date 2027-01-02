@@ -497,7 +497,12 @@ label{font-size:13px;color:var(--text2)}
 .modal.open{display:block}.sheet{background:var(--card);color:var(--text);max-width:900px;margin:30px auto;border-radius:12px;padding:20px}
 /* ---- TPDB detail page ---- */
 .detail{max-width:1140px;margin:0 auto}
-.dhero{overflow:hidden;background:#111;border-radius:8px 8px 0 0}
+.dhero{position:relative;overflow:hidden;background:#111;border-radius:8px 8px 0 0}
+.dtitle h2 .embycheck{vertical-align:-2px;margin-right:8px;width:22px;height:22px}
+.scenetable .tthumb{position:relative}
+.scenetable .embyribbon{left:4px;width:16px;height:26px;padding-top:4px}
+body.multi .scenetable .embyribbon{left:4px}
+.scenetable .ttitle .embycheck{vertical-align:-4px;margin-right:6px}
 .dhero img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block}
 .dblack{background:#000;color:#fff;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 10px;flex-wrap:wrap;border-radius:0 0 8px 8px}
 .dblack .dmeta{display:flex;align-items:center;gap:6px;font-size:13px}
@@ -1955,7 +1960,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <div id="topprogress" aria-hidden="true"></div>
 <canvas id="snowbg" aria-hidden="true"></canvas>
 
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1928</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1930</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -3726,7 +3731,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <li>设置一级分类一行、二级分类一行，一共两行，中间一条横线顶到最左最右分开，一级分类选中是浅色块深字、二级分类未选中是纯文字没有框框、选中是深色块浅字加下划线，两级选中色都跟随当前主题色深浅区分，放不下左右滑动；设置页顶部不再有单独的「设置」标题行。页面最下面的 GitHub / Issues / Wiki 三个按钮滑到最底部才出现，不会浮在页面上挡内容。设置里点保存或任何按钮都是无感操作：不跳到最顶部、不整页刷新，停在原来的位置，保存成功才弹提示（通知模板点变量插入也停在原处）。</li></ul></div>
  <div class="wikicard" id="wiki-emby"><h2>EMBY</h2><ul>
  <li>设置 → EMBY → 媒体服务器：填 Emby 服务器地址（如 http://10.10.10.10:18303）和 API 密钥（Emby 设置 → API 密钥里生成，保存后不回显），点「获取媒体库」勾选要同步的媒体库（每个勾选框旁显示媒体库名，只有选中库里的才算 Emby有，全勾就是全部），点「测试连接」会连上并同步选中的媒体库；保存后也会自动同步，之后每 30 分钟自动刷新一次。同步走 NAS 局域网流量。</li>
- <li>主页/场景卡片怎么看：有资源的封面右上角粉色「N条」加粉色细框，无资源什么都不标；Emby 已入库的一共两套区分方式，设置 → EMBY → 媒体服务器里二选一：方式一标题左边磨砂玻璃圆勾图标，方式二封面顶部黑金书签（金勾）；同一张卡只显示选中的那一套，Emby 还没有的什么都不显示（同步成功后才标，没同步不乱标）。判定按强组合对：英文片名+日期/片商/演员，或者库里「片商.年.月.日 中文名」这种命名（如 Slayed.22.03.08 侍奉）按片商+日期对——库里只有一部对得上就标已有，同片商同日期有两部时靠演员/英文片名区分、分不出不乱标；片名相同但日期片商演员都对不上的不会误标。</li></ul></div>
+ <li>主页/场景卡片怎么看：有资源的封面右上角粉色「N条」加粉色细框，无资源什么都不标；Emby 已入库的一共两套区分方式，设置 → EMBY → 媒体服务器里二选一：方式一标题左边磨砂玻璃圆勾图标，方式二封面顶部黑金书签（金勾）；同一张卡只显示选中的那一套，Emby 还没有的什么都不显示（同步成功后才标，没同步不乱标）。所有页都显示：主页/演员/片商/标签/搜索卡片、列表视图、详情页、相似场景、「最近」页都按选的那一套标。判定按强组合对：英文片名+日期/片商/演员，或者库里「片商.年.月.日 中文名」这种命名（如 Slayed.22.03.08 侍奉）按片商+日期对——库里只有一部对得上就标已有，同片商同日期有两部时靠演员/英文片名区分、分不出不乱标；片名相同但日期片商演员都对不上的不会误标。</li></ul></div>
  <div class="wikicard" id="wiki-115"><h2>115 下载</h2><ul>
  <li>设置 → 115下载：扫码或 Cookie 登录，选下载目录，可设多目录和目录规则自动分流。</li>
  <li>资源行点「下载到 115」即离线下载到所选目录。115 接受离线任务后按钮变成「已下载」（TPS 能确认的是 115 已接受任务；115 后台下载完没下完 TPS 看不到，进度去 115 看），下载记录存在 NAS 数据库里（设置 → 数据库 → tasks，含场景、资源名、目录、成功/失败，升级前的历史下载也会认出来），刷新、换设备、重启都还在；鼠标经过「已下载」按钮会变成「再次下载」，点一下即可再提交一次（悬停提示里有上次提交时间和次数）。批量下载提交成功的同样记为已下载；提交失败的不变已下载。</li></ul></div>
@@ -4119,10 +4124,10 @@ function toggleCardView(){cardView=!cardView;document.body.classList.toggle('lis
   const lb=el.querySelector('.ctlabel');if(lb)lb.textContent=cardView?'Card':'Table'});
  if($('grid')&&scenes.length)renderSceneGrid();applyLang()}
 function sceneTableHTML(list){
- const rows=list.map((s,i)=>{const rc=s.resource_count||0;
+ const rows=list.map((s,i)=>{const rc=s.resource_count||0;const em=embyMarksHTML(s);
   return `<tr class="${isPicked(s)?'picked':''}" data-i="${i}" onclick="sceneRowClick(event,${i})">
-  <td class="tthumb">${document.body.classList.contains('multi')?`<input class="pick" type="checkbox" data-i="${i}" ${isPicked(s)?'checked':''} onclick="event.stopPropagation();togglePick(${i},this.checked)">`:''}<img loading="lazy" src="${s.poster||placeholder}" onerror="imgErr(this)"></td>
-  <td class="ttitle"><a onclick="sceneTableTitleClick(event,${i},'${encodeURIComponent(s.slug||s.id)}')">${esc(s.title)}</a></td>
+  <td class="tthumb">${document.body.classList.contains('multi')?`<input class="pick" type="checkbox" data-i="${i}" ${isPicked(s)?'checked':''} onclick="event.stopPropagation();togglePick(${i},this.checked)">`:''}<img loading="lazy" src="${s.poster||placeholder}" onerror="imgErr(this)">${em.ribbon}</td>
+  <td class="ttitle">${em.check}<a onclick="sceneTableTitleClick(event,${i},'${encodeURIComponent(s.slug||s.id)}')">${esc(s.title)}</a></td>
   <td class="tdate">${esc(fmtDate(s.date))}</td>
   <td>${s.duration?fmtDur(s.duration):''}</td>
   <td class="tsite" title="按片商筛选" onclick="sceneSiteClick(event,${s.site_id||0},'${encodeURIComponent(s.site||'')}',true)">${(s.site_favicon||s.site_logo)?`<img src="${s.site_favicon||s.site_logo}" alt="" onerror="this.remove()">`:''}${esc(s.site)}</td>
@@ -4821,12 +4826,33 @@ function bindSuggest(){for(const kind of entityKinds){const inp=$('f_'+kind),dro
 // background URL to -large so every card loads at list speed.
 function posterLarge(u){if(!u)return u;
  return u.replace(/(cdn\.theporndb\.net\/scene\/.+\/background)\/([^\/]+)\.(?:jpe?g|png|webp)$/i,'$1/c/$2-large.jpg')}
-function sceneCard(s,i,pick){const rc=s.resource_count||0;
+// Emby mark, exactly two sets (settings picks one, body CSS
+// hides the other): frosted circle check left of the title, or
+// black-gold bookmark ribbon on the cover. Every surface that
+// shows a scene uses this: cards on all list pages, the table
+// view, the detail page, and the 最近 in-place patch below.
+function embyMarksHTML(s){
  const embyCheckSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5l5 5L19.5 7"/></svg>';
  const embyMark=(s.emby_known&&s.in_emby)
   ?'<span class="embycheck" title="Emby 媒体库已有">'+embyCheckSvg+'</span>':'';
  const embyRibbon=(s.emby_known&&s.in_emby)
   ?'<span class="embyribbon" title="Emby 媒体库已有">'+embyCheckSvg+'</span>':'';
+ return{check:embyMark,ribbon:embyRibbon}}
+// Patch a rendered card's Emby mark in place (最近 page counts
+// refresh): posters never re-render, the mark just appears.
+function patchEmbyCard(card,sc){const m=embyMarksHTML(sc);
+ card.classList.toggle('inemby',!!(sc.emby_known&&sc.in_emby));
+ card.classList.toggle('noemby',!!(sc.emby_known&&!sc.in_emby));
+ const oldCheck=card.querySelector('.titlerow .embycheck');
+ if(oldCheck)oldCheck.remove();
+ const row=card.querySelector('.titlerow');
+ if(row&&m.check)row.insertAdjacentHTML('afterbegin',m.check);
+ const oldRibbon=card.querySelector('.thumb .embyribbon');
+ if(oldRibbon)oldRibbon.remove();
+ const thumb=card.querySelector('.thumb');
+ if(thumb&&m.ribbon)thumb.insertAdjacentHTML('beforeend',m.ribbon)}
+function sceneCard(s,i,pick){const rc=s.resource_count||0;
+ const{check:embyMark,ribbon:embyRibbon}=embyMarksHTML(s);
  const marks=rc?`<span class="resbadge">有资源 · ${rc}条</span>
  <span class="resmagnet" title="已有资源 ${rc} 条"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 3v8a6 6 0 0 0 12 0V3"/><path d="M6 3h4v5H6zM14 3h4v5h-4z" fill="currentColor" stroke="none"/></svg></span>
  <span class="rescountbadge">${rc}条</span>`
@@ -5064,6 +5090,7 @@ async function refreshLatestCounts(seq){
   }else if(badge){badge.textContent=rc+'条';
    const rb=card.querySelector('.resbadge');
    if(rb)rb.textContent='有资源 · '+rc+'条'}
+  patchEmbyCard(card,sc);
  })}
 // 最近 covers load exactly like the scene list page: the card
 // poster URL is in the collected snapshot and the browser
@@ -5341,7 +5368,7 @@ async function detailPage(slug,forceDetail){renderTabs('scenes');$('filterbtn').
  <p class="err">详情加载失败：${esc(e.message)} <button class="ghost" onclick="detailPage('${esc(slug)}',true)">重试</button></p></div>`}}
 function stars(r){const n=Math.round(r||0);let h='';
  for(let i=1;i<=5;i++)h+=`<span class="${i<=n?'gold':''}">★</span>`;return h}
-function renderDetail(){const s=cur;
+function renderDetail(){const s=cur;const em=embyMarksHTML(s);
  const perf=(s.performer_list||[]).map(p=>`<div class="perfcard" onclick="navTo('${perfPath(p)}')" title="演员详情">
   <div class="pthumb"><img loading="lazy" src="${p.image||placeholder}" onerror="imgErr(this)">
   <div class="pbar"><span>${p.age?p.age+' y/o in this scene':''}</span><span>${genderSym(p.gender)}</span></div></div>
@@ -5350,7 +5377,7 @@ function renderDetail(){const s=cur;
   `<button onclick="navTo('/scenes?tags[${t.id}]=${encodeURIComponent(t.name)}')"><span class="chk">✓</span> ${esc(t.name)}</button>`).join('');
  const endpoint='https://api.theporndb.net/scenes/'+s.id;
  $('app').innerHTML=`<div class="detail">
- <div class="dhero"><img src="${s.poster||placeholder}" onerror="imgErr(this)"></div>
+ <div class="dhero"><img src="${s.poster||placeholder}" onerror="imgErr(this)">${em.ribbon}</div>
  <div class="dblack"><div class="dmeta">${(s.site_favicon||s.site_logo)?`<img src="${s.site_favicon||s.site_logo}" onerror="this.remove()">`:''}
  <span style="cursor:pointer" title="按片商筛选" onclick="navTo('/scenes?site_id=${s.site_id||0}&site=${encodeURIComponent(s.site||'')}')">${esc(s.site)}</span><span> - ${esc(fmtDateLong(s.date))}${s.duration?' - '+fmtDur(s.duration):''}</span></div>
  <div class="dactions">
@@ -5359,7 +5386,7 @@ function renderDetail(){const s=cur;
  <button class="btn-red ${s.collected?'on':''}" onclick="toggleMark('collected')">${s.collected?'✓ Collected':'Add To Collection'}</button>
  </div></div>
  <div class="dcard">
-  <div class="dtitle"><h2>${esc(s.title)}</h2>
+  <div class="dtitle"><h2>${em.check}${esc(s.title)}</h2>
   ${s.url?`<a class="buybtn" href="${esc(s.url)}" target="_blank" rel="noopener">Buy/View Scene</a>`:''}</div>
   <div class="stars">${stars(s.rating)}</div>
   ${tags?`<div class="tagchips">${tags}</div>`:''}

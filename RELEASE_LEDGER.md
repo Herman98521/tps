@@ -1,13 +1,14 @@
-# Release ledger — 2027.01.02-1928（Emby 已有不显示修：片商.日期.中文名命名）
+# Release ledger — 2027.01.02-1930（Emby 已有不显示修：片商.日期.中文名命名）
 
 原话：「库里明明有slayed 22.03.08这一部。不显示已有图标。」（2027-01-02 19:25，附图一 Emby 欧美无码库：Slayed.22.03.08 侍奉、MILFY.24.10.09 饥渴女上司、Tushy.16.09.13 等「片商.YY.MM.DD 中文名」命名；图二 TPS 1918 手机卡片 Slayed 2022-03-08 Subbing 无已有图标）
 
 - [x] 根因：sceneInEmby 只认英文片名精确/词组对上，或片商+首映日期(完整 YYYYMMDD)+全部演员对上；库里命名「Slayed.22.03.08 侍奉」无英文片名 Subbing、无演员名，日期写的是 22.03.08 不是 20220308，首映日期又是刮削的年份日期，三条路全断，永远不标。单字片名 Subbing 在文件名里也不扫（旧版标题词扫描要 ≥2 个词）
 - [x] 修：日期认名字/路径里写的 YYMMDD 和 YYYYMMDD 两种写法；片商+日期对上且库里只有一部 distinct 对得上就标已有（同一部复制到两个选中库按 Name+文件名去重算一部）；同片商同日期两部靠演员/英文片名区分、分不出不猜；首映日期+片商名单唯一对上且演员不冲突也标（演员冲突不标，保旧 TestEmbyIndexPrecomputesHayAndKeys 的错演员不标）；单字片名（≥4 字符）在文件名里+日期/片商+演员也认；英文片名精确对上但首映日期漂移时，片商+片名+写明的场景日期也认
 - [x] 防回归 TestSceneInEmbyStudioDateChineseName：Slayed.22.03.08 侍奉标 Subbing、同片商异日期 Duet 不标、MILFY.24.10.09 标、双库副本标、同片商同日期两部无证据不猜/有演员元数据分得清、单字片名文件名标/日期演员冲突不标。Emby 相关 10 个测试全过（本地 Go 工具链实跑）；全量 go test 仍有既有旧断言失败（与 Emby 无关，1918 前就存在）；前端 2 script 语法检查通过
+- [x] 所有页都修（李总追加「所有页都修。」）：审计全部场景展示面——主页/演员/片商/标签/搜索卡片（sceneCard+后端 listScenes/resource-counts 标记）、相似场景（similarScenes 标记）原本就有；漏三处：「最近」页 refreshLatestCounts 只贴资源条数不贴 Emby 标记、列表（表格）视图 sceneTableHTML 无标记、详情页 renderDetail 无标记（后端 /api/scene 和手机直连 directScene 都已标、前端没显示）。修：抽 embyMarksHTML 两套标记共用，表格视图封面书签+标题旁圆勾、详情页封面书签+标题旁圆勾、「最近」patchEmbyCard 原地贴标记（封面不重渲染）；防回归 TestEmbyMarkOnAllPages，Emby 测试全过
 - [x] 一并带上未发版 EMBY 提速（hay/片商/演员键同步时预计算，见下一节）：本版 emby.go 判定改动建在预计算之上，提速随本版发、发版说明写明，不再单独等决定
-- [x] 同步 Wiki EMBY 判定说明/README/CHANGELOG 2027.01.02-1928 条目；版号实际时间 2027.01.02-1928（main.go const+登录页 / web/index.html / 本地 docker.yml / main_test.go 全部断言）
-- [ ] NAS 实机待验证：拉 latest 重建后 Slayed 2022-03-08 Subbing 卡片显示已有图标（标题旁圆勾或黑金书签按设置那套），同页其他 Slayed 日期对不上的不乱标
+- [x] 同步 Wiki EMBY 判定说明/README/CHANGELOG 2027.01.02-1930 条目；版号实际时间 2027.01.02-1930（main.go const+登录页 / web/index.html / 本地 docker.yml / main_test.go 全部断言）
+- [ ] NAS 实机待验证：拉 latest 重建后 Slayed 2022-03-08 Subbing 卡片显示已有图标（标题旁圆勾或黑金书签按设置那套），同页其他 Slayed 日期对不上的不乱标；所有页核对：主页/演员页/片商页/列表视图/详情页/相似场景/最近页都显示已有标记
 
 # Release ledger — 2027.01.02-1918（媒体库名不显示修）
 
@@ -20,7 +21,7 @@
 - [x] 同步 Wiki EMBY 章/README/CHANGELOG 2027.01.02-1918 条目；版号实际时间 2027.01.02-1918（main.go const+登录页 / web/index.html / 本地 docker.yml / main_test.go 全部断言），代码无 2027.01.02-1851 残留（CHANGELOG/台账历史除外）
 - [ ] NAS 实机待验证：拉 latest 重建后手机打开设置 → EMBY → 媒体库选择，四个库名都显示在勾选框旁；电脑端同样核对
 
-# Release ledger — EMBY 标记性能（hay/片商/演员键预计算，已随 2027.01.02-1928 发版）
+# Release ledger — EMBY 标记性能（hay/片商/演员键预计算，已随 2027.01.02-1930 发版）
 
 复核 1851 时发现的性能问题，未发版、未 push，等李总决定。没改 UI、没动两套区分方式（标题旁圆勾/黑金书签）。
 

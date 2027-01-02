@@ -348,3 +348,43 @@ func TestSceneInEmbyStudioDateChineseName(t *testing.T) {
 		t.Fatal("one-word title with conflicting date/performer must not mark")
 	}
 }
+
+// Every page that shows a scene must show the Emby mark:
+// list cards (home/performer/studio/tag/search via sceneCard),
+// table view, detail page, similar scenes, and the 最近 page
+// whose counts refresh patches cards in place. Backend marks
+// list/similar/detail/resource-counts; the frontend renders
+// the same two marker sets on each surface.
+func TestEmbyMarkOnAllPages(t *testing.T) {
+	b, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(b)
+	for _, want := range []string{
+		"function embyMarksHTML(s)", "function patchEmbyCard(card,sc)",
+		"const{check:embyMark,ribbon:embyRibbon}=embyMarksHTML(s)",
+		// table view: ribbon on thumb, check left of title
+		"const em=embyMarksHTML(s);", "${em.ribbon}</td>",
+		`<td class="ttitle">${em.check}<a onclick="sceneTableTitleClick`,
+		// detail page: ribbon on hero, check left of title
+		"const em=embyMarksHTML(s);",
+		`onerror="imgErr(this)">${em.ribbon}</div>`,
+		`<div class="dtitle"><h2>${em.check}${esc(s.title)}</h2>`,
+		// 最近 in-place patch after counts refresh
+		"patchEmbyCard(card,sc);",
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("Emby mark missing on a page surface: %q", want)
+		}
+	}
+	for _, fn := range []string{"scenes.go", "main.go"} {
+		fb, err := os.ReadFile(fn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(fb), "applyEmbyMarks(") {
+			t.Fatalf("%s must apply Emby marks", fn)
+		}
+	}
+}
