@@ -1869,7 +1869,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <div id="topprogress" aria-hidden="true"></div>
 <canvas id="snowbg" aria-hidden="true"></canvas>
 
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1001</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1016</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -3596,7 +3596,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <li>解包提速：找到第一个做种者立刻拉文件清单（NAS 直连和代理两条路同时连做种者、谁通谁用，后找到的做种者陆续加入）；找种节点缓存热连接、下一条不用冷启动；每部片先解最优 3 条、其余排后面；12 个工人并行解包，没人做种的死磁力首试 20 秒先让路、稍后重试，不堵后面的；配了 qBittorrent 时自动方式下 qB 与找种/缓存源并行、谁先拿到清单谁赢。</li>
 <li>解包失败时资源行只显示一句短提示（如「解包失败 · 无人做种 · 正在重试」），不再把找种、缓存源、qB 的整串失败过程铺满页面；完整原因保留在日志里。失败后几秒自动重试，最多重试 3 次，还不行就停下不再自动重试，想再试点「预览」手动重试。</li>
  <li>不匹配的资源整行暗淡弱化（降饱和、细边框、灰色警告标），列在下方并说明原因；悬停或选中时恢复清晰，方便查看和下载，不计入「已有资源」。</li>
-<li>不匹配资源转投：与本片不匹配的资源如果其实是另一部片的（比如在这部搜到了同演员另一部的资源），后台会按同样的强组合规则去匹配其他场景，匹配到就把磁力缓存进那部片的详情页（来源标「转投 · 原来源」、后台解包、也进「最近」页）；本页仍按不匹配显示，不会拿走。没匹配到其他场景的就只在本页列为不匹配。同一条磁力只转投判定一次，不会反复查。转投成功后本页资源行自动无感刷新出「✅ 转投成功」标签和「直达匹配场景」按钮，不用重新进详情页；解包成功后排序也同样无感刷新。</li>
+<li>不匹配资源转投：与本片不匹配的资源如果其实是另一部片的（比如在这部搜到了同演员另一部的资源），后台会按同样的强组合规则去匹配其他场景，匹配到就把磁力缓存进那部片的详情页（来源标「转投 · 原来源」、后台解包、也进「最近」页）；本页仍按不匹配显示，不会拿走。没匹配到其他场景的就只在本页列为不匹配。同一条磁力只转投判定一次，不会反复查。转投成功后本页资源行自动无感刷新出「✅ 转投成功」标签和「直达匹配场景」按钮，不用重新进详情页；以前已经转投成功的历史资源也一样显示标签和直达按钮（升级时自动从已缓存的转投资源补齐记录）；解包成功后排序也同样无感刷新。</li>
  <li>每条资源可预览文件清单、打开原站、复制磁链、下载到 115；也可以点「我来分享」上传磁力，分享标题会按「片商.年月日 片名」自动生成（如 DirtyMasseur.21.01.31 Hands All Over Her，片商和日期用点号连写、中间没有空格），选分辨率、来源、字幕后自动补到标题后面（手动改过不再覆盖，可点「自动格式」重新生成）。资源下方「搜索记录」点开后不会因后台解包刷新自动折叠，自己点一下才收起。</li></ul></div>
  <div class="wikicard" id="wiki-net"><h2>客户端网络</h2><ul>
  <li>场景列表和详情先读 NAS 永久缓存秒显，NAS 后台定时拉新、打开旧场景后台更新；NAS 没缓存或拉取失败时改用手机/浏览器自己的网络直连 TPDB 加载，加载到的场景存回 NAS。表演者/网站/标签等浏览页仍优先手机直连，省 NAS 上传流量；没开代理访问不了时自动改 NAS 加载，不会一直转圈。</li>

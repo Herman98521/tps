@@ -462,6 +462,89 @@ func sweepHistoricalMismatchRedirects() {
 	logInfo("历史不匹配资源重匹配完成：%d 条已转投到对的场景（缓存进详情页、后台解包、进「最近」），%d 条没匹配到任何场景、没有存到任何地方", matchedCount, unmatchedCount)
 }
 
+// resourceHashOf returns the btih of a row, from its Hash field
+// or parsed out of the magnet link (older cached rows may carry
+// the magnet only).
+func resourceHashOf(r Resource) string {
+	h := strings.ToLower(strings.TrimSpace(r.Hash))
+	if !validBtihHash(h) {
+		h = strings.ToLower(magnetHash(r.Magnet))
+	}
+	if !validBtihHash(h) {
+		return ""
+	}
+	return h
+}
+
+// backfillRedirectRecordsFromCache rebuilds mismatch_redirects
+// verdicts for redirects that already succeeded before the tag
+// existed (user, 2027-01-02: 历史转投成功的也要有标签和直达
+// 按钮). The proof is already in the cache: a magnet stored
+// under a scene's slug key with a 转投 source was redirected
+// into that scene. Rows whose verdict is already recorded are
+// left alone (ON CONFLICT DO NOTHING on the backfill key).
+func backfillRedirectRecordsFromCache() {
+	if pool == nil {
+		return
+	}
+	rows, err := pool.Query(context.Background(),
+		`SELECT code, data FROM resource_cache WHERE code LIKE 'import:slug:%'`)
+	if err != nil {
+		return
+	}
+	type verdict struct{ hash, slug string }
+	found := []verdict{}
+	seen := map[string]bool{}
+	for rows.Next() {
+		var code string
+		var data []byte
+		if rows.Scan(&code, &data) != nil {
+			continue
+		}
+		slug := strings.TrimPrefix(code, "import:slug:")
+		if slug == "" {
+			continue
+		}
+		var d resourceResult
+		if json.Unmarshal(data, &d) != nil {
+			continue
+		}
+		for _, r := range d.Items {
+			srcs := append([]string{r.Source}, r.Sources...)
+			redirected := false
+			for _, src := range srcs {
+				if strings.HasPrefix(strings.TrimSpace(src), "转投") {
+					redirected = true
+				}
+			}
+			h := resourceHashOf(r)
+			if !redirected || h == "" || seen[h+"|"+slug] {
+				continue
+			}
+			seen[h+"|"+slug] = true
+			found = append(found, verdict{h, slug})
+		}
+	}
+	rows.Close()
+	if rows.Err() != nil || len(found) == 0 {
+		return
+	}
+	now := time.Now().Unix()
+	added := 0
+	for _, v := range found {
+		tag, err := pool.Exec(context.Background(),
+			`INSERT INTO mismatch_redirects(hash,from_slug,to_slug,status,checked_at)
+			 VALUES($1,'backfill-v1',$2,'matched',$3)
+			 ON CONFLICT(hash,from_slug) DO NOTHING`, v.hash, v.slug, now)
+		if err == nil && tag.RowsAffected() > 0 {
+			added++
+		}
+	}
+	if added > 0 {
+		logInfo("历史转投记录补齐：从已缓存的转投资源找回 %d 条以前转投成功的记录，原场景详情页的不匹配行也会显示「✅ 转投成功」标签和直达按钮", added)
+	}
+}
+
 // annotateRedirectTargets marks mismatch rows that already
 // redirected successfully: the row keeps its mismatch badge on
 // this page and gains a ✅ 转投成功 tag plus a direct button to
@@ -472,9 +555,14 @@ func annotateRedirectTargets(items []Resource, fromSlug string) int {
 		return 0
 	}
 	hashes := []string{}
+	seenHash := map[string]bool{}
 	for _, r := range items {
-		if r.MatchStatus == "mismatch" && validBtihHash(r.Hash) {
-			hashes = append(hashes, strings.ToLower(r.Hash))
+		if r.MatchStatus != "mismatch" {
+			continue
+		}
+		if h := resourceHashOf(r); h != "" && !seenHash[h] {
+			seenHash[h] = true
+			hashes = append(hashes, h)
 		}
 	}
 	if len(hashes) == 0 {
@@ -520,7 +608,7 @@ func annotateRedirectTargets(items []Resource, fromSlug string) int {
 		}
 	}
 	for i := range items {
-		if t, ok := targets[strings.ToLower(items[i].Hash)]; ok &&
+		if t, ok := targets[resourceHashOf(items[i])]; ok &&
 			items[i].MatchStatus == "mismatch" {
 			items[i].RedirectSlug = t[0]
 			items[i].RedirectLabel = t[1]

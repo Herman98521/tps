@@ -1473,3 +1473,9 @@
 - [x] TG：默认转投模板「✅ 转投成功」后加 {{origin_link}}（原场景：片商.日期 片名，带链接跳原场景详情；原场景未知时整段不显示），旧默认模板自动迁移，变量 origin_link/origin_label/origin_url，测试连接/设置预览/Wiki/README 同步；历史重匹配从 mismatch_redirects+scene_cache 找回原场景
 - [x] 顺手修 0953 遗留：main_test dhtQuery 签名、covermask_test pre 断言
 - [ ] NAS 实机待验证：详情页停留看解包排序/转投标签自动出现、TG 原场景链接点开跳原详情
+
+## 2027.01.02-1016 历史转投标签/直达按钮
+
+- [x] 李总：「转头成功标签和直达按钮在之前成功匹配的也要出现。」
+- [x] backfillRedirectRecordsFromCache：启动扫描 import:slug: 缓存行，来源标「转投」的磁力补 mismatch_redirects matched 记录（backfill-v1，幂等）；annotate hash 从磁力链接兜底解析
+- [ ] NAS 实机待验证：旧转投行标签+直达按钮出现

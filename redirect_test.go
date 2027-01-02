@@ -34,8 +34,8 @@ func TestMismatchRedirect(t *testing.T) {
 		"resources.go":   {"queueMismatchRedirects(sc, items)", "queueMismatchRedirects(sc, d.Items)", "annotateRedirectTargets(d.Items", "annotateRedirectTargets(result.Items"},
 		"web/index.html": {"✅ 转投成功", "直达匹配场景 →", "redirect_slug", "redirect_pending", "无感刷新"},
 		"rss.go":         {"origin_link", "原场景：", "lookupRedirectOrigin"},
-		"redirect.go":    {"matchRSSScene(rssEntry{Title: group[0].Name}, group)", "storeMatchedMagnets(sc, rs, label", "recordCollectedScene(sc, label)", `"转投"`, "mismatch_redirects"},
-		"main.go":        {"redirectDDL"},
+		"redirect.go":    {"matchRSSScene(rssEntry{Title: group[0].Name}, group)", "storeMatchedMagnets(sc, rs, label", "recordCollectedScene(sc, label)", `"转投"`, "mismatch_redirects", "backfillRedirectRecordsFromCache", "backfill-v1", "resourceHashOf"},
+		"main.go":        {"redirectDDL", "backfillRedirectRecordsFromCache()"},
 	} {
 		raw, err := os.ReadFile(file)
 		if err != nil {

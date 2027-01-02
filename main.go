@@ -70,7 +70,7 @@ var favicon192PNG []byte
 //go:embed assets/favicon.svg
 var faviconSVG []byte
 
-const version = "2027.01.02-1001"
+const version = "2027.01.02-1016"
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
@@ -132,7 +132,8 @@ func main() {
 		}
 		time.Sleep(3 * time.Second)
 	}
-	migrateLegacyUserResources()          // old user-system uploads -> resource_cache (once)
+	migrateLegacyUserResources()       // old user-system uploads -> resource_cache (once)
+	backfillRedirectRecordsFromCache() // 历史转投成功也显示标签/直达按钮
 	backfillRedirectSearchPending()
 	go sweepHistoricalMismatchRedirects() // upgrade: re-match all cached mismatch resources once
 	startPreviewPrefetchWorkers()         // resume the persisted unpack backlog
@@ -548,7 +549,7 @@ body{margin:0;background:radial-gradient(920px 560px at 85% -10%,rgba(124,58,237
 .card button:hover{filter:brightness(1.1)}
 @media(prefers-reduced-motion:reduce){.card,.card::before,.card button{animation:none}}
 </style></head><body>
-<form class="card" method="post" action="/login"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><div class="ver">2027.01.02-1001</div>
+<form class="card" method="post" action="/login"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><div class="ver">2027.01.02-1016</div>
 <div class="err" id="loginerr" hidden>密码错误，请重新输入</div>
 <input type="password" name="password" placeholder="访问密码" autocomplete="current-password" autofocus>
 <button type="submit">登录</button></form></body></html>`
