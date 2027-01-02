@@ -60,7 +60,7 @@ const defaultNotifySuccessTemplate = `✅ <b>RSS 收录成功</b> · {{feed_name
 {{items}}
 🕐 {{time}}`
 
-const defaultNotifyRedirectTemplate = `{{scene_link}}
+const defaultNotifyRedirectTemplate = `{{scene_link}}{{performers_block}}
 ✅ <b>转投成功</b>{{origin_link}}
 共转投 {{count}} 条磁力链接，下面是最优一条
 {{magnets}}`
@@ -70,6 +70,7 @@ const oldDefaultNotifyRedirectTemplate = "{{scene_label}}\n转投成功\n{{magne
 const oldDefaultNotifyRedirectTemplate2 = "{{scene_label}}\n✅ <b>转投成功</b>\n📥 共转投 {{count}} 条磁力链接，下面是最优一条\n{{magnets}}"
 const oldDefaultNotifyRedirectTemplate3 = "{{scene_link}}\n✅ <b>转投成功</b>\n📥 共转投 {{count}} 条磁力链接，下面是最优一条\n{{magnets}}"
 const oldDefaultNotifyRedirectTemplate4 = "{{scene_link}}\n✅ <b>转投成功</b>\n共转投 {{count}} 条磁力链接，下面是最优一条\n{{magnets}}"
+const oldDefaultNotifyRedirectTemplate5 = "{{scene_link}}\n✅ <b>转投成功</b>{{origin_link}}\n共转投 {{count}} 条磁力链接，下面是最优一条\n{{magnets}}"
 
 const defaultNotifyFailureTemplate = `⚠️ <b>RSS 收录失败</b> · {{feed_name}}
 ❌ 失败 {{failed}} 条 · 未匹配 {{unmatched}} 条（共 {{total}} 条）
@@ -99,6 +100,7 @@ var notifyVariables = []struct {
 	{"scene_url", "场景链接"},
 	{"scene_label", "转投场景（片商.日期 片名，如 Blacked.25.08.01 片名）"},
 	{"scene_link", "转投场景标题带链接（点开跳 TPS 场景详情页）"},
+	{"performers_block", "演员折叠块（标题下，每行性别图标+演员名链接跳演员详情页；最多先露 2 位，其余折叠展开看全部）"},
 	{"origin_link", "原场景链接（转投成功后显示，点开跳原来不匹配的场景详情页）"},
 	{"origin_label", "原场景（片商.日期 片名）"},
 	{"origin_url", "原场景链接地址"},
@@ -1903,7 +1905,7 @@ func loadNotifyConfig() notifyConfig {
 		cfg.FailureTemplate = defaultNotifyFailureTemplate
 	}
 	cfg.RedirectTemplate = getSetting("notify_redirect_template", "")
-	if strings.TrimSpace(cfg.RedirectTemplate) == "" || strings.TrimSpace(cfg.RedirectTemplate) == oldDefaultNotifyRedirectTemplate || strings.TrimSpace(cfg.RedirectTemplate) == oldDefaultNotifyRedirectTemplate2 || strings.TrimSpace(cfg.RedirectTemplate) == oldDefaultNotifyRedirectTemplate3 || strings.TrimSpace(cfg.RedirectTemplate) == oldDefaultNotifyRedirectTemplate4 {
+	if strings.TrimSpace(cfg.RedirectTemplate) == "" || strings.TrimSpace(cfg.RedirectTemplate) == oldDefaultNotifyRedirectTemplate || strings.TrimSpace(cfg.RedirectTemplate) == oldDefaultNotifyRedirectTemplate2 || strings.TrimSpace(cfg.RedirectTemplate) == oldDefaultNotifyRedirectTemplate3 || strings.TrimSpace(cfg.RedirectTemplate) == oldDefaultNotifyRedirectTemplate4 || strings.TrimSpace(cfg.RedirectTemplate) == oldDefaultNotifyRedirectTemplate5 {
 		cfg.RedirectTemplate = defaultNotifyRedirectTemplate
 	}
 	return cfg
@@ -2160,7 +2162,7 @@ func redirectNotifyTexts(header string, entries []string) []string {
 // the origin captured when the user last opened TPS in a browser
 // (site_origin setting). Empty until TPS has been opened once.
 func sceneDetailURL(sc Scene) string {
-	origin := strings.TrimRight(strings.TrimSpace(getSetting("site_origin", "")), "/")
+	origin := siteOrigin()
 	slug := firstNonEmpty(sc.Slug, sc.ID)
 	if origin == "" || slug == "" {
 		return ""
@@ -2177,6 +2179,110 @@ func sceneLinkHTML(sc Scene) string {
 		return `<a href="` + html.EscapeString(u) + `">` + label + `</a>`
 	}
 	return label
+}
+
+// siteOrigin is the TPS origin captured when the user last
+// opened TPS in a browser (site_origin setting).
+func siteOrigin() string {
+	return strings.TrimRight(strings.TrimSpace(getSetting("site_origin", "")), "/")
+}
+
+// performerDetailURL builds the TPS performer detail-page URL;
+// empty until TPS has been opened once in a browser.
+func performerDetailURL(p Performer) string {
+	origin := siteOrigin()
+	key := strings.TrimSpace(p.Slug)
+	if key == "" && p.ID != 0 {
+		key = strconv.FormatInt(p.ID, 10)
+	}
+	if key == "" {
+		key = strings.TrimSpace(p.Name)
+	}
+	if origin == "" || key == "" {
+		return ""
+	}
+	return origin + "/performers/" + url.PathEscape(key)
+}
+
+// tgGenderIcon maps every TPS gender value to the icon shown
+// before a performer in the Telegram redirect block (approved
+// preview, 2027-01-02): female ♀️ / male ♂️ / transgender
+// (female and male) ⚧️ / non-binary ◐ / intersex ⚥ / unknown ?.
+// Telegram text cannot be coloured, so these are symbols only.
+func tgGenderIcon(gender string) string {
+	g := strings.ToUpper(strings.NewReplacer(" ", "_", "-", "_").Replace(strings.TrimSpace(gender)))
+	switch {
+	case strings.Contains(g, "TRANS") || g == "MTF" || g == "FTM":
+		return "⚧️"
+	case strings.Contains(g, "NON_BINARY") || g == "NB" || strings.Contains(g, "NONBINARY"):
+		return "◐"
+	case strings.Contains(g, "INTERSEX"):
+		return "⚥"
+	case g == "FEMALE" || strings.HasSuffix(g, "_FEMALE") || g == "F" || g == "WOMAN":
+		return "♀️"
+	case g == "MALE" || strings.HasSuffix(g, "_MALE") || g == "M" || g == "MAN":
+		return "♂️"
+	default:
+		return "?"
+	}
+}
+
+// performersBlockHTML is the performer block under the redirect
+// title (user, 2027-01-02): one line per performer, gender icon
+// + name linking to the TPS performer detail page. At most 2
+// performers show before folding — the first 2 sit in a plain
+// blockquote and everyone else in an expandable blockquote, so
+// the collapsed message never shows more than 2 performers.
+// The block carries its own leading newline so the default
+// template can sit it right after {{scene_link}} with no blank
+// line when a scene has no performers.
+func performersBlockHTML(sc Scene) string {
+	list := sc.PerformerList
+	if len(list) == 0 {
+		for _, name := range sc.Performers {
+			list = append(list, Performer{Name: name})
+		}
+	}
+	lines := []string{}
+	seen := map[string]bool{}
+	for _, p := range list {
+		name := strings.TrimSpace(p.Name)
+		if name == "" {
+			continue
+		}
+		key := strings.ToLower(firstNonEmpty(strings.TrimSpace(p.Slug), name))
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		line := tgGenderIcon(p.Gender) + " " + html.EscapeString(name)
+		if u := performerDetailURL(p); u != "" {
+			line = tgGenderIcon(p.Gender) + ` <a href="` + html.EscapeString(u) + `">` + html.EscapeString(name) + `</a>`
+		}
+		lines = append(lines, line)
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	if len(lines) <= 2 {
+		return "\n<blockquote>" + strings.Join(lines, "\n") + "</blockquote>"
+	}
+	return "\n<blockquote>" + strings.Join(lines[:2], "\n") + "</blockquote>" +
+		"\n<blockquote expandable>" + strings.Join(lines[2:], "\n") + "</blockquote>"
+}
+
+// ensurePerformersBlock puts the performer block under the
+// title line when a customised redirect template does not
+// place {{performers_block}} itself, so the block the user
+// asked for never silently disappears.
+func ensurePerformersBlock(tpl, rendered, block string) string {
+	if block == "" || strings.Contains(tpl, "performers_block") {
+		return rendered
+	}
+	if i := strings.Index(rendered, "\n"); i >= 0 {
+		return rendered[:i] + block + rendered[i:]
+	}
+	return rendered + block
 }
 
 // originLinkHTML is the 原场景 segment after ✅转投成功:
@@ -2259,7 +2365,7 @@ WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(
 
 // notifyRedirect sends one Telegram message per redirected
 // scene: cover photo on top, then the redirect template
-// (default: 片商.日期 片名 / ✅转投成功 / 共转投N条 /
+// (default: 片商.日期 片名 / 演员折叠块（最多露2位）/ ✅转投成功 / 共转投N条 /
 // 最优一条🧲名称+代码块磁力). Gated by the master switch and its own
 // 转投通知 switch.
 func notifyRedirect(sc Scene, from Scene, magnets []Resource, source string) {
@@ -2292,6 +2398,7 @@ func notifyRedirect(sc Scene, from Scene, magnets []Resource, source string) {
 	vars := map[string]string{
 		"scene_label":  sceneShareLabel(sc),
 		"scene_link":   sceneLinkHTML(sc),
+		"performers_block": performersBlockHTML(sc),
 		"origin_link":  originLinkHTML(from),
 		"origin_label": sceneShareLabel(from),
 		"origin_url":   sceneDetailURL(from),
@@ -2303,7 +2410,8 @@ func notifyRedirect(sc Scene, from Scene, magnets []Resource, source string) {
 		"source":  source,
 		"time":    time.Now().Format("2006-01-02 15:04"),
 	}
-	text := renderNotifyTemplateRaw(cfg.RedirectTemplate, vars, map[string]bool{"magnets": true, "scene_link": true, "origin_link": true})
+	text := renderNotifyTemplateRaw(cfg.RedirectTemplate, vars, map[string]bool{"magnets": true, "scene_link": true, "performers_block": true, "origin_link": true})
+	text = ensurePerformersBlock(cfg.RedirectTemplate, text, vars["performers_block"])
 	if vars["origin_link"] != "" && !strings.Contains(text, "原场景") {
 		text += "\n" + strings.TrimSpace(vars["origin_link"])
 	}
@@ -2317,7 +2425,8 @@ func notifyRedirect(sc Scene, from Scene, magnets []Resource, source string) {
 		headerVars[k] = v
 	}
 	headerVars["magnets"] = ""
-	header := renderNotifyTemplateRaw(cfg.RedirectTemplate, headerVars, map[string]bool{"magnets": true, "scene_link": true, "origin_link": true})
+	header := renderNotifyTemplateRaw(cfg.RedirectTemplate, headerVars, map[string]bool{"magnets": true, "scene_link": true, "performers_block": true, "origin_link": true})
+	header = ensurePerformersBlock(cfg.RedirectTemplate, header, vars["performers_block"])
 	sendTexts := func() error {
 		if len([]rune(text)) <= 4000 {
 			return sendTelegram(cfg, text)
@@ -2601,7 +2710,12 @@ func notifyTestHandler(w http.ResponseWriter, r *http.Request) {
 		"items":  "• Vixen 2027-01-01《示例场景》新增 3 条\n• Brazzers 2027-01-01《另一个示例》新增 2 条",
 		"reason": "示例原因", "time": time.Now().Format("2006-01-02 15:04"),
 		"title": "示例场景", "site": "Vixen", "date": "2027-01-01",
-		"performers":  "示例演员",
+		"performers":  "示例演员 A, 示例演员 B, 示例演员 C",
+		"performers_block": performersBlockHTML(Scene{PerformerList: []Performer{
+			{Name: "示例演员 A", Slug: "example-performer-a", Gender: "FEMALE"},
+			{Name: "示例演员 B", Slug: "example-performer-b", Gender: "MALE"},
+			{Name: "示例演员 C", Slug: "example-performer-c", Gender: "TRANSGENDER_FEMALE"},
+		}}),
 		"scene_label": "Blacked.25.08.01 示例片名", "count": "4",
 		"scene_link":   sceneLinkHTML(Scene{Site: "Blacked", Date: "2025-08-01", Title: "示例片名", Slug: "example-title"}),
 		"scene_url":    sceneDetailURL(Scene{Slug: "example-title"}),
@@ -2616,7 +2730,7 @@ func notifyTestHandler(w http.ResponseWriter, r *http.Request) {
 			{Name: "Blacked.25.08.01.Example.XXX.SD", Magnet: "magnet:?xt=urn:btih:3123456789ABCDEF0123456789ABCDEF01234567&dn=Blacked.25.08.01.Example.XXX.SD"},
 		})),
 	}
-	text := "🧪 <b>TPS 通知测试</b>\n" + renderNotifyTemplateRaw(tpl, vars, map[string]bool{"magnets": true, "scene_link": true, "origin_link": true})
+	text := "🧪 <b>TPS 通知测试</b>\n" + renderNotifyTemplateRaw(tpl, vars, map[string]bool{"magnets": true, "scene_link": true, "performers_block": true, "origin_link": true})
 	var sendErr error
 	if d["kind"] == "redirect" && strings.TrimSpace(d["poster"]) != "" {
 		masked, merr := fetchCoverJPEG(strings.TrimSpace(d["poster"]))

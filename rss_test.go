@@ -105,10 +105,11 @@ func TestNotifyTemplatesDefaultAndRender(t *testing.T) {
 	out = renderNotifyTemplateRaw(defaultNotifyRedirectTemplate, map[string]string{
 		"scene_label": label, "count": "4",
 		"scene_link":  `<a href="https://tps.example:555/scenes/example-title">` + label + `</a>`,
+		"performers_block": "\n<blockquote>♀️ 示例演员 A\n♂️ 示例演员 B</blockquote>\n<blockquote expandable>⚧️ 示例演员 C</blockquote>",
 		"origin_link": ` · <a href="https://tps.example:555/scenes/example-origin">原场景：Blacked.25.07.01 Origin Title</a>`,
 		"magnets":     "🧲 a.2160p\n<pre>magnet:?xt=urn:btih:AAA</pre>",
-	}, map[string]bool{"magnets": true, "scene_link": true, "origin_link": true})
-	want := `<a href="https://tps.example:555/scenes/example-title">Blacked.25.08.01 Example Title</a>` + "\n✅ <b>转投成功</b> · <a href=\"https://tps.example:555/scenes/example-origin\">原场景：Blacked.25.07.01 Origin Title</a>\n共转投 4 条磁力链接，下面是最优一条\n🧲 a.2160p\n<pre>magnet:?xt=urn:btih:AAA</pre>"
+	}, map[string]bool{"magnets": true, "scene_link": true, "performers_block": true, "origin_link": true})
+	want := `<a href="https://tps.example:555/scenes/example-title">Blacked.25.08.01 Example Title</a>` + "\n<blockquote>♀️ 示例演员 A\n♂️ 示例演员 B</blockquote>\n<blockquote expandable>⚧️ 示例演员 C</blockquote>\n✅ <b>转投成功</b> · <a href=\"https://tps.example:555/scenes/example-origin\">原场景：Blacked.25.07.01 Origin Title</a>\n共转投 4 条磁力链接，下面是最优一条\n🧲 a.2160p\n<pre>magnet:?xt=urn:btih:AAA</pre>"
 	if out != want {
 		t.Fatalf("redirect template = %q want %q", out, want)
 	}
@@ -151,6 +152,87 @@ func TestRedirectMagnetsBlock(t *testing.T) {
 	}
 }
 
+// TG 演员折叠块（李总 2027-01-02 预览批准，追加「演员折叠
+// 最多显示2个」）：标题下每行性别图标+演员名链接跳演员详情
+// 页，全部性别都有图标；折叠时最多露 2 位，其余进 expandable
+// 折叠块展开看全部。
+func TestTGPerformersBlockFoldMaxTwo(t *testing.T) {
+	for gender, icon := range map[string]string{
+		"FEMALE": "♀️", "Female": "♀️", "MALE": "♂️", "Male": "♂️",
+		"TRANSGENDER_FEMALE": "⚧️", "Transgender Female": "⚧️",
+		"TRANSGENDER_MALE": "⚧️", "Transgender Male": "⚧️",
+		"NON_BINARY": "◐", "Non-Binary": "◐", "INTERSEX": "⚥",
+		"": "?", "UNKNOWN": "?",
+	} {
+		if got := tgGenderIcon(gender); got != icon {
+			t.Fatalf("tgGenderIcon(%q) = %q, want %q", gender, got, icon)
+		}
+	}
+	prevOrigin := getSetting("site_origin", "")
+	setSetting("site_origin", "https://tps.example:555")
+	defer setSetting("site_origin", prevOrigin)
+	sc := Scene{PerformerList: []Performer{
+		{Name: "Maitland Ward", Slug: "maitland-ward", Gender: "FEMALE"},
+		{Name: "Jason Luv", Slug: "jason-luv", Gender: "MALE"},
+		{Name: "示例演员 C", Slug: "example-c", Gender: "TRANSGENDER_FEMALE"},
+		{Name: "示例演员 D", Slug: "example-d", Gender: "TRANSGENDER_MALE"},
+		{Name: "示例演员 E", Slug: "example-e", Gender: "NON_BINARY"},
+		{Name: "示例演员 F", Slug: "example-f", Gender: "INTERSEX"},
+		{Name: "示例演员 G", Slug: "example-g", Gender: ""},
+	}}
+	block := performersBlockHTML(sc)
+	visible, folded, ok := strings.Cut(block, "<blockquote expandable>")
+	if !ok {
+		t.Fatalf("block has no expandable fold: %q", block)
+	}
+	// 折叠时最多露 2 位：前两位在普通引用块，后五位全在折叠块
+	for _, name := range []string{"Maitland Ward", "Jason Luv"} {
+		if !strings.Contains(visible, name) {
+			t.Fatalf("visible part missing %q: %q", name, block)
+		}
+	}
+	for _, name := range []string{"示例演员 C", "示例演员 D", "示例演员 E", "示例演员 F", "示例演员 G"} {
+		if strings.Contains(visible, name) || !strings.Contains(folded, name) {
+			t.Fatalf("%q should be folded only: %q", name, block)
+		}
+	}
+	for _, want := range []string{
+		`♀️ <a href="https://tps.example:555/performers/maitland-ward">Maitland Ward</a>`,
+		`♂️ <a href="https://tps.example:555/performers/jason-luv">Jason Luv</a>`,
+		"⚧️", "◐", "⚥", "? <a href=",
+	} {
+		if !strings.Contains(block, want) {
+			t.Fatalf("block missing %q: %q", want, block)
+		}
+	}
+	// 两位及以下不折叠；没有演员整块为空（标题下不留空行）
+	two := performersBlockHTML(Scene{PerformerList: sc.PerformerList[:2]})
+	if strings.Contains(two, "expandable") || !strings.HasPrefix(two, "\n<blockquote>") {
+		t.Fatalf("two-performer block = %q", two)
+	}
+	if got := performersBlockHTML(Scene{}); got != "" {
+		t.Fatalf("empty block = %q", got)
+	}
+	// 只有演员名没有详情列表时也能出块（未知图标）
+	if got := performersBlockHTML(Scene{Performers: []string{"Solo Name"}}); !strings.Contains(got, "? ") || !strings.Contains(got, "Solo Name") {
+		t.Fatalf("names-only block = %q", got)
+	}
+	// 自定义模板没放变量时自动补到标题下；放了就不重复
+	custom := ensurePerformersBlock("{{scene_link}}\n✅ 转投成功", "标题\n✅ 转投成功", block)
+	if !strings.HasPrefix(custom, "标题\n<blockquote>") || strings.Count(custom, "Maitland Ward") != 1 {
+		t.Fatalf("ensurePerformersBlock custom = %q", custom)
+	}
+	placed := ensurePerformersBlock(defaultNotifyRedirectTemplate, "标题"+block, block)
+	if strings.Count(placed, "Maitland Ward") != 1 {
+		t.Fatalf("ensurePerformersBlock duplicated: %q", placed)
+	}
+	// 旧默认模板（无演员块）自动迁移到新默认
+	if !strings.Contains(defaultNotifyRedirectTemplate, "{{performers_block}}") ||
+		strings.Contains(oldDefaultNotifyRedirectTemplate5, "performers_block") {
+		t.Fatal("default template / old default migration wiring wrong")
+	}
+}
+
 func TestRSSNotifyFrontend(t *testing.T) {
 	b, err := os.ReadFile("web/index.html")
 	if err != nil {
@@ -179,6 +261,8 @@ func TestRSSNotifyFrontend(t *testing.T) {
 		// 设置无感操作：变量插入 focus 不滚页、分类居中不滚页面、静默保滚动刷新
 		"e.focus({preventScroll:true})", "_row.scrollLeft=Math.max(0,_on.offsetLeft",
 		"const keepScroll=!!window._onSettingsPage",
+		// TG 演员折叠块：设置预览示例 + 说明最多露 2 位
+		"performers_block", "最多先露 2 位", "演员折叠块",
 	} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("frontend missing %q", want)
