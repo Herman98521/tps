@@ -447,7 +447,7 @@ func runRedirectSweep(manual bool) {
 	// Groups match in parallel (user, 2027-01-02: 全量转投
 	// 速度太慢 — 674 groups were matched one at a time, each
 	// waiting on several TPDB candidate searches plus a fixed
-	// 200ms sleep). Eight workers run the TPDB searches
+	// 200ms sleep). Ten workers run the TPDB searches
 	// concurrently; storing into a scene, recording verdicts
 	// and notifying stay serialized under storeMu so two
 	// groups landing on the same scene cannot overwrite each
@@ -456,7 +456,7 @@ func runRedirectSweep(manual bool) {
 	doneCount := 0
 	jobs := make(chan string)
 	var wg sync.WaitGroup
-	workers := 8
+	workers := 10
 	if len(order) < workers {
 		workers = len(order)
 	}

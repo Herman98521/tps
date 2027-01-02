@@ -164,7 +164,7 @@ func TestRedirectSweepWiring(t *testing.T) {
 	// 全量转投提速 (user, 2027-01-02: 674 组速度太慢): groups
 	// match on parallel workers, no fixed per-group sleep, and
 	// candidate queries are cached/shared in rss.go.
-	for _, want := range []string{"workers := 8", "jobs := make(chan string)", "storeMu.Lock()"} {
+	for _, want := range []string{"workers := 10", "jobs := make(chan string)", "storeMu.Lock()"} {
 		if !strings.Contains(src, want) {
 			t.Fatalf("redirect.go missing parallel sweep %s", want)
 		}

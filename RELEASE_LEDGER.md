@@ -1515,6 +1515,11 @@
 
 - [x] 李总截图：全量转投 6/674 组「这个速度太慢了。」
 - [x] 根因：runRedirectSweep 串行逐组 matchRSSScene（每组最多 10 路 TPDB 查询）+ 每组 sleep 200ms + 开始前逐条查库判已匹配
-- [x] 8 worker 并发匹配、去掉 sleep、候选查询缓存 10 分钟+并发同查询合并（tpdbCandidateChunk）、已判定名单一次查询；store/判定/通知 storeMu 串行防同场景覆盖；规则不变
+- [x] 10 worker 并发（李总指定并发用10）匹配、去掉 sleep、候选查询缓存 10 分钟+并发同查询合并（tpdbCandidateChunk）、已判定名单一次查询；store/判定/通知 storeMu 串行防同场景覆盖；规则不变
 - [x] TestRedirectSweepWiring 防回归（workers/无 sleep/候选缓存）；相关测试通过
 - [ ] NAS 实机待验证全量转投速度
+
+## 2027.01.02-1050 全量转投并发改10
+
+- [x] 李总：「并发用10。」workers 8→10，文档同步
+- [ ] NAS 实机待验证
