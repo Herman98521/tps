@@ -105,11 +105,11 @@ func TestNotifyTemplatesDefaultAndRender(t *testing.T) {
 	out = renderNotifyTemplateRaw(defaultNotifyRedirectTemplate, map[string]string{
 		"scene_label": label, "count": "4",
 		"scene_link":       `<a href="https://tps.example:555/scenes/example-title">` + label + `</a>`,
-		"performers_block": "\n<blockquote>♀️ 示例演员 A\n♂️ 示例演员 B</blockquote>\n<blockquote expandable>⚧️ 示例演员 C</blockquote>",
+		"performers_block": "\n<blockquote>♀️ 示例演员 A\n♂️ 示例演员 B\n<tg-spoiler>⚧️ 示例演员 C</tg-spoiler></blockquote>",
 		"origin_link":      ` · <a href="https://tps.example:555/scenes/example-origin">原场景：Blacked.25.07.01 Origin Title</a>`,
 		"magnets":          "🧲 a.2160p\n<pre>magnet:?xt=urn:btih:AAA</pre>",
 	}, map[string]bool{"magnets": true, "scene_link": true, "performers_block": true, "origin_link": true})
-	want := `<a href="https://tps.example:555/scenes/example-title">Blacked.25.08.01 Example Title</a>` + "\n<blockquote>♀️ 示例演员 A\n♂️ 示例演员 B</blockquote>\n<blockquote expandable>⚧️ 示例演员 C</blockquote>\n✅ <b>转投成功</b> · <a href=\"https://tps.example:555/scenes/example-origin\">原场景：Blacked.25.07.01 Origin Title</a>\n共转投 4 条磁力链接，下面是最优一条\n🧲 a.2160p\n<pre>magnet:?xt=urn:btih:AAA</pre>"
+	want := `<a href="https://tps.example:555/scenes/example-title">Blacked.25.08.01 Example Title</a>` + "\n<blockquote>♀️ 示例演员 A\n♂️ 示例演员 B\n<tg-spoiler>⚧️ 示例演员 C</tg-spoiler></blockquote>\n✅ <b>转投成功</b> · <a href=\"https://tps.example:555/scenes/example-origin\">原场景：Blacked.25.07.01 Origin Title</a>\n共转投 4 条磁力链接，下面是最优一条\n🧲 a.2160p\n<pre>magnet:?xt=urn:btih:AAA</pre>"
 	if out != want {
 		t.Fatalf("redirect template = %q want %q", out, want)
 	}
@@ -152,11 +152,12 @@ func TestRedirectMagnetsBlock(t *testing.T) {
 	}
 }
 
-// TG 演员折叠块（李总 2027-01-02 预览批准，追加「演员折叠
-// 最多显示2个」）：标题下每行性别图标+演员名链接跳演员详情
-// 页，全部性别都有图标；折叠时最多露 2 位，其余进 expandable
-// 折叠块展开看全部。
-func TestTGPerformersBlockFoldMaxTwo(t *testing.T) {
+// TG 演员块（李总 2027-01-02 预览批准，追加「演员折叠
+// 最多显示2个」，后改「保留露2位，遮住其余」）：标题下每行
+// 性别图标+演员名链接跳演员详情页，全部性别都有图标；全部
+// 演员进同一个引用块不断开，前 2 位直接露，第 3 位起整段
+// spoiler 遮住、点开看全部。
+func TestTGPerformersBlockOneBlockMaxTwoSpoilerRest(t *testing.T) {
 	for gender, icon := range map[string]string{
 		"FEMALE": "♀️", "Female": "♀️", "MALE": "♂️", "Male": "♂️",
 		"TRANSGENDER_FEMALE": "⚧️", "Transgender Female": "⚧️",
@@ -181,11 +182,16 @@ func TestTGPerformersBlockFoldMaxTwo(t *testing.T) {
 		{Name: "示例演员 G", Slug: "example-g", Gender: ""},
 	}}
 	block := performersBlockHTML(sc)
-	visible, folded, ok := strings.Cut(block, "<blockquote expandable>")
+	visible, folded, ok := strings.Cut(block, "<tg-spoiler>")
 	if !ok {
-		t.Fatalf("block has no expandable fold: %q", block)
+		t.Fatalf("block has no spoiler for the rest: %q", block)
 	}
-	// 折叠时最多露 2 位：前两位在普通引用块，后五位全在折叠块
+	// 同一块不断开：只有一个引用块、没有 expandable 第二块
+	if strings.Count(block, "<blockquote") != 1 || strings.Contains(block, "expandable") ||
+		!strings.HasSuffix(block, "</tg-spoiler></blockquote>") {
+		t.Fatalf("performers must be one blockquote, rest spoilered: %q", block)
+	}
+	// 最多露 2 位：前两位直接露，后五位全在遮住段里
 	for _, name := range []string{"Maitland Ward", "Jason Luv"} {
 		if !strings.Contains(visible, name) {
 			t.Fatalf("visible part missing %q: %q", name, block)
@@ -193,7 +199,7 @@ func TestTGPerformersBlockFoldMaxTwo(t *testing.T) {
 	}
 	for _, name := range []string{"示例演员 C", "示例演员 D", "示例演员 E", "示例演员 F", "示例演员 G"} {
 		if strings.Contains(visible, name) || !strings.Contains(folded, name) {
-			t.Fatalf("%q should be folded only: %q", name, block)
+			t.Fatalf("%q should be spoilered only: %q", name, block)
 		}
 	}
 	for _, want := range []string{
@@ -205,9 +211,9 @@ func TestTGPerformersBlockFoldMaxTwo(t *testing.T) {
 			t.Fatalf("block missing %q: %q", want, block)
 		}
 	}
-	// 两位及以下不折叠；没有演员整块为空（标题下不留空行）
+	// 两位及以下不遮；没有演员整块为空（标题下不留空行）
 	two := performersBlockHTML(Scene{PerformerList: sc.PerformerList[:2]})
-	if strings.Contains(two, "expandable") || !strings.HasPrefix(two, "\n<blockquote>") {
+	if strings.Contains(two, "tg-spoiler") || strings.Count(two, "<blockquote") != 1 || !strings.HasPrefix(two, "\n<blockquote>") {
 		t.Fatalf("two-performer block = %q", two)
 	}
 	if got := performersBlockHTML(Scene{}); got != "" {
@@ -261,8 +267,8 @@ func TestRSSNotifyFrontend(t *testing.T) {
 		// 设置无感操作：变量插入 focus 不滚页、分类居中不滚页面、静默保滚动刷新
 		"e.focus({preventScroll:true})", "_row.scrollLeft=Math.max(0,_on.offsetLeft",
 		"const keepScroll=!!window._onSettingsPage",
-		// TG 演员折叠块：设置预览示例 + 说明最多露 2 位
-		"performers_block", "最多先露 2 位", "演员折叠块",
+		// TG 演员块：设置预览示例 + 说明同一块最多露 2 位、其余遮住
+		"performers_block", "最多先露 2 位", "其余遮住", "演员块",
 	} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("frontend missing %q", want)
