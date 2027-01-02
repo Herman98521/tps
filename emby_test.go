@@ -394,3 +394,66 @@ func TestEmbyMarkOnAllPages(t *testing.T) {
 		}
 	}
 }
+
+// Global (cross-page) 资源/Emby filter: the left filter panel
+// section scans every page under the other filters; the per-page
+// 全选本页 menu stays as-is. Both selects set means both hold.
+func TestGlobalResourceEmbyFilter(t *testing.T) {
+	hasBoth := Scene{ResourceCount: 3, EmbyKnown: true, InEmby: true}
+	hasResOnly := Scene{ResourceCount: 3, EmbyKnown: true}
+	embyOnly := Scene{EmbyKnown: true, InEmby: true}
+	neither := Scene{EmbyKnown: true}
+	unknown := Scene{ResourceCount: 3} // Emby never synced
+	cases := []struct {
+		f    Filters
+		sc   Scene
+		want bool
+	}{
+		{Filters{Resource: "has", Emby: "has"}, hasBoth, true},
+		{Filters{Resource: "has", Emby: "has"}, hasResOnly, false},
+		{Filters{Resource: "has", Emby: "has"}, embyOnly, false},
+		{Filters{Resource: "has"}, hasResOnly, true},
+		{Filters{Resource: "none"}, neither, true},
+		{Filters{Resource: "none"}, hasBoth, false},
+		{Filters{Emby: "has"}, embyOnly, true},
+		{Filters{Emby: "none"}, neither, true},
+		// Not synced: neither Emby已有 nor Emby没有.
+		{Filters{Emby: "has"}, unknown, false},
+		{Filters{Emby: "none"}, unknown, false},
+		{Filters{}, neither, true},
+	}
+	for i, c := range cases {
+		if got := globalFilterMatch(c.sc, c.f); got != c.want {
+			t.Errorf("case %d: globalFilterMatch(%+v, %+v) = %v, want %v", i, c.sc, c.f, got, c.want)
+		}
+	}
+	if globalFilterValue("bogus") != "" || globalFilterValue("has") != "has" {
+		t.Fatal("globalFilterValue must only accept has/none")
+	}
+	// Wiring: panel section, params, NAS scan, phone-direct scan,
+	// and the per-page menu retained.
+	b, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(b)
+	for _, want := range []string{
+		"fitem('全局筛选'", `id="f_resource"`, `id="f_emby"`,
+		"全局筛选：跨所有页，只显示符合的",
+		"'resource','emby','favourite','collected'",
+		"directScenesGlobal", "全选本页 Emby已有", "全选本页 Emby没有",
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("web/index.html missing %q", want)
+		}
+	}
+	sb, err := os.ReadFile("scenes.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"listScenesGlobal", "scanGlobalMatches", "globalScanCap = 2000"} {
+		if !strings.Contains(string(sb), want) {
+			t.Errorf("scenes.go missing %q", want)
+		}
+	}
+}

@@ -79,6 +79,7 @@ type cachedSceneList struct {
 func canonicalSceneFilters(f Filters) Filters {
 	f.Sort = f.sortOrder()
 	f.Favourite, f.Collected = "", ""
+	f.Resource, f.Emby = "", "" // global criteria apply after the cache read
 	sortRefs := func(in []TagRef) []TagRef {
 		out := append([]TagRef{}, in...)
 		sort.Slice(out, func(i, j int) bool {

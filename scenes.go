@@ -193,6 +193,11 @@ type Filters struct {
 	DateFrom, DateTo                 string // legacy range, converted in parseFilters
 	DurMin, DurMax                   int    // legacy local minutes range
 	Favourite, Collected             string // "", "1", "0"
+	// Global (cross-page) local criteria: Resource/Emby are
+	// "", "has" or "none". Unlike favourite/collected (current
+	// page only), these scan every page under the other filters
+	// and paginate only the matches (listScenesGlobal).
+	Resource, Emby string
 }
 
 var sortOrders = map[string]bool{
@@ -356,6 +361,8 @@ func parseFilters(q url.Values) Filters {
 		TagAnd: truthy(q.Get("tag_and")), PerformerAnd: truthy(q.Get("performer_and")), DirectorAnd: truthy(q.Get("director_and")),
 		DurMin: atoi("dur_min"), DurMax: atoi("dur_max"),
 		Favourite: q.Get("favourite"), Collected: q.Get("collected"),
+		Resource: globalFilterValue(q.Get("resource")),
+		Emby:     globalFilterValue(q.Get("emby")),
 	}
 	// multi-select: tag_ids=70,29&tags=Anal,Blowjob (names parallel to ids)
 	parseRefs := func(idsKey, namesKey string) []TagRef {
@@ -485,6 +492,37 @@ func anyContains(list []string, sub string) bool {
 	return false
 }
 
+// globalFilterValue normalizes a global-filter select value:
+// only "has"/"none" count, anything else means no filtering.
+func globalFilterValue(v string) string {
+	if v == "has" || v == "none" {
+		return v
+	}
+	return ""
+}
+
+// globalFilterMatch is the cross-page 资源/Emby predicate. It
+// needs ResourceCount/InEmby/EmbyKnown already applied.
+// Emby没有 only matches after a successful Emby sync
+// (EmbyKnown), never before TPS knows the library contents;
+// 无资源 means no cached resources yet, not a guarantee the
+// scene has none anywhere.
+func globalFilterMatch(sc Scene, f Filters) bool {
+	if f.Resource == "has" && sc.ResourceCount <= 0 {
+		return false
+	}
+	if f.Resource == "none" && sc.ResourceCount > 0 {
+		return false
+	}
+	if f.Emby == "has" && !(sc.EmbyKnown && sc.InEmby) {
+		return false
+	}
+	if f.Emby == "none" && !(sc.EmbyKnown && !sc.InEmby) {
+		return false
+	}
+	return true
+}
+
 // match applies only the criteria TPDB cannot (duration, favourite,
 // collected, date-range end) plus name-only entity fallbacks when no id
 // was resolved. q/exclude/hash/gender and id-based entity filters are
@@ -524,7 +562,7 @@ func (f Filters) match(sc Scene) bool {
 	if f.Collected == "0" && sc.Collected {
 		return false
 	}
-	return true
+	return globalFilterMatch(sc, f)
 }
 
 func applyFilters(items []Scene, f Filters) []Scene {
@@ -1054,6 +1092,9 @@ func sceneListEntry(f Filters, page, perPage int, force bool) (cachedSceneList, 
 // end) filter the returned page; marks/counts are always live.
 func listScenes(page, perPage int, f Filters, force bool) map[string]any {
 	perPage = normalizePerPage(perPage)
+	if f.Resource != "" || f.Emby != "" {
+		return listScenesGlobal(page, perPage, f, force)
+	}
 	entry, err := sceneListEntry(f, page, perPage, force)
 	items, lastPage, total := entry.Items, entry.LastPage, entry.Total
 	errors := []string{}
@@ -1086,5 +1127,159 @@ func listScenes(page, perPage int, f Filters, force bool) map[string]any {
 		"errors": errors, "page": page, "per_page": perPage, "unfiltered": len(items),
 		"sort": f.sortOrder(), "fetched_at": fetchedAt,
 		"first_created": firstCreated, "from_nas_cache": entry.FromCache,
+	}
+}
+
+// ---------- global (cross-page) 资源/Emby filter ----------
+//
+// The per-page 全选本页 menu only picks from the page on screen.
+// The global filter in the left filter panel instead scans every
+// page under the other filters (site/performer/date/...), keeps
+// only scenes matching 资源 (has/none) and/or Emby (has/none),
+// and paginates just those matches — so "Slayed + 有资源 +
+// Emby已有" shows all such scenes across the site's 186, not
+// only the ones that happen to sit on page 2. Both selects set
+// means both must hold. The scan reads the permanent NAS list
+// cache page by page (100 at a time) and is capped: past the cap
+// the result says so instead of pretending to be complete, and
+// narrowing site/performer/date scans the whole set. Results
+// are cached in memory briefly so paging through matches does
+// not rescan; force refresh rescans.
+const globalScanCap = 2000
+
+type globalScanResult struct {
+	items   []Scene
+	scanned int
+	total   int // upstream total under the other filters
+	warning string
+	at      time.Time
+}
+
+var (
+	globalScanMu    sync.Mutex
+	globalScanCache = map[string]globalScanResult{}
+)
+
+func globalScanKey(f Filters) string {
+	return fmt.Sprintf("%+v|resource=%s|emby=%s|fav=%s|col=%s",
+		canonicalSceneFilters(f), f.Resource, f.Emby, f.Favourite, f.Collected)
+}
+
+func scanGlobalMatches(f Filters, force bool) globalScanResult {
+	key := globalScanKey(f)
+	if !force {
+		globalScanMu.Lock()
+		hit, ok := globalScanCache[key]
+		globalScanMu.Unlock()
+		if ok && time.Since(hit.at) < time.Minute {
+			return hit
+		}
+	}
+	res := globalScanResult{items: []Scene{}, at: time.Now()}
+	embyKnownAny := false
+	seen := map[string]bool{}
+	for page := 1; ; page++ {
+		entry, err := sceneListEntry(f, page, 100, force && page == 1)
+		if err != nil {
+			if res.scanned == 0 {
+				res.warning = err.Error()
+			} else {
+				res.warning = fmt.Sprintf("全局筛选扫到第 %d 部时拉取失败（%v），先显示已扫到的符合项", res.scanned, err)
+			}
+			break
+		}
+		if entry.Total > 0 {
+			res.total = entry.Total
+		}
+		items := entry.Items
+		var wg sync.WaitGroup
+		wg.Add(1)
+		go func() { defer wg.Done(); applyResourceCounts(items) }()
+		applyMarks(items)
+		applyEmbyMarks(items)
+		wg.Wait()
+		for _, sc := range items {
+			k := sc.Slug
+			if k == "" {
+				k = sc.ID
+			}
+			if k != "" && seen[k] {
+				continue
+			}
+			seen[k] = true
+			embyKnownAny = embyKnownAny || sc.EmbyKnown
+			res.scanned++
+			if f.match(sc) {
+				res.items = append(res.items, sc)
+			}
+		}
+		if len(items) == 0 || (res.total > 0 && res.scanned >= res.total) {
+			break
+		}
+		if res.scanned >= globalScanCap {
+			if res.total > res.scanned {
+				res.warning = fmt.Sprintf("全局筛选只扫了前 %d 部（当前筛选共 %d 部），再缩小片商/演员/日期范围就能扫全", res.scanned, res.total)
+			}
+			break
+		}
+	}
+	if f.Emby != "" && res.scanned > 0 && !embyKnownAny {
+		// Before a successful Emby sync nothing counts as
+		// Emby已有 or Emby没有; say so instead of a bare empty list.
+		warn := "Emby 还没同步成功，先去设置 → EMBY 点测试连接同步，再用全局筛选 Emby已有/没有"
+		if res.warning != "" {
+			res.warning += "；" + warn
+		} else {
+			res.warning = warn
+		}
+	}
+	globalScanMu.Lock()
+	if len(globalScanCache) > 32 {
+		globalScanCache = map[string]globalScanResult{}
+	}
+	globalScanCache[key] = res
+	globalScanMu.Unlock()
+	logInfo("全局筛选：资源=%s Emby=%s，当前筛选共 %d 部，扫了 %d 部，符合 %d 部，走 NAS 本机缓存扫描",
+		f.Resource, f.Emby, res.total, res.scanned, len(res.items))
+	return res
+}
+
+func listScenesGlobal(page, perPage int, f Filters, force bool) map[string]any {
+	if page < 1 {
+		page = 1
+	}
+	res := scanGlobalMatches(f, force)
+	total := len(res.items)
+	lastPage := lastPageFor(total, perPage)
+	if page > lastPage {
+		page = lastPage
+	}
+	start := (page - 1) * perPage
+	end := start + perPage
+	if start > total {
+		start = total
+	}
+	if end > total {
+		end = total
+	}
+	items := res.items[start:end]
+	if items == nil {
+		items = []Scene{}
+	}
+	errors := []string{}
+	if res.warning != "" {
+		errors = append(errors, res.warning)
+	}
+	firstCreated := ""
+	if len(items) > 0 {
+		firstCreated = formatCreated(items[0].Created)
+	}
+	return map[string]any{
+		"items": items, "last_page": lastPage, "total": total,
+		"errors": errors, "page": page, "per_page": perPage,
+		"unfiltered": res.scanned, "sort": f.sortOrder(),
+		"fetched_at": time.Now().Format("15:04:05"),
+		"first_created": firstCreated, "from_nas_cache": true,
+		"global_scanned": res.scanned, "global_total": res.total,
 	}
 }

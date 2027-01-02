@@ -1960,7 +1960,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <div id="topprogress" aria-hidden="true"></div>
 <canvas id="snowbg" aria-hidden="true"></canvas>
 
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1940</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1956</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -2170,6 +2170,7 @@ const I18N={
 'All':['全部','All','すべて'],'Favourite only':['仅收藏','Favourite only','お気に入りのみ'],
 'Not favourite':['未收藏','Not favourite','お気に入り以外'],
 'Collected only':['仅已收集','Collected only','収集済みのみ'],
+'全局筛选':['全局筛选','Global filter','全体フィルター'],'有资源':['有资源','Has resources','リソースあり'],'无资源':['无资源','No resources','リソースなし'],'Emby已有':['Emby已有','In Emby','Embyあり'],'Emby没有':['Emby没有','Not in Emby','Embyなし'],
 'Not collected':['未收集','Not collected','未収集'],
 'Select a tag':['选择标签','Select a tag','タグを選択'],
 'Select a performer':['选择表演者','Select a performer','出演者を選択'],
@@ -2544,7 +2545,7 @@ function listCacheKey(kind,params){const es=[...params.entries()]
 // favourite/collected filtering can legitimately empty a page.
 function listDataPoisoned(data,key){
  return !!(data&&Array.isArray(data.items)&&!data.items.length&&
-  (data.total||0)>0&&!/favourite=|collected=/.test(key||''))}
+  (data.total||0)>0&&!/favourite=|collected=|resource=|emby=/.test(key||''))}
 function persistListCache(){try{
  const entries=[...listPageCache.entries()]
   .filter(([,v])=>v.data).sort((a,b)=>b[1].at-a[1].at).slice(0,12);
@@ -2865,6 +2866,8 @@ function parseClientFilters(p){
   duration:+p.get('duration')||0,
   duration_operation:p.get('duration_operation')||'',
   favourite:p.get('favourite')||'',collected:p.get('collected')||'',
+  resource:['has','none'].includes(p.get('resource'))?p.get('resource'):'',
+  emby:['has','none'].includes(p.get('emby'))?p.get('emby'):'',
   tagName:'',performerName:''};
  for(const [k,v] of p.entries()){
   let m=k.match(/^tags\[(\d+)\]$/);
@@ -2969,8 +2972,46 @@ async function resolveClientEntityNames(f){
      it=>f.performers.push({id:it.id,name:it.name})):null,
   !f.tags.length&&f.tagName
    ?resolve('tag',f.tagName,it=>f.tags.push({id:it.id,name:it.name})):null])}
+// Global 资源/Emby filter over the phone network: scan every
+// page under the other filters (100 at a time, NAS marks per
+// batch), keep only matches, paginate those. Mirrors the NAS
+// listScenesGlobal; capped the same way with an honest warning.
+async function directScenesGlobal(p,f){
+ const page=Math.max(1,+p.get('page')||1);
+ const perPage=[25,50,100].includes(+p.get('per_page'))?+p.get('per_page'):25;
+ const cap=2000,seen=new Set(),matches=[];
+ let scanned=0,total=0,warning='',embyKnownAny=false;
+ for(let pg=1;;pg++){
+  const np=new URLSearchParams(p);
+  np.delete('resource');np.delete('emby');
+  np.set('page',pg);np.set('per_page',100);
+  const d=await directScenes(np);
+  total=d.total||total;
+  const items=d.items||[];
+  if(items.length)await applyNasMarksCounts(items,true);
+  for(const sc of items){
+   const k=sc.slug||sc.id;if(k&&seen.has(k))continue;seen.add(k);
+   embyKnownAny=embyKnownAny||!!sc.emby_known;scanned++;
+   if(f.resource==='has'&&!(sc.resource_count>0))continue;
+   if(f.resource==='none'&&sc.resource_count>0)continue;
+   if(f.emby==='has'&&!(sc.emby_known&&sc.in_emby))continue;
+   if(f.emby==='none'&&!(sc.emby_known&&!sc.in_emby))continue;
+   matches.push(sc)}
+  if(!items.length||(total&&scanned>=total))break;
+  if(scanned>=cap){if(total>scanned)warning='全局筛选只扫了前 '+scanned+' 部（当前筛选共 '+total+' 部），再缩小片商/演员/日期范围就能扫全';break}}
+ if(f.emby&&scanned&&!embyKnownAny)
+  warning=(warning?warning+'；':'')+'Emby 还没同步成功，先去设置 → EMBY 点测试连接同步，再用全局筛选 Emby已有/没有';
+ const lastPage=Math.max(1,Math.ceil(matches.length/perPage));
+ const pg=Math.min(page,lastPage);
+ return{items:matches.slice((pg-1)*perPage,pg*perPage),
+  last_page:lastPage,total:matches.length,_countsApplied:true,
+  errors:warning?[warning]:[],page:pg,per_page:perPage,
+  unfiltered:scanned,global_scanned:scanned,global_total:total,
+  sort:f.sort,fetched_at:timeNowClient(),first_created:''}}
 async function directScenes(params){
  const p=new URLSearchParams(params);
+ const _gf=parseClientFilters(p);
+ if(_gf.resource||_gf.emby)return directScenesGlobal(p,_gf);
  const page=Math.max(1,+p.get('page')||1);
  const perPage=[25,50,100].includes(+p.get('per_page'))
   ?+p.get('per_page'):25;
@@ -3682,7 +3723,7 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <div class="wikicard" id="wiki-browse"><h2>浏览与筛选</h2><ul>
 <li>场景页工具栏上方有一行演员（圆形头像加名字）和一行片商（横方块只放 logo、不写名字），左右滑动看其余的（手机手指滑、电脑鼠标按住拖、电脑鼠标悬停在这两行上滚滚轮是左右滚这一行且页面不上下动（移开滚轮恢复滚页面，Ctrl+滚轮缩放照常），也可以点两边与头像/片商等高的低饱和主题色双重 ‹‹ ›› 箭头滑一屏，演员头像和名字、片商图标和名字滑到箭头底下重叠时从贴边全透明渐变到不透明，滑动后会保留上一页的最后一个在边上、不会跳过，滑到头箭头隐藏），演员默认 16 个填满整行，鼠标经过会放大，点演员/片商后两行会丝滑收起，选中的头像/logo 放大移到左上方，右侧显示名称、全部场景数和详情，下面就是筛选后的全部场景；点「返回」会动画回到原来的两行和位置，返回按钮鼠标经过不会被裁剪，左侧大头像鼠标经过会放大显示。每行最右边同形状的齿轮按钮（演员圆形、片商方块）可设置显示谁：设置里已选的演员/片商都是小标签、长按整个标签拖动排序（也可以按住 ⠿ 立即拖，手机电脑都行）；搜索添加、移除、隐藏整行，保存到 NAS 数据库、手机电脑多端同步（顺序存在 NAS 不存在本机，手机上改完保存，电脑上已经打开的页面几秒内自动变成新顺序不用刷新，切回页面也会立刻同步；打开设置时会先拉最新顺序再编辑，不会拿旧顺序覆盖别的设备）；演员详情页和选中演员/片商后的详情区都有「＋ 加入首页」按钮（按钮放在演员名/片商名的右边），点一下就把这位演员/这个片商加到首页对应行的最前面（最后添加的排最前，已经在行里的会移到最前、不会重复），保存到 NAS、其他设备几秒内同步；从网站列表或场景点进还没在首页行里的片商/演员，也会显示详情区可以加入；一台设备开着演员/片商设置弹窗时，另一台设备刚加入首页的人不会被这台的旧名单保存冲掉（加入的人留在行最前面，这台的排序/移除照常生效，隐藏的行被加入自动显示后也不会被旧弹窗重新隐藏），两台设备同时加入也不会互相覆盖。恢复默认还原 TPDB 首页最佳表演者/本周热门网站前列名单（TPDB 接口不开放首页榜单，默认名单按官网首页前列、头像和 logo 由 NAS 解析缓存，不会跟着官网每周自动变）。</li>
  <li>顶部导航：场景 / 表演者 / 表演者网站 / 网站 / 标签 / 最近，点卡片进详情。「最近」页显示 RSS 和手动搜索（详情页搜索、批量搜索、插件测试）收录到资源的场景，按收录时间倒序、最新收录的在最前面，卡片下面写了来源和收录时间；历史收录（RSS、批量搜索和已缓存资源的场景）启动时自动全量补进去，卡片封面和场景列表页完全一样：收录当时就把完整资料含封面存好，打开时浏览器直连 TPDB CDN 加载封面，不走 NAS 拉取、也没有后台补封面；旧的历史收录如果还没封面，打开「最近」时浏览器一次批量请求直连 TPDB 取回整页封面显示并存回（不逐部请求、不走 NAS），下次打开直接显示。Wiki 使用说明不在导航栏了，在设置页最下面的「Wiki 使用说明」按钮进。左上角品牌是粉色 THEPornS 字标（透明底，登录页也是这个字标）。手机上顶栏只留字标和右上角菜单按钮，点开立刻全屏铺满显示（跟 TPDB 一样不淡入、不滑动，底下页面不会透出来）、无圆角的菜单（场景/表演者/表演者网站/网站/标签/最近 竖排、字号和间距跟 TPDB 一样，搜索在下面，头像/遮罩/语言/主题/日志/设置在最底下一排），点右上角 × 立刻关闭；头部跟 TPDB 一样是贴顶全宽的深蓝实色栏（无圆角、无悬浮边距）；页面加载时屏幕最顶部有一条粉色进度条（切页、翻页、筛选、进详情、搜资源时走动，加载完走满消失，后台轮询和提前备数据不触发，缓存秒显时不闪），详情/演员/设置页加载中是居中的粉色双环转圈加呼吸三点，列表骨架卡片有柔和扫光；顶部进度条是粉色流光渐变带发光；菜单是原地展开的，打开时左上角字标和右上角按钮的位置都不动，只有按钮图标变成 ×，菜单图标和「搜索」文字左对齐，底部一排图标按钮都是正圆/正方形不变形、不换行。在页面中间点右上角菜单按钮也能直接打开，不用滑回最上面，关闭后回到原来的位置。主题面板在导航栏下方留了间距、不会贴着顶栏，里面的主题色圆点是正圆不变形；手机菜单里点主题，面板会降到菜单底部工具行上方打开。点左上角字标回首页（场景页），菜单打开时点字标也会先关菜单再回首页。导航栏高度和 TPDB 一样（64px）；在任何页面往下滚动导航栏会自动隐藏，往上滚动马上显示，不用滑回最上面（电脑版侧边导航的侧栏不隐藏）；双击导航栏空白处可快速回到页面顶部（点左上角字标、菜单和工具按钮仍是各自原来的功能，不会误触发）。从详情从筛选页点进场景再返回，列表会按离开时的样子直接显示（包括返回第 2 页以后），不用再点「应用」筛选；后台刷新失败或返回空页时也不会把列表清空，会自动重试。界面会按设备宽度自适应：小屏手机、折叠屏、平板、电脑和超宽屏的卡片列数、边距和字号都会自动调整，横屏和刘海屏也不会被遮挡；平板上筛选框收窄成左侧一列、不挤压卡片，顶栏保持一行不换行；左侧筛选框滚动时距屏幕顶部和底部的距离固定（导航栏出现时在导航下方、丝滑变矮，隐藏时滑到顶部变高，底部始终留同样间距），不跳来跳去，筛选框顶部不再有单独的「筛选」标题行，导航栏的按钮改叫「搜索」；演员/片商行可以左右滑动（手机手指滑、电脑鼠标按住拖）看其余的，鼠标经过会放大；选中后两行收起、头像/logo 放大到左上方并在右侧显示详情（固定高度不乱跳），点返回动画恢复两行原位置，右边的设置按钮固定不动，遮罩模式下演员头像只在圆形内部模糊、片商 logo 只在方块内部模糊，不会溢到外面；筛选框里的「应用」按钮和左边的下拉框一样高，列表工具栏的按钮调矮了、占的空间更少，第一行是多选/卡片/排序/刷新（多选操作也在第一行、不多占一行），第二行左边弱化显示条数和拉取时间、右边是分页（手机上不显示条数，分页靠左不挤出）；列表底部的分页条居中显示、不再显示条数，顶部和底部的页码输入框都和左边的每页条数下拉框一样长；多选栏的「目录：默认」下拉框和旁边的按钮一样高、文字完整显示不被遮挡，所有按钮的文字都上下左右居中；有资源的卡片有明显细边框区分、发光更明显。</li>
- <li>左侧筛选可按关键词、标签、表演者、性别、日期、网站、导演、时长筛，选好点上面的「应用」（筛选框底部不再有「应用筛选」按钮）；日期是年、月、日三个框，填满年份自动跳到月份、填满月份自动跳到日期，月和日都能输两位数，月只输一位时按回车或右方向键跳到日框，日框按回车直接应用，也可以点开日历选；演员性别颜色永远固定、不随主题变化：女粉、男蓝、跨性别紫、非二元黄、间性青、未知灰，十九套主题白天黑夜都一样。</li>
+ <li>左侧筛选可按关键词、标签、表演者、性别、日期、网站、导演、时长筛，还有「全局筛选」一节：资源（全部/有资源/无资源）和 Emby（全部/Emby已有/Emby没有）两个下拉，跨所有页只显示符合的，可和片商/演员/日期一起用，两个都选就是同时满足（如 Slayed + 有资源 + Emby已有，显示这个片商全部符合的，不只当前页）；无资源 = 还没搜到缓存资源，Emby没有只算 Emby 同步成功后确认没有的（没同步会提示先去设置 → EMBY 测试连接同步）；全局筛选最多扫当前筛选的前 2000 部，超过会写明只扫了多少、缩小片商/演员/日期范围就能扫全。多选栏的「全选本页」保留不变，还是只选当前页那几类。选好点上面的「应用」（筛选框底部不再有「应用筛选」按钮）；日期是年、月、日三个框，填满年份自动跳到月份、填满月份自动跳到日期，月和日都能输两位数，月只输一位时按回车或右方向键跳到日框，日框按回车直接应用，也可以点开日历选；演员性别颜色永远固定、不随主题变化：女粉、男蓝、跨性别紫、非二元黄、间性青、未知灰，十九套主题白天黑夜都一样。</li>
  <li>列表上方是紧凑的两行工具栏：第一行多选、卡片/表格切换、排序和圆形刷新按钮，第二行左边弱化显示条数和拉取时间、右边分页（页码、每页条数、跳页都在一行，手机上不显示条数、页码自动收少保证不换行）；所有下拉箭头是同一种小箭头，每页条数的「页」字不会被箭头挡住。卡片/表格两种视图可切换；每页 25/50/100 条；排序跟 TPDB 一样，排序菜单打开时完整显示在卡片上方、不会被卡片遮挡。登录密码输错会回到登录页并提示密码错误，可直接重新输入。</li>
  <li>场景数据永久缓存到 NAS：看过的场景列表页和影片详情都存在 NAS 数据库里不过期，打开、翻页、筛选先读 NAS 秒显，不用现等 TPDB；NAS 每 5 分钟后台定时拉最新场景页（25/50/100 每页都备好），旧筛选页也会轮换刷新；打开旧场景先秒显缓存、后台拉 TPDB 最新详情换上，下次打开就是新的。手机网络加载到的场景也会存回 NAS。升级时旧数据库的场景缓存表会自动补齐新列，不用清库。看过的列表页另外还存在这台手机/浏览器的本地缓存里（最多留一天），重新打开 TPS、来回翻页、重复同一筛选都先秒显备好的页面，再在后台悄悄拉最新数据换上，不用干等（已有资源标记仍实时刷新）；打开 TPS 后空闲时还会用手机网络提前备好场景前两页和表演者/表演者网站/网站/标签的第一页，切换标签不用现等；一页加载完会提前备好后面 3 页和上一页（连封面一起），手指碰到页码按钮也会先备那一页，点「下一页」通常已经准备好。提前备数据只走手机网络，手机没开代理直连不了时不备、不占 NAS 上传流量；代价是会多用一点手机流量（备了没看的页）。每页 50/100 条时几个分块同时拉；卡片先显示、已有资源标记随后补上。点「刷新」仍是强制拉最新。</li>
  <li>卡片上有「已有资源」标记的，表示本地已缓存到匹配资源，标记会实时更新，返回列表也立即显示。</li>
@@ -3941,7 +3982,7 @@ const SORTS=[['most_relevant','Most Relevant'],['recently_created','Recently Add
  ['former_updated','Former updated'],['recently_released','Recently released'],
  ['former_released','Former released'],['duration_desc','Longest to Shortest'],
  ['duration_asc','Shortest to Longest']];
-const filterIds=['q','search_type','exclude','hash','date','date_operation','duration','duration_operation','favourite','collected'];
+const filterIds=['q','search_type','exclude','hash','date','date_operation','duration','duration_operation','resource','emby','favourite','collected'];
 const entityKinds=['tag','performer','site','director'];
 const entityMeta={tag:['Select a tag','Add Tag','tags'],performer:['Select a performer','Add Performer','performers'],
  site:['Select a site','Add Site','sites'],director:['Select a director','Add Director','directors']};
@@ -3993,6 +4034,10 @@ function filterPanelHTML(){const genders=['Female','Male','Transgender Female','
  <option value=">=">&gt;=</option><option value="<=">&lt;=</option><option value="=">=</option>
  <option value=">">&gt;</option><option value="<">&lt;</option></select>
  <button class="applybtn" onclick="applyFilters()">Apply</button></div>`)}
+ ${fitem('全局筛选',`<label>资源</label><select id="f_resource"><option value="">All</option><option value="has">有资源</option><option value="none">无资源</option></select>
+ <label>Emby</label><select id="f_emby"><option value="">All</option><option value="has">Emby已有</option><option value="none">Emby没有</option></select>
+ <small>全局筛选：跨所有页，只显示符合的，可和片商/演员/日期一起用；资源和 Emby 两个都选就是同时满足（如有资源 + Emby已有）。无资源 = 还没搜到缓存资源。Emby没有只算同步成功后确认没有的。</small>
+ <div style="display:flex;gap:8px"><span style="flex:1"></span><button class="applybtn" onclick="applyFilters()">Apply</button></div>`)}
  ${fitem('Favourite','<select id="f_favourite"><option value="">All</option><option value="1">Favourite only</option><option value="0">Not favourite</option></select><small>本地标记，过滤当前页</small>')}
  ${fitem('Collected','<select id="f_collected"><option value="">All</option><option value="1">Collected only</option><option value="0">Not collected</option></select><small>本地标记，过滤当前页</small>')}
  <button id="clearFilters" onclick="clearFilters()">Clear Filters</button></aside>`}
@@ -4725,7 +4770,7 @@ function scenesPage(){renderTabs('scenes');document.title='Scenes - TPS';$('filt
  openIf('Tags',selected.tag.length);openIf('Performers',selected.performer.length);
  openIf('Performer Genders',gsel.length);openIf('Date',!!$('f_date').value);
  openIf('Site',!!selected.site);openIf('Directors',selected.director.length);
- openIf('Duration',!!q.get('duration'));openIf('Favourite',!!q.get('favourite'));
+ openIf('Duration',!!q.get('duration'));openIf('全局筛选',!!(q.get('resource')||q.get('emby')));openIf('Favourite',!!q.get('favourite'));
  openIf('Collected',!!q.get('collected'));
  bindDatePicker();
  for(const id of ['f_q','f_exclude','f_hash','f_duration'])
