@@ -202,7 +202,16 @@ func redirectMismatches(from Scene, items []Resource) {
 		group := groups[k]
 		sc, matched, reason := matchRSSScene(rssEntry{Title: group[0].Name}, group)
 		matchedHashes := map[string]bool{}
-		if len(matched) > 0 && sceneSlugOf(sc) != fromSlug {
+		// Matched back to this very scene happens under the
+		// site+cast-unique rule: the name is missing its date
+		// and/or title, so the detail search marked it
+		// mismatch, but the cast combination exists in
+		// exactly one scene under the site — this one. Store
+		// it here with its 缺日期/缺标题 label so the row
+		// flips to matched (last among the matched); no
+		// redirect notification, it never left this page.
+		selfMatch := len(matched) > 0 && sceneSlugOf(sc) == fromSlug
+		if len(matched) > 0 {
 			// One store per original source so the row keeps
 			// where it really came from: 转投 · ThePirateBay.
 			bySource := map[string][]Resource{}
@@ -229,34 +238,51 @@ func redirectMismatches(from Scene, items []Resource) {
 					}
 					continue
 				}
-				recordCollectedScene(sc, label)
+				if !selfMatch {
+					recordCollectedScene(sc, label)
+				}
 				stored += len(rs)
 				storedRes = append(storedRes, rs...)
 				storedLabel = label
 			}
-			if stored > 0 {
+			if stored > 0 && !selfMatch {
 				markRedirectSearchPending(sc)
 				notifyRedirect(sc, from, storedRes, storedLabel)
 			}
-			if stored > 0 {
-				logInfo("不匹配资源转投：%s 里搜到的 %d 条资源与本片不匹配，已按强组合匹配到 %s，磁力缓存进那部详情页（来源标转投、后台解包、进「最近」页），本页仍显示不匹配",
+			if stored > 0 && selfMatch {
+				note := ""
+				if len(storedRes) > 0 {
+					note = storedRes[0].DateNote
+				}
+				logInfo("本页资源匹配确认：%s 里搜到的 %d 条资源名字%s，片商+多演员组合在该片商下只有本片一部，已标为已匹配（排已匹配最后、行上写明%s），后台解包",
+					sceneLogLabel(from), stored, note, note)
+			} else if stored > 0 {
+				logInfo("不匹配资源转投：%s 里搜到的 %d 条资源与本片不匹配，已按匹配规则匹配到 %s，磁力缓存进那部详情页（来源标转投、后台解包、进「最近」页），本页仍显示不匹配",
 					sceneLogLabel(from), stored, sceneLogLabel(sc))
 			}
-		} else if len(matched) > 0 {
-			reason = "匹配到的就是本片，不转投"
 		}
 		now := time.Now().Unix()
+		noteByHash := map[string]string{}
+		for _, r := range matched {
+			noteByHash[strings.ToLower(r.Hash)] = r.DateNote
+		}
 		for _, r := range group {
-			status, toSlug := "unmatched", ""
+			status, toSlug, recReason := "unmatched", "", reason
 			if matchedHashes[strings.ToLower(r.Hash)] {
+				// For a self match the reason column carries
+				// the weak-match label （缺日期/缺标题） so the
+				// detail annotation can flip the row to
+				// matched with its label on the next poll.
 				status, toSlug = "matched", sceneSlugOf(sc)
+				recReason = noteByHash[strings.ToLower(r.Hash)]
 			}
 			_, _ = pool.Exec(context.Background(),
-				`INSERT INTO mismatch_redirects(hash,from_slug,to_slug,status,checked_at)
-				 VALUES($1,$2,$3,$4,$5)
+				`INSERT INTO mismatch_redirects(hash,from_slug,to_slug,status,checked_at,reason,name)
+				 VALUES($1,$2,$3,$4,$5,$6,$7)
 				 ON CONFLICT(hash,from_slug) DO UPDATE SET to_slug=excluded.to_slug,
-				   status=excluded.status, checked_at=excluded.checked_at`,
-				strings.ToLower(r.Hash), fromSlug, toSlug, status, now)
+				   status=excluded.status, checked_at=excluded.checked_at,
+				   reason=excluded.reason, name=excluded.name`,
+				strings.ToLower(r.Hash), fromSlug, toSlug, status, now, recReason, r.Name)
 		}
 		if len(matchedHashes) == 0 && reason != "" {
 			logInfo("不匹配资源转投：%s 里的《%s》没匹配到其他场景（%s），只在本页列为不匹配",
@@ -385,9 +411,9 @@ func sweepConcurrency() int {
 func redirectSweepHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "POST" {
 		var req struct {
-			Retry  string `json:"retry"` // "" | unmatched | failed
-			Cancel bool   `json:"cancel"`
-			Concurrency *int `json:"concurrency,omitempty"`
+			Retry       string `json:"retry"` // "" | unmatched | failed
+			Cancel      bool   `json:"cancel"`
+			Concurrency *int   `json:"concurrency,omitempty"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&req)
 		if req.Concurrency != nil {
@@ -811,10 +837,16 @@ func runRedirectSweep(manual bool, retryKind string) {
 						recordSweepVerdict(h, "", "failed", "匹配到了但写入对的场景失败", r.Name)
 						continue
 					}
-					status, toSlug := "unmatched", ""
+					status, toSlug, recReason := "unmatched", "", reason
 					if matchedHashes[h] {
 						status, toSlug = "matched", sceneSlugOf(sc)
 						matchedCount++
+						recReason = ""
+						for _, m := range matched {
+							if strings.ToLower(m.Hash) == h {
+								recReason = m.DateNote
+							}
+						}
 					} else {
 						unmatchedCount++
 					}
@@ -824,8 +856,7 @@ func runRedirectSweep(manual bool, retryKind string) {
 				 ON CONFLICT(hash,from_slug) DO UPDATE SET to_slug=excluded.to_slug,
 				   status=excluded.status, checked_at=excluded.checked_at,
 				   reason=excluded.reason, name=excluded.name`,
-						h, historyRedirectFrom, toSlug, status, now,
-						map[bool]string{true: "", false: reason}[status == "matched"], r.Name)
+						h, historyRedirectFrom, toSlug, status, now, recReason, r.Name)
 				}
 				if len(matchedHashes) < len(group) {
 					fr, kind := reason, "unmatched"
@@ -852,11 +883,12 @@ func runRedirectSweep(manual bool, retryKind string) {
 					if sceneSlugOf(origin) != "" {
 						for _, r := range storedRes {
 							_, _ = pool.Exec(context.Background(),
-								`INSERT INTO mismatch_redirects(hash,from_slug,to_slug,status,checked_at)
-								 VALUES($1,$2,$3,'matched',$4)
+								`INSERT INTO mismatch_redirects(hash,from_slug,to_slug,status,checked_at,reason,name)
+								 VALUES($1,$2,$3,'matched',$4,$5,$6)
 								 ON CONFLICT(hash,from_slug) DO UPDATE SET to_slug=excluded.to_slug,
-								   status='matched', checked_at=excluded.checked_at`,
-								strings.ToLower(r.Hash), sceneSlugOf(origin), sceneSlugOf(sc), time.Now().Unix())
+								   status='matched', checked_at=excluded.checked_at,
+								   reason=excluded.reason, name=excluded.name`,
+								strings.ToLower(r.Hash), sceneSlugOf(origin), sceneSlugOf(sc), time.Now().Unix(), r.DateNote, r.Name)
 						}
 					}
 					notifyRedirect(sc, origin, storedRes, storedLabel)
@@ -1022,23 +1054,26 @@ func annotateRedirectTargets(items []Resource, fromSlug string) int {
 	if len(hashes) == 0 {
 		return 0
 	}
-	query := func() (map[string][2]string, map[string]bool) {
+	query := func() (map[string][2]string, map[string]bool, map[string]string) {
 		targets := map[string][2]string{}
 		judged := map[string]bool{}
+		// Matched back to this scene itself (site+cast-unique,
+		// missing date/title): hash -> weak-match label.
+		selfNotes := map[string]string{}
 		rows, err := pool.Query(context.Background(),
-			`SELECT mr.hash, mr.to_slug, mr.status, mr.checked_at, COALESCE(sc.data->>'title','')
+			`SELECT mr.hash, mr.to_slug, mr.status, mr.checked_at, COALESCE(sc.data->>'title',''), COALESCE(mr.reason,'')
 			 FROM mismatch_redirects mr
 			 LEFT JOIN scene_cache sc ON sc.slug=mr.to_slug
 			 WHERE mr.hash = ANY($1)`, hashes)
 		if err != nil {
 			logWarn("转投标签标注失败：读取转投记录出错，原因 %v；不匹配行这次不带「✅ 转投成功」标签，下次打开详情页重试", err)
-			return targets, judged
+			return targets, judged, selfNotes
 		}
 		defer rows.Close()
 		for rows.Next() {
-			var h, slug, status, title string
+			var h, slug, status, title, recReason string
 			var checked int64
-			if rows.Scan(&h, &slug, &status, &checked, &title) != nil {
+			if rows.Scan(&h, &slug, &status, &checked, &title, &recReason) != nil {
 				continue
 			}
 			h = strings.ToLower(h)
@@ -1048,14 +1083,16 @@ func annotateRedirectTargets(items []Resource, fromSlug string) int {
 					if _, ok := targets[h]; !ok {
 						targets[h] = [2]string{slug, title}
 					}
+				} else if isMatchNote(recReason) {
+					selfNotes[h] = recReason
 				}
 			} else if status == "unmatched" && time.Since(time.Unix(checked, 0)) < 30*24*time.Hour {
 				judged[h] = true
 			}
 		}
-		return targets, judged
+		return targets, judged, selfNotes
 	}
-	targets, judged := query()
+	targets, judged, selfNotes := query()
 	missing := false
 	for _, h := range hashes {
 		if _, ok := targets[h]; !ok {
@@ -1068,7 +1105,7 @@ func annotateRedirectTargets(items []Resource, fromSlug string) int {
 			redirectBackfillMu.last = time.Now()
 			redirectBackfillMu.Unlock()
 			backfillRedirectRecordsFromCache()
-			targets, judged = query()
+			targets, judged, selfNotes = query()
 		} else {
 			redirectBackfillMu.Unlock()
 		}
@@ -1085,13 +1122,31 @@ func annotateRedirectTargets(items []Resource, fromSlug string) int {
 			pending++
 		}
 	}
+	flipped := false
 	for i := range items {
 		items[i].RedirectSlug, items[i].RedirectLabel = "", ""
-		if t, ok := targets[resourceHashOf(items[i])]; ok &&
-			items[i].MatchStatus == "mismatch" {
+		if items[i].MatchStatus != "mismatch" {
+			continue
+		}
+		h := resourceHashOf(items[i])
+		if note, ok := selfNotes[h]; ok {
+			// Proven to belong to this scene by the
+			// site+cast-unique rule: flip to matched with
+			// its 缺日期/缺标题 label, seamless on the
+			// open detail page.
+			items[i].MatchStatus = "ok"
+			items[i].MismatchReasons = nil
+			items[i].DateNote = note
+			flipped = true
+			continue
+		}
+		if t, ok := targets[h]; ok {
 			items[i].RedirectSlug = t[0]
 			items[i].RedirectLabel = t[1]
 		}
+	}
+	if flipped {
+		sortResources(items)
 	}
 	return pending
 }

@@ -134,6 +134,12 @@ type externalEntry struct {
 	// SceneID is the same pin by TPDB uuid, for scenes whose
 	// slug is missing on one side (list card vs matched scene).
 	SceneID string `json:"-"`
+	// MatchNote is internal only: the weak-match label
+	// （缺日期/缺标题/日期早一天…) a known-scene collection
+	// matched under, carried onto the stored row so the
+	// detail page shows the label and sorts it last among
+	// the matched.
+	MatchNote string `json:"-"`
 }
 
 type externalImport struct {
@@ -373,7 +379,7 @@ func entryResources(e externalEntry, defaultSource string) (items []Resource, ba
 			Magnet: strings.TrimSpace(mg), Hash: strings.ToLower(hash),
 			Name: name, Source: source, Sources: []string{source},
 			PageURL: firstNonEmpty(e.PageURL, e.URL), SizeBytes: size,
-			MatchStatus: "ok", Imported: true,
+			MatchStatus: "ok", Imported: true, DateNote: e.MatchNote,
 		}
 		if r.Name == "" {
 			r.Name = "外部导入资源 " + hash[:8]
@@ -495,6 +501,30 @@ func mergeResourceItems(existing, imported []Resource) ([]Resource, int) {
 			}
 			if out[i].SizeBytes == 0 {
 				out[i].SizeBytes = r.SizeBytes
+			}
+			// A known-scene collection (RSS / redirect /
+			// plugin test) already matched this magnet to
+			// this exact scene — e.g. the site+cast-unique
+			// rule, which the name alone cannot re-verify.
+			// Its verdict wins over a searched row still
+			// marked mismatch, label included, so the row
+			// shows 已匹配 with 缺日期/缺标题 and sorts last
+			// among the matched instead of staying red.
+			knownScene := knownSceneCollectedSource(r)
+			for _, s := range append([]string{r.Source}, r.Sources...) {
+				if strings.HasPrefix(s, "插件测试 · ") {
+					knownScene = true
+				}
+			}
+			if r.Imported && r.MatchStatus == "ok" && knownScene {
+				if out[i].MatchStatus == "mismatch" {
+					out[i].MatchStatus = "ok"
+					out[i].MismatchReasons = nil
+					out[i].Imported = true
+				}
+				if r.DateNote != "" && out[i].DateNote == "" {
+					out[i].DateNote = r.DateNote
+				}
 			}
 			continue
 		}

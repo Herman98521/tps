@@ -49,7 +49,7 @@ type Resource struct {
 	Created         int64    `json:"created,omitempty"`
 	MatchStatus     string   `json:"match_status,omitempty"`
 	MismatchReasons []string `json:"mismatch_reasons,omitempty"`
-	DateNote        string   `json:"date_note,omitempty"` // 日期早一天/晚一天： matched, last of the matched (before mismatch)
+	DateNote        string   `json:"date_note,omitempty"` // weak-match label （日期早/晚一天、缺日期、缺标题）: matched, last of the matched (before mismatch)
 	// Unpacked/FileCount/PreviewHint are filled from preview_cache
 	// when a result is served (background unpack matched back to
 	// the resource): SizeBytes becomes the real unpacked total,
@@ -161,7 +161,7 @@ func unpackSortGroup(r Resource) int {
 	case r.MatchStatus == "mismatch":
 		return 5
 	case r.DateNote != "":
-		return 4 // date off by one: last of the matched, before mismatch (user, 2027-01-02)
+		return 4 // weak match （日期差一天/缺日期/缺标题）: last of the matched, before mismatch (user, 2027-01-02)
 	case r.Unpacked && r.MatchStatus == "ok":
 		return 0
 	case r.Unpacked:
@@ -1540,7 +1540,7 @@ func lookupCachedResources(sc Scene, codes []string, plugins []Plugin, crawl, qu
 			// and re-sort priority/volume; queue the rest.
 			d.Unpacked, d.UnpackPending, d.UnpackFailed = enrichResourcesFromPreview(d.Items, sc, codes)
 			d.RedirectPending = annotateRedirectTargets(d.Items, sceneSlugOf(sc))
-		annotateDownloaded(d.Items)
+			annotateDownloaded(d.Items)
 			d.UnpackQueued = prefetchPreviewResourcesPrio(d.Items, !crawl, sceneLogLabel(sc))
 			if !quiet {
 				logInfo("%s，不重新搜索；缓存于 %s，已解包 %d 条，后台解包中 %d 条，解包失败 %d 条，已排队解包 %d 条", cacheLine, time.Unix(hit.created, 0).Format("2006-01-02 15:04"), d.Unpacked, d.UnpackPending, d.UnpackFailed, d.UnpackQueued)

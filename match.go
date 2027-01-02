@@ -1089,7 +1089,11 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 	// Month/day written swapped in the resource name
 	// (24.11.12 for a 2024-12-11 scene) is a naming typo, not
 	// a different scene, when title, site and a named
-	// performer all match exactly (user, 2027-01-02).
+	// performer all match exactly (user, 2027-01-02). Like
+	// 日期差一天 it is labelled and sorted last among the
+	// matched (user, 2027-01-02: 月日写反也排已匹配最后，
+	// 写明原因标签）.
+	swappedAccepted := false
 	if cfg.SwappedDate && (dateSwapped || dateNear) && !dateOK && siteOK &&
 		(titleExact || cov >= 0.5) {
 		for _, p := range sc.Performers {
@@ -1097,9 +1101,21 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 			if len(toks) >= 2 && strings.Contains(hay, toks[0]) &&
 				strings.Contains(hay, toks[len(toks)-1]) {
 				dateOK, dateBad = true, false
+				swappedAccepted = dateSwapped
 				break
 			}
 		}
+	}
+	matchNote := ""
+	{
+		parts := []string{}
+		if swappedAccepted {
+			parts = append(parts, "月日写反")
+		}
+		if dateNear && dateNearNote != "" && dateOK {
+			parts = append(parts, dateNearNote)
+		}
+		matchNote = strings.Join(parts, "、")
 	}
 	sig := matchSignals{Site: siteOK, Date: dateOK, Performers: perfOK,
 		TitleExact: titleExact, TitleHalf: cov >= 0.5, Code: codeOK}
@@ -1117,11 +1133,13 @@ func verifyMatch(sc Scene, codes []string, names []string) (string, []string) {
 	// different/permuted date is a different scene even if the
 	// title words coincide.
 	if strong && len(reasons) == 0 && !(dateBad && !dateOK) {
-		if dateNear && dateNearNote != "" {
-			// Matched despite the date being one day off:
-			// carry the note so the row is labelled 早/晚一天
-			// and sorted last (user, 2027-01-02).
-			return "ok", []string{dateNearNote}
+		if matchNote != "" {
+			// Matched despite the date being written
+			// swapped / one day off: carry the note so
+			// the row is labelled 月日写反 / 早/晚一天
+			// and sorted last among the matched
+			// (user, 2027-01-02).
+			return "ok", []string{matchNote}
 		}
 		return "ok", nil
 	}
@@ -1244,15 +1262,31 @@ func fileStructure(names []string) (videos, images int) {
 	return
 }
 
-// applyMatchVerdict stores a verifyMatch verdict; a date
-// off-by-one note on an ok verdict goes to DateNote, not
-// MismatchReasons.
+// isMatchNote: labels carried on a matched row explaining a
+// weak-but-accepted match — 日期早一天/日期晚一天 (date off
+// by one), 月日写反 (month/day swapped), 缺日期/缺标题
+// (site+cast-unique with fields missing), or a combination
+// joined by 、. Such rows sort last among the matched,
+// before mismatch.
+func isMatchNote(x string) bool {
+	for _, part := range strings.Split(x, "、") {
+		switch part {
+		case "日期早一天", "日期晚一天", "月日写反", "缺日期", "缺标题":
+		default:
+			return false
+		}
+	}
+	return x != ""
+}
+
+// applyMatchVerdict stores a verifyMatch verdict; a weak-match
+// note on an ok verdict goes to DateNote, not MismatchReasons.
 func applyMatchVerdict(r *Resource, st string, reasons []string) {
 	r.MatchStatus = st
 	r.MismatchReasons = nil
 	r.DateNote = ""
 	for _, x := range reasons {
-		if st == "ok" && (x == "日期早一天" || x == "日期晚一天") {
+		if st == "ok" && isMatchNote(x) {
 			r.DateNote = x
 		} else {
 			r.MismatchReasons = append(r.MismatchReasons, x)
@@ -1265,6 +1299,16 @@ func verifyResource(sc Scene, codes []string, r *Resource) {
 		// Identity asserted by the import file / uploader on this
 		// scene's page; the name alone must not re-mark it.
 		r.MatchStatus, r.MismatchReasons = "ok", nil
+		return
+	}
+	if r.MatchStatus == "ok" && isMatchNote(r.DateNote) &&
+		(strings.Contains(r.DateNote, "缺日期") || strings.Contains(r.DateNote, "缺标题")) {
+		// Site+cast-unique verdict: uniqueness was proven
+		// against TPDB candidates when it matched; the name
+		// alone (missing date/title) can never re-verify it,
+		// so a local re-check must not flip it back to
+		// mismatch and drop the label.
+		r.MismatchReasons = nil
 		return
 	}
 	st, rs := verifyMatch(sc, codes, []string{r.Name})

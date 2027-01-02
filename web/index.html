@@ -1900,7 +1900,7 @@ document.documentElement.dataset.mode=_m==='auto'?(_h>=7&&_h<19?'day':'night'):_
 <div id="topprogress" aria-hidden="true"></div>
 <canvas id="snowbg" aria-hidden="true"></canvas>
 
-<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1212</div></div></div>
+<header><div id="garland"></div><div class="brandrow" title="回首页" onclick="navTo('/scenes')"><img class="brandicon" src="/logo.png" alt="TPS"><div class="brand"><span class="logowrap"><img class="wordmark" src="/wordmark.png" alt="THEPornS"><span id="logodeco"></span></span><div class="version">2027.01.02-1232</div></div></div>
 <button id="hambtn" title="菜单" aria-label="菜单" aria-expanded="false" onclick="toggleNavMenu()"><svg class="hamlines" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="hamx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="profilechip" title="头像设置" onclick="navTo('/settings/system/system')"><img class="useravatar-img" src="/default-avatar.svg" alt="头像"><span class="pmeta"><b>TPS 用户</b><small>自定义头像</small></span></button>
 <div class="navgroup">菜单</div>
@@ -3638,9 +3638,10 @@ const WIKI_HTML=`<div class="wiki"><h1 class="pagetitle">Wiki 使用说明</h1>
  <li><b>番号/编码单独对上不算：</b>番号、hash、sku、external_id、slug 单独对上不再直接认，只用来找候选和排序。名字里只有番号、没有片商/日期/演员/标题组合的，不算匹配；番号加上片商+日期等组合的，靠组合认。</li>
  <li><b>单独一项不认：</b>只有片商、只有日期、只有演员、只有标题一部分，都可能对应很多部，只用来找候选，不直接认。标题关键词大半对上再加片商、或再加日期，也不在上面 12 条里，不单独认。</li>
  <li><b>片商+演员要小心：</b>同一片商同一演员可能有很多部，所以第 11 条只找候选，最后必须再用日期或标题关键词定具体哪一部。例：<code>Slayed 25 04 29 Angel Youngs And Hazel Heart</code>，片商+两个演员先找到候选，再用日期 2025-04-29 定到那一部，转投成功。</li>
+ <li><b>片商+多演员唯一也认：</b>名字缺日期、缺标题，只写片商和多个演员时，如果这个演员组合在该片商下只有一部，也算匹配。例：<code>Milfy - Maitland Ward, Phoenix Marie, Brandi Love, Christy Canyon, Serenity Cox</code> 没写日期和标题，但这五个人在 Milfy 只有《American MILF Episode 5》一部，就认这一部。认下的资源和日期差一天一样排在已匹配的最后（不匹配之前），行上写明「缺日期」「缺标题」或「缺日期、缺标题」。搜到多部、或 TPDB 限流没法确认是不是唯一时不猜；名字里日期写错、标题是另一部的，也不按这条认。</li>
  <li><b>多个演员要全部对上：</b>名字里写了几个演员，候选场景里必须全有，少一个就不算这一部。例：名字写 Angel Youngs 和 Hazel Heart，候选里只有 Angel Youngs，哪怕标题对上一半也不认。反过来，名字里没写演员不单独判不匹配，片商+日期+标题对上照样算。</li>
  <li><b>标题完全对上也要看冲突：</b>同名片很多。标题全对，但名字里的片商、演员或日期跟这部冲突时，光标题不算，要有片商+日期、演员等组合佐证。例：同名《Good Time Girl》，Stefania 那条不会挂到 Helina Dream 那部上。</li>
- <li><b>日期必须顺序正确：</b>日期对不上、或年月日写反（如 16.05.20 不是 2020-05-16），判日期不一致；哪怕标题词对上也不认。例外：月日写反（如名字写 24.11.12、场景是 2024-12-11）或日期差一天，但片商、标题、演员全部对上时，按写错日期认这一部。括号欧洲日期（如 (21.11.2025)）按日.月.年认；演员拼写变体（如 Charlie/Charli）按同一人算。日期差一天认下的资源排在已匹配的最后（不匹配之前），行上写明「日期早一天」或「日期晚一天」。</li>
+ <li><b>日期必须顺序正确：</b>日期对不上、或年月日写反（如 16.05.20 不是 2020-05-16），判日期不一致；哪怕标题词对上也不认。例外：月日写反（如名字写 24.11.12、场景是 2024-12-11）或日期差一天，但片商、标题、演员全部对上时，按写错日期认这一部。括号欧洲日期（如 (21.11.2025)）按日.月.年认；演员拼写变体（如 Charlie/Charli）按同一人算。日期差一天、月日写反认下的资源排在已匹配的最后（不匹配之前），行上写明「日期早一天」「日期晚一天」或「月日写反」。</li>
  <li><b>演员名写法不同也认：</b>名字里演员姓被截断（Ellie Tay 是 Ellie Taylor）、前缀没写（Heidi Haze 是 Hotwife Heidi Haze）、多写中间名（Silvia Sylvia Saige 是 Silvia Saige），都按同一演员算，不再因此把候选排除。名字里带的是别的番号，判番号不一致。合集/打包、多视频、图片包也判不匹配并写明。</li>
  <li><b>辅助信号只帮忙确认：</b>导演名对上、文件名时长和场景时长接近、预览里是单个主视频，这些只加分帮确认，不单独判匹配、也不单独判不匹配。时长差太多（不到一半或两倍以上）只在已有其他不一致原因时备注。</li>
  <li><b>不匹配怎么处理：</b>整行暗淡弱化、沉底、标明原因（日期不一致、片名不一致、演员不一致、番号未对上等），仍可预览、复制磁链、下载到 115，但不计入「已有资源」、不自动解包。后台会按同一套规则去对其他场景：对上哪部就转投存进那部详情页（标「转投」来源、进「最近」、发转投通知），本页仍显示不匹配并出现「✅ 转投成功」标签和直达按钮；哪部都对不上的不存任何地方。升级后历史不匹配资源会自动全量重匹配一遍。</li>
@@ -6130,7 +6131,7 @@ function matchRulesHTML(){const cfg=mrCfg();const pick=window._mrPick||[];
  const enabled=cfg.rules.filter(r=>r.enabled).length;
  return `<div class="setcard"><h2>资源匹配逻辑</h2>
   <p class="mrnote">一部场景由<b>片商、日期、全部演员、标题、番号</b>五个标签共同确定。抓到资源后先把资源名拆开（点分隔、空格分隔都认，1080p/XXX/NBQ 这类标记先清掉），再按下面组合<b>从上到下</b>逐条对：任一开启的「认」组合全部对上，就算这部片的资源；对不上列为不匹配并写明原因。手动搜索、批量搜索、自动获取、RSS、插件测试、不匹配转投用的都是这套规则。</p>
-  <p class="mrnote">五个标签的全部 <b>31 种组合</b>已自动排列出来，默认开启定好的 <b>12 条</b>（就是下面前 12 条的顺序），其余默认关、需要时打开。<b>按住 ⠿ 上下拖</b>改优先级，开关开/关组合，「认 / 只找候选」点一下切换（只找候选 = 只把可能的几部找出来，还要靠日期或标题定具体哪一部，分不出不猜），× 删除组合。改完自动保存、无感刷新，对之后的判定生效；已缓存的资源不重判。</p>
+  <p class="mrnote">五个标签的全部 <b>31 种组合</b>已自动排列出来，默认开启定好的 <b>12 条</b>（就是下面前 12 条的顺序），其余默认关、需要时打开。<b>按住 ⠿ 上下拖</b>改优先级，开关开/关组合，「认 / 只找候选」点一下切换（只找候选 = 只把可能的几部找出来，还要靠日期或标题定具体哪一部，分不出不猜；例外：片商+多演员组合在该片商下只有一部、名字缺日期/标题时也认，排已匹配最后并写明缺日期/缺标题），× 删除组合。改完自动保存、无感刷新，对之后的判定生效；已缓存的资源不重判。</p>
   <div class="mrtools">
    <button type="button" class="ghost" onclick="mrAutoSortSave()">按标签自动排序</button>
    <button type="button" class="ghost" onclick="mrRestore()">恢复默认 12 条</button>

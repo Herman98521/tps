@@ -455,6 +455,7 @@ func (p *peerSet) add(addr string) {
 		}
 	}
 }
+
 // addVia records a peer found by one discovery channel and
 // streams it to the consumer immediately (first peer starts the
 // metadata pull; later peers join while discovery continues).
@@ -1703,7 +1704,19 @@ func enrichResourcesFromPreview(items []Resource, sc Scene, codes []string) (int
 				names = append(names, f.Path)
 			}
 			st, rs := verifyMatch(sc, codes, names)
-		applyMatchVerdict(&items[i], st, rs)
+			if st != "ok" && items[i].MatchStatus == "ok" &&
+				isMatchNote(items[i].DateNote) &&
+				(strings.Contains(items[i].DateNote, "缺日期") ||
+					strings.Contains(items[i].DateNote, "缺标题")) {
+				// Site+cast-unique verdict (see
+				// verifyResource): file names missing the
+				// same fields cannot re-verify it; keep
+				// the matched label instead of flipping
+				// the row to mismatch after unpack.
+				items[i].MismatchReasons = nil
+			} else {
+				applyMatchVerdict(&items[i], st, rs)
+			}
 		}
 	}
 	sortResources(items)
@@ -2247,7 +2260,7 @@ func applyPreviewVerify(res *previewResult, q map[string][]string) *previewResul
 	st, rs := verifyMatch(sc, codes, names)
 	cp.MatchStatus, cp.MismatchReasons, cp.DateNote = st, nil, ""
 	for _, x := range rs {
-		if st == "ok" && (x == "日期早一天" || x == "日期晚一天") {
+		if st == "ok" && isMatchNote(x) {
 			cp.DateNote = x
 		} else {
 			cp.MismatchReasons = append(cp.MismatchReasons, x)

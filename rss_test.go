@@ -372,3 +372,122 @@ func TestMatchMissedMilfyCases(t *testing.T) {
 		t.Fatal("Ellie Tay accepted for Ellie Smith")
 	}
 }
+
+// User 2027-01-02: "Milfy - Maitland Ward, Phoenix Marie,
+// Brandi Love, Christy Canyon, Serenity Cox" has no date and
+// no title, but the cast combination is unique under Milfy
+// (American MILF Episode 5), so it matches — labelled
+// 缺日期、缺标题 and sorted last among the matched, like
+// 日期差一天. Wrong fields still disqualify: a conflicting
+// date or a leftover title that fits another film is not
+// "missing", it is wrong.
+func TestWeakSiteCastUnique(t *testing.T) {
+	cast := []string{"Maitland Ward", "Phoenix Marie", "Brandi Love",
+		"Christy Canyon", "Serenity Cox"}
+	for i, name := range cast {
+		rssEntityCache.Store("performer|"+normKey(name),
+			IndexItem{ID: int64(9100 + i), Name: name})
+	}
+	name := "Milfy - Maitland Ward, Phoenix Marie, Brandi Love, Christy Canyon, Serenity Cox"
+	id := guessRSSIdentity(name)
+	if id.Site != "Milfy" || id.Date != "" {
+		t.Fatalf("identity = %+v, want site Milfy no date", id)
+	}
+	// The whole cast list is read, not just the first two, and
+	// nothing is left over as a title.
+	perfs, rest := rssPerformerSegment(id.Title)
+	if len(perfs) != 5 || rest != "" {
+		t.Fatalf("performer segment = %d performers rest %q, want 5 and empty", len(perfs), rest)
+	}
+	sc := Scene{Slug: "milfy-american-milf-episode-5", Site: "MILFY", SiteShort: "MILFY",
+		Date: "2024-09-18", Title: "American MILF Episode 5",
+		Performers: append(append([]string{}, cast...), "Jason Luv")}
+	if !namedPerformersAllInScene(cast, sc) {
+		t.Fatal("named cast rejected for its scene")
+	}
+	note, ok := weakSiteCastNote(sc, []rssIdentity{id}, nil, []string{name})
+	if !ok || note != "缺日期、缺标题" {
+		t.Fatalf("weak note = %q ok=%v, want 缺日期、缺标题", note, ok)
+	}
+	// Conflicting date: not missing, wrong — no weak match.
+	badDate := id
+	badDate.Date = "2024-01-01"
+	if _, ok := weakSiteCastNote(sc, []rssIdentity{badDate}, nil, []string{name}); ok {
+		t.Fatal("conflicting date weak-matched")
+	}
+	// Leftover title fitting another film: no weak match.
+	if _, ok := weakSiteCastNote(sc, []rssIdentity{id},
+		[]string{"Completely Different Film"}, []string{name}); ok {
+		t.Fatal("conflicting title weak-matched")
+	}
+	// Date present and fitting, title missing: label 缺标题.
+	dated := id
+	dated.Date = "2024-09-18"
+	if note, ok := weakSiteCastNote(sc, []rssIdentity{dated}, nil, []string{name}); !ok || note != "缺标题" {
+		t.Fatalf("dated weak note = %q ok=%v, want 缺标题", note, ok)
+	}
+	// Stored row carries the label, merges over a searched
+	// mismatch row, and sorts last among the matched.
+	items, bad := entryResources(externalEntry{
+		Name: name, Magnet: "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567",
+		Source: "转投 · ThePirateBay", MatchNote: "缺日期、缺标题",
+	}, "")
+	if bad != 0 || len(items) != 1 || items[0].DateNote != "缺日期、缺标题" {
+		t.Fatalf("entryResources note lost: %+v bad=%d", items, bad)
+	}
+	existing := []Resource{
+		{Name: "normal", MatchStatus: "ok", Unpacked: true},
+		{Name: name, Hash: items[0].Hash, MatchStatus: "mismatch",
+			MismatchReasons: []string{"片名不一致", "演员不一致"}},
+		{Name: "other", MatchStatus: "mismatch"},
+	}
+	merged, _ := mergeResourceItems(existing, items)
+	if merged[1].MatchStatus != "ok" || merged[1].DateNote != "缺日期、缺标题" {
+		t.Fatalf("merge did not upgrade weak row: %+v", merged[1])
+	}
+	if merged[0].Name != "normal" || merged[2].MatchStatus != "mismatch" {
+		t.Fatalf("weak row not last among matched: %+v", merged)
+	}
+	// A local re-verify must not flip it back: the name alone
+	// cannot re-prove uniqueness.
+	verifyResource(sc, deriveCodes(sc), &merged[1])
+	if merged[1].MatchStatus != "ok" || merged[1].DateNote != "缺日期、缺标题" {
+		t.Fatalf("re-verify flipped weak row: %+v", merged[1])
+	}
+	// Uniqueness proof is wired: total == 1 on the
+	// site+all-cast query, no degraded response.
+	raw, err := os.ReadFile("rss.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"siteCastProof = total == 1",
+		"片商+多演员组合搜到多部，名字缺日期/标题分不出具体哪一部，不猜",
+		"weakSiteCastNote(sc, ids, restTitles, names)",
+	} {
+		if !strings.Contains(string(raw), want) {
+			t.Fatalf("rss.go missing %q", want)
+		}
+	}
+}
+
+// User 2027-01-02: 月日写反也排已匹配最后，写明原因标签.
+func TestSwappedDateNoteAndSortLastOfMatched(t *testing.T) {
+	sc := Scene{Title: "Busty Cougar Loves Deep Anal", Date: "2024-12-11", Site: "MILFY",
+		Performers: []string{"Silvia Saige", "Dante Colle"}}
+	r := Resource{Name: "Milfy 24 11 12 Silvia Saige Busty Cougar Loves Deep Anal"}
+	verifyResource(sc, deriveCodes(sc), &r)
+	if r.MatchStatus != "ok" || r.DateNote != "月日写反" {
+		t.Fatalf("swapped: status=%s note=%q reasons=%v", r.MatchStatus, r.DateNote, r.MismatchReasons)
+	}
+	items := []Resource{{Name: "x", MatchStatus: "mismatch"}, r,
+		{Name: "y", MatchStatus: "ok", Unpacked: true}}
+	sortResources(items)
+	if items[0].Name != "y" || items[1].DateNote != "月日写反" ||
+		items[2].MatchStatus != "mismatch" {
+		t.Fatalf("want ok, 月日写反, mismatch; got %+v", items)
+	}
+	if !isMatchNote("月日写反") || !isMatchNote("月日写反、缺标题") {
+		t.Fatal("月日写反 not recognised as match note")
+	}
+}

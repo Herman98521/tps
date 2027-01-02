@@ -433,8 +433,8 @@ var (
 	// European bracket date: "EvilAngel - Lucy Lotus, Vince
 	// Karter (21.11.2025)" is DD.MM.YYYY at the end.
 	rssEuroDateRe = regexp.MustCompile(`\((\d{1,2})\.(\d{1,2})\.(20\d{2})\)`)
-	rssBracketRe = regexp.MustCompile(`^\s*\[([^\]]{2,40})\]\s*(.+)$`)
-	rssDashRe    = regexp.MustCompile(`^\s*([A-Za-z][A-Za-z0-9&' .-]{1,40}?)\s+-\s+(.+)$`)
+	rssBracketRe  = regexp.MustCompile(`^\s*\[([^\]]{2,40})\]\s*(.+)$`)
+	rssDashRe     = regexp.MustCompile(`^\s*([A-Za-z][A-Za-z0-9&' .-]{1,40}?)\s+-\s+(.+)$`)
 )
 
 // guessRSSIdentity extracts site/date/title/code from an item or
@@ -618,8 +618,12 @@ func rssResolveEntity(kind, name string) (IndexItem, bool) {
 // rssPerformerSegment tries to read the start of a cleaned
 // remainder as performer name(s): "Eden Creed" (rest ""),
 // "Lula Stocch And Leya Desantis A Horny Christmas Surprise"
-// (two performers, rest is the real title). Only exact TPDB
-// performer matches count, so a plain title is left alone.
+// (two performers, rest is the real title), or a whole cast
+// list "Maitland Ward, Phoenix Marie, Brandi Love, Christy
+// Canyon, Serenity Cox" (rest ""). Only exact TPDB performer
+// matches count, so a plain title is left alone. The list
+// continues only across a comma or And/& joiner, so title
+// words after the cast are never eaten as performers.
 func rssPerformerSegment(title string) (performers []IndexItem, rest string) {
 	words := strings.Fields(title)
 	tryPrefix := func(ws []string) (IndexItem, int, bool) {
@@ -646,21 +650,43 @@ func rssPerformerSegment(title string) (performers []IndexItem, rest string) {
 		return nil, title
 	}
 	performers = append(performers, it)
+	lastConsumed := words[n-1]
 	words = words[n:]
-	// Optional second performer joined by And/& or a comma:
-	// "Emiri Momota, Dolly Orchid - Besties..." (the dash before
-	// the title is dropped from the rest below).
-	tail := words
-	joined := strings.HasSuffix(strings.Join(strings.Fields(title)[:n], " "), ",")
-	if len(words) > 2 && (strings.EqualFold(words[0], "and") || words[0] == "&") {
-		tail = words[1:]
-		joined = true
-	}
-	if joined {
-		if it2, n2, ok2 := tryPrefix(tail); ok2 && it2.ID != it.ID {
-			performers = append(performers, it2)
-			words = tail[n2:]
+	// Further performers joined by And/& or a comma, as many as
+	// the name lists: "Emiri Momota, Dolly Orchid - Besties..."
+	// (the dash before the title is dropped from the rest
+	// below), "Maitland Ward, Phoenix Marie, Brandi Love,
+	// Christy Canyon, Serenity Cox" (five, no title at all —
+	// user, 2027-01-02: 片商+多演员唯一也匹配）. Reading only
+	// the first two left the rest of the cast in the "title",
+	// so the site+cast query never carried the full cast and
+	// uniqueness could not be judged.
+	for len(performers) < 8 {
+		tail := words
+		joined := strings.HasSuffix(lastConsumed, ",")
+		if len(words) > 2 && (strings.EqualFold(words[0], "and") || words[0] == "&") {
+			tail = words[1:]
+			joined = true
 		}
+		if !joined {
+			break
+		}
+		it2, n2, ok2 := tryPrefix(tail)
+		if !ok2 {
+			break
+		}
+		dup := false
+		for _, p := range performers {
+			if p.ID == it2.ID {
+				dup = true
+			}
+		}
+		if dup {
+			break
+		}
+		performers = append(performers, it2)
+		lastConsumed = tail[n2-1]
+		words = tail[n2:]
 	}
 	for len(words) > 0 && (words[0] == "-" || words[0] == "–") {
 		words = words[1:]
@@ -843,6 +869,100 @@ func rssDistinguishScore(sc Scene, ids []rssIdentity, restTitles, names []string
 	return score, ok
 }
 
+// weakSiteCastNote reports whether a candidate is eligible for
+// the site+cast-unique rule (user, 2027-01-02: 这种也匹配上，
+// 和日期差一天一样放在已匹配的最后面，并写明缺日期或者缺
+// 标题之类的标签）. Example: "Milfy - Maitland Ward, Phoenix
+// Marie, Brandi Love, Christy Canyon, Serenity Cox" carries
+// no date and no title, so no strong combination can pin it —
+// but if that cast combination exists in exactly one scene
+// under that site, it is that scene. Eligibility here is only
+// half the rule: matchRSSScene additionally requires the
+// site+all-named-performers query to have succeeded and this
+// to be the only eligible candidate, so uniqueness is proven
+// against TPDB, not assumed. A conflicting date or a leftover
+// title segment that does not fit this scene disqualifies:
+// missing fields are forgiven, wrong fields are not. The note
+// names what is missing （缺日期 / 缺标题） for the row label;
+// such rows sort last among the matched, like 日期差一天.
+func weakSiteCastNote(sc Scene, ids []rssIdentity, restTitles, names []string) (string, bool) {
+	// Site in the name must be this scene's site.
+	siteOK := false
+	for _, id := range ids {
+		if id.Site == "" {
+			continue
+		}
+		k := normKey(id.Site)
+		for _, a := range siteAliases(sc) {
+			if a == k || strings.Contains(a, k) || strings.Contains(k, a) {
+				siteOK = true
+			}
+		}
+	}
+	if !siteOK {
+		return "", false
+	}
+	dateMissing, dateNote := true, ""
+	for _, id := range ids {
+		if id.Date == "" {
+			continue
+		}
+		dateMissing = false
+		target := dateOnly(sc.Date)
+		switch {
+		case id.Date == target:
+		case dateOffByOne(id.Date, target):
+			if id.Date < target {
+				dateNote = "日期早一天"
+			} else {
+				dateNote = "日期晚一天"
+			}
+		default:
+			// Month/day swapped is a naming typo, not a
+			// conflict (same exception as verifyMatch);
+			// label it 月日写反 like the strong path.
+			if m := isoDateRe.FindStringSubmatch(sc.Date); m == nil ||
+				id.Date != m[1]+"-"+m[3]+"-"+m[2] {
+				return "", false
+			}
+			dateNote = "月日写反"
+		}
+	}
+	// A leftover title segment must fit this scene's title;
+	// one that fits nothing here is a different film's title,
+	// not a missing title.
+	titleMissing := len(restTitles) == 0
+	if !titleMissing {
+		fits := titleCoverage(sc.Title, normKey(strings.Join(names, " "))) >= 0.5
+		for _, rest := range restTitles {
+			if titleCoverage(rest, normKey(sc.Title)) >= 0.5 {
+				fits = true
+			}
+		}
+		if !fits {
+			return "", false
+		}
+	}
+	if !dateMissing && !titleMissing && dateNote == "" {
+		// Date and title both present and fitting: the strong
+		// combinations decide, no weak label needed.
+		return "", false
+	}
+	parts := []string{}
+	if dateMissing {
+		parts = append(parts, "缺日期")
+	} else if dateNote != "" {
+		parts = append(parts, dateNote)
+	}
+	if titleMissing {
+		parts = append(parts, "缺标题")
+	}
+	if len(parts) == 0 {
+		return "", false
+	}
+	return strings.Join(parts, "、"), true
+}
+
 // Candidate-query cache: a full redirect sweep asks TPDB the
 // same site+date / performer+date question for many groups
 // (same studio, same day, variants). Cache each query's page
@@ -851,10 +971,12 @@ func rssDistinguishScore(sc Scene, ids []rssIdentity, restTitles, names []string
 // Only candidate retrieval is cached; verifyMatch still
 // decides every group on its own names.
 type candidateCall struct {
-	done  chan struct{}
-	items []Scene
-	err   error
-	at    time.Time
+	done    chan struct{}
+	items   []Scene
+	total   int
+	warning string
+	err     error
+	at      time.Time
 }
 
 var candidateCache = struct {
@@ -862,7 +984,12 @@ var candidateCache = struct {
 	m map[string]*candidateCall
 }{m: map[string]*candidateCall{}}
 
-func tpdbCandidateChunk(q Filters) ([]Scene, error) {
+// tpdbCandidateChunk returns the page plus TPDB's total for
+// the query and any degradation warning. Total matters for
+// the site+cast-unique rule: uniqueness is total == 1 on the
+// site+all-performers query, and a degraded (unfiltered)
+// response proves nothing.
+func tpdbCandidateChunk(q Filters) ([]Scene, int, string, error) {
 	perfIDs := []string{}
 	for _, pf := range q.Performers {
 		perfIDs = append(perfIDs, strconv.FormatInt(pf.ID, 10))
@@ -874,7 +1001,7 @@ func tpdbCandidateChunk(q Filters) ([]Scene, error) {
 	if c, ok := candidateCache.m[key]; ok && time.Since(c.at) < 60*time.Minute {
 		candidateCache.Unlock()
 		<-c.done
-		return c.items, c.err
+		return c.items, c.total, c.warning, c.err
 	}
 	c := &candidateCall{done: make(chan struct{}), at: time.Now()}
 	candidateCache.m[key] = c
@@ -886,7 +1013,7 @@ func tpdbCandidateChunk(q Filters) ([]Scene, error) {
 		}
 	}
 	candidateCache.Unlock()
-	c.items, _, _, c.err = tpdbScenesChunk(q, 1, 25, false)
+	c.items, c.total, c.warning, c.err = tpdbScenesChunk(q, 1, 25, false)
 	if c.err == nil {
 		// Feed the local scene cache so the next sweep/RSS
 		// group for these scenes matches locally, no TPDB.
@@ -902,7 +1029,7 @@ func tpdbCandidateChunk(q Filters) ([]Scene, error) {
 		candidateCache.Unlock()
 	}
 	close(c.done)
-	return c.items, c.err
+	return c.items, c.total, c.warning, c.err
 }
 
 // matchRSSScene searches TPDB for candidate scenes and keeps the
@@ -1136,12 +1263,42 @@ func matchRSSScene(entry rssEntry, magnets []Resource) (Scene, []Resource, strin
 		dist    int
 	}
 	verified := map[string]*rssCandidate{}
+	// Weak site+cast candidates (missing date and/or title):
+	// eligible scenes for the unique-cast rule. They only
+	// match when exactly one exists AND the site+all-cast
+	// query itself succeeded, proving no second scene under
+	// that site carries the whole cast (a keyword hit alone
+	// proves nothing — the other scene may simply not have
+	// been returned).
+	weak := map[string]*rssCandidate{}
+	weakNote := map[string]string{}
+	siteCastProof := false
+	siteCastTotal := -1 // TPDB total for site+all-cast; -1 = query never succeeded
 	bestReason := ""
 	for _, q := range queries {
-		items, err := tpdbCandidateChunk(q)
+		items, total, warning, err := tpdbCandidateChunk(q)
 		if err != nil {
 			searchErr = err
 			continue
+		}
+		if q.SiteID != 0 && q.PerformerAnd && len(q.Performers) >= 2 &&
+			len(namedPerformers) >= 2 && warning == "" {
+			covered := true
+			for _, n := range namedPerformers {
+				found := false
+				for _, p := range q.Performers {
+					if normKey(p.Name) == normKey(n) {
+						found = true
+					}
+				}
+				if !found {
+					covered = false
+				}
+			}
+			if covered {
+				siteCastTotal = total
+				siteCastProof = total == 1
+			}
 		}
 		for _, sc := range items {
 			k := sc.ID + "|" + sc.Slug
@@ -1153,6 +1310,12 @@ func matchRSSScene(entry rssEntry, magnets []Resource) (Scene, []Resource, strin
 			codes := deriveCodes(sc)
 			matched := []Resource{}
 			if namedPerformersAllInScene(namedPerformers, sc) {
+				if len(namedPerformers) >= 2 {
+					if note, ok := weakSiteCastNote(sc, ids, restTitles, names); ok {
+						weak[k] = &rssCandidate{sc: sc}
+						weakNote[k] = note
+					}
+				}
 				if dist, distinguished := rssDistinguishScore(sc, ids, restTitles, names); distinguished {
 					for _, r := range magnets {
 						status, _ := verifyMatch(sc, codes, []string{r.Name, entry.Title})
@@ -1213,7 +1376,32 @@ picked:
 		}
 		return Scene{}, nil, "TPDB 没搜到对应场景（片商+日期/演员/片名都对不上，太新的片 TPDB 可能还没收录）"
 	}
+	if len(bestMatched) == 0 && len(weak) == 1 && siteCastProof {
+		// 片商+多演员唯一 (user, 2027-01-02): no strong
+		// combination because the name is missing its date
+		// and/or title, but exactly one scene under this
+		// site carries the whole named cast, and the
+		// site+cast query succeeded, so there is no second
+		// scene it could be. Match it, labelled with what
+		// is missing, sorted last among the matched.
+		for k, c := range weak {
+			matched := make([]Resource, 0, len(magnets))
+			for _, r := range magnets {
+				r.MatchStatus = "ok"
+				r.MismatchReasons = nil
+				r.DateNote = weakNote[k]
+				matched = append(matched, r)
+			}
+			return c.sc, matched, ""
+		}
+	}
 	if len(bestMatched) == 0 {
+		if len(weak) > 1 || siteCastTotal > 1 {
+			return Scene{}, nil, "片商+多演员组合搜到多部，名字缺日期/标题分不出具体哪一部，不猜"
+		}
+		if len(weak) == 1 && !siteCastProof {
+			return Scene{}, nil, "片商+多演员只搜到一部，但片商+演员查询没成功（可能被 TPDB 限流），无法确认是不是唯一，不猜；稍后重试"
+		}
 		reason := "搜到候选场景但强组合没对上"
 		if bestReason != "" {
 			reason += "（" + bestReason + "）"
@@ -1239,6 +1427,7 @@ func storeMatchedMagnets(sc Scene, magnets []Resource, source, pageURL string) e
 			Date: sc.Date, Performers: sc.Performers,
 			Magnet: r.Magnet, Name: r.Name, SizeBytes: r.SizeBytes,
 			Source: source, PageURL: firstNonEmpty(r.PageURL, pageURL),
+			MatchNote: r.DateNote,
 			SceneSlug: strings.TrimSpace(sc.Slug),
 			SceneID:   strings.TrimSpace(sc.ID),
 		})
